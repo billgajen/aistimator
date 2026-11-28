@@ -23,7 +23,7 @@ export async function GET() {
 }
 
 /**
- * PUT /api/assistant   { enabled?, prices?, bookings?, questions?, advice?, voice?, greeting?, urgent? }
+ * PUT /api/assistant   { enabled?, prices?, bookings?, questions?, advice?, voice?, pace?, greeting?, urgent? }
  * Changes what was sent and nothing else. She is OFF until the business turns her on.
  */
 export async function PUT(request: Request) {

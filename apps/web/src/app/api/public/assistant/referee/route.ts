@@ -39,7 +39,8 @@ export async function POST(request: NextRequest) {
     ? body.earlier.flatMap((t) => (t && typeof t === 'object' && typeof (t as RefereeTurn).text === 'string' && ((t as RefereeTurn).who === 'caller' || (t as RefereeTurn).who === 'her') ? [{ who: (t as RefereeTurn).who, text: (t as RefereeTurn).text }] : [])).slice(-8)
     : []
   const answer = await askReferee(refereePrompt(ticket.brief, turn, earlier))
-  const step = refereeStep(ticket.state, answer.label)
+  // T-215: the rules are given the caller's own words and what came before them: a label alone ends nothing
+  const step = refereeStep(ticket.state, answer.label, { turn, earlier, busy: body.busy === true, foreign: body.foreign === true })
   if (step.action.kind === 'end' && isStrike(step.action.reason)) await strikeOnce(guardStore(), ticket.callId, { deviceId: ticket.deviceId, ipHash: ticket.ipHash }, nowSeconds, CALL_GUARD)
   // a customer's page is told what to do, never what the label cost us
   return NextResponse.json({ label: answer.label, action: step.action, ticket: signTicket({ ...ticket, state: step.state }, secret), ms: answer.ms })

@@ -14,12 +14,15 @@ import { unstable_noStore as noStore } from 'next/cache'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   ASSISTANT,
+  ASSISTANT_PACES,
+  DEFAULT_ASSISTANT_PACE,
   DEFAULT_ASSISTANT_SWITCHES,
   LIVE_VOICES,
   DEFAULT_LIVE_VOICE,
   assistantAllowance,
   minutesState,
   type AssistantCallKind,
+  type AssistantPace,
   type AssistantPriceMode,
   type AssistantSwitches,
   type MinutesState,
@@ -42,6 +45,8 @@ export interface AssistantSettingsRow {
   urgent_text: string | null
   tried_at: string | null
   warned_period: string | null
+  /** T-215 (migration 54): 'normal' or 'slower' */
+  speaking_pace?: string | null
 }
 
 export interface AssistantState {
@@ -50,6 +55,8 @@ export interface AssistantState {
   enabled: boolean
   switches: AssistantSwitches
   voice: string
+  /** T-215: how fast she speaks */
+  pace: AssistantPace
   greeting: string | null
   urgent: string | null
   /** The owner has made a test call */
@@ -71,6 +78,9 @@ export function voicesOffered(): string[] {
 }
 
 const priceMode = (value: unknown): AssistantPriceMode => (value === 'off' || value === 'typical' || value === 'full' ? value : DEFAULT_ASSISTANT_SWITCHES.prices)
+
+/** T-215: the pace a business has set; anything else is the normal one */
+export const paceOf = (value: unknown): AssistantPace => ((ASSISTANT_PACES as readonly unknown[]).includes(value) ? (value as AssistantPace) : DEFAULT_ASSISTANT_PACE)
 
 export function switchesOf(row: Partial<AssistantSettingsRow> | null | undefined): AssistantSwitches {
   if (!row) return { ...DEFAULT_ASSISTANT_SWITCHES }
@@ -116,6 +126,7 @@ export async function loadAssistant(db: Db, tenantId: string | null | undefined,
     enabled: row?.enabled === true,
     switches: switchesOf(row),
     voice: row?.voice && offered.includes(row.voice) ? row.voice : offered[0]!,
+    pace: paceOf(row?.speaking_pace),
     greeting: row?.greeting?.trim() || null,
     urgent: row?.urgent_text?.trim() || null,
     tried: Boolean(row?.tried_at),

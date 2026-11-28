@@ -58,6 +58,11 @@ export interface QuoteIntakeInput {
    * own, the free-text description is required. WhatsApp/SMS don't set it.
    */
   requireDescriptionWithoutQuestions?: boolean
+  /**
+   * T-215 (a voice call only): the request cannot carry a photo, so the service's photo minimum is
+   * not asked of it. Every other check is the same as for the form.
+   */
+  photosNotPossible?: boolean
 }
 
 export interface QuoteIntakeResult {
@@ -326,7 +331,10 @@ export async function createQuoteSubmission(
     .eq('id', input.serviceId)
     .single()
 
-  if (serviceWithMedia?.media_config) {
+  // T-215: a request made on a voice call cannot carry a photo, so the photo minimum is not asked
+  // of it (the first live call's estimate was refused here, silently). The worker already prices a
+  // request that came without the photos its service expects, and says so on the quote.
+  if (serviceWithMedia?.media_config && !input.photosNotPossible) {
     const mediaConfig = serviceWithMedia.media_config as {
       minPhotos?: number
       requiredAngles?: Array<{ id: string; label: string }>

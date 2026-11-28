@@ -28,7 +28,9 @@ Call her yourself from the "{{assistant}}" page. It is the best way to hear what
 3. Talk to her as a customer would. Ask what a job costs, ask for an estimate, ask something she cannot know.
 4. Press "End" when you are done. Her notes arrive by email within a minute, and the call is listed under "Calls".
 
-An estimate she sends on your own call is a test: it does not count towards your plan. Your own calls use your {{assistant.testMinutes}} test minutes a month and never your plan's minutes.
+An estimate she sends on your own call is a test: it does not count towards your plan, and it is emailed to you, at the email you sign in with. Your own calls use your {{assistant.testMinutes}} test minutes a month and never your plan's minutes.
+
+She follows your settings on a test call too. The line under the button says which: with "Prices" set to "No prices" she will not give you a price, and with "Typical prices only" she gives no estimate for your own job.
 
 ## How do I switch her on or off?
 <!-- id: assistant-switch-on; page: /app/assistant -->
@@ -64,6 +66,8 @@ Under "What she does" on the "{{assistant}}" page. Each change is saved as you m
 
 They start as "Full estimates", with the other three switched on.
 
+Each call keeps the settings it was made with. Press a call under "Calls" and the line "Her settings on this call" says what they were.
+
 ## How do I change her voice or her opening line?
 <!-- id: assistant-voice-greeting; page: /app/assistant -->
 
@@ -73,6 +77,16 @@ Under "How she sounds" on the "{{assistant}}" page.
 2. Under "Opening line", type one sentence for her to say first, and press "Save". Leave it empty and she opens with "Hello there".
 
 She always says she is {{assistant}}, your AI assistant.
+
+## How do I make her speak more slowly?
+<!-- id: assistant-speaking-pace; page: /app/assistant -->
+
+Under "How she sounds" on the "{{assistant}}" page, choose "Slower" under "Speaking pace". It is saved at once and applies from the next call.
+
+- "Normal" is calm and unhurried, in short sentences. It is what you start with.
+- "Slower" is clearly slower, with a pause after each sentence and before a price or a time. When we measured it, each voice took about a tenth longer to say the same thing.
+
+The voice matters too. Of the five voices, Aoede is the slowest and Charon the fastest, by about a fifth; Kore, Puck and Zephyr are between them. For the slowest she can be, choose Aoede and "Slower".
 
 ## How do I tell her what is urgent?
 <!-- id: assistant-urgent; page: /app/assistant -->
@@ -86,7 +100,9 @@ If a caller describes danger to a person, she tells them to call the emergency n
 ## What are "Questions for you"?
 <!-- id: assistant-questions-for-you; page: /app/assistant#questions -->
 
-Questions callers asked that she could not answer. Answer one once and she uses your answer on every later call.
+Questions callers asked about your business that she could not answer: a policy, a guarantee, how you do the work. Answer one once and she uses your answer on every later call.
+
+A question about a price or about when you can come is never listed here: those are hers to answer, from your price list and your calendar.
 
 1. Open "{{assistant}}" and find "Questions for you".
 2. Type your answer under the question, as she should say it, and press "Save answer".
@@ -110,6 +126,10 @@ Your customer is sent nothing about the call itself. They get the usual email fo
 In "Quotes", like any other request, with a small "Call" mark beside it.
 
 It follows the same approval setting as the service's other estimates: sent straight away, or held until you approve it. She tells the caller which it will be. It counts as one quote on your plan.
+
+A service that asks customers for photos: a caller cannot send a photo on a call, so her estimate goes out without them. Her notes say so, and she tells the caller you may ask for a photo before you confirm it.
+
+If an estimate cannot be sent from a call, she tells the caller so, says someone will call them back, and never says it was sent. Her notes say "It was NOT sent" with the reason, and the call is marked as needing you.
 
 A caller who hangs up before she finished is kept under "Unfinished", with what they had told her.
 

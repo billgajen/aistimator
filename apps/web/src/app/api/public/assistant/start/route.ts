@@ -91,7 +91,9 @@ export async function POST(request: NextRequest) {
     const voice = engine === 'gemini' ? state.voice : (comparisonVoices(resolveComparisonModel('voice_call_openai', process.env).model)?.default ?? '')
 
     const calendar = state.switches.bookings && calendarOpen(ctx.tenantId) ? await loadCalendar(db, ctx.tenantId).catch(() => null) : null
-    const callId = await createCall(db, { tenantId: ctx.tenantId, kind: ctx.kind, placedOn: ctx.placedOn, quoteId: ctx.quoteId, engine, voice, contact: ctx.contact })
+    // T-215: the call keeps how the business had her set as it started (shown on the call's own page)
+    const setup = { prices: state.switches.prices, bookings: state.switches.bookings, canBook: Boolean(calendar?.saved), questions: state.switches.questions, advice: state.switches.advice, pace: state.pace }
+    const callId = await createCall(db, { tenantId: ctx.tenantId, kind: ctx.kind, placedOn: ctx.placedOn, quoteId: ctx.quoteId, engine, voice, contact: ctx.contact, setup })
     const opened = await openCall({
       kind: ctx.kind,
       business,
@@ -113,6 +115,7 @@ export async function POST(request: NextRequest) {
         answers: state.answers,
         quote: ctx.quote,
         real: true,
+        pace: state.pace,
       },
       quoteId: ctx.quoteId,
       quoteToken: ctx.quoteToken,

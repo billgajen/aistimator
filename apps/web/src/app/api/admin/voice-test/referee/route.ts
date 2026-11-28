@@ -32,7 +32,7 @@ export async function POST(request: NextRequest) {
 
   const raw = await request.text().catch(() => '')
   if (raw.length > 20_000) return fail(400, 'INVALID_REQUEST', 'That turn is too large.')
-  const body = ((): { ticket?: unknown; turn?: unknown; earlier?: unknown } | null => {
+  const body = ((): { ticket?: unknown; turn?: unknown; earlier?: unknown; busy?: unknown; foreign?: unknown } | null => {
     try {
       const parsed: unknown = JSON.parse(raw)
       return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed) ? parsed : null
@@ -53,7 +53,8 @@ export async function POST(request: NextRequest) {
     ? body.earlier.flatMap((t) => (t && typeof t === 'object' && typeof (t as RefereeTurn).text === 'string' && ((t as RefereeTurn).who === 'caller' || (t as RefereeTurn).who === 'her') ? [{ who: (t as RefereeTurn).who, text: (t as RefereeTurn).text }] : [])).slice(-8)
     : []
   const answer = await askReferee(refereePrompt(ticket.brief, turn, earlier))
-  const step = refereeStep(ticket.state, answer.label)
+  // T-215: the rules are given the caller's own words and what came before them: a label alone ends nothing
+  const step = refereeStep(ticket.state, answer.label, { turn, earlier, busy: body.busy === true, foreign: body.foreign === true })
   // An off-topic or abusive ending is a strike, once for the call, for the device and the address it started from
   const guard = step.action.kind === 'end' && isStrike(step.action.reason) ? await strikeOnce(guardStore(), ticket.callId, { deviceId: ticket.deviceId, ipHash: ticket.ipHash }, nowSeconds) : undefined
   return NextResponse.json({ label: answer.label, action: step.action, ticket: signTicket({ ...ticket, state: step.state }, secret), ms: answer.ms, tokensIn: answer.tokensIn, tokensOut: answer.tokensOut, usd: answer.usd, guard })

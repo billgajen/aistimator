@@ -7,10 +7,10 @@
  */
 import { NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { ASSISTANT, ASSISTANT_PRICE_MODES, resolveVoiceEngine } from '@qolumns/shared'
+import { ASSISTANT, ASSISTANT_PACES, ASSISTANT_PACE_WORDS, ASSISTANT_PRICE_MODES, ASSISTANT_PRICE_WORDS, resolveVoiceEngine, type AssistantPace, type AssistantPriceMode } from '@qolumns/shared'
 import { requireTenant } from '@/lib/auth-tenant'
 import { createAdminClient } from '@/lib/supabase/server'
-import { CALL_COLUMNS_FOR_BUSINESS, OUTCOME_WORDS, abandonedCalls, endCall, type CallRow } from './calls'
+import { CALL_COLUMNS_FOR_BUSINESS, OUTCOME_WORDS, abandonedCalls, endCall, type CallRow, type CallSetupRecord } from './calls'
 import { afterCall } from './notify'
 import { loadAssistant, voicesOffered, type AssistantState } from './settings'
 
@@ -82,6 +82,23 @@ export interface SettingsInput {
   voice?: unknown
   greeting?: unknown
   urgent?: unknown
+  /** T-215 */
+  pace?: unknown
+}
+
+/**
+ * T-215: how she was set for one call, in the words the Assistant page uses. Shown on the call, so
+ * that a call in which she gave no price says "Prices: No prices" itself. Pure.
+ */
+export function setupWords(setup: Partial<CallSetupRecord> | null | undefined): string[] {
+  if (!setup || typeof setup !== 'object') return []
+  const out: string[] = []
+  if (typeof setup.prices === 'string' && setup.prices in ASSISTANT_PRICE_WORDS) out.push(`Prices: ${ASSISTANT_PRICE_WORDS[setup.prices as AssistantPriceMode]}`)
+  if (typeof setup.bookings === 'boolean') out.push(!setup.bookings ? 'Bookings: off' : setup.canBook ? 'Bookings: on' : 'Bookings: on, with no saved availability to book into (she takes the time that suits)')
+  if (setup.questions === false) out.push('Answering questions: off')
+  if (setup.advice === false) out.push('General advice: off')
+  if (typeof setup.pace === 'string' && setup.pace in ASSISTANT_PACE_WORDS) out.push(`Speaking pace: ${ASSISTANT_PACE_WORDS[setup.pace as AssistantPace]}`)
+  return out
 }
 
 /** Check what the Assistant page sends. Only what was sent is changed. Pure. */
@@ -100,6 +117,10 @@ export function checkSettings(input: SettingsInput): { ok: true; row: Record<str
   if (input.prices !== undefined) {
     if (!(ASSISTANT_PRICE_MODES as readonly unknown[]).includes(input.prices)) return { ok: false, message: 'Choose what she does with prices.' }
     row.prices_mode = input.prices
+  }
+  if (input.pace !== undefined) {
+    if (!(ASSISTANT_PACES as readonly unknown[]).includes(input.pace)) return { ok: false, message: 'Choose a speaking pace.' }
+    row.speaking_pace = input.pace
   }
   if (input.voice !== undefined) {
     if (typeof input.voice !== 'string' || !voicesOffered().includes(input.voice)) return { ok: false, message: 'Choose one of the listed voices.' }
@@ -128,6 +149,7 @@ export async function assistantPage(db: Db, state: AssistantState) {
     switches: state.switches,
     voice: state.voice,
     voices: voicesOffered(),
+    pace: state.pace,
     greeting: state.greeting,
     urgent: state.urgent,
     tried: state.tried,

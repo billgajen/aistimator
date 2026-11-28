@@ -26,17 +26,28 @@
  * "The caller's last sound" is heard here, from the loudness of the microphone, because that is
  * the moment a caller starts waiting; the engine's own end-of-speech wait is inside the delay.
  *
+ * T-215, from the first live calls:
+ *   - what is kept of her words is speech only: the engine's way of declining to answer a noise
+ *     ("...", "<!-- Silence -->") never becomes a line of the transcript (turn-rules `spokenText`);
+ *   - the silence check-in is counted from the END of her turn, never while a tool runs, and asks
+ *     one fixed thing;
+ *   - a "goodbye" label ends nothing by itself (referee.ts): the rules may answer `check`, and she
+ *     then asks whether there is anything else, unless she is already saying something;
+ *   - a question she asks again with no answer in between is counted, and she is told, quietly,
+ *     not to ask it a third time.
+ *
  * Browser only. Nothing is stored: the results are in memory until the page is left.
  */
 import type { LiveMinutePrice, LiveModelPrice, ModelPrice } from '@qolumns/shared'
-import { CALL_LIMIT_SECONDS, CONNECTED_NOTE, DEVICE_COOKIE, DEVICE_KEY, INPUT_MIME, INPUT_SAMPLE_RATE, OUTPUT_SAMPLE_RATE, SILENT_NOTE, WRAP_UP_NOTE, WRAP_UP_SECONDS, liveSocketUrl, type Engine } from './config'
+import { CALL_LIMIT_SECONDS, CONNECTED_NOTE, DEVICE_COOKIE, DEVICE_KEY, INPUT_MIME, INPUT_SAMPLE_RATE, OUTPUT_SAMPLE_RATE, SILENT_NOTE, SILENT_SAY, WRAP_UP_NOTE, WRAP_UP_SECONDS, liveSocketUrl, type Engine } from './config'
 import { NO_MINUTES, NO_TOKENS, addUsage, type LiveUsage } from './cost'
 import type { GuardStatus } from './guard'
 import type { EndReason, RefereeLabel } from './guard-config'
 import { systemNote } from './instructions'
-import { ALREADY_STEERED, ALREADY_WARNED, CLOSING_NOTE, CLOSING_SAY, STEER_NOTE, STEER_SAY, WARN_NOTE, WARN_SAY, isFinalGoodbye, wholeSentences, type RefereeAction } from './referee'
+import { ALREADY_STEERED, ALREADY_WARNED, CHECK_NOTE, CHECK_SAY, CLOSING_NOTE, CLOSING_SAY, STEER_NOTE, STEER_SAY, WARN_NOTE, WARN_SAY, isFinalGoodbye, wholeSentences, type RefereeAction } from './referee'
+import { ASKED_AGAIN, hasWords, repeatedQuestion, sameLanguage, silenceDue, spokenText } from './turn-rules'
 import type { CallCard } from './tools'
-import type { CallPrices, CallResults, Ending, ToolRecord } from './results'
+import type { CallPrices, CallResults, Ending, ToolRecord, TranscriptEntry } from './results'
 import type { CallContact } from './session'
 import type { EngineFigures } from './spoken'
 import { VOICE_WORKLETS } from './worklets'
@@ -155,7 +166,7 @@ interface GeminiMessage {
   setupComplete?: unknown
   serverContent?: {
     modelTurn?: { parts?: Array<{ inlineData?: { data?: string } }> }
-    inputTranscription?: { text?: string }
+    inputTranscription?: { text?: string; languageCode?: string }
     outputTranscription?: { text?: string }
     turnComplete?: boolean
     interrupted?: boolean
@@ -217,6 +228,12 @@ export class VoiceCall {
   private cancelled = new Set<string>()
   /** The next words start a new line of the transcript, even from the same speaker (a turn ended, or a tool answered) */
   private newLine = false
+  /** T-215: the line being heard now, as it arrived (`raw`), and its place in the transcript once it holds a word */
+  private line: { who: 'caller' | 'her'; raw: string; entry: TranscriptEntry | null } | null = null
+  /** T-215: how far her lines have been read for a repeated question */
+  private repeatsReadTo = 0
+  /** T-215: when her last tool answered: silence is not counted while one runs, nor from before it ended */
+  private toolEndedAt = 0
   // her tool calls, one at a time: each may hand back a newer session for the next
   private queue: Promise<void> = Promise.resolve()
   private waiting = 0
@@ -225,6 +242,8 @@ export class VoiceCall {
   private remindedAt = 0
   // the referee: the caller's words not yet sent to it, and its calls one at a time (each hands back the next ticket)
   private unjudged = ''
+  /** T-215: every piece of the words not yet judged was heard as another language than the call's (null: nothing waiting) */
+  private unjudgedForeign: boolean | null = null
   private unjudgedSince = 0
   private lastWordAt = 0
   private judging: Promise<void> = Promise.resolve()
@@ -245,7 +264,7 @@ export class VoiceCall {
     this.results = {
       business: '', engine, model: '', voice: '', browser, seconds: 0, status: 'starting', endedBecause: null, endReason: null, ending: null,
       transcript: [], turns: [], tools: [], referee: [], typical: [], delegations: 0, engineErrors: [], tokens: NO_TOKENS, contexts: [], minutes: NO_MINUTES, guard: null,
-      contact: { name: '', email: null, phone: null }, corrected: [], problems: [], cards: [], muted: false,
+      contact: { name: '', email: null, phone: null }, corrected: [], problems: [], cards: [], muted: false, repeats: [], blanks: 0,
     }
   }
 
@@ -403,7 +422,7 @@ export class VoiceCall {
         const pcm = fromBase64(data)
         this.playback?.port.postMessage({ pcm }, [pcm])
       }
-      if (content.inputTranscription?.text) this.said('caller', content.inputTranscription.text)
+      if (content.inputTranscription?.text) this.said('caller', content.inputTranscription.text, content.inputTranscription.languageCode)
       if (content.outputTranscription?.text && !this.closing?.afterTool) this.said('her', content.outputTranscription.text)
       if (content.interrupted) {
         this.playback?.port.postMessage({ flush: true })
@@ -439,7 +458,7 @@ export class VoiceCall {
     this.transport = {
       note: (kind) => {
         // She opens by herself (the session was told the call had connected). The rest are said or kept as context.
-        if (kind === 'silent') speak('Ask, once and briefly, whether the caller is still there.')
+        if (kind === 'silent') speak(SILENT_SAY)
         else if (kind === 'wrap_up') send({ type: 'session.thinking.append', delegation_id: null, content: systemNote(WRAP_UP_NOTE) })
       },
       ask: (_note, say) => speak(say),
@@ -603,19 +622,23 @@ export class VoiceCall {
       this.transport?.remember(`for your notes, so far in this call: ${this.soFar}`)
     }
 
-    // Silence is counted from the caller's last sound, or from the end of what she last said, whichever is later
-    const since = Math.max(this.lastVoiceAt ?? this.startedAt, this.lastTurnAt, this.herPlaying ? at : this.herStoppedAt)
+    // T-215: silence is real silence, counted from the END of what she last said: the caller's last sound or word,
+    // the end of her voice and the end of her last tool all start the count again, and it is never counted while
+    // she is speaking, while a tool runs, or while the caller is muted (turn-rules `silenceDue`)
     if (this.results.muted) {
       // muted on purpose: that is not silence
     } else if (this.askedAt === null) {
-      if (!this.herPlaying && this.waiting === 0 && at - since >= limits.silenceAskSeconds * 1000) {
+      if (silenceDue({ now: at, startedAt: this.startedAt, lastVoiceAt: this.lastVoiceAt, lastWordAt: this.lastWordAt, lastTurnAt: this.lastTurnAt, herStoppedAt: this.herStoppedAt, toolEndedAt: this.toolEndedAt, herPlaying: this.herPlaying, waiting: this.waiting, muted: false }, limits.silenceAskSeconds * 1000)) {
         this.askedAt = at
         this.transport?.note('silent')
       }
     } else if (this.lastVoiceAt !== null && this.lastVoiceAt > this.askedAt) {
       // the caller spoke: there is someone there
       this.askedAt = null
-    } else if (!this.herPlaying && at - Math.max(this.askedAt, this.herStoppedAt) >= limits.silenceEndSeconds * 1000) {
+    } else if (this.lastWordAt > this.askedAt) {
+      // the caller's words arrived, though the page heard no sound loud enough: there is someone there
+      this.askedAt = null
+    } else if (!this.herPlaying && this.waiting === 0 && at - Math.max(this.askedAt, this.herStoppedAt, this.toolEndedAt) >= limits.silenceEndSeconds * 1000) {
       // still nobody: the page ends the call. Silence is not a strike.
       this.endCall('silence', 'silent', true)
     }
@@ -691,19 +714,64 @@ export class VoiceCall {
     // T-212 (A4): if what she has just said is a final goodbye, the call ends, whether or not a tool or a label arrived
     const last = this.results.transcript[this.results.transcript.length - 1]
     if (!this.closing && !this.over && this.waiting === 0 && last?.who === 'her' && isFinalGoodbye(last.text)) this.endCall('her_goodbye', 'finished', false)
+    this.readForRepeats()
   }
 
-  private said(who: 'caller' | 'her', text: string) {
-    const last = this.results.transcript[this.results.transcript.length - 1]
+  /**
+   * T-215: has she just asked again what she had already asked, with no answer in between? It is
+   * counted, and she is told, quietly (it starts no answer), not to ask it again and to wait.
+   */
+  private readForRepeats() {
+    const transcript = this.results.transcript
+    for (let i = Math.max(this.repeatsReadTo, 1); i < transcript.length; i++) {
+      const entry = transcript[i]!
+      if (entry.who !== 'her') continue
+      const before = transcript.slice(0, i)
+      const callerSaid = [...before].reverse().find((e) => e.who === 'caller')?.text ?? ''
+      const again = repeatedQuestion(before, entry.text, ASKED_AGAIN.test(callerSaid))
+      if (!again) continue
+      this.results.repeats = [...(this.results.repeats ?? []), { at: entry.at, text: again }]
+      if (!this.closing && !this.over) this.transport?.remember(`for your notes: you have now asked "${again.replace(/"/g, '')}" more than once. Do not ask it again. Wait for the caller to speak.`)
+    }
+    this.repeatsReadTo = transcript.length
+  }
+
+  /**
+   * A piece of what one side said, as the engine heard it. T-215: a line is kept only once it holds
+   * a word. What is not speech (the engine declining to answer a noise: dots, a marker of silence)
+   * is never a line of the transcript: it is not shown, not saved, not judged, only counted.
+   */
+  private said(who: 'caller' | 'her', piece: string, heardAs?: string) {
     // What she says after a price must be its own line: the price check reads her words by when they began
-    if (last && last.who === who && !(who === 'her' && this.newLine)) last.text += text
-    else this.results.transcript.push({ who, at: this.now(), text })
+    const carriesOn = this.line !== null && this.line.who === who && !(who === 'her' && this.newLine)
+    if (!carriesOn) {
+      this.closeLine()
+      this.line = { who, raw: '', entry: null }
+    }
+    const line = this.line!
+    line.raw += piece
+    const text = who === 'her' ? spokenText(line.raw) : line.raw
+    if (hasWords(text)) {
+      if (line.entry) line.entry.text = text
+      else {
+        line.entry = { who, at: this.now(), text }
+        this.results.transcript.push(line.entry)
+      }
+    }
     if (who === 'her') this.newLine = false
-    else if (this.micOpen) {
+    else if (this.micOpen && hasWords(piece)) {
       if (!this.unjudged) this.unjudgedSince = performance.now()
-      this.unjudged += text
+      this.unjudged += piece
+      const foreign = !sameLanguage(heardAs, this.start?.business.locale ?? 'en')
+      this.unjudgedForeign = this.unjudgedForeign === null ? foreign : this.unjudgedForeign && foreign
       this.lastWordAt = performance.now()
     }
+  }
+
+  /** The line being heard is over. One of hers that never held a word was not speech: counted, and gone. */
+  private closeLine() {
+    if (this.line && this.line.who === 'her' && !this.line.entry && this.line.raw.trim()) this.results.blanks = (this.results.blanks ?? 0) + 1
+    this.line = null
   }
 
   // ---------- the referee ----------
@@ -711,6 +779,7 @@ export class VoiceCall {
   /** Send the caller's latest words to the referee. It runs beside the call: nothing waits for it. */
   private judge(how: 'pause' | 'sentences' | 'all' = 'pause') {
     let said = this.unjudged
+    const foreign = this.unjudgedForeign === true
     if (how === 'sentences') {
       // talking without a pause: only the sentences that have finished; the one being said waits for its end
       const parts = wholeSentences(said)
@@ -718,22 +787,27 @@ export class VoiceCall {
       said = parts.ready
       this.unjudged = parts.rest
       this.unjudgedSince = performance.now()
-    } else this.unjudged = ''
+    } else {
+      this.unjudged = ''
+      this.unjudgedForeign = null
+    }
     const turn = said.replace(/\s+/g, ' ').trim()
     if (!turn || this.closing || this.over) return
     // What came before, for context: the last few lines of the call, without the words being judged
     const earlier = this.results.transcript.slice(-(this.start?.limits.refereeContextTurns ?? 4) - 1, -1).map((e) => ({ who: e.who, text: e.text.trim() }))
-    this.judging = this.judging.then(() => this.judgeOne(turn, earlier))
+    // T-215: the rules are told whether one of her tools is running (a price or a booking is in progress)
+    const busy = this.waiting > 0
+    this.judging = this.judging.then(() => this.judgeOne(turn, earlier, busy, foreign))
   }
 
-  private async judgeOne(turn: string, earlier: Array<{ who: 'caller' | 'her'; text: string }>) {
+  private async judgeOne(turn: string, earlier: Array<{ who: 'caller' | 'her'; text: string }>, busy = false, foreign = false) {
     const began = performance.now()
     const allowed = this.start?.limits.refereeTimeoutMs ?? 2000
     let label: RefereeLabel | null = null
     let action: RefereeAction = { kind: 'none' }
     let usd: number | null = null
     try {
-      const response = await fetch(this.routes.referee, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket: this.ticket, turn, earlier }), signal: AbortSignal.timeout(allowed + 500) })
+      const response = await fetch(this.routes.referee, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket: this.ticket, turn, earlier, busy, foreign }), signal: AbortSignal.timeout(allowed + 500) })
       const json = (await response.json().catch(() => null)) as { label?: RefereeLabel | null; action?: RefereeAction; ticket?: string; usd?: number | null; guard?: { blocked: boolean; blockedUntil: number | null; strikes: number; recorded: boolean } } | null
       if (response.ok && json) {
         // The ticket holds the call's counts: the next turn must carry the newest one
@@ -750,20 +824,26 @@ export class VoiceCall {
     this.results.referee.push({ at: this.now(), turn, label, action: action.kind, ms, usd })
     if (this.over || this.closing) return this.onChange()
     if (action.kind === 'end') this.endCall('referee', action.reason, true)
-    else if (action.kind === 'warn' || action.kind === 'steer') this.prompt(action.kind)
+    else if (action.kind === 'warn' || action.kind === 'steer' || action.kind === 'check') this.prompt(action.kind)
     this.onChange()
   }
 
   /**
-   * The referee asks for a warning or a steer. She is told to give both by herself and usually has
-   * by now, so the page waits a moment for her own words and asks only if they were not it:
-   * otherwise the caller hears the same warning twice.
+   * The referee asks for a warning, a steer, or (T-215) a check that the caller is really finished.
+   * She is told to give the first two by herself and usually has by now, so the page waits a moment
+   * for her own words and asks only if they were not it: otherwise the caller hears it twice. For a
+   * check, anything she has said since is her own answer to the caller, and nothing more is asked.
    */
-  private prompt(kind: 'warn' | 'steer') {
+  private prompt(kind: 'warn' | 'steer' | 'check') {
     const since = this.results.transcript.length
     this.timers.push(
       setTimeout(() => {
         if (this.closing || this.over) return
+        if (kind === 'check') {
+          const spokeSince = this.results.transcript.slice(since).some((e) => e.who === 'her')
+          if (spokeSince || this.herPlaying || this.turnOpen || this.waiting > 0) return
+          return this.transport?.ask(CHECK_NOTE, CHECK_SAY)
+        }
         const hers = this.results.transcript.slice(Math.max(0, since - 1)).filter((e) => e.who === 'her').map((e) => e.text).join(' ')
         if ((kind === 'warn' ? ALREADY_WARNED : ALREADY_STEERED).test(hers)) return
         this.transport?.ask(kind === 'warn' ? WARN_NOTE : STEER_NOTE, kind === 'warn' ? WARN_SAY : STEER_SAY)
@@ -823,6 +903,7 @@ export class VoiceCall {
     } else this.waitedFor.push(call.name)
     this.newLine = true
     this.waiting -= 1
+    this.toolEndedAt = performance.now()
     if (call.id && this.cancelled.has(call.id)) this.problem(`${call.name} was cancelled by the engine before its answer was sent`)
     else this.transport?.answer(call, record.response, this.waiting > 0)
     // Her own end_call is a second way to the same ending. Her goodbye came before it.
@@ -876,6 +957,7 @@ export class VoiceCall {
     this.micOpen = false
     this.voiceNow = false
     this.unjudged = ''
+    this.unjudgedForeign = null
     this.mic?.getAudioTracks().forEach((track) => {
       track.enabled = false
     })
@@ -939,7 +1021,7 @@ export class VoiceCall {
   private report() {
     if (!this.routes.progress || !this.session || this.endReported) return
     this.endReported = true
-    const body = JSON.stringify({ session: this.session, transcript: this.results.transcript, end: { reason: this.results.endReason ?? this.results.ending?.trigger ?? 'ended', seconds: this.results.seconds, tokens: this.results.tokens, minutes: this.results.minutes } })
+    const body = JSON.stringify({ session: this.session, transcript: this.results.transcript, end: { reason: this.results.endReason ?? this.results.ending?.trigger ?? 'ended', seconds: this.results.seconds, tokens: this.results.tokens, minutes: this.results.minutes, quality: { repeats: (this.results.repeats ?? []).length, blanks: this.results.blanks ?? 0, trigger: this.results.ending?.trigger ?? null } } })
     try {
       if (!navigator.sendBeacon?.(this.routes.progress, new Blob([body], { type: 'text/plain' }))) void fetch(this.routes.progress, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body, keepalive: true }).catch(() => undefined)
     } catch {
@@ -961,6 +1043,7 @@ export class VoiceCall {
     this.transport?.close()
     this.mic?.getTracks().forEach((track) => track.stop())
     void this.audio?.close().catch(() => undefined)
+    this.closeLine()
     this.report()
     this.onChange()
   }

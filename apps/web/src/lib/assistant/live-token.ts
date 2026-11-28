@@ -18,8 +18,11 @@
  *   than a short one (each turn is billed for everything still in the context). Her
  *   instructions always stay, and what her tools have answered comes back to her with every
  *   tool answer (tools.ts `callSoFar`), so a price given early is not lost with the old turns;
- * - the caller's speech is transcribed as the business's language, so a mis-heard word does not
- *   come back as another language.
+ * - the caller's speech is transcribed with the business's language as a HINT (Google's reference:
+ *   "hints about the languages present"). It is not a lock: in the first live calls a mis-heard
+ *   answer still came back as French. T-215 holds the language in her instructions and in the
+ *   referee's rules instead, because this model takes no language setting of its own (Google:
+ *   native audio models "automatically choose the appropriate language").
  * This model takes no thinking setting (Google's docs say to leave it out), so none is sent.
  */
 import { liveTokenUrl } from './ai-endpoint'
@@ -29,8 +32,19 @@ import { TOKEN_LIFE_SECONDS, TOKEN_START_SECONDS } from './config'
 export const LIVE_TUNING = {
   /** How long a silence ends the caller's turn. Google's default is about 800 ms and its advice is 500 to 800. */
   silenceDurationMs: 500,
-  /** Sound kept from before speech is detected, so the first word is not clipped */
+  /**
+   * How long speech must last before the engine takes it as the caller starting to speak. (T-211
+   * read this as "sound kept from before speech"; Google's reference says it is the length of
+   * speech needed, and that a lower value means more false starts.)
+   */
   prefixPaddingMs: 120,
+  /**
+   * T-215: how readily a sound is taken as the caller starting to speak. The engine's default is
+   * HIGH. In the first live calls, sounds that were not speech (a click, her own voice from the
+   * loudspeaker) started turns of hers: "I am waiting for your response", a blank turn, a repeated
+   * question. LOW is Google's setting for that. If a quiet caller is ever missed, this is the line.
+   */
+  startOfSpeechSensitivity: 'START_SENSITIVITY_LOW',
   /** How much conversation, beyond her instructions and tools, starts a trim… */
   historyTriggerTokens: 3_000,
   /** …and how much conversation is kept after it (about the last minute of a call) */
@@ -66,7 +80,7 @@ export function lockedSetup(setup: LiveSetup) {
     systemInstruction: { parts: [{ text: setup.instruction }] },
     // (a session with no tools at all, the voice preview, is sent none)
     ...(setup.tools.length > 0 && { tools: [{ functionDeclarations: setup.tools }] }),
-    realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: LIVE_TUNING.silenceDurationMs, prefixPaddingMs: LIVE_TUNING.prefixPaddingMs } },
+    realtimeInputConfig: { automaticActivityDetection: { startOfSpeechSensitivity: LIVE_TUNING.startOfSpeechSensitivity, silenceDurationMs: LIVE_TUNING.silenceDurationMs, prefixPaddingMs: LIVE_TUNING.prefixPaddingMs } },
     contextWindowCompression: slidingWindow(setup),
     // Both sides of the call as text, for the page's transcript and its price check
     inputAudioTranscription: { languageCodes: [setup.language] },

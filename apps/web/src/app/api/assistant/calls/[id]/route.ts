@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { CALL_COLUMNS_FOR_BUSINESS, OUTCOME_WORDS, type CallRow } from '@/lib/assistant/calls'
 import { whenLine } from '@/lib/assistant/notify'
-import { assistantFor, assistantNotFound, portalCall } from '@/lib/assistant/portal'
+import { assistantFor, assistantNotFound, portalCall, setupWords } from '@/lib/assistant/portal'
 import { businessTimeZone } from '@/lib/won'
 import { getRegion } from '@qolumns/shared'
 
@@ -10,7 +10,9 @@ export const dynamic = 'force-dynamic'
 /**
  * GET /api/assistant/calls/:id
  * T-214: one of the business's calls: its notes, what her tools did, and the transcript. Never
- * what it cost us (those columns are not read). Another business's call is not found.
+ * what it cost us. Another business's call is not found.
+ * T-215: and how she was set for that call, in words. That is kept beside the cost (a column a
+ * business cannot read), so it is read here by the server and only its `setup` part is passed on.
  */
 export async function GET(_request: Request, { params }: { params: { id: string } }) {
   const mine = await assistantFor()
@@ -18,6 +20,8 @@ export async function GET(_request: Request, { params }: { params: { id: string 
   const { data } = await mine.db.from('assistant_calls').select(CALL_COLUMNS_FOR_BUSINESS).eq('id', params.id).eq('tenant_id', mine.tenantId).maybeSingle()
   const row = data as unknown as CallRow | null
   if (!row) return assistantNotFound()
+  const { data: kept } = await mine.db.from('assistant_calls').select('cost_json').eq('id', params.id).eq('tenant_id', mine.tenantId).maybeSingle()
+  const setup = setupWords((kept as { cost_json?: { setup?: Record<string, unknown> } | null } | null)?.cost_json?.setup)
   const { data: tenant } = await mine.db.from('tenants').select('region, time_zone').eq('id', mine.tenantId).maybeSingle()
   const region = getRegion((tenant as { region?: string } | null)?.region)
   return NextResponse.json({
@@ -29,5 +33,6 @@ export async function GET(_request: Request, { params }: { params: { id: string 
     events: row.events_json ?? [],
     transcript: row.transcript_json ?? [],
     placedOn: row.placed_on,
+    setup,
   })
 }

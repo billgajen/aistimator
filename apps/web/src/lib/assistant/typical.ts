@@ -14,7 +14,7 @@
  */
 import type { ExpectedSignalConfig, WidgetField } from '@qolumns/shared'
 import type { WorkerPreview } from '@/lib/pricing-preview'
-import type { VoiceService } from './business'
+import { neededForAnEstimate, type VoiceService } from './business'
 
 type Answer = { fieldId: string; value: string | number | boolean | string[] }
 
@@ -40,7 +40,7 @@ export function typicalPlan(service: Pick<VoiceService, 'fields' | 'row'>): Typi
   const signals = (service.row.expected_signals as ExpectedSignalConfig[] | null) ?? []
   const plan: TypicalPlan = { fixed: [], choices: [] }
   for (const field of service.fields) {
-    if (!field.required) continue
+    if (!neededForAnEstimate(field)) continue
     const options = field.options ?? []
     if (field.type === 'number') plan.fixed.push({ fieldId: field.fieldId, value: minimumOf(field, signals) })
     else if (field.type === 'boolean') plan.choices.push({ field, options: [{ fieldId: field.fieldId, value: false }, { fieldId: field.fieldId, value: true }] })
@@ -123,5 +123,5 @@ export async function typicalPrice(service: VoiceService, price: (answers: Answe
   // A line the engine could not size is priced from the customer's photos: there is no honest "typical" for it
   if (priced.unmeasured.length > 0) return { ok: false, why: 'needs_photos' }
   if (!(priced.total > 0)) return { ok: false, why: 'no_price' }
-  return { ok: true, priced, answers, basis: basisOf(service.fields, answers), dependsOn: service.fields.filter((f) => f.required).map((f) => f.label.replace(/[?:]\s*$/, '')) }
+  return { ok: true, priced, answers, basis: basisOf(service.fields, answers), dependsOn: service.fields.filter((f) => neededForAnEstimate(f)).map((f) => f.label.replace(/[?:]\s*$/, '')) }
 }

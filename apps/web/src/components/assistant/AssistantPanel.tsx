@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
-import { ASSISTANT_NAME, minutesLine, type AssistantPriceMode, type AssistantSwitches, type MinutesState } from '@qolumns/shared'
+import { ASSISTANT_NAME, ASSISTANT_PACE_WORDS, ASSISTANT_PRICE_WORDS, minutesLine, type AssistantPace, type AssistantPriceMode, type AssistantSwitches, type MinutesState } from '@qolumns/shared'
 import { playVoicePreview } from '@/lib/assistant/preview-client'
 import type { PortalCall } from '@/lib/assistant/portal'
 import type { CallNotesDoc } from '@/lib/assistant/notes'
@@ -29,6 +29,8 @@ interface Page {
   switches: AssistantSwitches
   voice: string
   voices: string[]
+  /** T-215: how fast she speaks */
+  pace: AssistantPace
   greeting: string | null
   urgent: string | null
   tried: boolean
@@ -46,6 +48,8 @@ interface CallDetail extends PortalCall {
   notes: CallNotesDoc | null
   events: Array<{ kind: string; text: string }>
   transcript: Array<{ who: 'caller' | 'her'; text: string }>
+  /** T-215: how she was set when this call started, in words */
+  setup?: string[]
 }
 
 const card = 'rounded-2xl bg-white p-5 shadow-warm-md sm:p-6'
@@ -54,11 +58,24 @@ const field = 'w-full min-h-[44px] rounded-lg border border-field bg-white px-3 
 const quiet = 'inline-flex min-h-[44px] items-center justify-center rounded-lg border border-field bg-white px-4 text-sm font-semibold text-text-primary transition-colors hover:bg-surface disabled:opacity-50'
 const main = 'inline-flex min-h-[44px] items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-white transition-colors hover:bg-primary-hover disabled:opacity-50'
 
-const PRICE_CHOICES: Array<{ value: AssistantPriceMode; label: string; note: string }> = [
-  { value: 'full', label: 'Full estimates', note: 'She asks your questions and gives an estimate from your price list.' },
-  { value: 'typical', label: 'Typical prices only', note: 'She says what a job normally costs. For a proper estimate she takes the details for you.' },
-  { value: 'off', label: 'No prices', note: 'She never says a price. She takes the details for you.' },
+const PRICE_CHOICES: Array<{ value: AssistantPriceMode; note: string }> = [
+  { value: 'full', note: 'She asks your questions and gives an estimate from your price list.' },
+  { value: 'typical', note: 'She says what a job normally costs. For a proper estimate she takes the details for you.' },
+  { value: 'off', note: 'She never says a price. She takes the details for you.' },
 ]
+
+// T-215: how fast she speaks. Normal is already calm; slower is for callers who want more time.
+const PACE_CHOICES: Array<{ value: AssistantPace; note: string }> = [
+  { value: 'normal', note: 'Calm and unhurried, in short sentences.' },
+  { value: 'slower', note: 'Clearly slower, with a pause after each sentence and before a price or a time.' },
+]
+
+/** What a price setting means for a call, in one clause: said beside the test call so that nobody is surprised by it */
+const PRICE_MEANS: Record<AssistantPriceMode, string> = {
+  full: 'she gives estimates from your price list',
+  typical: 'she gives typical prices only, and no estimate for a caller\'s own job',
+  off: 'she will not say any price',
+}
 
 function Bar({ state, label }: { state: MinutesState; label: string }) {
   const percent = Math.round(state.share * 100)
@@ -201,7 +218,11 @@ export function AssistantPanel({ businessName }: { businessName: string }) {
         <div className="mt-4">
           <AssistantCall place={{ type: 'owner' }} businessName={businessName} engine={page.engine} available={page.testMinutes.left} onEnded={() => setTimeout(load, 4000)} />
         </div>
-        <p className="mt-3 text-xs text-text-muted" data-testid="test-minutes">{page.testMinutes.usedMinutes} of {page.testMinutes.limitMinutes} test minutes used this month.</p>
+        {/* T-215: a test call follows the settings below. Said here, because a call made with "No prices" looks like a fault. */}
+        <p className="mt-3 text-sm text-text-secondary" data-testid="test-call-settings">
+          She follows your settings below on this call. Prices: <span className="font-semibold text-text-primary">{ASSISTANT_PRICE_WORDS[page.switches.prices]}</span>, so {PRICE_MEANS[page.switches.prices]}. Speaking pace: <span className="font-semibold text-text-primary">{ASSISTANT_PACE_WORDS[page.pace]}</span>.
+        </p>
+        <p className="mt-2 text-xs text-text-muted" data-testid="test-minutes">{page.testMinutes.usedMinutes} of {page.testMinutes.limitMinutes} test minutes used this month.</p>
       </section>
 
       {/* 3. what she does */}
@@ -213,7 +234,7 @@ export function AssistantPanel({ businessName }: { businessName: string }) {
             {PRICE_CHOICES.map((choice) => (
               <label key={choice.value} className="flex cursor-pointer gap-2.5 rounded-xl border border-field bg-white p-3 has-[:checked]:border-primary has-[:checked]:bg-mint">
                 <input type="radio" name="as-prices" checked={page.switches.prices === choice.value} onChange={() => save({ prices: choice.value }, 'Saved.')} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-primary)]" />
-                <span className="min-w-0 text-sm"><span className="block font-semibold text-text-primary">{choice.label}</span><span className="block text-xs text-text-secondary">{choice.note}</span></span>
+                <span className="min-w-0 text-sm"><span className="block font-semibold text-text-primary">{ASSISTANT_PRICE_WORDS[choice.value]}</span><span className="block text-xs text-text-secondary">{choice.note}</span></span>
               </label>
             ))}
           </div>
@@ -260,6 +281,19 @@ export function AssistantPanel({ businessName }: { businessName: string }) {
               </li>
             ))}
           </ul>
+        </fieldset>
+        {/* T-215: speaking pace */}
+        <fieldset className="mt-5">
+          <legend className="text-sm font-semibold text-text-primary">Speaking pace</legend>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2" data-testid="pace-choices">
+            {PACE_CHOICES.map((choice) => (
+              <label key={choice.value} className="flex cursor-pointer gap-2.5 rounded-xl border border-field bg-white p-3 has-[:checked]:border-primary has-[:checked]:bg-mint">
+                <input type="radio" name="as-pace" checked={page.pace === choice.value} onChange={() => save({ pace: choice.value }, 'Saved.')} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-primary)]" />
+                <span className="min-w-0 text-sm"><span className="block font-semibold text-text-primary">{ASSISTANT_PACE_WORDS[choice.value]}</span><span className="block text-xs text-text-secondary">{choice.note}</span></span>
+              </label>
+            ))}
+          </div>
+          <p className="mt-1 text-xs text-text-muted">It applies from the next call. Voices differ a little in speed too: use &quot;Hear it&quot; to compare them.</p>
         </fieldset>
         <div className="mt-5">
           <label htmlFor="as-greeting" className="block text-sm font-semibold text-text-primary">Opening line <span className="font-normal text-text-muted">(optional, one sentence)</span></label>
@@ -382,6 +416,8 @@ function CallNotes({ detail }: { detail: CallDetail }) {
   return (
     <div className="border-t border-border bg-background px-4 py-4" data-testid="call-detail">
       <p className="text-xs text-text-muted">{detail.when}{detail.contact?.phone ? ` · ${detail.contact.phone}` : ''}{detail.contact?.email ? ` · ${detail.contact.email}` : ''}</p>
+      {/* T-215: how she was set when this call started: why she did or did not give a price is answered here */}
+      {detail.setup && detail.setup.length > 0 && <p className="mt-1 text-xs text-text-muted" data-testid="call-setup">Her settings on this call: {detail.setup.join(' · ')}</p>}
       {notes ? (
         <>
           <div className="mt-3 rounded-xl bg-mint px-4 py-3">

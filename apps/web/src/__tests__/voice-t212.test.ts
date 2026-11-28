@@ -8,6 +8,7 @@
  * A call that ends on time in a real browser, with the caller talking throughout, is
  * scripts/hardcore-test/verify-t212.mts.
  */
+import { silenceDue } from '@/lib/assistant/turn-rules'
 import { describe, expect, it, vi } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -42,11 +43,15 @@ const CLIENT = `${VOICE_DIR}/call-client.ts`
 const code = (path: string) => read(path).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1')
 const SECRET = 'a-server-only-value'
 
+// T-215: the rules are given the caller's own words too. These are a clear goodbye with nothing open, so a
+// "goodbye" label ends the call here as it did in T-212 (the new rule has its own tests in assistant-t215).
+const SAID = { turn: 'Thanks, that is all. Bye.', earlier: [] }
+
 /** Run a call's labels through the rules, and answer what each did */
 function run(labels: Array<RefereeLabel | null>, from: RefereeState = NO_REFEREE_STATE) {
   let state = from
   const actions = labels.map((label) => {
-    const step = refereeStep(state, label)
+    const step = refereeStep(state, label, SAID)
     state = step.state
     return step.action.kind === 'end' ? `end:${step.action.reason}` : step.action.kind
   })
@@ -119,7 +124,7 @@ describe('T-212 A2: the referee\'s rules', () => {
 describe('T-212 A1: a referee that fails leaves the call running', () => {
   it('no label changes nothing: the state is as it was and nothing happens', () => {
     const earned: RefereeState = { abusive: 1, offTopic: 2 }
-    expect(refereeStep(earned, null)).toEqual({ state: earned, action: { kind: 'none' } })
+    expect(refereeStep(earned, null, SAID)).toEqual({ state: earned, action: { kind: 'none' } })
     expect(run([null, null, null], earned).actions).toEqual(['none', 'none', 'none'])
   })
 
@@ -145,7 +150,7 @@ describe('T-212 A1: a referee that fails leaves the call running', () => {
   it('the page uses no late label and does nothing without one; the referee never holds up her reply', () => {
     const client = code(CLIENT)
     // the label is asked for beside the call: nothing awaits it
-    expect(client).toContain('this.judging = this.judging.then(() => this.judgeOne(turn, earlier))')
+    expect(client).toContain('this.judging = this.judging.then(() => this.judgeOne(turn, earlier, busy, foreign))')
     expect(client).not.toMatch(/await this\.judg/)
     expect(client).toContain("signal: AbortSignal.timeout(allowed + 500)")
     // a failure is caught, recorded as no label, and acted on as nothing
@@ -200,7 +205,7 @@ describe('T-212 A1: a referee that fails leaves the call running', () => {
     // the route reads the ticket, steps the rules, and signs the next one
     const route = code(REFEREE_ROUTE)
     expect(route).toContain('const ticket = readTicket(body.ticket, secret, { adminId: admin.userId, nowSeconds })')
-    expect(route).toContain('const step = refereeStep(ticket.state, answer.label)')
+    expect(route).toContain('const step = refereeStep(ticket.state, answer.label, { turn, earlier,')
     expect(route).toContain('ticket: signTicket({ ...ticket, state: step.state }, secret)')
     expect(route).not.toMatch(/console\.|\.(insert|upsert|rpc)\(/)
   })
@@ -305,19 +310,23 @@ describe('T-212 A5: silence', () => {
     expect(VOICE_GUARD.strikeReasons).not.toContain('silent')
     const client = code(CLIENT)
     const tick = client.slice(client.indexOf('private tick()'), client.indexOf('private herSound('))
-    expect(tick).toContain('if (!this.herPlaying && this.waiting === 0 && at - since >= limits.silenceAskSeconds * 1000) {')
+    // T-215: when she asks is one pure rule (turn-rules `silenceDue`, tested in assistant-t215): real silence from the END of her turn
+    expect(tick).toMatch(/if \(silenceDue\(\{[^}]*herPlaying: this\.herPlaying, waiting: this\.waiting[^}]*\}, limits\.silenceAskSeconds \* 1000\)\) \{/)
     expect(tick).toContain("this.transport?.note('silent')")
-    expect(tick).toContain('} else if (!this.herPlaying && at - Math.max(this.askedAt, this.herStoppedAt) >= limits.silenceEndSeconds * 1000) {')
+    expect(tick).toContain('} else if (!this.herPlaying && this.waiting === 0 && at - Math.max(this.askedAt, this.herStoppedAt, this.toolEndedAt) >= limits.silenceEndSeconds * 1000) {')
     // the caller speaking again puts the check-in back to nothing
     expect(tick).toMatch(/else if \(this\.lastVoiceAt !== null && this\.lastVoiceAt > this\.askedAt\) \{\s*this\.askedAt = null/)
     // silence is counted from the later of the caller's last sound and the end of what she last said: not while she is speaking
-    expect(tick).toContain('const since = Math.max(this.lastVoiceAt ?? this.startedAt, this.lastTurnAt, this.herPlaying ? at : this.herStoppedAt)')
+    const quiet = { now: 20_000, startedAt: 0, lastVoiceAt: 4_000, lastWordAt: 4_500, lastTurnAt: 5_000, herStoppedAt: 9_000, toolEndedAt: 0, herPlaying: false, waiting: 0, muted: false }
+    expect(silenceDue(quiet, 10_000)).toBe(true)
+    expect(silenceDue({ ...quiet, now: 18_900 }, 10_000)).toBe(false)
+    expect(silenceDue({ ...quiet, herPlaying: true }, 10_000)).toBe(false)
   })
 
   it('after a job is done she asks once whether there is anything else, and the same timers then apply', () => {
     const text = buildInstruction(business(), setup())
     expect(text).toContain('After a visit is booked, an estimate emailed or a request passed on, ask once whether there is anything else.')
-    expect(text).toContain('A system note that the caller has been silent: ask, once and briefly, whether they are still there.')
+    expect(text).toContain('A system note that the caller has been silent: ask "Are you still there?", once, in those words or very close to them.')
   })
 })
 
@@ -399,7 +408,8 @@ describe('T-212 C: how she talks', () => {
 
   it('C6, C7, C8: she offers once to email an estimate; someone will call back, never "connect"; one line before tools, even two of them', () => {
     for (const told of [text, voice]) {
-      expect(told).toContain("After giving an estimate, offer once to email it, and only once in the call. Send it only after the caller says yes, then say you've emailed it. Never say that you can't send things.")
+      // T-215: she says it is on its way only when the answer says it was sent
+      expect(told).toContain('After giving an estimate, offer once to email it, and only once in the call. Send it only after the caller says yes. Then tell them what the answer says happened: say it is on its way only when the answer says it was sent.')
       expect(told).toContain('say "I\'ll ask someone to call you back." Never say you will connect them, put them through, or that it will happen right away.')
     }
     expect(text).toContain('say ONE short natural line first, such as "One moment, let me check", in different words each time. Then call the tool at once, in the same turn, and give the answer. Never a second "one moment" line: two tools in one turn still get one line in total.')

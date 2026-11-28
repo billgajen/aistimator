@@ -12,6 +12,11 @@
 // engine. It prints: the delay before she answers each line, what her tools did, the request made,
 // the booking, the notes email, and what the call cost us.
 //
+// T-215: with CALL_NEEDS_PHOTO=1 the service is set to ask for a photo once the caller's estimate
+// exists (the form itself refuses a request without one), as the owner's own service does: the
+// estimate she sends on the call must still go. It is put back as the script ends. It also prints
+// what the page counted of her manner (questions repeated, turns that were not speech).
+//
 //   CALLER_DIR=/path/to/wavs PLAYWRIGHT_DIR=$PWD/.checks/browser npx tsx scripts/hardcore-test/real-call-t214.mts
 import nodeHttp from 'node:http'
 import { readFileSync } from 'node:fs'
@@ -19,7 +24,7 @@ import path from 'node:path'
 import { h } from './t201/harness.mts'
 import { ASSISTANT_NAME } from '../../packages/shared/src/assistant'
 
-const { app, rows } = h
+const { app, rows, patch } = h
 const TENANT = 'tnt_t214assistantopen00000a'
 const dir = process.env.CALLER_DIR
 if (!dir) throw new Error('CALLER_DIR is not set')
@@ -46,6 +51,9 @@ const service = (await rows('services', `tenant_id=eq.${TENANT}&name=eq.Exterior
 if (!site || !service) throw new Error('the business is not set up: run verify-t214.mts first')
 const q = await h.submit(site.tenant_key, service.id, 'Jordan Avery')
 await h.waitForQuote(q.id, (r) => ['sent', 'viewed'].includes(String(r.status)))
+const needsPhoto = process.env.CALL_NEEDS_PHOTO === '1'
+const media = ((await rows('services', `id=eq.${service.id}&select=media_config`))[0] as { media_config: Record<string, unknown> }).media_config
+if (needsPhoto) await patch('services', `id=eq.${service.id}`, { media_config: { ...media, minPhotos: 1 } })
 const before = { quotes: (await rows('quotes', `tenant_id=eq.${TENANT}&select=id`)).length, bookings: (await rows('bookings', `tenant_id=eq.${TENANT}&select=id`)).length }
 
 const { browserDeps } = await import('./browser.mjs')
@@ -152,7 +160,9 @@ const call = await (async () => {
 })()
 const cost = call?.cost_json as { usd?: number; perMinuteUsd?: number } | null
 console.log('the call:', JSON.stringify({ status: call?.status, engine: call?.engine, model: call?.model, voice: call?.voice, seconds: call?.seconds, billed: call?.billed_seconds, reason: call?.end_reason, outcome: call?.outcome, needsAction: call?.needs_action }))
+if (needsPhoto) await patch('services', `id=eq.${service.id}`, { media_config: media })
 console.log('what it cost us:', JSON.stringify(cost))
+console.log('her manner, as the page counted it:', JSON.stringify((call?.cost_json as { quality?: unknown } | null)?.quality), '| how she was set:', JSON.stringify((call?.cost_json as { setup?: unknown } | null)?.setup))
 if (typeof cost?.usd === 'number' && Number(call?.seconds) > 0) console.log(`  = $${cost.usd.toFixed(4)} for ${String(call?.seconds)} s, $${((cost.usd / Number(call?.seconds)) * 60).toFixed(4)} a minute`)
 console.log('events:', JSON.stringify((call?.events_json as Array<{ kind: string; text: string }>)?.map((e) => `${e.kind}: ${e.text}`)))
 const quotes = (await rows('quotes', `tenant_id=eq.${TENANT}&select=id,status,review_hold,pricing_json,quote_request_id&order=created_at`)) as Array<Record<string, unknown>>

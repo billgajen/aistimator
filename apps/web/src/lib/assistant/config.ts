@@ -22,7 +22,9 @@ export const WRAP_UP_SECONDS = 6 * 60
 export const WRAP_UP_NOTE = 'time is short: about two minutes are left on this call.'
 /** What she is told as the call connects, and when the caller has made no sound */
 export const CONNECTED_NOTE = 'the call has connected.'
-export const SILENT_NOTE = 'the caller has been silent for a while.'
+/** T-215: the check-in is one fixed question, never "I am waiting" */
+export const SILENT_SAY = 'Are you still there?'
+export const SILENT_NOTE = `the caller has been silent for a while. Ask "${SILENT_SAY}" and nothing else.`
 
 /** The two voice engines of the test page. The second is offered only when its key is set (AD-102). */
 export const ENGINES = ['gemini', 'openai'] as const

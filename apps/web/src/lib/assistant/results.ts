@@ -59,7 +59,7 @@ export interface RefereeRecord {
   /** Null: the referee failed or was too slow, and the call carried on untouched */
   label: RefereeLabel | null
   /** What the rules made of it */
-  action: 'none' | 'warn' | 'steer' | 'end'
+  action: 'none' | 'warn' | 'steer' | 'end' | 'check'
   /** From the turn being sent to the label arriving, in milliseconds (the page's clock) */
   ms: number
   usd: number | null
@@ -127,6 +127,10 @@ export interface CallResults {
   muted?: boolean
   /** T-214: she is speaking now (the call screen's indicator) */
   speaking?: boolean
+  /** T-215: questions she asked again with no answer in between (she is told not to), and when */
+  repeats?: Array<{ at: number; text: string }>
+  /** T-215: turns of hers that were not speech (dots, a marker of silence): never shown or saved, only counted */
+  blanks?: number
 }
 
 /** What she said from one moment of the call to another */
@@ -346,6 +350,8 @@ export function resultsText(r: CallResults, prices: CallPrices): string {
   out.push(`Words she must not use about a price: ${banned.length === 0 ? 'none said' : banned.join('; ')}`)
   const repeats = repeatedSentences(r.transcript)
   out.push(`Sentences she said more than once: ${repeats.length === 0 ? 'none' : repeats.join('; ')}`)
+  out.push(`Questions she asked again with no answer in between: ${(r.repeats ?? []).length === 0 ? 'none' : (r.repeats ?? []).map((q) => `${clock(q.at)} "${q.text}"`).join('; ')}`)
+  out.push(`Turns of hers that were not speech (kept out of the transcript): ${r.blanks ?? 0}`)
 
   out.push('', '5. WHAT SHE RECORDED')
   const team = forTheTeam(r.transcript)

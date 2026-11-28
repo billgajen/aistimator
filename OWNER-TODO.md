@@ -4664,3 +4664,74 @@ ASSISTANT_OPEN=tnt_812592c3a48e37e482f56522,tnt_933df4745c2265d16be0ebb3,tnt_4cb
 - The "Call" mark on a quote (`fromCall` in the quotes list), and the minutes on the plan screen.
 - "Typical job" on a service, "Based in" and the time zone in settings.
 - Until then: the app shows a request she made like any other request, and nothing else of hers.
+
+## T-215 — Assistant fixes from the first live calls
+
+Built and deployed 28 November 2026: migration 54 (one column, her speaking pace) is on production and the web is
+live. The worker was not changed. `ASSISTANT_OPEN` is as you set it.
+
+### 1. Do this first: your test business's address is refused by the email service
+
+- [ ] **Postmark → your server → Suppressions: find the address you sign in with for Harbor Lane Painting (the
+  one made 25 Nov; it is at qolumns.com) and press Reactivate.** Postmark marked it "inactive" after an earlier
+  hard bounce or a block, and has refused every email to it since. That is why no notes email reached you after
+  your three calls on 28 Nov (the server log has the refusal three times), and it is why a test estimate will
+  not reach you either: both go to that address.
+- [ ] Check that the address can receive at all. Email for qolumns.com goes through Cloudflare Email Routing:
+  an address with no rule there bounces, and Postmark will mark it inactive again. Add a rule for it (or a
+  catch-all), or set a "Notification email" you do read in Settings for that business.
+- [ ] I could not do either: there is no Postmark account sign-in on this machine and DNS and routing are yours.
+
+### 2. What to test (as Harbor Lane Painting, once the address is active)
+
+- [ ] **Look under the "Call Oumn" button before you call.** It now says which settings she will follow.
+  Your third call on 28 Nov was made with "Prices" on "No prices" (saved three seconds before it): that is why
+  she would not give a price. For a price, choose "Full estimates" first.
+- [ ] **The call that failed:** ask about interior painting, give two rooms and the ceiling height, and say
+  "yes please" when she offers to email it. She should say you'll get it by email, marked as an estimate you'll
+  confirm, and that you may be asked for a photo. A test estimate should arrive, and be in Quotes with the
+  "Call" mark. (Interior Painting asks for one photo; a call has none, which is what stopped it before.)
+- [ ] **A direct price:** "How much would it cost to paint four rooms?" She should ask only what is still
+  missing, then give a figure.
+- [ ] **No estimate wanted:** "I don't need an estimate. When can you do it?" She should stop asking about the
+  estimate. Harbor Lane Painting has no availability saved, so she will ask when suits you. Save availability
+  in Calendar and call again: she should offer real times.
+- [ ] **The wrong ending:** answer one of her questions with a mumble, or with "that's all". The call should
+  not end; at most she asks "Is there anything else?". Then say "No, that's all, bye": it should end.
+- [ ] **Silence:** say nothing for ten seconds after she finishes. She should say "Are you still there?" and
+  nothing like "I am waiting for your response".
+- [ ] **Noise:** tap the desk or cough near the microphone, and use the loudspeaker rather than headphones. She
+  should not answer the noise, repeat her question, or start a line by herself. This is the one I could least
+  test here: my caller was a recording. If she now misses the start of what you say, tell me: it is one setting.
+- [ ] **Pace:** under "How she sounds", choose "Slower" and call again. For the slowest she can be, choose the
+  voice Aoede as well (measured: Aoede is the slowest of the five, Charon the fastest).
+- [ ] **After each call, open it under "Calls":** "Her settings on this call" says how she was set, and the
+  transcript should hold no "..." and no "<!-- Silence -->".
+
+### 3. What was wrong, in one line each
+
+1. Estimate not sent: Interior Painting asks for a photo, a call has none, and the request was refused without a word. Fixed, and a failed send is now said plainly to the caller and to you.
+2. Refused to price: "Prices" was set to "No prices" for that call. Not a fault; the page and each call now say the setting.
+3. Follows the caller: she is told to drop the estimate when it is not wanted and to go to times.
+4. Wrong ending: a mis-heard "C'est tout." was labelled a goodbye and one label ended the call. A goodbye now needs clear words and nothing open.
+5. Language: this engine takes no language setting; it is held in her instructions and the referee's rules.
+6. "..." and "<!-- Silence -->": the engine's way of declining to answer a noise. Never saved, shown or counted as a turn now.
+7. "I am waiting for your response": the engine started a turn on a noise. Its sensitivity is lowered; the check-in is one fixed question.
+8. Repeats: counted, and she is told quietly not to ask again.
+9. Pace: calm by default, and a "Slower" setting.
+10. Notes: a question about a price or a time is never a "Question for you".
+
+### Not proven here
+
+- **Your microphone and loudspeaker** with the lower noise sensitivity (section 2, "Noise").
+- **An estimate email in your inbox from a test call:** refused by Postmark until step 1 is done.
+- **OpenAI's engine:** still never run.
+- **How often the live model still slips** (a marker, a repeat): when it does, it is cleaned and counted.
+
+### Later (not built)
+
+- A notes email that the email service refuses is not tried again, and the call does not say so on its page.
+  Worth a small ticket: mark the call "notes not delivered" and show it.
+- A caller cannot send a photo during a call. For a service that needs one, the estimate goes without and you
+  ask afterwards.
+

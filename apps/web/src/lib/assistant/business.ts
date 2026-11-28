@@ -118,8 +118,32 @@ export function typicalJobOf(stored: unknown, fields: readonly WidgetField[]): V
   return out.length > 0 ? out : null
 }
 
+/**
+ * T-215: a question she must have an answer to before an estimate: one the form marks required, OR
+ * one it marks as needed for the price. The request pipeline refuses a request missing either, so
+ * an estimate she gave without one could never be sent.
+ */
+export const neededForAnEstimate = (f: Pick<WidgetField, 'required'> & { criticalForPricing?: boolean }): boolean => f.required === true || f.criticalForPricing === true
+
+/**
+ * T-215: the questions of one service as the REQUEST PIPELINE counts them (lib/quote-intake.ts): the
+ * business's shared form's questions (those for every service, or for this one) and the service's
+ * own, each once. Before, she was given the service's own form alone, and a required question on
+ * the shared form would have refused every estimate she tried to send.
+ */
+export function fieldsOfService(rows: ReadonlyArray<{ service_id: string | null; config_json: { fields?: WidgetField[] } | null }>, serviceId: string): WidgetField[] {
+  const own = rows.find((c) => c.service_id === serviceId)?.config_json?.fields ?? []
+  const shared = (rows.find((c) => c.service_id === null)?.config_json?.fields ?? []).filter((f) => {
+    const scope = (f as { serviceId?: string | null }).serviceId
+    return !scope || scope === serviceId
+  })
+  const seen = new Set<string>()
+  // the service's own questions first: they are the ones its prices are worked out from
+  return [...own, ...shared].filter((f) => (seen.has(f.fieldId) ? false : (seen.add(f.fieldId), true)))
+}
+
 export const questionsOf = (fields: readonly WidgetField[]): VoiceQuestion[] =>
-  fields.map((f) => ({ id: f.fieldId, question: f.label, type: f.type, required: f.required === true, choices: (f.options ?? []).map((o) => ({ value: String(o.value), label: String(o.label ?? o.value) })), help: f.helpText ?? null }))
+  fields.map((f) => ({ id: f.fieldId, question: f.label, type: f.type, required: neededForAnEstimate(f), choices: (f.options ?? []).map((o) => ({ value: String(o.value), label: String(o.label ?? o.value) })), help: f.helpText ?? null }))
 
 /** One business with its active services, or null when there is no such business */
 export async function loadVoiceBusiness(admin: Admin, tenantId: string): Promise<VoiceBusiness | null> {
@@ -132,12 +156,7 @@ export async function loadVoiceBusiness(admin: Admin, tenantId: string): Promise
   const t = tenant as { id: string; name: string; region?: string | null; currency?: string | null; time_zone?: string | null; service_area_mode?: string | null; service_area_values?: unknown[] | null; default_terms_text?: string | null; contact_requirement?: string | null; based_in?: string | null } | null
   if (!t) return null
   const region = getRegion(t.region)
-  const fieldsFor = (serviceId: string): WidgetField[] => {
-    const rows = (configs ?? []) as Array<{ service_id: string | null; config_json: { fields?: WidgetField[] } | null }>
-    // the service's own form first, then the business's default one: the worker's rule
-    const own = rows.find((c) => c.service_id === serviceId)?.config_json
-    return (own ? own.fields : rows.find((c) => c.service_id === null)?.config_json?.fields) ?? []
-  }
+  const fieldsFor = (serviceId: string): WidgetField[] => fieldsOfService((configs ?? []) as Array<{ service_id: string | null; config_json: { fields?: WidgetField[] } | null }>, serviceId)
   const everywhere = !t.service_area_mode || t.service_area_mode === 'none'
   return {
     id: t.id,

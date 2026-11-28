@@ -6,7 +6,10 @@
  * product's existing paths, never a second way of doing the same thing:
  *   - an estimate is sent by making a real request through `createQuoteSubmission`, the pipeline
  *     the form and the chat widget use, with source "call". It is then priced, counted on the
- *     plan and sent by the business's own approval setting like any request;
+ *     plan and sent by the business's own approval setting like any request. T-215: a call
+ *     carries no photo, so the service's photo minimum is not asked of it (that refusal, hidden,
+ *     is what lost the first live call's estimate); and when the request cannot be made, the
+ *     reason is logged by its code, the business is told what failed, and she says it was NOT sent;
  *   - a visit or a call back is booked through the calendar's one engine (`bookTime`, source
  *     "assistant"), so it can never clash with a time picked on an estimate page. She never books
  *     the job itself: that is booked when the customer accepts the estimate;
@@ -46,6 +49,18 @@ export function readSlotId(id: string): { start: string; end: string } | null {
 }
 
 const oneLine = (text: string, max: number) => text.replace(/\s+/g, ' ').trim().slice(0, max)
+
+/**
+ * T-215: why a request could not be made from a call, in words for the business. The pipeline's
+ * own message is used when it is about the request (a missing answer, the area): it names the
+ * business's own questions and nothing of the caller's. Anything else is a fault on our side.
+ */
+export function refusalWords(code: string | undefined, message: string | undefined): string {
+  if (code === 'VALIDATION_ERROR' && message) return oneLine(message, 200)
+  if (code === 'OUTSIDE_SERVICE_AREA') return 'the job is outside your service area'
+  if (code === 'INVALID_SERVICE' || code === 'SERVICE_NOT_AVAILABLE') return 'the service is not available'
+  return 'a fault on our side'
+}
 
 export interface CallActionsInput {
   db: Db
@@ -102,8 +117,13 @@ export function callActions({ db, business, session, kind }: CallActionsInput): 
 
     async sendEstimate(estimate, contact) {
       const service = business.services.find((s) => s.id === estimate.serviceId)
-      if (!service) return { ok: false, why: 'failed' }
-      if (!contact.name || (!contact.email && !contact.phone)) return { ok: false, why: 'no_contact' }
+      // T-215: whatever stops it, the business is told that an estimate was wanted and did NOT go, and why
+      const notSent = async (why: 'no_contact' | 'failed', reason: string, code: string | null) => {
+        await event(db, tenantId, callId, { kind: 'call_back', text: `Wanted the estimate${service ? ` for ${service.name}` : ''} sent by email. It was NOT sent: it could not be made from the call (${reason}). Please send it yourself and call them back.`, data: { failed: 'send_estimate', code } }, { needs_action: true })
+        return { ok: false as const, why }
+      }
+      if (!service) return notSent('failed', 'the service is not available', 'INVALID_SERVICE')
+      if (!contact.name || (!contact.email && !contact.phone)) return notSent('no_contact', 'there are no contact details for this caller', 'no_contact')
       try {
         // THE pipeline: the same call the request form and the chat widget make. It prices, counts the
         // quote on the plan, and sends by the service's own approval setting.
@@ -117,19 +137,25 @@ export function callActions({ db, business, session, kind }: CallActionsInput): 
           skipServiceMatch: true,
           // the owner trying her makes a test estimate: outside the plan, never counted
           isTest: kind !== 'customer',
+          // a call carries no photo: the service's photo minimum is not asked of it (T-215)
+          photosNotPossible: true,
         })
         const quoteId = (made.json as { quoteId?: string }).quoteId
         if (made.status !== 200 || !quoteId) {
-          await event(db, tenantId, callId, { kind: 'call_back', text: `Wanted the estimate for ${service.name} sent, and it could not be made from the call. Please send it.` }, { needs_action: true })
-          return { ok: false, why: 'failed' }
+          const refused = (made.json as { error?: { code?: string; message?: string } }).error
+          // by its code and the pipeline's own words (the business's question names; nothing of the caller's)
+          console.error(`[Assistant] the estimate request was refused: status ${made.status}, ${refused?.code ?? 'no code'}: ${oneLine(refused?.message ?? '', 160)}`)
+          return await notSent('failed', refusalWords(refused?.code, refused?.message), refused?.code ?? null)
         }
         const mode = reviewModeOf(service.row as { auto_send?: boolean | null; hold_until_approved?: boolean | null })
         const how = (made.json as { status?: string }).status === 'held' || mode === 'hold_until_approved' ? 'held' : mode === 'auto_send' ? 'sent' : 'shown'
-        await event(db, tenantId, callId, { kind: 'estimate_sent', text: service.name, data: { quoteId, how, waitsForApproval: how !== 'sent' } }, { made_quote_id: quoteId, ...(how !== 'sent' && { needs_action: true }) })
-        return { ok: true, how }
+        // T-215: the service asks for photos and a call has none: the business is told, and so is the caller
+        const photosWanted = Number((service.row as { media_config?: { minPhotos?: number } | null }).media_config?.minPhotos ?? 0) > 0
+        await event(db, tenantId, callId, { kind: 'estimate_sent', text: service.name, data: { quoteId, how, waitsForApproval: how !== 'sent', ...(photosWanted && { withoutPhotos: true }) } }, { made_quote_id: quoteId, ...(how !== 'sent' && { needs_action: true }) })
+        return { ok: true, how, photosWanted }
       } catch (error) {
         console.error('[Assistant] sending the estimate failed:', error instanceof Error ? error.name : 'unknown error')
-        return { ok: false, why: 'failed' }
+        return notSent('failed', 'a fault on our side', null)
       }
     },
 

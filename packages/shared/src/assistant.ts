@@ -46,6 +46,15 @@ export type AssistantCallKind = 'customer' | 'owner_test' | 'admin_test'
 export const ASSISTANT_PRICE_MODES = ['off', 'typical', 'full'] as const
 export type AssistantPriceMode = (typeof ASSISTANT_PRICE_MODES)[number]
 
+/** T-215: how fast she speaks. Normal is calm and unhurried already; slower is for a business whose callers want more time. */
+export const ASSISTANT_PACES = ['normal', 'slower'] as const
+export type AssistantPace = (typeof ASSISTANT_PACES)[number]
+export const DEFAULT_ASSISTANT_PACE: AssistantPace = 'normal'
+/** The words of each, as the Assistant page and a call's record say them */
+export const ASSISTANT_PACE_WORDS: Record<AssistantPace, string> = { normal: 'Normal', slower: 'Slower' }
+/** The words of each price setting, the same on the Assistant page and on a call's record */
+export const ASSISTANT_PRICE_WORDS: Record<AssistantPriceMode, string> = { full: 'Full estimates', typical: 'Typical prices only', off: 'No prices' }
+
 /** What a business switches on and off. The defaults are what a business that changed nothing gets. */
 export interface AssistantSwitches {
   prices: AssistantPriceMode

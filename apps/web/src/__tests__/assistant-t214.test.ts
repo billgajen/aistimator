@@ -225,13 +225,14 @@ describe('T-214 the referee', () => {
     expect(refereePrompt(brief, 'I was going to', [])).toContain('answer the one word unsure')
     expect(readRefereeAnswer('unsure')).toBeNull()
     expect(readRefereeAnswer('Unsure.')).toBeNull()
-    expect(refereeStep(NO_REFEREE_STATE, null)).toEqual({ state: NO_REFEREE_STATE, action: { kind: 'none' } })
-    const first = refereeStep(NO_REFEREE_STATE, 'abusive')
+    const said = { turn: 'You are useless.', earlier: [] }
+    expect(refereeStep(NO_REFEREE_STATE, null, said)).toEqual({ state: NO_REFEREE_STATE, action: { kind: 'none' } })
+    const first = refereeStep(NO_REFEREE_STATE, 'abusive', said)
     expect(first.action).toEqual({ kind: 'warn' })
     expect(WARN_NOTE).toContain('one gentle warning')
-    expect(refereeStep(first.state, 'abusive').action).toEqual({ kind: 'end', reason: 'abusive' })
+    expect(refereeStep(first.state, 'abusive', said).action).toEqual({ kind: 'end', reason: 'abusive' })
     // small talk is on topic for her: it never counts towards an ending
-    expect(refereeStep(first.state, 'on_topic').action).toEqual({ kind: 'none' })
+    expect(refereeStep(first.state, 'on_topic', said).action).toEqual({ kind: 'none' })
   })
 
   it('she greets once, never guesses the time of day, checks in on silence at 10 s and ends at 20 s', () => {

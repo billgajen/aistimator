@@ -14,6 +14,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { ASSISTANT, billedSeconds, type AssistantCallKind } from '@qolumns/shared'
 import { CALL_LIMIT_SECONDS } from './config'
 import type { CallContact } from './session'
+import { hasWords, spokenText } from './turn-rules'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the admin client is not typed with the schema
 type Db = SupabaseClient<any, any, any>
@@ -81,15 +82,34 @@ export interface CallRow {
 export const CALL_COLUMNS_FOR_BUSINESS =
   'id, tenant_id, kind, placed_on, quote_id, made_quote_id, booking_id, status, voice, started_at, ended_at, seconds, billed_seconds, end_reason, outcome, needs_action, contact_json, transcript_json, events_json, notes_json, created_at'
 
-/** The page sends its transcript as it goes: kept to a size, and to the two speakers */
+/**
+ * T-215: how the business had her set when a call started. Kept on the call (beside what it cost
+ * us, which a business cannot read) and shown on the call's page in words, so that "why did she
+ * not give a price?" is answered by the call itself.
+ */
+export interface CallSetupRecord {
+  prices: string
+  /** Bookings are switched on, and there is a calendar with saved availability to book into */
+  bookings: boolean
+  canBook: boolean
+  questions: boolean
+  advice: boolean
+  pace: string
+}
+
+/**
+ * The page sends its transcript as it goes: kept to a size, and to the two speakers. T-215: what is
+ * kept is speech. A line of hers that is only a marker of silence or bare dots (the engine's way
+ * of declining to answer a noise) is not a line of the call, whatever a page sends.
+ */
 export function cleanTranscript(raw: unknown): TranscriptLine[] {
   if (!Array.isArray(raw)) return []
   const out: TranscriptLine[] = []
   for (const item of raw.slice(0, 600)) {
     const line = item as Partial<TranscriptLine> | null
     if (!line || (line.who !== 'caller' && line.who !== 'her') || typeof line.text !== 'string') continue
-    const text = line.text.replace(/\s+/g, ' ').trim().slice(0, 2000)
-    if (text) out.push({ who: line.who, at: typeof line.at === 'number' && Number.isFinite(line.at) ? Math.max(0, Math.round(line.at * 10) / 10) : 0, text })
+    const text = (line.who === 'her' ? spokenText(line.text) : line.text).replace(/\s+/g, ' ').trim().slice(0, 2000)
+    if (text && hasWords(text)) out.push({ who: line.who, at: typeof line.at === 'number' && Number.isFinite(line.at) ? Math.max(0, Math.round(line.at * 10) / 10) : 0, text })
   }
   return out
 }
@@ -107,11 +127,11 @@ export function callSeconds(elapsed: number, claimed: unknown, allowance = 15): 
 
 export async function createCall(
   db: Db,
-  call: { tenantId: string; kind: AssistantCallKind | 'call_back_form'; placedOn: PlacedOn; quoteId?: string | null; engine?: string | null; model?: string | null; voice?: string | null; contact?: CallContact | null }
+  call: { tenantId: string; kind: AssistantCallKind | 'call_back_form'; placedOn: PlacedOn; quoteId?: string | null; engine?: string | null; model?: string | null; voice?: string | null; contact?: CallContact | null; setup?: CallSetupRecord | null }
 ): Promise<string> {
   const { data, error } = await db
     .from('assistant_calls')
-    .insert({ tenant_id: call.tenantId, kind: call.kind, placed_on: call.placedOn, quote_id: call.quoteId ?? null, engine: call.engine ?? null, model: call.model ?? null, voice: call.voice ?? null, contact_json: call.contact ?? null })
+    .insert({ tenant_id: call.tenantId, kind: call.kind, placed_on: call.placedOn, quote_id: call.quoteId ?? null, engine: call.engine ?? null, model: call.model ?? null, voice: call.voice ?? null, contact_json: call.contact ?? null, ...(call.setup && { cost_json: { setup: call.setup } }) })
     .select('id')
     .single()
   if (error || !data) throw new Error(`assistant call: ${error?.message ?? 'not made'}`)

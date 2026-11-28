@@ -66,7 +66,12 @@ export async function POST(request: NextRequest) {
     const ended = await endCall(db, session.tenantId, session.callId, { transcript, reason: typeof end.reason === 'string' ? end.reason : null, claimedSeconds: seconds })
     // already ended (a second goodbye, or the daily job got there first): nothing more to do
     if (!ended) return NextResponse.json({ ok: true, ended: false })
-    await db.from('assistant_calls').update({ cost_json: costOf(ended.engine, ended.model, ended.seconds, end) }).eq('id', ended.id).eq('tenant_id', ended.tenant_id)
+    // T-215: beside the cost, the settings the call ran with (written as it started) and what the page counted of
+    // her manner: questions she repeated, turns that were not speech, and what set the ending off. Ours only.
+    const q = (typeof end.quality === 'object' && end.quality !== null ? end.quality : {}) as { repeats?: unknown; blanks?: unknown; trigger?: unknown }
+    const quality = { repeats: count(q.repeats), blanks: count(q.blanks), trigger: typeof q.trigger === 'string' ? q.trigger.slice(0, 40) : null }
+    const setup = (ended.cost_json as { setup?: unknown } | null)?.setup
+    await db.from('assistant_calls').update({ cost_json: { ...costOf(ended.engine, ended.model, ended.seconds, end), quality, ...(setup ? { setup } : {}) } }).eq('id', ended.id).eq('tenant_id', ended.tenant_id)
     await afterCall(db, ended)
     return NextResponse.json({ ok: true, ended: true })
   } catch (error) {

@@ -15,6 +15,193 @@
 
 ## Issues & Resolutions
 
+### 2026-11-28: T-215 — Assistant fixes from the first live calls (AD-106)
+
+**Built 28 Nov 2026.**
+
+Checks: `pnpm check:quick`, 41 of 41 (33 scripts, 2,783 checks) in 4 min 53 s (`verify-t164` passed on its second
+try, alone: its first try missed the tape rule's animation on a page this ticket does not touch); nothing failed,
+so `pnpm check:failed` had nothing to run; then `pnpm check:full`, 58 of 58 (50 scripts, 4,500 checks) in
+41 min 30 s with nothing tried twice, `verify-t214` 245 of 245. Before the quick level the unit suites found one
+thing: the help guide's rule refused "your own address" in the new help text (it is the name of another
+feature), and the sentence was reworded.
+
+Web and one migration (54, one column). No worker change, no pricing or billing code, no new dependency, no
+mobile app change. Closed businesses are untouched: everything here is inside the assistant.
+
+**Where the findings came from.** The owner made three test calls on production on 28 Nov (Harbor Lane Painting,
+21:20, 21:22, 21:24). Read for this ticket, read-only: the three rows of `assistant_calls` (transcripts, what her
+tools did, notes, settings), that business's services, form questions, calendar and assistant settings, and
+Vercel's logs for the half hour (10 runtime lines, 823 request records). No address was printed or kept.
+
+#### The ten findings: cause and fix
+
+**1. Estimate not sent (21:20).** *Cause:* the business's service asks for at least one photo
+(`media_config.minPhotos: 1`). A call carries no photo, so the request pipeline refused the request ("Please
+provide at least 1 photo", 400), and the send path treated any refusal as a quiet "failed": nothing was logged,
+the business was told only "it could not be made from the call", and she was given the words "The team will
+send that over to you". No call could ever have sent an estimate for a service that asks for photos; every
+service in the checks asked for none. Not the test-call path, not a plan or quote limit.
+*Fix:* a call's request is made without the photo minimum (`photosNotPossible`, set only by the call path; every
+other check of the pipeline stays; the form still refuses a request without the photo). The worker already
+prices a request that came without the photos its service expects. The business's notes say the estimate has no
+photos, and she tells the caller a photo may be asked for. When a request cannot be made, for any reason: the
+refusal is logged by its code; the business is told "It was NOT sent" with the reason, as something to act on
+(notes, the calls list, the phone); and she says "I'm sorry, I couldn't send that from this call. I'll ask
+someone to call you back with it." The call does not remember it as sent, so asking again tries again.
+*The same cause, closed in two more places before it was met:* she counted only "required" questions as needed,
+while the pipeline also insists on questions marked as needed for the price, and on the business's shared form's
+questions. She is now given a service's questions as the pipeline counts them (`fieldsOfService`,
+`neededForAnEstimate`).
+
+**2. Refused to price (21:24).** *Cause:* the business's own setting. "Prices" was saved as "No prices" at
+21:24:15, three seconds before that call started (four saves were made between the second call and the third),
+and it is "No prices" now. With that setting the estimate tool is closed to her and she is told to say "the team
+works out a proper estimate and will send it", which is what she said. With Full estimates on (the first call,
+before any setting was saved) she priced at once. The page saves exactly what is pressed; no fault was found in it.
+*Fix:* nothing was wrong with the price path, so the fix is that this can no longer look like a fault. Beside
+the test call's button the page now says which settings she will follow ("Prices: No prices, so she will not say
+any price"). Every call keeps how she was set as it started, and its page says so ("Her settings on this call:
+Prices: No prices · …"). And with Full estimates her instructions now say that a direct question about what
+their job costs is a request for an estimate: keep the answers already given, ask only for what is missing, use
+the engine at once, never "the team will work it out".
+
+**3. Follows the caller (21:24).** *What happened:* she did switch to a time when asked; that business has no
+availability saved, so taking the time that suits was the right path. But nothing in her instructions said to
+drop the estimate, and she had opened with an estimate question for a caller who had asked for none.
+*Fix:* a "FOLLOW THE CALLER" part of her instructions: do what the caller asks for now; no estimate wanted means
+no more estimate questions; "when can you do it?" asks for a time (real free times when she can book, the time
+that suits when she cannot).
+
+**4. A wrong ending (21:22, at 37 s).** *Cause:* the caller's answer to "how many rooms?" was transcribed as
+"C'est tout." The referee labelled it `goodbye` (it means "that is all"), and one label was enough: the page
+ended the call. *Fix:* a `goodbye` label ends nothing by itself. A call ends as finished only when the caller's
+OWN WORDS are a clear goodbye (English words of leaving or of being done) AND nothing is open: she has not just
+asked something, and none of her tools is running. Otherwise the rules answer `check`: if she is not already
+saying something, she is asked to say "Is there anything else?". The referee is told that a reply to her
+question is never a goodbye and that when unsure it must not answer goodbye. Her own final goodbye still ends a
+call, and she is told to say it only after a clear goodbye.
+
+**5. Language.** *Cause:* this model takes no language setting. Google's reference: native audio models
+"automatically choose the appropriate language and don't support explicitly setting the language code", and the
+transcription's `languageCodes` (already sent since T-211) are "hints", not a lock. *Fix:* the language is held
+where it can be: her instructions ("THIS CALL IS IN ENGLISH"; a stray foreign word or phrase is a slip of the
+line; change language only for whole sentences, more than once), the referee's prompt (a foreign phrase is a
+mis-hearing: unsure), and the rules (a short turn the engine reports as another language is acted on by no label).
+
+**6. Blank and marker turns.** *Cause:* the engine's own. This model always has "proactive audio" on (it cannot
+be switched off): it may decline to answer a sound not meant for her, and that comes back as text that is not
+speech. The owner's calls had "..." and "<!-- Silence -->"; a real call made for this ticket had a third form,
+"<no speech>{pause}". Our own line "stay silent" invited it. *Fix:* what is kept of her words is speech only
+(`spokenText`): anything in angle brackets, braces or square brackets, bare dots, and a line that only describes
+silence are never a line of the call, on the page and again on the server whatever a page sends. Such turns are
+counted with the call for us. She is told to produce nothing rather than a marker.
+
+**7. "I am waiting for your response."** *Cause:* not the silence timer. It was said 2.2 s after her own
+question began; the timer cannot fire within ten seconds of her turn starting. The engine started a turn of hers
+on a sound that was not speech (the same calls have "a" and "A" as caller turns). *Fix:* the engine's
+start-of-speech sensitivity is set to low (Google's setting for false starts; one constant). Her instructions:
+noise is never answered, and she never says she is waiting. The check-in itself is now one fixed question, "Are
+you still there?", and its timing is one pure rule (`silenceDue`): ten seconds of real silence from the END of
+her turn, never while she speaks, while a tool runs or while the caller is muted.
+
+**8. Repeats.** *Cause:* a noise turn after her question, which she answered by asking it again. *Fix:* the page
+reads each line of hers for a question she has already asked (`repeatedQuestion`): with nothing real from the
+caller in between, the same question in any words is a repeat; with an answer in between, only the same words
+are; never when the caller asked her to say it again. A repeat is counted with the call, and she is told
+quietly (in her memory, which starts no answer) not to ask it again and to wait. Her instructions say the same.
+
+**9. Pace.** She is always told to speak at a calm, unhurried pace in short sentences. "Speaking pace" on the
+Assistant page: Normal (the default) or Slower, which adds that she speak clearly slower with a pause before a
+figure. *Measured* (three runs a voice, one 42-word passage, 28 Nov): Aoede is the slowest voice (about 182
+words a minute) and Charon the fastest (about 221); Kore, Puck and Zephyr are between and too close to rank.
+"Slower" slowed every voice, by about 13% on average (6% to 19%). The help page says so.
+
+**10. Notes.** *Cause:* the notes model listed every question she did not answer as "could not answer", and
+after a customer's call that list becomes "Questions for you". *Fix:* the model says what each question is
+about; only one about the business itself (a policy, a guarantee, how the work is done) is kept. A question
+about a price or about when is hers to answer and is never listed.
+
+#### AD-106: a label is advice, the caller's own words decide; and what a call needs is what the pipeline needs
+**Decision.** Three rules.
+1. **No single model label ends a customer's call.** The referee's `goodbye` needs the caller's own clear words
+   and a conversation with nothing open. *Why:* one mis-heard phrase ended a call mid-question. Abuse already
+   needed two labels; a goodbye needed one.
+2. **What she asks before an estimate is what the request pipeline will insist on,** and what the pipeline
+   insists on that a call cannot give (a photo) is not asked of a call. *Why:* a price she gives must be one she
+   can send. The two had been written apart, and each difference is a silent failure.
+3. **A failure is said.** To the caller in plain words, to the business with its reason, to us by its code.
+   *Why:* "the team will send it" hid a failure from all three.
+
+**Rejected.** Turning the engine's "decline to answer" off (not possible on this model). A language code for her
+speech (not supported). Sending a failed estimate to a queue to be retried (the business is told instead; it
+owns the customer). Asking the caller to send photos during the call (no path for it on a voice call yet).
+
+**What was built.**
+- `lib/assistant/turn-rules.ts` (new, pure, used by the page and the server): `spokenText`, `silenceDue`,
+  `repeatedQuestion`, `clearGoodbye`, `somethingOpen`, `sameLanguage`.
+- `referee.ts`: `refereeStep` takes the turn's own words and what came before; a `check` action; the prompt's
+  goodbye and language rules. Both referee routes pass them.
+- `call-client.ts`: lines are kept once they hold a word; the check-in by `silenceDue`; `check`; repeats; the
+  language a piece was heard as; the counts sent with the call's end.
+- `instructions.ts`: language, pace, noise, repeats, "FOLLOW THE CALLER", a direct price question, goodbyes, a
+  failed send. `live-token.ts`: low start-of-speech sensitivity.
+- `actions.ts`, `tools.ts`, `quote-intake.ts`: finding 1. `business.ts`: a service's questions as the pipeline
+  counts them. `notes.ts`: finding 10.
+- **Migration 54 (adds only):** `assistant_settings.speaking_pace` ('normal', the default for every row, or
+  'slower'). Why a migration: the pace is a setting each business chooses, and no column of theirs could
+  honestly hold it.
+- A call keeps how she was set (`cost_json.setup`, beside what it cost us, which a business cannot read) and
+  what the page counted of her manner (`cost_json.quality`: repeats, turns that were not speech, what set the
+  ending off). The call's page route passes the settings on in words only.
+- Assistant page: "Speaking pace"; the line beside the test call; "Her settings on this call". Help: a new
+  entry, "How do I make her speak more slowly?", and four changed ones.
+
+**Two real calls for this ticket (local stack, real Chrome, the estimate page at 390 px, a recorded caller,
+Gemini Live with the new settings).**
+- **The owner's lines** (73 s, 5.9 cents a minute): "I don't need an estimate. When can you do it?" got two real
+  free times from the calendar; "How much would it cost for four hundred square feet of wall, and twenty feet of
+  trim?" went straight to the engine (7,347.00); "Yes please, email it" made one request (source `call`, priced
+  7,347.00, sent) although the service was set to ask for a photo, and the end screen said a photo may be asked
+  for; the goodbye ended it. No blank turn, no repeat. She heard every line (median delay 0.93 s).
+- **The awkward cases** (69 s, 5.5 cents a minute): a French phrase in answer to her question was heard as
+  noise; she stayed in English, did not end the call, did not repeat her question, and produced the marker
+  "<no speech>{pause}" (which the first cleaner let through, and the widened one does not). After ten seconds
+  of silence she said exactly "Are you still there?". "No need to email it" was followed by "Is there anything
+  else?", and the real goodbye ended the call.
+
+**Found on production that is not one of the ten.** The notes email failed on all three calls: Postmark refused
+the recipient as "inactive" (an address that has hard-bounced or been suppressed), and each call is still marked
+as notes sent. That business has no notification email set, so its notes go to its owner's sign-in address,
+which is at qolumns.com. The estimate of a test call goes to the same address, so it will not arrive either
+until the address is reactivated in Postmark. In OWNER-TODO. Not changed here: a notes email that fails is still
+not tried again (already listed under T-214).
+
+**Tests.** `assistant-t215.test.ts`: 35 unit tests, one group for each finding (the ticket asked for 2, 3, 4, 5,
+7, 8 and the failure path of 1). `verify-t214.mts` extended from 206 to 245 checks: a service that asks for a
+photo still has its estimate sent from a call (exactly one request; the form still refuses one without a photo);
+an estimate that cannot be made is said to be NOT sent and the business is told why; a direct price question
+gets the engine's price; "c'est tout" and "that's all" in answer to her question end nothing, at the route and
+in a browser; the three markers are never saved; only a question about the business is kept; the pace.
+`real-call-t214.mts` can set the service to ask for a photo and prints the manner counts.
+
+**Constraints.**
+- A new way to end a call goes through `refereeStep` with the turn's words; never act on a label alone.
+- A check the request pipeline makes that a call cannot meet must be named and waived for calls in one place
+  (`photosNotPossible`), never worked round.
+- Her words are kept through `spokenText`, on the page and on the server.
+- The engine's marker of a declined turn changes form: strip by family (brackets), never by a list of strings.
+
+**Not proven.**
+- The owner's real microphone and loudspeaker with the lower sensitivity: whether noise turns are gone, and
+  whether a quiet caller is ever missed (the recorded caller was heard every time). One constant if not.
+- That an estimate email reaches the owner's inbox from a test call: the worker's email service has no stand-in
+  on this machine (the checks see the quote reach "sent"), and on production the address is refused by Postmark
+  until it is reactivated.
+- How often the live model still says a marker or repeats: the cleaner and the count deal with it when it does.
+- OpenAI's engine: never run (no key here); it has the same rules, read from the code only.
+- A caller who really speaks another language for a whole call.
+
 ### 2026-11-28: T-214 — The assistant (Oumn) in the real app (AD-105)
 
 **Deployed 28 Nov 2026: migration 53, then the web** (commit 9db4290). No worker (it was not changed), no app

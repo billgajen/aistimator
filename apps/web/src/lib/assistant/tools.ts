@@ -33,7 +33,7 @@ import { ASSISTANT_CALL_BACK_LINE, formatMoney } from '@qolumns/shared'
 import type { WidgetField } from '@qolumns/shared'
 import { checkContact } from '../contact-rules'
 import type { WorkerPreview } from '@/lib/pricing-preview'
-import type { VoiceBusiness, VoiceService } from './business'
+import { neededForAnEstimate, type VoiceBusiness, type VoiceService } from './business'
 import { END_REASONS, type EndReason } from './guard-config'
 import { moneyWords } from './money-words'
 import type { CallContact, CallNotes, CallSession } from './session'
@@ -75,7 +75,7 @@ export interface ToolActions {
   /** Book one of them. `taken` = it went a moment ago. */
   book(kind: Bookable, slotId: string, contact: CallContact): Promise<{ ok: true; when: string } | { ok: false; why: 'taken' | 'unknown' | 'no_calendar' | 'failed' }>
   /** Make a real request from the estimate just given, through the pipeline the form uses */
-  sendEstimate(estimate: NonNullable<CallNotes['last']>, contact: CallContact): Promise<{ ok: true; how: 'sent' | 'shown' | 'held' } | { ok: false; why: 'no_contact' | 'failed' }>
+  sendEstimate(estimate: NonNullable<CallNotes['last']>, contact: CallContact): Promise<{ ok: true; how: 'sent' | 'shown' | 'held'; photosWanted?: boolean } | { ok: false; why: 'no_contact' | 'failed' }>
   /** A person is to call back; urgent alerts the business at once */
   requestPerson(reason: string, urgent: boolean): Promise<void>
   note(kind: TeamNote, text: string): Promise<void>
@@ -237,7 +237,8 @@ export function readAnswers(service: VoiceService, given: unknown): { answers: A
     if (typeof read === 'string') return { error: refuse('INVALID_ARGUMENT', read) }
     answers.set(id, read)
   }
-  const missing = service.fields.filter((f) => f.required && !answers.has(f.fieldId))
+  // T-215: needed = required or needed for the price, as the request pipeline counts it
+  const missing = service.fields.filter((f) => neededForAnEstimate(f) && !answers.has(f.fieldId))
   if (missing.length > 0) return { error: refuse('MISSING_ANSWERS', `Ask the caller first: ${missing.map((f) => f.label).join('; ')}.`) }
   return { answers: [...answers.values()] }
 }
@@ -392,6 +393,12 @@ export const SENT_WORDS = {
   held: 'The team will check it and email it to you.',
 } as const
 
+/** T-215: said after an estimate goes out for a service that asks for photos (a call has none) */
+export const PHOTOS_LATER_WORDS = 'We may ask you for a photo or two before we confirm it.'
+
+/** T-215: what she says when the estimate could not be sent: that it was not, and that a person will call */
+export const NOT_SENT_WORDS = "I'm sorry, I couldn't send that from this call. I'll ask someone to call you back with it."
+
 async function sendEstimate({ session }: ToolCall, args: unknown, deps: ToolDeps): Promise<ToolOutcome> {
   if (!only(args, [])) return refuse('INVALID_ARGUMENT', 'send_estimate takes no arguments. The email address is on file.')
   if (session.notes.estimates.length === 0) return refuse('NOTHING_TO_SEND', 'No estimate has been given in this call yet. Give one first.')
@@ -401,9 +408,18 @@ async function sendEstimate({ session }: ToolCall, args: unknown, deps: ToolDeps
     if (!session.notes.last) return refuse('NOTHING_TO_SEND', 'No estimate has been given in this call yet. Give one first.')
     const sent = await deps.actions.sendEstimate(session.notes.last, session.contact)
     if (!sent.ok) {
-      return { ok: true, change: { notes: { ...session.notes, callBack: true } }, card: { type: 'done', title: 'Passed to the team', text: 'They will send your estimate.' }, result: { status: 'passed to the team', tellTheCaller: 'The team will send that over to you.' } }
+      // T-215: it was NOT sent, and she must never say or imply that it was. A person calls back, and the
+      // business has been told what failed (actions.ts). `estimateSent` stays false: nothing went.
+      return {
+        ok: true,
+        change: { notes: { ...session.notes, callBack: true } },
+        card: { type: 'done', title: 'Not sent', text: 'We could not send it from this call. Someone will call you back with it.' },
+        result: { status: 'NOT SENT', tellTheCaller: NOT_SENT_WORDS, doNot: 'Do not say that it was sent, is on its way, or will be emailed.' },
+      }
     }
-    return { ok: true, change: { notes: { ...session.notes, estimateSent: true } }, card: { type: 'done', title: sent.how === 'held' ? 'With the team' : 'Estimate on its way', text: SENT_WORDS[sent.how] }, result: { status: sent.how === 'held' ? 'with the team to check' : 'sent', tellTheCaller: SENT_WORDS[sent.how] } }
+    // the service asks for photos, and a call has none: she says so, so that being asked for one later is no surprise
+    const words = sent.photosWanted ? `${SENT_WORDS[sent.how]} ${PHOTOS_LATER_WORDS}` : SENT_WORDS[sent.how]
+    return { ok: true, change: { notes: { ...session.notes, estimateSent: true } }, card: { type: 'done', title: sent.how === 'held' ? 'With the team' : 'Estimate on its way', text: words }, result: { status: sent.how === 'held' ? 'with the team to check' : 'sent', tellTheCaller: words } }
   }
   const sent = session.notes.estimates.map((e) => `${e.service} ${e.total.toFixed(2)}`).join('; ')
   // Nothing is sent: this is the test. The page shows what would have been.

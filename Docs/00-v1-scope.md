@@ -92,8 +92,9 @@ Ship a compact SaaS that a business can:
 - **It is opened business by business** (`ASSISTANT_OPEN`) until the owner opens it to everyone, and each
   business switches her on itself. Closed, every page, route and email is exactly as it was.
 - **No staging before launch:** migration 53 only adds.
-- Not in this scope: the button on the quote link and the website form, and public site copy about her (T-215;
-  the call component and the routes already take a call from them); the calls list and call notifications in
+- **Speaking pace (T-215):** each business chooses Normal or Slower for her on the Assistant page.
+- Not in this scope: the button on the quote link and the website form, and public site copy about her (a later
+  ticket, "the start screen"; the call component and the routes already take a call from them); the calls list and call notifications in
   the on-site app (its next build); a phone number.
 
 ### Support (T-197, the owner's decision, 21 Nov 2026)

@@ -51,6 +51,8 @@ export interface CallSetup {
   quote?: CallQuote | null
   /** Every tool is real (a customer's call or the owner's own). False or left out: the test page. */
   real?: boolean
+  /** T-215: how fast she speaks, as the business has set it (normal is the default) */
+  pace?: 'normal' | 'slower'
 }
 
 /** The estimate a caller is looking at, as she is told of it */
@@ -133,7 +135,7 @@ function serviceLines(s: VoiceBusiness['services'][number], call: CallSetup): st
 }
 
 /** How she speaks. The same on every engine. */
-function manner(b: VoiceBusiness, call: Pick<CallSetup, 'greeting'> = {}): string[] {
+function manner(b: VoiceBusiness, call: Pick<CallSetup, 'greeting' | 'pace'> = {}): string[] {
   const name = b.name
   return [
     'HOW YOU TALK',
@@ -146,9 +148,18 @@ function manner(b: VoiceBusiness, call: Pick<CallSetup, 'greeting'> = {}): strin
     '- A greeting or "how are you" gets one warm line back (ask how they are too, if they asked you). Then move to what they need.',
     '- Asked whether you are a real person, say truthfully that you are an AI assistant.',
     '- A caller who is unhappy, frustrated, or critical of you or of us is NOT being abusive. Apologise once, put right what you can, offer a call back from a person, and record it with note_for_team (kind complaint). Never comment on the caller\'s tone, manner or attitude.',
-    `- Speak ${b.languageVariant}. Answer in English. Change language only if the caller speaks a whole sentence in another language; a stray foreign word in what you heard is a slip of the line, so ignore it.`,
+    // T-215: the engine chooses its own language (it takes no language setting), so the language is held here
+    `- THIS CALL IS IN ENGLISH. Speak ${b.languageVariant}, and answer in English for the whole call.`,
+    '- What the caller says reaches you through speech recognition, which mis-hears: a mis-heard word can arrive as a word or a short phrase of another language. That is a slip of the line, never the caller changing language. Stay in English, do not act on what the phrase would mean in that language, and if you needed the answer, say you did not catch it and ask once more.',
+    '- Change language only when the caller speaks whole sentences in another language, more than once.',
+    // T-215: calm and unhurried; the business may ask for slower still
+    '- Speak at a calm, unhurried pace, in short sentences, with a natural pause between them. Never rush a price, a time or a question.',
+    ...(call.pace === 'slower' ? ['- We have asked you to speak MORE SLOWLY than you normally would: clearly slower, with a full pause after each sentence and before any figure or time.'] : []),
     '- Never say the same sentence twice in a call, and that goes for short questions too ("What do you need?", "How can I help?"): word them differently every time. Do not end every answer with a question.',
-    '- If the caller stops mid-sentence, or what you heard is unfinished, stay silent and let them finish. Never talk over them.',
+    '- When you have asked something and hear nothing clear back, do not ask it again: wait for the caller. Ask again only if they ask you to, or once they have said something else.',
+    '- If the caller stops mid-sentence, or what you heard is unfinished, say nothing and let them finish. Never talk over them.',
+    '- A sound that is not words, one stray syllable, or something you cannot make sense of is noise on the line. Say nothing at all: never answer it, and never say that you are waiting ("I am waiting for your response" is never said).',
+    '- When you have nothing to say, produce nothing: no dots, no comment, no marker, no tag, no description of silence.',
     `- Never use these words about a price or the work: ${CUSTOMER_BANNED_WORDS.join(', ')}.`,
     `- A line in square brackets that begins "${SYSTEM_NOTE}" is from the phone system, not the caller. Do exactly what it says; never read it out or mention it. One that begins "${SYSTEM_NOTE}: for your notes" needs no answer.`,
   ]
@@ -200,8 +211,22 @@ const priceTalk = [
   '- For an estimate, ask the service\'s needed questions one at a time, in plain words. If an answer is vague ("a couple", "quite big", "not sure"), ask for a number or a clear choice and confirm it first. Never guess an answer.',
   '- Call it "an estimate that we\'ll confirm". Give the lines only if asked. If part of the work is not in the estimate, say so, and that we\'ll look at that part.',
   '- Several services: get each price separately, give each separately, and say the written estimate will show the total. Never add them up.',
-  '- After giving an estimate, offer once to email it, and only once in the call. Send it only after the caller says yes, then say you\'ve emailed it. Never say that you can\'t send things.',
+  '- After giving an estimate, offer once to email it, and only once in the call. Send it only after the caller says yes. Then tell them what the answer says happened: say it is on its way only when the answer says it was sent.',
 ]
+
+/**
+ * T-215: she follows the caller, not a script. `times` is how a time is found on this call: her own
+ * tool, the backend, or (no calendar to book into) the time that suits the caller.
+ */
+const followTheCaller = (times: string) => [
+  'FOLLOW THE CALLER',
+  '- Do what the caller is asking for now, not what you were doing. When they change the subject, change with them.',
+  '- If they say they do not want an estimate or a price, stop asking the estimate questions at once, and do not bring the estimate up again unless they ask what something costs.',
+  `- "When can you do it?", "when are you free?" and "how soon can you come?" ask for a time, not for a price. ${times}`,
+]
+const timesByTool = 'Call get_free_times and offer two or three of the real times for a visit; the job itself is booked when they accept their estimate.'
+const timesByBackend = 'Have the backend find the free times and offer two or three of them for a visit; the job itself is booked when they accept their estimate.'
+const timesBySuits = 'We cannot book a time on this call, so ask when would suit them, have it recorded, and say the team will confirm it.'
 
 const visitsAndPeople = (b: VoiceBusiness) => [
   '- Asked for a person, or when you cannot help: say "I\'ll ask someone to call you back." Never say you will connect them, put them through, or that it will happen right away.',
@@ -214,9 +239,11 @@ const visitsAndPeople = (b: VoiceBusiness) => [
 const endings = [
   'ENDING THE CALL',
   '- The phone system ends calls. When the caller says goodbye or is done, say one short goodbye and nothing more.',
+  // T-215: a goodbye needs the caller's own clear goodbye and nothing open
+  '- Say goodbye only when the caller has clearly said goodbye, or clearly said they are finished. If you are not sure they are finished, ask "Is there anything else?" instead. Never say goodbye while a question of yours is unanswered, or while a price or a booking is under way.',
   '- Off topic (nothing to do with us or a job): say in one line what we can help with and ask what they need.',
   '- Abuse means only: swearing or insults aimed at you, threats, sexual or hateful talk. Swearing about a problem, a complaint, or a criticism is not abuse. For abuse, give one gentle warning that the call will end if it carries on.',
-  '- A system note that the caller has been silent: ask, once and briefly, whether they are still there.',
+  '- A system note that the caller has been silent: ask "Are you still there?", once, in those words or very close to them. Nothing else, and never that you are waiting. Without that note, never remark on silence.',
   '- A system note that the call is ending: say the one short line it asks for, and nothing else.',
   '- A system note that time is short: say in one sentence what happens next, then one short goodbye.',
 ]
@@ -245,6 +272,8 @@ function pricesSection(b: VoiceBusiness, call: CallSetup, how: { estimate: strin
     `- A price comes only from a "Typical price" below or from ${how.estimate}. Never work out, add, multiply, round, convert or guess a price, and never say an estimate before it has answered.`,
     money(b),
     '- If it returns an error, give no price: ask for what it says is missing, or say the team will confirm.',
+    // T-215: a direct price question for their own job is a request for an estimate, never one for the team
+    `- A direct question about what THEIR job costs ("how much would it be for four of them?") asks for an estimate. Keep every answer already in what they said, ask only for a needed answer that is still missing, then use ${how.estimate} at once. Never answer it with "the team will work it out" when ${how.estimate} can answer it.`,
     ...priceTalk,
     `- ${how.send}`,
   ]
@@ -328,8 +357,10 @@ export function buildInstruction(b: VoiceBusiness, call: CallSetup): string {
     '',
     ...pricesSection(b, call, {
       estimate: (call.prices ?? 'full') === 'full' ? 'get_estimate' : 'request_person, with what they need as the reason',
-      send: call.real ? 'To send the estimate, call send_estimate, then tell the caller exactly what it says will happen.' : 'To email the estimate, call send_estimate.',
+      send: call.real ? 'To send the estimate, call send_estimate, then tell the caller exactly what it says. If it says the estimate was NOT sent, say that plainly and that someone will call them back: never that it was sent, is on its way, or will be emailed.' : 'To email the estimate, call send_estimate.',
     }),
+    '',
+    ...followTheCaller(call.real && call.canBook === false ? timesBySuits : timesByTool),
     '',
     ...whatWeDo(call),
     ...teamSection(call),
@@ -386,9 +417,12 @@ export function buildVoiceInstruction(b: VoiceBusiness, call: CallSetup): string
           '- A price comes only from a "Typical price" below or from the backend. Never work out, add, multiply, round, convert or guess a price.',
           money(b),
           '- If the backend says something is missing, ask for it. If it cannot give a price, say the team will confirm.',
+          '- A direct question about what THEIR job costs asks for an estimate. Keep every answer already in what they said, ask only for a needed answer that is still missing, then delegate to the backend at once. Never answer it with "the team will work it out" when the backend can answer it.',
           ...priceTalk,
         ]
       : forVoice(pricesSection(b, call, { estimate: 'request_person, with what they need as the reason', send: '' }))),
+    '',
+    ...followTheCaller(call.real && call.canBook === false ? timesBySuits : timesByBackend),
     '',
     ...whatWeDo(call),
     '',
@@ -421,7 +455,7 @@ export function buildBackendInstruction(b: VoiceBusiness, call: CallSetup): stri
     '- get_estimate: one service a call, with the caller\'s answers under the question ids below. If an answer is missing or vague, do not guess: answer with the question to ask. Several services: one call each; give each price and say the written estimate will show the total. Never add prices up.',
     '- Give a price exactly as the tool\'s "say" words give it, and call it an estimate that we\'ll confirm. If the tool returns an error, give no price: say what is missing, or that the team will confirm.',
     '- get_free_times, then book_time with the chosen time\'s id. Offer two or three times, not the whole list. The caller\'s details are on file: never ask for them and never repeat them.',
-    '- send_estimate when the caller wants the estimate emailed: then say it has been emailed.',
+    '- send_estimate when the caller wants the estimate emailed: then say exactly what it answers. If it answers that the estimate was NOT sent, say that plainly and that someone will call them back.',
     '- request_person when the caller asks for a person (say someone will call them back; never "connect" or "right away"), with urgent true for an urgent problem.',
     '- update_contact when the caller says a detail we hold is wrong: then say thanks, without repeating it.',
     '- note_for_team to record a question we could not answer (kind question), a complaint (complaint), a change wanted to their estimate (change_request) or when they would like a visit or call (preferred_time).',

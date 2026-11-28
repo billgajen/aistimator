@@ -26,6 +26,13 @@
 //      and transcripts are emptied after 90 days
 //   K  the owner's own test call: test minutes, a test estimate outside the plan, "Try your assistant"
 //   L  another business can never see a call, through the app or straight at the database
+//   N  T-215, from the first live calls: a service that asks for a photo still has its estimate
+//      sent from a call (exactly one request; the form still refuses one without a photo); an
+//      estimate that cannot be made is said to be NOT sent, and the business is told why; a direct
+//      price question gets the engine's price, and with "No prices" the call says so itself;
+//      "c'est tout" or "that's all" in answer to her question ends nothing; a turn that is not
+//      speech is never saved; only a question about the business becomes a "Question for you";
+//      the speaking pace reaches her instructions
 //   M  in a browser at 390 and 1280 px: the estimate page (the button under the price, the call
 //      screen, the cards, a tapped time booking for real, the end screen; the call-back form when
 //      she cannot start; a refused microphone), and the portal's Assistant page
@@ -41,8 +48,9 @@ import { ROOT, http, sessionCookieHeader, shortId } from './lib.mjs'
 import { ASSISTANT, ASSISTANT_NAME, assistantNotice } from '../../packages/shared/src/assistant'
 import { defaultAvailability } from '../../apps/web/src/lib/calendar/availability'
 import { CONNECTED_NOTE } from '../../apps/web/src/lib/assistant/config'
+import { CHECK_NOTE } from '../../apps/web/src/lib/assistant/referee'
 import { systemNote } from '../../apps/web/src/lib/assistant/instructions'
-import { SENT_WORDS } from '../../apps/web/src/lib/assistant/tools'
+import { NOT_SENT_WORDS, PHOTOS_LATER_WORDS, SENT_WORDS } from '../../apps/web/src/lib/assistant/tools'
 
 const { app, cfg, sb, check, section, rows, patch } = h
 const OPEN_A = 'tnt_t214assistantopen00000a'
@@ -66,6 +74,9 @@ const pushes: Push[] = []
 const tokens: Array<{ instruction: string; voice: string; tools: string[] }> = []
 const notesAsked: string[] = []
 let notesWork = true
+/** T-215: what the stand-in referee answers, and what the stand-in notes model says she could not answer */
+let refereeSays = 'on_topic'
+let notesCouldNot: unknown[] = []
 let modelsAsked = 0
 const redis = new Map<string, string>()
 const redisCommand = ([name, key, ...rest]: unknown[]): unknown => {
@@ -123,12 +134,12 @@ const standIn = nodeHttp.createServer((req, res) => {
       notesAsked.push(String((body as { contents?: Array<{ parts?: Array<{ text?: string }> }> } | null)?.contents?.[0]?.parts?.[0]?.text ?? ''))
       if (!notesWork) return send(500, { error: 'down' })
       // a model that also tries to rewrite the price and the next step: neither is its to write
-      const written = { wanted: 'A price for painting the back wall, and a visit to measure.', jobDetails: ['About 400 square feet of wall', '20 feet of trim'], prices: ['Exterior wall painting: $1.00'], done: ['Booked the whole job'], promised: ['A call on Monday morning'], couldNotAnswer: [], complaints: [], nextStep: 'Nothing to do.' }
+      const written = { wanted: 'A price for painting the back wall, and a visit to measure.', jobDetails: ['About 400 square feet of wall', '20 feet of trim'], prices: ['Exterior wall painting: $1.00'], done: ['Booked the whole job'], promised: ['A call on Monday morning'], couldNotAnswer: notesCouldNot, complaints: [], nextStep: 'Nothing to do.' }
       return send(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(written) }] } }] })
     }
     if (url.startsWith('/ai/call_referee')) {
       modelsAsked++
-      return send(200, { candidates: [{ content: { parts: [{ text: 'on_topic' }] } }], usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 1 } })
+      return send(200, { candidates: [{ content: { parts: [{ text: refereeSays }] } }], usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 1 } })
     }
     if (url.startsWith('/upstash')) {
       if (!Array.isArray(body)) return send(400, { error: 'ERR not a command' })
@@ -738,6 +749,129 @@ try {
   }
 
   // -------------------------------------------------------------------------
+  section('N. T-215: fixes from the first live calls')
+  {
+    // (the owner's own call: its referee ticket, like its session, works only with the owner's sign-in)
+    const referee = (ticket: string, turn: string, earlier: Array<{ who: 'caller' | 'her'; text: string }>, more: Json = {}) => http('POST', `${app}/api/public/assistant/referee`, { headers: b.cookie, body: { ticket, turn, earlier, ...more } })
+    const detailOf = (biz: Biz, callId: string) => http('GET', `${app}/api/assistant/calls/${callId}`, { headers: biz.cookie })
+    await save(b, { prices: 'full' })
+
+    // ---- 1. the first live call: a service that asks for a photo. A call has none. ----
+    const photo = await h.paintService(b as never)
+    await patch('services', `id=eq.${photo}`, { name: 'Deck painting', auto_send: true, media_config: { minPhotos: 1, maxPhotos: 4, photoGuidance: 'A photo of the deck', requiredAngles: [{ id: 'front', label: 'From the front' }] } })
+    const byForm = await http('POST', `${app}/api/public/quotes`, { body: { tenantKey: shopB.key, serviceId: photo, customer: { name: 'Riley Stone', email: 'riley.stone@example.com', phone: '(555) 201-3434' }, job: { postcodeOrZip: '63021', answers: [{ fieldId: '_project_description', value: 'Paint the deck' }, ...PAINT] }, source: { type: 'widget' } }, timeoutMs: 60_000 })
+    check('the request FORM still refuses a request without the photo this service asks for', byForm.status === 400 && /photo/i.test(String(byForm.json?.error?.message)), { status: byForm.status, error: byForm.json?.error })
+    const before = { quotes: (await quotesOf(b.tenantId)).length, requests: (await requestsOf(b.tenantId)).length, usage: await usageOf(b.tenantId) }
+    mails.length = 0
+    const test = await startOk({ ownerTest: true }, b.cookie)
+    const price = await tool(test, 'get_estimate', { serviceId: photo, answers: ASK }, b.cookie)
+    check("2. a direct price question with the needed answers gets the ENGINE's price (7,347.00) when prices are Full", price.json?.ok === true && price.json.card?.type === 'estimate' && price.json.card.total === 7347 && price.json.response?.sayTotal === 'seven thousand three hundred and forty-seven dollars', { card: price.json?.card, say: price.json?.response?.sayTotal })
+    const sent = await tool(test, 'send_estimate', {}, b.cookie)
+    check('1. the caller agrees to have it emailed: it is SENT though the service asks for a photo, and she adds that a photo may be asked for', sent.json?.ok === true && sent.json.response?.status === 'sent' && sent.json.response.tellTheCaller === `${SENT_WORDS.sent} ${PHOTOS_LATER_WORDS}` && sent.json.card?.title === 'Estimate on its way', { response: sent.json?.response, card: sent.json?.card })
+    const requests = await requestsOf(b.tenantId)
+    const quotes = await quotesOf(b.tenantId)
+    const made = quotes[quotes.length - 1] as Json
+    check('…EXACTLY ONE request and one quote were made, from the call', requests.length === before.requests + 1 && quotes.length === before.quotes + 1 && JSON.stringify((requests[requests.length - 1] as Json).source_json) === JSON.stringify({ type: 'call', callId: test.callId }), { requests: requests.length - before.requests, quotes: quotes.length - before.quotes })
+    const settled = await h.waitForQuote(String(made.id), (r) => isSent(r) || r.status === 'failed' || r.status === 'pending_review', 120)
+    // (the estimate's email to the caller is the worker's own, as for any request, and the worker's email service has no
+    // stand-in on this machine: the quote reaching "sent" IS the worker emailing it. A real inbox is the owner's next test call.)
+    check("…the worker priced it at the engine's figure and SENT it to the owner's own address: a real TEST estimate, outside the plan, never counted", isSent(settled) && (settled.pricing_json as Json)?.total === 7347 && settled.is_test === true && (settled.customer_json as Json)?.email === b.email && (await usageOf(b.tenantId)) === before.usage, { status: settled.status, hold: settled.review_hold, total: (settled.pricing_json as Json)?.total, isTest: settled.is_test, usage: [before.usage, await usageOf(b.tenantId)] })
+    const again = await tool(test, 'send_estimate', {}, b.cookie)
+    check('…and "send it" again makes no second request', again.json?.response?.status === 'already sent' && (await quotesOf(b.tenantId)).length === before.quotes + 1, again.json?.response)
+    const events = ((await callRow(test.callId)).events_json ?? []) as Array<{ kind: string; data?: Json }>
+    check('…the call keeps that it went without photos', events.map((e) => e.kind).join(',') === 'estimate,estimate_sent' && events[1]?.data?.withoutPhotos === true && (await callRow(test.callId)).made_quote_id === made.id, events)
+    await sleep(1200)
+    await end(test, 'finished', TALK, 30, b.cookie)
+    const testMail = await waitFor(() => notesMail(b, test.callId), 60_000)
+    check("…the owner's notes email arrives, and says the estimate has no photos", !!testMail && /It has no photos/.test(testMail.HtmlBody) && /test/i.test(testMail.Subject), testMail?.Subject)
+    const shownSetup = (await detailOf(b, test.callId)).json?.setup as string[] | undefined
+    check('2. the call says how she was set as it started, in the page\'s own words', JSON.stringify(shownSetup) === JSON.stringify(['Prices: Full estimates', 'Bookings: on, with no saved availability to book into (she takes the time that suits)', 'Speaking pace: Normal']), shownSetup)
+
+    // ---- 1 (the failure path): the request cannot be made. She says so, and the business is told why. ----
+    const form = ((await rows('widget_configs', `tenant_id=eq.${a.tenantId}&service_id=eq.${shopA.auto}&select=id,config_json`))[0] ?? {}) as { id?: string; config_json?: { fields?: Json[] } }
+    const failing = await startOk({ quoteId: qA.id, token: qA.token })
+    await tool(failing, 'get_estimate', { serviceId: shopA.auto, answers: ASK })
+    // between the price and "send it", the business adds a question to that service's form that this caller never answered
+    await patch('widget_configs', `id=eq.${form.id}`, { config_json: { ...form.config_json, fields: [...(form.config_json?.fields ?? []), { fieldId: 'gate_code', label: 'Gate code', type: 'text', required: true }] } })
+    const quotesBefore = (await quotesOf(a.tenantId)).length
+    mails.length = 0
+    pushes.length = 0
+    const notSent = await tool(failing, 'send_estimate')
+    await patch('widget_configs', `id=eq.${form.id}`, { config_json: form.config_json })
+    check('1. an estimate that cannot be made: she says it was NOT sent and that someone will call back, never that the team will send it', notSent.json?.ok === true && notSent.json.response?.status === 'NOT SENT' && notSent.json.response.tellTheCaller === NOT_SENT_WORDS && notSent.json.card?.title === 'Not sent' && !/will send|on its way|emailed/i.test(JSON.stringify([notSent.json.response.tellTheCaller, notSent.json.card])), { response: notSent.json?.response, card: notSent.json?.card })
+    const failedRow = await callRow(failing.callId)
+    const failedEvent = ((failedRow.events_json ?? []) as Array<{ kind: string; text: string; data?: Json }>).find((e) => e.kind === 'call_back')
+    check('…no request was made, and the business is told what failed and why, as something it must act on', (await quotesOf(a.tenantId)).length === quotesBefore && !!failedEvent && /It was NOT sent/.test(failedEvent.text) && /Gate code/.test(failedEvent.text) && failedEvent.data?.failed === 'send_estimate' && failedEvent.data.code === 'VALIDATION_ERROR' && failedRow.needs_action === true && failedRow.made_quote_id === null, failedEvent)
+    const retried = await tool(failing, 'send_estimate')
+    check('…the call does not remember it as sent: asked again once the form is as it was, it goes', retried.json?.response?.status === 'sent' && (await quotesOf(a.tenantId)).length === quotesBefore + 1, retried.json?.response)
+    await end(failing)
+    const failedMail = await waitFor(() => notesMail(a, failing.callId), 60_000)
+    check('…the notes email says it was not sent, and the phone is told there is something to do', !!failedMail && /It was NOT sent/.test(failedMail.HtmlBody) && !!(await waitFor(() => pushes.find((p) => /Call-back wanted: Dana Reyes/.test(p.body)), 15_000)), { subject: failedMail?.Subject, saysNotSent: /It was NOT sent/.test(failedMail?.HtmlBody ?? ''), pushes: pushes.map((p) => p.body) })
+
+    // ---- 2. "No prices" is the business's own setting: the engine is closed to her, and the call says so itself ----
+    await save(b, { prices: 'off' })
+    const off = await startOk({ ownerTest: true }, b.cookie)
+    const refused = await tool(off, 'get_estimate', { serviceId: photo, answers: ASK }, b.cookie)
+    await sleep(1200)
+    await end(off, 'finished', TALK, 30, b.cookie)
+    const offSetup = (await detailOf(b, off.callId)).json?.setup as string[] | undefined
+    check('2. with "No prices" she gives none, and the call\'s own page says "Prices: No prices"', refused.json?.ok === false && refused.json.code === 'NO_PRICE' && offSetup?.[0] === 'Prices: No prices', { refused: refused.json?.code, offSetup })
+    const asB = { apikey: cfg.anonKey as string, Authorization: `Bearer ${b.accessToken}` }
+    check('…what a call cost us is still not readable by a business (the settings are passed on in words only)', (await http('GET', `${cfg.supabaseUrl}/rest/v1/assistant_calls?select=id,cost_json`, { headers: asB })).status >= 400 && !/usd|tokens/i.test(JSON.stringify((await detailOf(b, off.callId)).json)))
+    await save(b, { prices: 'full' })
+
+    // ---- 9. the speaking pace ----
+    const wrongPace = await save(b, { pace: 'fast' })
+    const slower = await save(b, { pace: 'slower' })
+    tokens.length = 0
+    const slow = await startOk({ ownerTest: true }, b.cookie)
+    check('9. "Slower" is saved, an unknown pace is refused, and her instructions for the next call say to speak more slowly', wrongPace.status === 400 && slower.status === 200 && slower.json?.pace === 'slower' && tokens.length === 1 && /calm, unhurried pace/.test(tokens[0]!.instruction) && /MORE SLOWLY/.test(tokens[0]!.instruction), { wrong: wrongPace.status, pace: slower.json?.pace })
+    await sleep(1200)
+    await end(slow, 'finished', TALK, 30, b.cookie)
+    check('…and that call says "Speaking pace: Slower"', ((await detailOf(b, slow.callId)).json?.setup as string[] | undefined)?.includes('Speaking pace: Slower') === true)
+    await save(b, { pace: 'normal' })
+    tokens.length = 0
+    const normal = await startOk({ ownerTest: true }, b.cookie)
+    check('…Normal is calm and unhurried, with no "more slowly"; and every call is held to English', /calm, unhurried pace/.test(tokens[0]?.instruction ?? '') && !/MORE SLOWLY/.test(tokens[0]?.instruction ?? '') && /THIS CALL IS IN ENGLISH\./.test(tokens[0]?.instruction ?? '') && /FOLLOW THE CALLER/.test(tokens[0]?.instruction ?? ''))
+
+    // ---- 4, 5. what ends a call: the referee says "goodbye" to everything here ----
+    refereeSays = 'goodbye'
+    const asked = [{ who: 'her' as const, text: 'Yes, we do that. How large is the wall?' }]
+    const french = await referee(String(normal.started.referee), "C'est tout.", asked)
+    check('4. "C\'est tout." in answer to her question, labelled goodbye, does NOT end the call: she is to check', french.status === 200 && french.json?.label === 'goodbye' && french.json.action?.kind === 'check', french.json)
+    const thatsAll = await referee(String(french.json?.ticket), "That's all.", asked)
+    check('4. "That\'s all." while her question is unanswered does not end it either', thatsAll.json?.action?.kind === 'check', thatsAll.json)
+    const busy = await referee(String(thatsAll.json?.ticket), 'Thanks, bye.', [{ who: 'her', text: 'One moment, let me check.' }], { busy: true })
+    check('4. nor does a goodbye while a price or a booking is under way', busy.json?.action?.kind === 'check', busy.json)
+    const stray = await referee(String(busy.json?.ticket), "C'est tout.", [], { foreign: true })
+    check('5. a stray phrase heard as another language is acted on by no label at all', stray.json?.action?.kind === 'none', stray.json)
+    check('…and through all four the call is still live', (await callRow(normal.callId)).status === 'live')
+    const really = await referee(String(stray.json?.ticket), "No, that's all, thanks. Bye.", [{ who: 'her', text: 'That is noted. Is there anything else?' }])
+    check('4. a clear goodbye in the caller\'s own words, with nothing open, ends the call as finished', really.json?.action?.kind === 'end' && really.json.action.reason === 'finished', really.json)
+    refereeSays = 'on_topic'
+    await sleep(1200)
+
+    // ---- 6. a turn that is not speech is never saved ----
+    const withBlanks = [said('her', 'Hello there, how can I help?', 1), said('caller', 'a', 18.3), said('her', '...', 18.5), said('caller', 'Two of them.', 23.7), said('her', '<!-- Silence -->', 48), said('her', '<no speech>{pause}', 50), said('her', "I've noted that. <!-- Silence -->", 54)]
+    await end(normal, 'finished', withBlanks, 30, b.cookie)
+    const kept = ((await callRow(normal.callId)).transcript_json ?? []) as Array<{ who: string; text: string }>
+    check('6. "...", "<!-- Silence -->" and "<no speech>{pause}" are never saved as turns of the call, whatever a page sends', JSON.stringify(kept.map((l) => `${l.who}: ${l.text}`)) === JSON.stringify(['her: Hello there, how can I help?', 'caller: a', 'caller: Two of them.', "her: I've noted that."]), kept)
+    const blankMail = await waitFor(() => notesMail(b, normal.callId), 60_000)
+    check('…nor shown: not in the notes email, not on the call\'s page', !!blankMail && !/Silence|&lt;!--|<!-- S/.test(blankMail.HtmlBody.replace(/<!--\[if[\s\S]*?<!\[endif\]-->/g, '')) && !/Silence/.test(JSON.stringify((await detailOf(b, normal.callId)).json?.transcript)))
+
+    // ---- 10. only a question about the business itself becomes a "Question for you" ----
+    notesCouldNot = [{ question: 'When can you do it?', about: 'time' }, { question: 'How much would it cost me for four of them?', about: 'price' }, { question: 'Do you guarantee the work for a year?', about: 'business' }]
+    const answersBefore = ((await rows('assistant_answers', `tenant_id=eq.${a.tenantId}&select=question`)) as Array<{ question: string }>).map((r) => r.question)
+    const asking = await startOk({ quoteId: qA.id, token: qA.token })
+    await end(asking, 'finished', [said('her', 'Hello there, how can I help?', 1), said('caller', 'When can you do it? And do you guarantee the work for a year?', 6), said('her', "I'll get the team to confirm that.", 12)])
+    await waitFor(async () => (await callRow(asking.callId)).notes_sent_at, 60_000)
+    const answersAfter = ((await rows('assistant_answers', `tenant_id=eq.${a.tenantId}&select=question`)) as Array<{ question: string }>).map((r) => r.question)
+    const added = answersAfter.filter((q) => !answersBefore.includes(q))
+    check('10. a question about a time or a price is hers to answer: only the one about the business is kept for the business', JSON.stringify(added) === JSON.stringify(['Do you guarantee the work for a year?']) && JSON.stringify(((await callRow(asking.callId)).notes_json as Json)?.couldNotAnswer) === JSON.stringify(['Do you guarantee the work for a year?']), { added, notes: ((await callRow(asking.callId)).notes_json as Json)?.couldNotAnswer })
+    notesCouldNot = []
+  }
+
+  // -------------------------------------------------------------------------
   section('M. In a browser, at 390 and 1280 px')
   {
     const { browserDeps } = await import('./browser.mjs')
@@ -931,6 +1065,88 @@ try {
         await closedMenu.p.waitForTimeout(2000)
         check(`${width} portal: a business she is closed for has no such menu item`, (await closedMenu.p.locator(`a[href="/app/assistant"]`).count()) === 0)
         await closedMenu.ctx.close()
+      }
+
+      // ---- T-215: a call on the page itself. A mis-heard "that's all" ends nothing; a blank turn is never a line. ----
+      {
+        const q = await quoteFor(shopA, 'Jamie Ford')
+        const o = await openPage(390, `${app}/q/${q.id}?token=${q.token}`)
+        await o.p.locator('[data-testid=talk-to-assistant]').waitFor({ timeout: 20_000 }).catch(() => undefined)
+        await o.p.click('[data-testid=talk-to-assistant]')
+        for (let i = 0; i < 300 && !o.live(); i++) await sleep(50)
+        const live = o.live()
+        if (live) {
+          const hears = (text: string, languageCode?: string): Json => ({ serverContent: { inputTranscription: { text, ...(languageCode && { languageCode }) } } })
+          await live.wait((m) => 'setup' in m)
+          live.send({ setupComplete: {} })
+          await live.wait((m) => textOf(m) === systemNote(CONNECTED_NOTE))
+          live.send(says('Hello there. How large is the wall?'))
+          live.send(turnDone)
+          await o.p.locator('[data-testid=call-end]').waitFor({ timeout: 10_000 }).catch(() => undefined)
+          const rowsNow = (await callsOf(a.tenantId)) as Json[]
+          const mine = String(rowsNow[rowsNow.length - 1]!.id)
+          // the engine declines to answer a noise: text that is not speech
+          live.send({ serverContent: { outputTranscription: { text: '...' } } })
+          live.send(turnDone)
+          live.send({ serverContent: { outputTranscription: { text: '<!-- Silence -->' } } })
+          live.send(turnDone)
+          // (a third form, met on a real call, arriving in two pieces)
+          live.send({ serverContent: { outputTranscription: { text: '<no speech>' } } })
+          live.send({ serverContent: { outputTranscription: { text: '{pause}' } } })
+          live.send(turnDone)
+          // the caller's answer is mis-heard, and the referee calls it a goodbye
+          refereeSays = 'goodbye'
+          live.send(hears("That's all."))
+          const checked = await live.wait((m) => textOf(m) === systemNote(CHECK_NOTE), 12_000)
+          check("390 T-215: \"that's all\" in answer to her question does not end the call: she is asked to check (\"Is there anything else?\")", !!checked && !live.closed() && (await o.p.locator('[data-testid=call-end]').count()) === 1 && (await callRow(mine)).status === 'live', { asked: !!checked, closed: live.closed() })
+          // a phrase the engine heard as French: nothing happens at all
+          const notesBefore = live.got.length
+          live.send(says('Sorry, I did not catch that. How large is the wall?'))
+          live.send(turnDone)
+          live.send(hears("C'est tout.", 'fr-FR'))
+          await o.p.waitForTimeout(4500)
+          check('390 T-215: "C\'est tout." heard as French is acted on by nothing: no ending, no closing line, the call is live', !live.closed() && (await callRow(mine)).status === 'live' && !live.got.slice(notesBefore).some((m) => /ending now/.test(String(textOf(m) ?? ''))) && (await o.p.locator('[data-testid=call-ended]').count()) === 0)
+          // then a real goodbye, after her own "anything else?"
+          live.send(says('That is noted. Is there anything else?'))
+          live.send(turnDone)
+          live.send(hears("No, that's all, thanks. Bye."))
+          await o.p.locator('[data-testid=call-ended]').waitFor({ timeout: 15_000 }).catch(() => undefined)
+          const endedRow = await waitFor(async () => { const r = await callRow(mine); return r.status === 'ended' ? r : null }, 20_000)
+          check("390 T-215: a clear goodbye with nothing open ends it, as finished", !!endedRow && endedRow.end_reason === 'finished' && (await o.p.locator('[data-testid=call-ended]').count()) === 1, { status: endedRow?.status, reason: endedRow?.end_reason })
+          const lines = ((endedRow?.transcript_json ?? []) as Array<{ who: string; text: string }>).map((l) => l.text)
+          check('390 T-215: the saved call holds no "..." and no marker of silence, and her real lines are all there', lines.length === 6 && lines.every((t) => /[A-Za-z]/.test(t) && !/Silence|<!--/.test(t)) && lines.includes("That's all."), lines)
+          // (what the page counted of her manner is written a moment after the call is marked ended)
+          const counted = await waitFor(async () => ((await callRow(mine)).cost_json as Json | undefined)?.quality as Json | undefined, 20_000)
+          check('390 T-215: the three turns that were not speech are counted with the call (ours only), with what set its ending off', counted?.blanks === 3 && counted.trigger === 'referee', counted)
+          // 8. she asked "How large is the wall?" twice in the same words: counted once, and she was told, quietly, not to ask again
+          const quietly = live.got.filter((m) => (m.clientContent as { turnComplete?: boolean; turns?: Array<{ parts?: Array<{ text?: string }> }> } | undefined)?.turnComplete === false && /you have now asked "How large is the wall\?" more than once\. Do not ask it again\. Wait for the caller to speak\./.test(String((m.clientContent as { turns?: Array<{ parts?: Array<{ text?: string }> }> }).turns?.[0]?.parts?.[0]?.text)))
+          check('390 T-215: a question asked again in the same words is counted as one repeat, and she is told quietly (in her memory, which starts no answer) not to ask it a third time', counted?.repeats === 1 && quietly.length === 1, { repeats: counted?.repeats, told: quietly.length })
+          refereeSays = 'on_topic'
+        } else check('390 T-215: the call opened', false)
+        await o.ctx.close()
+
+        // the Assistant page: the pace choice, what a test call will follow, and how a call was set
+        const d = await openPage(1280, `${app}/app/assistant`, { cookie: a.cookie.Cookie })
+        await d.p.locator('[data-testid=assistant-panel]').waitFor({ timeout: 20_000 }).catch(() => undefined)
+        const follows = await d.p.locator('[data-testid=test-call-settings]').innerText().catch(() => '')
+        check('1280 T-215 portal: beside the test call it says which settings she will follow', /Prices: Full estimates, so she gives estimates from your price list\. Speaking pace: Normal\./.test(follows.replace(/\s+/g, ' ')), follows)
+        check('1280 T-215 portal: "Speaking pace" offers Normal and Slower, Normal chosen', (await d.p.locator('[data-testid=pace-choices] input[type=radio]').count()) === 2 && /Normal/.test(await d.p.locator('[data-testid=pace-choices] label:has(input:checked)').innerText().catch(() => '')))
+        await d.p.locator('[data-testid=pace-choices] label').nth(1).click()
+        await d.p.waitForFunction(() => /Slower/.test(document.querySelector('[data-testid=test-call-settings]')?.textContent ?? ''), null, { timeout: 10_000 }).catch(() => undefined)
+        check('1280 T-215 portal: choosing Slower saves at once, and the line beside the test call follows', (await rows('assistant_settings', `tenant_id=eq.${a.tenantId}&select=speaking_pace`))[0]?.speaking_pace === 'slower' && /Speaking pace: Slower/.test((await d.p.locator('[data-testid=test-call-settings]').innerText().catch(() => '')).replace(/\s+/g, ' ')))
+        await d.p.locator('[data-testid=call-row]').first().click()
+        await d.p.locator('[data-testid=call-setup]').waitFor({ timeout: 10_000 }).catch(() => undefined)
+        check('1280 T-215 portal: a call opens to how she was set for it', /Her settings on this call: Prices: Full estimates/.test(await d.p.locator('[data-testid=call-setup]').innerText().catch(() => '')))
+        await d.p.screenshot({ path: path.join(outDir, 'portal-t215-1280.png'), fullPage: true })
+        check('1280 T-215 portal: the page still fits its width', await fits(d.p))
+        await d.ctx.close()
+        const phone = await openPage(390, `${app}/app/assistant`, { cookie: a.cookie.Cookie })
+        await phone.p.locator('[data-testid=pace-choices]').waitFor({ timeout: 20_000 }).catch(() => undefined)
+        check('390 T-215 portal: the pace choices are at least 44 px tall and nothing scrolls sideways', ((await phone.p.locator('[data-testid=pace-choices] label').first().boundingBox())?.height ?? 0) >= 44 && (await fits(phone.p)))
+        await phone.p.locator('[data-testid=pace-choices]').scrollIntoViewIfNeeded().catch(() => undefined)
+        await phone.p.screenshot({ path: path.join(outDir, 'portal-t215-390.png'), fullPage: false })
+        await phone.ctx.close()
+        await save(a, { pace: 'normal' })
       }
       check('no page threw an error', pageErrors.length === 0, pageErrors)
     } finally {

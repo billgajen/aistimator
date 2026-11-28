@@ -312,3 +312,9 @@ engine, and a recorded caller played into a made-up microphone stream, because a
 a microphone on this machine. It prints the delay before she answers each line, what her tools did, the request
 and the booking she made, the notes email, and what the call cost. It costs a few cents a run and is never part
 of a check level. Run `verify-t214` first: it leaves the business the real call uses.
+
+T-215: `CALL_NEEDS_PHOTO=1` sets the call's service to ask for a photo once the caller's estimate exists (the
+form refuses a request without one; a call's estimate must still go), and puts it back at the end. The script
+also prints what the page counted of her manner: questions she repeated and turns that were not speech. The
+caller's lines can be anything `say` can speak; a file of silence (a few tenths of a second) stands for a caller
+who says nothing, and she should then ask "Are you still there?" after ten seconds.
