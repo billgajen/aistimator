@@ -57,6 +57,23 @@ Ship a compact SaaS that a business can:
   services counts as ONE quote on the plan. On the website form and the quote link; WhatsApp and the on-site app
   show a combined quote but do not add to one.
 
+### Calendar and the call assistant (the owner's decisions, 28 Nov 2026; T-213, AD-104)
+- **The calendar is in v1, for launch, on every plan.** A business sets its availability once. A customer who
+  accepts picks a real arrival window from the business's free times, and the business sees its bookings in the
+  dashboard and in its own calendar app. One calendar per business. It is opened business by business
+  (`CALENDAR_OPEN`) until the owner opens it to everyone.
+- **The AI call assistant (web call) is in v1 too.** It arrives in T-214, and finds free times and books through
+  this same calendar: the booking engine serves it without rework (`lib/calendar/store.ts`, a booking with
+  `source: 'assistant'` and no quote).
+- **There is no staging environment before launch.** So every migration until launch only ADDS: new tables and
+  new nullable columns. Nothing that exists is renamed, dropped or re-typed. With the calendar closed for a
+  business, every page, route and email behaves exactly as it did before the calendar.
+- **A customer's yes is never lost to the calendar.** If the calendar fails, the quote is accepted without a
+  time and the business is told.
+- Not in this scope: reading the business's own calendar (Google, Outlook); public site copy about the calendar
+  (T-215); showing bookings or "time needed" in the on-site app (its next build); booking a visit before a quote
+  exists (the assistant, T-214; the table already stores it).
+
 ### Support (T-197, the owner's decision, 21 Nov 2026)
 - **One place for a business to get help**, in the dashboard: a Help item on every page that opens a panel to
   report a problem, report a problem with one estimate, suggest a feature, and see its own reports and requests
@@ -99,7 +116,8 @@ Ship a compact SaaS that a business can:
 - Multi language output
 - Full CRM integrations (Zapier, webhooks)
 - Advanced proposal builder with rich sections and case studies
-- Complex scheduling or dispatch systems
+- Complex scheduling or dispatch systems (crews, routes, several calendars for one business). The v1 calendar is
+  one calendar per business with arrival windows; see "Calendar and the call assistant" above
 - Multi seat roles and permissions beyond basic admin
 - Deep compliance tooling beyond basic policies and disclaimers
 - Fully native quoting inside WhatsApp chat as the core channel

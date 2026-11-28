@@ -1,3 +1,5 @@
+import { calendarOpen } from '@/lib/calendar-open'
+import { isServiceTimeNeeded } from '@qolumns/shared'
 import { createClient } from '@/lib/supabase/server'
 import { serviceInsertRow, pricingRulesRow, widgetConfigRow, type ServiceCreateBody } from '@/lib/service-rows'
 import { priceLinesProblem } from '@/lib/service-questions'
@@ -137,7 +139,11 @@ export async function POST(request: NextRequest) {
     // Create service (rows built by lib/service-rows, shared with the demo seed)
     const { data: service, error: createError } = await supabase
       .from('services')
-      .insert(serviceInsertRow(profile.tenant_id, body))
+      .insert({
+        ...serviceInsertRow(profile.tenant_id, body),
+        // T-213: "Time to allow", only for a business the calendar is open for
+        ...(isServiceTimeNeeded((body as { timeNeeded?: unknown }).timeNeeded) && calendarOpen(profile.tenant_id) && { time_needed: (body as { timeNeeded?: string }).timeNeeded }),
+      })
       .select()
       .single()
 

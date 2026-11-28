@@ -275,14 +275,22 @@ export function generateQuoteAcceptedEmailHtml(data: {
   dashboardUrl: string
   primaryColor?: string
   /** T-151: what the customer told you when accepting */
-  nextStep?: { timing: string; timingNote?: string | null; address: string; phone: string }
+  nextStep?: {
+    timing: string
+    timingNote?: string | null
+    address: string
+    phone: string
+    /** T-213: the time the customer booked ("Tuesday 3 December, arriving 8 to 10 am, about 2 hours"); it replaces "When suits them" */
+    booked?: string | null
+  }
 }): string {
   const primaryColor: string = EMAIL_COLOR.juniper // T-191: an email to the business is the product's
+  const booked = data.nextStep?.booked || null
   const row = (label: string, value: string) =>
     `<tr><td style="padding: 6px 0; color: #626C66; font-size: 14px; width: 120px; vertical-align: top;">${escapeHtml(label)}</td><td style="padding: 6px 0; color: #1B2823; font-size: 14px;">${escapeHtml(value)}</td></tr>`
   const nextStepSection = data.nextStep
     ? `<table role="presentation" style="width: 100%; margin: 0 0 24px; padding: 16px; background-color: #F2F0EA; border-radius: 8px;">
-        ${row('When suits them', data.nextStep.timing)}
+        ${booked ? row('Booked time', booked) : row('When suits them', data.nextStep.timing)}
         ${data.nextStep.timingNote ? row('Their note', data.nextStep.timingNote) : ''}
         ${row('Job address', data.nextStep.address)}
         ${row('Phone', data.nextStep.phone)}
@@ -303,7 +311,7 @@ export function generateQuoteAcceptedEmailHtml(data: {
               ${data.sectionsHtml ?? ''}
               ${nextStepSection}
               <p style="margin: 0 0 24px; color: #4F5D57; font-size: 14px; line-height: 1.6;">
-                The customer is expecting to hear from you — reaching out quickly keeps the momentum going.
+                ${booked ? 'The time is in your calendar, and the calendar file attached adds it to your own.' : 'The customer is expecting to hear from you — reaching out quickly keeps the momentum going.'}
               </p>
 
               <table role="presentation" style="width: 100%; margin: 32px 0;">

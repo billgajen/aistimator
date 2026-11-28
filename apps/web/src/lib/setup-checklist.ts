@@ -27,6 +27,11 @@ export interface ChecklistInput {
   /** Set by a visit to the link before T-202. Nothing writes it any more; read so those businesses stay ticked. */
   quoteLinkFirstVisitAt: string | null | undefined
   hasRealRequest: boolean
+  /**
+   * T-213: has the business saved its availability? Given only for a business the calendar is open
+   * for; left out, there is no such step and the list is exactly what it was.
+   */
+  availabilitySaved?: boolean
 }
 
 /**
@@ -38,7 +43,7 @@ export function quoteLinkShared(input: Pick<ChecklistInput, 'quoteLinkCopiedAt' 
 }
 
 export interface ChecklistStep {
-  id: 'service' | 'prices' | 'share' | 'first_request'
+  id: 'service' | 'prices' | 'share' | 'availability' | 'first_request'
   label: string
   completed: boolean
   href: string
@@ -71,6 +76,10 @@ export function buildChecklist(input: ChecklistInput): { steps: ChecklistStep[];
       completed: quoteLinkShared(input),
       href: '/app/quote-link',
     },
+    // T-213: only for a business the calendar is open for; done when availability is saved
+    ...(input.availabilitySaved === undefined
+      ? []
+      : [{ id: 'availability' as const, label: 'Set your availability', completed: input.availabilitySaved, href: '/app/calendar/availability' }]),
     { id: 'first_request', label: 'First real request received', completed: input.hasRealRequest, href: '/app/quotes' },
   ]
   const done = steps.filter((s) => s.completed).length

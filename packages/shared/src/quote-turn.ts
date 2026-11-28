@@ -256,6 +256,8 @@ export const QUOTE_TURN_COPY = {
     quoteLink: 'Quote link',
     whatsapp: 'WhatsApp',
     settings: 'Settings',
+    /** T-213: shown only to a business the calendar is open for */
+    calendar: 'Calendar',
   },
   /** T-160: unfinished requests (people who started and did not finish) */
   unfinished: {

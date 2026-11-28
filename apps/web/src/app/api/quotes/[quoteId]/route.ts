@@ -1,3 +1,5 @@
+import { calendarOpen } from '@/lib/calendar-open'
+import { quoteCalendar } from '@/lib/calendar/portal'
 import { createAdminClient, createClient, bearerToken } from '@/lib/supabase/server'
 import { deleteTestEstimate } from '@/lib/test-estimate-delete'
 import { deleteFromR2, isR2Configured } from '@/lib/r2'
@@ -283,6 +285,11 @@ export async function GET(
           ? askedQuestions((quote as { clarification_questions_json?: unknown }).clarification_questions_json)
           : [],
       ...(roomScan && { roomScan, roomScanTag: freeStartTag(await loadAccess(supabase, auth.tenantId), 'room_scan') }),
+    }
+    // T-213: "Time needed" and the booked time. Nothing is read for a business the calendar is not open for.
+    if (calendarOpen(auth.tenantId)) {
+      const calendar = await quoteCalendar(supabase, auth.tenantId, quoteId)
+      if (calendar) response.calendar = calendar
     }
 
     return NextResponse.json(response)

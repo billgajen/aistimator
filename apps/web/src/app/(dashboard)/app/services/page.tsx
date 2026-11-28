@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef, type KeyboardEvent } from 'react'
-import { currencySymbol as sharedCurrencySymbol, getRegion, reviewModeOf, pricingChecks } from '@qolumns/shared'
+import { currencySymbol as sharedCurrencySymbol, getRegion, reviewModeOf, pricingChecks, DEFAULT_TIME_NEEDED, TIME_NEEDED_CHOICES } from '@qolumns/shared'
 import type { ReviewMode } from '@qolumns/shared'
 import { PageHeader } from '@/components/dashboard/EmptyState'
 import { GuideLink } from '@/components/guide/GuideLink'
@@ -62,6 +62,8 @@ interface ServiceFormData {
   /** T-146: send quotes without business review (default off) */
   /** T-147: show, then confirm (default) / hold until approved / send automatically */
   reviewMode: ReviewMode
+  /** T-213: "Time to allow", a key from the shared list (shown only when the calendar is open for the business) */
+  timeNeeded: string
   scopeIncludes: string[]
   scopeExcludes: string[]
   defaultAssumptions: string[]
@@ -80,6 +82,7 @@ const defaultFormData: ServiceFormData = {
   name: '',
   description: '',
   reviewMode: 'show_then_confirm',
+  timeNeeded: DEFAULT_TIME_NEEDED,
   scopeIncludes: [],
   scopeExcludes: [],
   defaultAssumptions: [],
@@ -207,10 +210,13 @@ export default function ServicesPage() {
   // T-189: the business's region decides which trade templates "Add from a template" lists (as in setup)
   const [region, setRegion] = useState<RegionCode>(getRegion(undefined).code)
   const [showTemplates, setShowTemplates] = useState(false)
+  // T-213: "Time to allow" is shown only for a business the calendar is open for
+  const [calendarIsOpen, setCalendarIsOpen] = useState(false)
   useEffect(() => {
     fetch('/api/tenant')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
+        setCalendarIsOpen(data?.calendarOpen === true)
         const currency = data?.tenant?.currency
         // T-133: Intl symbol for any ISO currency
         if (currency) setCurrencySymbol(sharedCurrencySymbol(currency, getRegion(data?.tenant?.region).locale))
@@ -270,6 +276,7 @@ export default function ServicesPage() {
       name: service.name,
       description: service.description || '',
       reviewMode: reviewModeOf(service),
+      timeNeeded: (service as { time_needed?: string | null }).time_needed || DEFAULT_TIME_NEEDED,
       scopeIncludes: service.scope_includes || [],
       scopeExcludes: service.scope_excludes || [],
       defaultAssumptions: service.default_assumptions || [],
@@ -435,6 +442,7 @@ export default function ServicesPage() {
       description: formData.description || null,
       autoSend: formData.reviewMode === 'auto_send',
       holdUntilApproved: formData.reviewMode === 'hold_until_approved',
+      ...(calendarIsOpen && { timeNeeded: formData.timeNeeded }),
       scopeIncludes: formData.scopeIncludes,
       scopeExcludes: formData.scopeExcludes,
       defaultAssumptions: formData.defaultAssumptions,
@@ -1007,6 +1015,28 @@ export default function ServicesPage() {
                         ))}
                       </div>
                     </fieldset>
+
+                    {/* T-213: how long the job takes, for the calendar's free times */}
+                    {calendarIsOpen && (
+                      <div data-testid="time-to-allow">
+                        <label htmlFor="time-to-allow" className="mb-1 block text-sm font-medium text-text-primary">
+                          Time to allow
+                        </label>
+                        <select
+                          id="time-to-allow"
+                          value={formData.timeNeeded}
+                          onChange={(e) => setFormData({ ...formData, timeNeeded: e.target.value })}
+                          className="w-full rounded-lg border border-border bg-background px-3.5 py-2.5 text-sm focus:border-primary focus:outline-none focus:ring-2"
+                        >
+                          {TIME_NEEDED_CHOICES.map((choice) => (
+                            <option key={choice.key} value={choice.key}>{choice.label}</option>
+                          ))}
+                        </select>
+                        <p className="mt-1 text-xs text-text-muted">
+                          Customers who accept pick an arrival time that leaves this long. You can change it for one quote when you approve it.
+                        </p>
+                      </div>
+                    )}
 
                     {/* AI Draft Generation Indicator */}
                     {draftError && (

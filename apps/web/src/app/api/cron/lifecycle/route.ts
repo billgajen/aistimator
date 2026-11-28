@@ -12,6 +12,7 @@ import { deleteFromR2, isR2Configured } from '@/lib/r2'
 import { businessReplyTo } from '@/lib/business-email'
 import { checkWhatsAppTokens } from '@/lib/whatsapp-renewal'
 import { dueReminders } from '@/lib/quote-reminders'
+import { sendBookingReminders } from '@/lib/calendar/reminders'
 
 /**
  * GET /api/cron/lifecycle — Vercel Cron (daily, see vercel.json)
@@ -30,6 +31,9 @@ import { dueReminders } from '@/lib/quote-reminders'
  *    24 hours.
  * 4. T-175: WhatsApp connections close to running out are renewed with Meta,
  *    or the business is emailed to reconnect (lib/whatsapp-renewal.ts).
+ * 5. T-213: one reminder to the customer for a booking that starts within the
+ *    next 36 hours, for a business the calendar is open for with reminders on
+ *    (lib/calendar/reminders.ts). Never twice.
  *
  * Auth: Vercel sends `Authorization: Bearer ${CRON_SECRET}` automatically.
  * Fails closed if CRON_SECRET is unset.
@@ -200,8 +204,17 @@ export async function GET(request: Request) {
     console.error('[Lifecycle] WhatsApp renewal check failed:', whatsappError instanceof Error ? whatsappError.name : 'unknown error')
   }
 
+  // ---- 5. T-213: the calendar's reminder, the day before a booking --------
+  // Only where the calendar is open at all (CALENDAR_OPEN): unset, nothing is asked and the answer
+  // below is exactly what it was.
+  let bookingReminders: { sent: number; failed: number } | null = null
+  if (process.env.CALENDAR_OPEN && isPostmarkConfigured()) {
+    bookingReminders = await sendBookingReminders(supabase)
+    console.log(`[Lifecycle] Booking reminders: sent=${bookingReminders.sent} failed=${bookingReminders.failed}`)
+  }
+
   console.log(
     `[Lifecycle] Done: expired=${expiredCount} remindersSent=${remindersSent} remindersFailed=${remindersFailed} demoDeleted=${demo.quotes} whatsappRenewed=${whatsapp.renewed} whatsappWarned=${whatsapp.warned}`
   )
-  return NextResponse.json({ expired: expiredCount, remindersSent, remindersFailed, demoDeleted: demo, whatsapp })
+  return NextResponse.json({ expired: expiredCount, remindersSent, remindersFailed, demoDeleted: demo, whatsapp, ...(bookingReminders && { bookingReminders }) })
 }

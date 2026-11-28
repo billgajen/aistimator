@@ -101,6 +101,8 @@ export * from './quote-retry'
 // T-198: the help guide and the assistant that answers from it
 export * from './help-guide'
 export * from './help-ask'
+// T-213: "Time to allow" for a service and the time a quote needs (the calendar)
+export * from './time-needed'
 
 // ID prefixes for stable, readable IDs
 export const ID_PREFIXES = {

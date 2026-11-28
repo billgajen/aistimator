@@ -446,6 +446,7 @@ function QuotesList() {
                         <span className="block truncate text-sm font-semibold text-text-primary group-hover:underline">
                           {quote.customerName}
                           {quote.isTest && <TestBadge />}
+                          {quote.bookedDay && <BookedMark day={quote.bookedDay} />}
                         </span>
                         {quote.customerEmail && <span className="block truncate text-sm text-text-secondary">{quote.customerEmail}</span>}
                       </span>
@@ -514,6 +515,15 @@ function QuotesList() {
       )}
       </>)}
     </div>
+  )
+}
+
+/** T-213: a small mark on a quote whose customer booked a time ("Booked 3 Dec"); the calendar's colour is "accepted" green */
+function BookedMark({ day }: { day: string }) {
+  return (
+    <span className="ml-2 inline-flex items-center rounded-full bg-secondary-light px-2 py-0.5 text-[11px] font-semibold text-secondary" data-testid="booked-mark">
+      Booked {day}
+    </span>
   )
 }
 

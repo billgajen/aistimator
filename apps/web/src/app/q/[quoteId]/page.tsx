@@ -1,6 +1,7 @@
 'use client'
 
 import { AcceptDetailsForm } from '@/components/quote/AcceptDetailsForm'
+import { BookedTime } from '@/components/quote/BookedTime'
 import { Money, SectionLabel } from '@/components/quote/document-parts'
 import { MinimumNote } from '@/components/quote/MinimumNote'
 import { MeasuredOnSite } from '@/components/room-scan/RoomScanCard'
@@ -12,7 +13,7 @@ import { useSearchParams } from 'next/navigation'
 import { brandStyleVars } from '@/lib/color'
 import { timingLabel } from '@/lib/acceptance'
 import { TERMS_HEADING } from '@/lib/quote-terms'
-import type { QuoteViewResponse, QuoteStatus } from '@qolumns/shared'
+import type { AcceptQuoteResponse, QuoteViewResponse, QuoteStatus } from '@qolumns/shared'
 import { answerHeading } from '@qolumns/shared'
 import { formatMoney, formatDate, isQuoteProcessing, canCustomerDecide, customerDecisionWords, customerEstimateNote, splitLabelMath, PRODUCT_NAME, splitMinimum, withoutMinimumNote, crossServiceLine, SLOW_PREPARING_MS, slowPreparingLine, failedRequestTitle, failedRequestLine, willConfirmLine, addedForCustomer, startWaitingPoll, preparedForLine } from '@qolumns/shared'
 
@@ -45,6 +46,11 @@ export default function QuotePage({ params }: QuotePageProps) {
   const [actionError, setActionError] = useState<string | null>(null)
   // T-171: accepted just now, on this visit: the confirmation arrives once, with what the customer told the business
   const [justAccepted, setJustAccepted] = useState<{ timing: string; phone: string } | null>(null)
+  // T-213: the calendar. `timeTaken` goes up each time the server says the picked time has just gone
+  // (the form then shows fresh times); `timeNote` is said in the accepted block after a cancel, or
+  // when the calendar could not book the picked time.
+  const [timeTaken, setTimeTaken] = useState(0)
+  const [timeNote, setTimeNote] = useState<string | null>(null)
 
   // Feedback state
   const [feedbackSubmitted, setFeedbackSubmitted] = useState(false)
@@ -156,7 +162,7 @@ export default function QuotePage({ params }: QuotePageProps) {
     }
   }, [awaitingConfirmation, quoteId, token])
 
-  async function handleAccept(details: { timing: string; timingNote: string; address: string; phone: string }) {
+  async function handleAccept(details: { timing?: string; timingNote: string; address: string; phone: string; window?: { start: string; end: string } }) {
     if (!token || accepting) return
 
     setAccepting(true)
@@ -170,14 +176,26 @@ export default function QuotePage({ params }: QuotePageProps) {
       })
 
       if (response.ok) {
+        const done = (await response.json().catch(() => null)) as AcceptQuoteResponse | null
         setAccepted(true)
-        setJustAccepted({ timing: timingLabel(details.timing), phone: details.phone })
+        setJustAccepted({ timing: details.timing ? timingLabel(details.timing) : '', phone: details.phone })
         setAcceptMode(false)
+        if (done?.timeNotBooked) setTimeNote(`We could not book your time just now. ${quote?.business.name ?? 'The business'} will arrange it with you.`)
         if (quote) {
-          setQuote({ ...quote, status: 'accepted' as QuoteStatus })
+          setQuote({
+            ...quote,
+            status: 'accepted' as QuoteStatus,
+            // T-213: the time booked with the acceptance
+            ...(quote.calendar && { calendar: { ...quote.calendar, picker: false, booking: done?.booking } }),
+          })
         }
       } else {
         const data = await response.json().catch(() => null)
+        // T-213: the picked time went a moment ago. Nothing was accepted; the form shows fresh times.
+        if (data?.error?.code === 'TIME_TAKEN') {
+          setTimeTaken((n) => n + 1)
+          return
+        }
         if (data?.error?.fields) setAcceptErrors(data.error.fields)
         setActionError(data?.error?.message || 'We couldn’t accept this just now. Please try again.')
       }
@@ -339,6 +357,8 @@ export default function QuotePage({ params }: QuotePageProps) {
   }
 
   const { business, branding, customer, pricing, notes, validUntil, assets, status, actions, crossServicePricing, signalRecommendations, version: quoteVersion, acceptQuoteEnabled, reference, review, estimateRange } = quote
+  // T-213: the time this quote is booked for (only for a business the calendar is open for)
+  const booking = quote.calendar?.booking ?? null
   // T-146: exactly two customer states — an unreviewed Estimate or a reviewed Quote
   const isReviewedQuote = review?.state === 'quote'
   // T-158: "quote" around Accept and Decline once the business has reviewed
@@ -914,6 +934,7 @@ export default function QuotePage({ params }: QuotePageProps) {
                       setActionError(null)
                     }}
                     onConfirm={handleAccept}
+                    calendar={quote.calendar?.picker && token ? { quoteId, token, taken: timeTaken } : null}
                   />
                 </div>
               )}
@@ -1069,11 +1090,12 @@ export default function QuotePage({ params }: QuotePageProps) {
                   {[
                     {
                       title: `${business.name} gets in touch`,
-                      text: justAccepted ? `They will call or text you on ${justAccepted.phone}.` : 'They will call or text you on the number you gave.',
+                      text: booking && token ? 'They have your address and number, and will call or text you if anything changes.' : justAccepted ? `They will call or text you on ${justAccepted.phone}.` : 'They will call or text you on the number you gave.',
                     },
                     {
-                      title: 'You agree a time',
-                      text: justAccepted ? `For a visit or to book the job. You said: ${justAccepted.timing.charAt(0).toLowerCase()}${justAccepted.timing.slice(1)}.` : 'For a visit or to book the job, at a time that suits you.',
+                      // T-213: with a booked time this step is the time itself, and its three actions sit under it
+                      title: booking && token ? 'Your time is booked' : 'You agree a time',
+                      text: booking && token ? '' : timeNote ?? (justAccepted?.timing ? `For a visit or to book the job. You said: ${justAccepted.timing.charAt(0).toLowerCase()}${justAccepted.timing.slice(1)}.` : 'For a visit or to book the job, at a time that suits you.'),
                     },
                     {
                       title: 'The job',
@@ -1082,9 +1104,23 @@ export default function QuotePage({ params }: QuotePageProps) {
                   ].map((step, i) => (
                     <li key={step.title} className="flex gap-3" data-testid="next-step">
                       <span className="figure flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-secondary text-xs text-secondary" aria-hidden="true">{i + 1}</span>
-                      <span className="min-w-0 text-sm">
+                      <span className={i === 1 && booking && token ? 'min-w-0 flex-1 text-sm' : 'min-w-0 text-sm'}>
                         <span className="block font-semibold text-text-primary">{step.title}</span>
-                        <span className="block text-text-secondary">{step.text}</span>
+                        {step.text && <span className="block text-text-secondary">{step.text}</span>}
+                        {i === 1 && booking && token && (
+                          <BookedTime
+                            quoteId={quoteId}
+                            token={token}
+                            businessName={business.name}
+                            zone={quote.calendar?.zone ?? ''}
+                            booking={booking}
+                            onChanged={(next) => quote.calendar && setQuote({ ...quote, calendar: { ...quote.calendar, booking: next } })}
+                            onCancelled={() => {
+                              if (quote.calendar) setQuote({ ...quote, calendar: { ...quote.calendar, booking: undefined } })
+                              setTimeNote(`Your time is cancelled. ${business.name} will arrange another with you.`)
+                            }}
+                          />
+                        )}
                       </span>
                     </li>
                   ))}

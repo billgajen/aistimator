@@ -6,6 +6,7 @@
  * request, so a link can only ever see or approve its own quote. Approval
  * goes through the same approveQuote as the dashboard and the app.
  */
+import { timeNeededChoice, type TimeNeededChoice } from '@/lib/calendar/time-needed'
 import {
   hashApprovalToken,
   isApprovalTokenShape,
@@ -87,6 +88,8 @@ export interface ApprovalSummary {
   roomScan?: RoomScanView
   /** T-193: the path that answers a model's signed address (the link's own); `{modelId}` is replaced */
   roomModelPath?: string
+  /** T-213: "Time needed", filled from the service and changeable for this quote; only for a business the calendar is open for */
+  timeNeeded?: TimeNeededChoice
 }
 
 export interface LoadedLink {
@@ -150,8 +153,15 @@ export async function loadApprovalLink(admin: Admin, token: string, now: Date = 
       ...(q.content_json?.scopeSummary && { scopeSummary: q.content_json.scopeSummary }),
       ...sectionsSummary(q),
       ...(outcome === 'ready' && (await judgeable(admin, token, link as LinkRow, q))),
+      ...(outcome === 'ready' && (await timeNeededFor(admin, link as LinkRow))),
     },
   }
+}
+
+/** T-213: the quote's "Time needed"; nothing for a business the calendar is not open for */
+async function timeNeededFor(admin: Admin, link: LinkRow): Promise<Pick<ApprovalSummary, 'timeNeeded'>> {
+  const choice = await timeNeededChoice(admin, link.tenant_id, link.quote_id)
+  return choice ? { timeNeeded: choice } : {}
 }
 
 /**
@@ -275,7 +285,7 @@ export interface ApproveByLinkResult {
  * per-link limit holds without Redis), then calls the shared approveQuote,
  * whose status guard lets exactly one press send. A refusal changes nothing.
  */
-export async function approveByLink(admin: Admin, token: string, now: Date = new Date()): Promise<ApproveByLinkResult> {
+export async function approveByLink(admin: Admin, token: string, now: Date = new Date(), options: { timeNeeded?: unknown } = {}): Promise<ApproveByLinkResult> {
   const loaded = await loadApprovalLink(admin, token, now)
   const { link, summary } = loaded
   if (!link) return { outcome: 'not_found', summary: null }
@@ -292,6 +302,7 @@ export async function approveByLink(admin: Admin, token: string, now: Date = new
     tenantId: link.tenant_id,
     userId: null,
     via: 'email_link',
+    timeNeeded: options.timeNeeded,
   })
   if (!result.ok) {
     // The quote may have moved on between the read and the press

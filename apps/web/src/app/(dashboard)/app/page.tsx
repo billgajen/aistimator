@@ -1,3 +1,6 @@
+import { calendarOpen } from '@/lib/calendar-open'
+import { homeCalendar } from '@/lib/calendar/portal'
+import { NextUp } from '@/components/home/NextUp'
 import { syncSelectedPlan } from '@/lib/signup-choices'
 import { createAdminClient, createClient } from '@/lib/supabase/server'
 import { headers } from 'next/headers'
@@ -87,7 +90,9 @@ export default async function DashboardPage() {
   }
 
   // T-199: what the business can use (the one rule), for the free start's line and its own address
-  const [{ access, address }, { data: tenant }, planLimit] = await Promise.all([
+  // T-213: and the calendar's share of Home ("Next up", the setup step), read beside them. Nothing is
+  // read for a business the calendar is not open for.
+  const [{ access, address }, { data: tenant }, planLimit, calendar] = await Promise.all([
     addressAndAccess(createAdminClient(), profile.tenant_id),
     supabase
       .from('tenants')
@@ -95,6 +100,7 @@ export default async function DashboardPage() {
       .eq('id', profile.tenant_id)
       .single(),
     checkPlanLimit(supabase, profile.tenant_id),
+    calendarOpen(profile.tenant_id) ? homeCalendar(supabase, profile.tenant_id) : null,
   ])
 
   // T-160: unfinished requests the business has not seen yet (the same rule
@@ -122,6 +128,7 @@ export default async function DashboardPage() {
   // T-196: "Won through Qolumns" counts calendar months in the business's time zone. The same rows
   // serve it, so the read reaches back to whichever starts earlier: 60 days ago or last month.
   const timeZone = businessTimeZone(tenantRow)
+  const nextUp = calendar?.nextUp ?? null
   const earliest = (a: Date, b: Date) => (a.getTime() < b.getTime() ? a : b)
   const readFrom = earliest(sinceBefore, wonReadsFrom(now, timeZone))
   const readEventsFrom = earliest(since, monthStart(now, timeZone))
@@ -272,6 +279,8 @@ export default async function DashboardPage() {
     quoteLinkCopiedAt: tenantRow?.quote_link_copied_at,
     quoteLinkFirstVisitAt: tenantRow?.quote_link_first_visit_at,
     hasRealRequest,
+    // T-213: a "Set your availability" step, only for a business the calendar is open for
+    ...(calendar && { availabilitySaved: calendar.saved }),
   })
   // T-202: "Try it yourself" stays on Home until the first real request, while a service is switched on
   const offerTryIt = showTryItOnHome({ hasRealRequest, hasActiveService: services.any && !services.allOff })
@@ -360,6 +369,9 @@ export default async function DashboardPage() {
 
       {/* a. T-152: the work waiting for the owner comes first */}
       <WaitingForYou quotes={waiting} />
+
+      {/* a2. T-213: the next booking, once the business has one (nothing for a business the calendar is not open for) */}
+      {nextUp && <NextUp booking={nextUp} />}
 
       {/* b. T-151/T-160: new people who started a request but didn't finish.
           Only ones the business has not seen: opening the list clears it. */}

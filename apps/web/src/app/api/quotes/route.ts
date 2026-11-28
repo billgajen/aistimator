@@ -1,3 +1,5 @@
+import { calendarOpen } from '@/lib/calendar-open'
+import { bookedMarks } from '@/lib/calendar/portal'
 import { createClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
 import { QUOTE_LIST_GROUPS, businessIsAsked, defaultQuoteListGroup, isMadeByBusiness } from '@qolumns/shared'
@@ -224,6 +226,9 @@ export async function GET(request: Request) {
       items.map((quote) => ({ quoteId: quote.id, assetIds: assetIdsOf((quote as { request?: unknown }).request) }))
     )
 
+    // T-213: a small "Booked {date}" mark on booked quotes; nothing is read for a business the calendar is not open for
+    const booked = calendarOpen(tenantId) ? await bookedMarks(supabase, tenantId, items.map((quote) => quote.id)) : {}
+
     // Transform to response format
     const responseItems: QuoteListItem[] = items.map((quote) => {
       const customer = quote.customer_json as { name: string; email: string } | null
@@ -253,6 +258,7 @@ export async function GET(request: Request) {
         openQuestions: businessIsAsked(quote.status, isMadeByBusiness(requestSourceOf(quote))) ? questionCountOf(quote) : 0,
         total: pricing?.total || 0,
         currency: pricing?.currency || 'GBP',
+        ...(booked[quote.id] && { bookedDay: booked[quote.id] }),
       }
     })
 

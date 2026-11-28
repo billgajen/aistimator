@@ -1,3 +1,5 @@
+import { calendarOpen } from '@/lib/calendar-open'
+import { isServiceTimeNeeded } from '@qolumns/shared'
 import { createClient } from '@/lib/supabase/server'
 import { normalizeFieldOption } from '@/lib/field-options'
 import { priceLinesProblem } from '@/lib/service-questions'
@@ -131,6 +133,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       active,
       autoSend,
       holdUntilApproved,
+      timeNeeded,
       scopeIncludes,
       scopeExcludes,
       defaultAssumptions,
@@ -147,6 +150,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       autoSend?: boolean
       /** T-147: hide the estimate until approved */
       holdUntilApproved?: boolean
+      /** T-213: "Time to allow", a key from the shared list; kept only for a business the calendar is open for */
+      timeNeeded?: string
       scopeIncludes?: string[]
       scopeExcludes?: string[]
       defaultAssumptions?: string[]
@@ -206,6 +211,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (typeof holdUntilApproved === 'boolean' && autoSend !== true) {
       updates.hold_until_approved = holdUntilApproved
       if (holdUntilApproved && autoSend === undefined) updates.auto_send = false
+    }
+    if (isServiceTimeNeeded(timeNeeded) && calendarOpen(profile.tenant_id)) {
+      updates.time_needed = timeNeeded
     }
     // T-189: a `documentTypeDefault` from an older caller is ignored: there is one document style
     if (scopeIncludes !== undefined) {

@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { useState } from 'react'
+import { TIME_NEEDED_HEADER } from '@/lib/calendar/time-needed-header'
 import { approvalOutcomeCopy, APPROVAL_COPY, PRODUCT_NAME, type ApprovalDetail, type ApprovalOutcome } from '@qolumns/shared'
 import type { ApprovalPhoto, ApprovalSummary } from '@/lib/approval-link'
 import { RoomScanCard } from '@/components/room-scan/RoomScanCard'
@@ -114,6 +115,8 @@ export function ApproveCard({ token, initialOutcome, summary }: { token: string;
   const [outcome, setOutcome] = useState<ApprovalOutcome | 'error'>(initialOutcome)
   const [message, setMessage] = useState<{ title: string; body: string } | null>(null)
   const [busy, setBusy] = useState(false)
+  // T-213: "Time needed", filled from the service and changeable for this quote
+  const [timeNeeded, setTimeNeeded] = useState(summary?.timeNeeded?.value ?? '')
 
   const copy = message ?? (outcome === 'error' ? { title: 'Something went wrong', body: 'Nothing was sent. Try again, or open the quote in your dashboard.' } : approvalOutcomeCopy(outcome, { customerName: summary?.customerName }))
   const dashboard = summary ? `/app/quotes/${summary.quoteId}` : '/app'
@@ -121,7 +124,10 @@ export function ApproveCard({ token, initialOutcome, summary }: { token: string;
   async function approve() {
     setBusy(true)
     try {
-      const res = await fetch(`/api/public/approval/${encodeURIComponent(token)}`, { method: 'POST' })
+      const res = await fetch(
+        `/api/public/approval/${encodeURIComponent(token)}`,
+        summary?.timeNeeded ? { method: 'POST', headers: { [TIME_NEEDED_HEADER]: timeNeeded } } : { method: 'POST' }
+      )
       const json = (await res.json().catch(() => null)) as { outcome?: ApprovalOutcome; title?: string; body?: string } | null
       if (json?.outcome && json.title && json.body) {
         setOutcome(json.outcome)
@@ -183,6 +189,23 @@ export function ApproveCard({ token, initialOutcome, summary }: { token: string;
               {copy.body}
             </p>
           </div>
+
+          {outcome === 'ready' && summary?.timeNeeded && (
+            <div className="mt-5" data-testid="approve-time-needed">
+              <label htmlFor="approve-time-needed" className="block text-sm font-semibold text-text-primary">Time needed</label>
+              <p className="mt-0.5 text-xs text-text-secondary">Customers pick an arrival time that leaves this long for the job.</p>
+              <select
+                id="approve-time-needed"
+                value={timeNeeded}
+                onChange={(e) => setTimeNeeded(e.target.value)}
+                className="mt-2 min-h-[48px] w-full rounded-lg border border-field bg-white px-3 text-base text-text-primary focus:outline-none focus:ring-2"
+              >
+                {summary.timeNeeded.options.map((o) => (
+                  <option key={o.key} value={o.key}>{o.label}</option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {outcome === 'ready' && (
             <button

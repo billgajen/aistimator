@@ -1,3 +1,4 @@
+import { calendarOpen } from '@/lib/calendar-open'
 import { CONTACT_REQUIREMENTS, type ContactRequirement } from '@/lib/contact-rules'
 import { getPack } from '@/lib/vertical-packs'
 import { OTHER_TRADE, tradeIds, tradeValue, tradesProblem } from '@/lib/trades'
@@ -58,6 +59,8 @@ export async function GET() {
     }
 
     return NextResponse.json({
+      // T-213: only for a business the calendar is open for (the key is absent otherwise)
+      ...(calendarOpen(tenant.id) && { calendarOpen: true }),
       tenant: {
         id: tenant.id,
         name: tenant.name,

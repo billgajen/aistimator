@@ -124,8 +124,9 @@ Working style unchanged: one ticket at a time, plan → implement → checks →
 
 ## 7. Oumn: a voice assistant for each business (planned; T-210 is step 0)
 
-Added 27 November 2026 (T-210), revised 28 November (T-211, T-212). Outside the v1 scope. Nothing below is built
-except the step 0 test.
+Added 27 November 2026 (T-210), revised 28 November (T-211, T-212, T-213). **The web call is in the v1 scope since
+the owner's decision of 28 November 2026** (`Docs/00-v1-scope.md`); it is built in T-214. Of what is below, the
+step 0 test and the calendar (T-213) are built.
 
 **What she is.** Oumn is an AI voice assistant that answers for a business. A customer talks to her and she
 answers questions from the business's own information, gives an estimate in the business's prices, and offers
@@ -139,9 +140,11 @@ website form, the customer's microphone, her voice back. No phone number, no tel
 phone line is a later step, and only if web calls show the demand.
 
 **A calendar shared with the estimate page.** Offering a time needs the business's free times. That calendar
-does not exist yet. When it is built it is one calendar, used by Oumn and by the estimate page's "book a visit"
-alike, so a time offered by voice and a time picked on the page can never clash. Until then she can only take
-a request for a visit.
+was built in T-213 (AD-104): one calendar per business, one free-times engine, and one booking step that the
+database takes in turn, so a time offered by voice and a time picked on the estimate page can never clash. The
+estimate page books a job when a customer accepts. Oumn will find free times and book a visit through the same
+engine in T-214 (a booking with `source: 'assistant'`, which may have no quote); until then her test call still
+uses made-up times.
 
 **Step 0: the test call (T-210, done; round two T-211; round three T-212).** A private admin page (`/admin/voice-test`) where the owner talks to
 her as a customer of any business. It answers five questions before the full build is committed to:

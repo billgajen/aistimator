@@ -30,6 +30,7 @@ export function NextStepBox({
   onSendAgain,
   onTryAgain,
   note,
+  beforeApprove,
 }: {
   turn: QuoteTurn
   firstName: string | null
@@ -47,6 +48,8 @@ export function NextStepBox({
   onTryAgain?: () => void
   /** T-169: a quieter line under the sentence (what the customer sees while the quote waits) */
   note?: string | null
+  /** T-213: shown above the approve button while the quote waits for approval ("Time needed") */
+  beforeApprove?: React.ReactNode
 }) {
   const B = QUOTE_TURN_COPY.pageButtons
   const contact = turn.action === 'contact' || turn.action === 'answer_question'
@@ -66,6 +69,8 @@ export function NextStepBox({
           {note}
         </p>
       )}
+
+      {turn.action === 'approve' && beforeApprove}
 
       {turn.action && (
         <div className="mt-4 flex flex-wrap items-center gap-3">

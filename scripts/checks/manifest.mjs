@@ -84,6 +84,21 @@ export const SERVERS = {
     worker: false,
     devOnly: true,
   },
+  // T-213: the calendar, open for the script's two own businesses and closed for every other. Stand-ins for
+  // Postmark and Expo (the script starts them, on port 8791) so every email and notification can be read.
+  t213: {
+    web: {
+      ...STANDARD_WEB,
+      CALENDAR_OPEN: 'tnt_t213calendaropen000000a,tnt_t213calendaropen000000b',
+      POSTMARK_API_TOKEN: 'local-postmark-t213',
+      POSTMARK_FROM_EMAIL: 'quotes@example.test',
+      POSTMARK_API_BASE_URL: 'http://127.0.0.1:8791/postmark',
+      EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8791/push',
+    },
+    // the worker tells the phones of a new request: to the same stand-in, never to Expo
+    worker: { EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8791/push' },
+    devOnly: true,
+  },
 }
 
 /**
@@ -177,6 +192,10 @@ export const SCRIPTS = [
   // T-212: the voice test, round three: typical prices as a call opens write nothing; the referee's route; and, against
   // a stand-in engine, a caller who swears and talks without a pause is cut off on time; her goodbye; silence (a browser)
   { id: 't212', server: 'standard', model: 'none', browser: true },
+  // T-213: the calendar. Closed: the accept flow and every email as they were, byte for byte. Open: a time picked
+  // on the estimate page (a browser, at 390 and 1280 px), two customers on one window, a calendar that fails,
+  // change and cancel, the reminder once, the feed, and one business never reading another's calendar.
+  { id: 't213', server: 't213', model: 'none', browser: true, minutes: 20 },
 ]
 
 /** Lint, typecheck and unit tests: every level runs these first */

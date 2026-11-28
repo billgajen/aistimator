@@ -27,11 +27,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   // T-160: unfinished requests the business has not seen yet (the menu badge).
   // Read again on every page change, and when the Unfinished list says it changed.
   const [newUnfinished, setNewUnfinished] = useState(0)
+  // T-213: the Calendar item, only for a business the calendar is open for (the same answer says so)
+  const [calendar, setCalendar] = useState(false)
   const loadNewUnfinished = useCallback(() => {
     fetch('/api/leads/new-count')
       .then((res) => (res.ok ? res.json() : null))
-      .then((json: { count?: number } | null) => {
+      .then((json: { count?: number; calendar?: boolean } | null) => {
         if (typeof json?.count === 'number') setNewUnfinished(json.count)
+        if (json) setCalendar(json.calendar === true)
       })
       .catch(() => undefined)
   }, [])
@@ -91,8 +94,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <nav className="flex-1 overflow-y-auto px-3 pb-3" aria-label="Main">
         {/* The Unfinished item is told apart from Quotes by the address's
             ?filter, which needs a Suspense boundary on prerendered pages */}
-        <Suspense fallback={<NavSections pathname={pathname} filter={null} badge={newUnfinished} onNavigate={closeMenu} />}>
-          <NavWithFilter pathname={pathname} badge={newUnfinished} onNavigate={closeMenu} />
+        <Suspense fallback={<NavSections pathname={pathname} filter={null} badge={newUnfinished} calendar={calendar} onNavigate={closeMenu} />}>
+          <NavWithFilter pathname={pathname} badge={newUnfinished} calendar={calendar} onNavigate={closeMenu} />
         </Suspense>
       </nav>
 
@@ -179,7 +182,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
 // Navigation components
 
-type NavKey = 'home' | 'quotes' | 'unfinished' | 'analytics' | 'services' | 'quote-link' | 'whatsapp' | 'settings'
+type NavKey = 'home' | 'quotes' | 'unfinished' | 'analytics' | 'services' | 'quote-link' | 'whatsapp' | 'settings' | 'calendar'
 
 interface NavEntry {
   key: NavKey
@@ -219,6 +222,18 @@ const NAV_SECTIONS: Array<{ key: 'work' | 'set-up' | 'account'; label: string; i
   },
 ]
 
+/**
+ * T-213: the Calendar item. It is not in the list above: it is shown only to a business the
+ * calendar is open for (CALENDAR_OPEN), in Work, after the quotes and before Analytics.
+ */
+const CALENDAR_ENTRY: NavEntry = { href: '/app/calendar', key: 'calendar', label: M.calendar, icon: CalendarIcon }
+
+function itemsOf(section: (typeof NAV_SECTIONS)[number], calendar: boolean): NavEntry[] {
+  if (!calendar || section.key !== 'work') return section.items
+  const at = section.items.findIndex((item) => item.key === 'analytics')
+  return at === -1 ? [...section.items, CALENDAR_ENTRY] : [...section.items.slice(0, at), CALENDAR_ENTRY, ...section.items.slice(at)]
+}
+
 /** Which item the current address belongs to */
 function isActiveItem(key: NavKey, href: string, pathname: string, filter: string | null): boolean {
   const onUnfinished = pathname === '/app/quotes' && filter === 'unfinished'
@@ -228,7 +243,7 @@ function isActiveItem(key: NavKey, href: string, pathname: string, filter: strin
   return pathname === href || pathname.startsWith(`${href}/`)
 }
 
-function NavWithFilter(props: { pathname: string; badge: number; onNavigate: () => void }) {
+function NavWithFilter(props: { pathname: string; badge: number; calendar: boolean; onNavigate: () => void }) {
   const filter = useSearchParams().get('filter')
   return <NavSections {...props} filter={filter} />
 }
@@ -237,11 +252,13 @@ function NavSections({
   pathname,
   filter,
   badge,
+  calendar,
   onNavigate,
 }: {
   pathname: string
   filter: string | null
   badge: number
+  calendar: boolean
   onNavigate: () => void
 }) {
   return (
@@ -250,7 +267,7 @@ function NavSections({
         <div key={section.key} data-testid="nav-section" data-section={section.key}>
           <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-text-muted">{section.label}</p>
           <div className="space-y-0.5">
-            {section.items.map((item) => (
+            {itemsOf(section, calendar).map((item) => (
               <NavItem
                 key={item.key}
                 item={item}
@@ -319,6 +336,14 @@ function ShareIcon({ className }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13.19 8.688a4.5 4.5 0 011.242 7.244l-4.5 4.5a4.5 4.5 0 01-6.364-6.364l1.757-1.757m13.35-.622l1.757-1.757a4.5 4.5 0 00-6.364-6.364l-4.5 4.5a4.5 4.5 0 001.242 7.244" />
+    </svg>
+  )
+}
+
+function CalendarIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5" />
     </svg>
   )
 }

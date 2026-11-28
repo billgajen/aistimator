@@ -25,6 +25,7 @@
  *   fail or undo an approval.
  */
 
+import { timeNeededToStore } from '@/lib/calendar/time-needed'
 import { sectionsEmailHtml } from '@/lib/sections-email'
 import { formatMoney, getRegion, repairCustomerWording, businessPhrasesFrom } from '@qolumns/shared'
 import type { QuotePricing, TenantBranding, CustomerWording, WordingRepairRecord, PricingRules, WorkStepConfig } from '@qolumns/shared'
@@ -112,6 +113,12 @@ export async function approveQuote(opts: {
   /** null for the email link: no one is signed in */
   userId: string | null
   via: ApprovalVia
+  /**
+   * T-213: "Time needed" as the business set it on the approve card or the quote page. Kept only
+   * for a business the calendar is open for; left out (the app, auto-send) the quote uses its
+   * services' own times.
+   */
+  timeNeeded?: unknown
 }): Promise<ApproveResult> {
   const { quoteId, tenantId, userId, via } = opts
   // The two client types share every call used here
@@ -162,6 +169,7 @@ export async function approveQuote(opts: {
       previous_token_hash: quote.quote_token_hash,
       quote_token_hash: hash,
       token_expires_at: expiry.toISOString(),
+      ...(timeNeededToStore(tenantId, opts.timeNeeded) && { time_needed: timeNeededToStore(tenantId, opts.timeNeeded) }),
       ...(wording.changed && { content_json: wording.content }),
       ...(wording.record && {
         pricing_trace_json: { ...((quote as { pricing_trace_json?: object | null }).pricing_trace_json ?? {}), wordingRepair: wording.record },

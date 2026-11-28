@@ -81,6 +81,7 @@ describe('the guide as it is written (Docs/help)', () => {
       '12-reporting-and-requests.md',
       '13-data-privacy.md',
       '14-common-problems.md',
+      '15-calendar.md', // T-213
     ])
   })
 

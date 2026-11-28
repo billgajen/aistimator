@@ -257,6 +257,14 @@ export interface PushSender {
   /** Expo's optional access token (EXPO_ACCESS_TOKEN), when the account requires one */
   accessToken?: string
   log?: (line: string) => void
+  /**
+   * T-213: the calendar's notifications ride on an existing event (and so on its switch): a booked
+   * time added to "accepted", and a customer moving or cancelling a booking. `say` gives the
+   * sentence (it is handed the usual one), `eventKey` the claim's key, so each change notifies
+   * once. Left out, everything is as it was.
+   */
+  say?: (body: string, facts: PushQuoteFacts) => string
+  eventKey?: string
 }
 
 export interface PushResult {
@@ -295,7 +303,7 @@ export async function sendBusinessPush(sender: PushSender, event: PushEvent, quo
 
     let devices = devicesFor(event, await sender.store.devices(facts.tenantId))
     if (devices.length === 0) return { ...result, skipped: 'no_devices' }
-    if (!(await sender.store.claim(facts.tenantId, quoteId, pushEventKey(event, eventId)))) return { ...result, skipped: 'already_sent' }
+    if (!(await sender.store.claim(facts.tenantId, quoteId, sender.eventKey ?? pushEventKey(event, eventId)))) return { ...result, skipped: 'already_sent' }
 
     // what Expo learned about each phone since its last notification: a dead token is dropped before sending
     const asked = devices.filter((d) => d.lastTicketId)
@@ -313,7 +321,8 @@ export async function sendBusinessPush(sender: PushSender, event: PushEvent, quo
       }
     }
 
-    const messages = pushMessages(event, facts, devices)
+    const usual = pushMessages(event, facts, devices)
+    const messages = sender.say ? usual.map((m) => ({ ...m, body: sender.say!(m.body, facts) })) : usual
     for (let i = 0; i < messages.length; i += EXPO_PUSH_BATCH) {
       const batch = messages.slice(i, i + EXPO_PUSH_BATCH)
       try {

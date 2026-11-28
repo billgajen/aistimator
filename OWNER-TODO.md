@@ -3647,7 +3647,7 @@ Do these in order. Each step is safe to stop after.
 - the checks passed: a made-up address forwards to `qolumns.com` keeping the path, and `www` and `qolumns.com`
   are unchanged.
 
-"To test with one business" below is still to do.
+"To test with one business" below is done too: the Bluum test passed on 27 Nov 2026.
 
 - [x] **1. Make a key** and keep it for steps 2 and 3: `openssl rand -hex 32` (done 27 Nov 2026)
 - [x] **2. Deploy the addresses Worker and give it the key:** (done 27 Nov 2026: `qolumns-addresses` deployed, with its key)
@@ -3697,18 +3697,18 @@ bash scripts/deploy-t174-settings.sh cors
   redeploy the web (this value is built into the pages, so it needs a deploy, not only a save). (Done 27 Nov
   2026: set, and the web redeployed.)
 
-### To test with one business (Bluum, on Pro), after step 7
+### To test with one business (Bluum, on Pro), after step 7 (done: the Bluum test passed on 27 Nov 2026)
 
-- [ ] Home shows "Choose your own address" with the box filled with Bluum's quote-link name. Type `www`: "can't
+- [x] Home shows "Choose your own address" with the box filled with Bluum's quote-link name. Type `www`: "can't
   be used". Type a name: "… is free".
-- [ ] Press "Choose this address", read the confirm step, press "Use ….qolumns.com".
-- [ ] The Quote link page now shows the address first and "Also works" with the old link. Scan the QR code: it
+- [x] Press "Choose this address", read the confirm step, press "Use ….qolumns.com".
+- [x] The Quote link page now shows the address first and "Also works" with the old link. Scan the QR code: it
   opens the address.
-- [ ] Open the address on your phone. The address bar keeps it. Send a request **with a photo**: the photo
+- [x] Open the address on your phone. The address bar keeps it. Send a request **with a photo**: the photo
   uploads, and the estimate opens on the same address. (If the photo will not upload, step 5 was missed.)
-- [ ] Open `https://<the address>.qolumns.com/app`: it goes to `https://qolumns.com/app`.
-- [ ] Open the old link (`qolumns.com/quote/<name>`): it still works.
-- [ ] **Admin → Tenants:** Bluum's row shows its address, with the change box. You do not need to change it.
+- [x] Open `https://<the address>.qolumns.com/app`: it goes to `https://qolumns.com/app`.
+- [x] Open the old link (`qolumns.com/quote/<name>`): it still works.
+- [x] **Admin → Tenants:** Bluum's row shows its address, with the change box. You do not need to change it.
 - To see the forward: a test business on Starter with an address (set by you in Admin) opens its quote link
   instead, and the address bar changes to `qolumns.com/quote/…`.
 
@@ -4480,3 +4480,78 @@ if you added it), then deploy again.
   a mis-heard word can mis-label a turn; small talk and unclear phrases never count against the caller.
 - Strikes against the real store, the bot check, a real microphone, iPhone Safari: as T-211 says.
 
+## T-213 — Calendar (availability, a time picked on the estimate page, bookings in the portal)
+
+Built 28 November 2026. DEPLOY_STATE_T213
+
+The calendar is **closed for everyone** until you set `CALENDAR_OPEN`. Closed, nothing is different for any
+business or customer.
+
+### 1. Open it for your two test businesses
+
+- [ ] Vercel → estimator-web → Settings → Environment Variables → Production: add
+
+```
+CALENDAR_OPEN=tnt_812592c3a48e37e482f56522,tnt_933df4745c2265d16be0ebb3,tnt_4cbe2121dc1e4139b4ed84e1
+```
+
+  These are, in order: Harbor Lane Painting (made 25 Nov, the one that has been opened in the dashboard),
+  Harbor Lane Painting (made 23 Nov, Google Play's reviewer's `review@` account) and Bluum. There are two
+  businesses named Harbor Lane Painting on production, so both are listed; take one out if you only want the
+  other. The ids were read from production (ids and names only); they are not secrets.
+  **Both Harbor Lane (25 Nov) and Bluum have the time zone Europe/London** (the dashboard saved your browser's
+  zone the first time you opened it), so their calendars are in UK time. The 23 Nov one has none yet and takes
+  the zone you choose when you first save its availability.
+- [ ] Deploy the web so it takes effect: `npx vercel deploy --prod --yes` from the repo root.
+
+### 2. What to test (as one of those businesses)
+
+- [ ] **Menu:** "Calendar" is under Work, before Analytics. Sign in as any other business: it is not there.
+- [ ] **Availability:** open Calendar → Availability. The defaults are filled in (Monday to Friday, 8 to 5,
+  2-hour windows, from tomorrow, 4 weeks, 30 minutes' gap). Press **Save availability**. Home's "Get set up"
+  shows "Set your availability" as done.
+- [ ] **Time to allow:** open a service: "Time to allow" is under "When a customer asks for an estimate". Set it
+  and save.
+- [ ] **A customer picks a time:** send yourself a request from the quote link, approve it (check "Time needed"
+  above "Approve & send"), then open the estimate on your **phone** and press Accept. You should see three
+  soonest times, "More dates", "Times are in …", and the way out ("None of these suit me…"). Pick a time, give
+  an address and phone, confirm.
+- [ ] **What you get:** the "accepted" email shows "Booked time" and has `booking.ics` attached; your phone's
+  notification ends "Booked …". The customer's address gets "Booked with …" with its own `booking.ics`.
+- [ ] **Open both `booking.ics` files** on your phone and your Mac (Apple Calendar, Google Calendar, Outlook if
+  you use it). **This is the one thing I could not test here:** the files are built to the calendar standard
+  and checked line by line, but only a real calendar app shows whether it adds the entry, updates it when the
+  time moves, and removes it on a cancel.
+- [ ] **Change and cancel as the customer:** on the accepted estimate page press "Change time", pick another;
+  then "Cancel this time". You get an email and a notification for each.
+- [ ] **In the portal:** Calendar → Bookings shows the booking; try **Move**, **Cancel** and **Block time**.
+  Home shows "Next up"; the quotes list shows "Booked {date}"; the quote's own page shows "Booked time".
+- [ ] **Your own calendar:** Calendar → Availability → "Show bookings in your calendar" → "Get my calendar
+  address". Copy it (it is shown once) and add it to your calendar app. A new booking can take a few hours to
+  appear there: that is the calendar app's own schedule, not ours.
+- [ ] **The reminder** goes out with the daily job (08:00 UTC) for a booking that starts within 36 hours. Book a
+  time for tomorrow to see it the next morning.
+
+### 3. Open it to everyone (one step, when you are ready)
+
+- [ ] Change the value to `CALENDAR_OPEN=all` in Vercel and deploy the web. Every business then sees Calendar in
+  its menu; its customers see no change until that business saves its availability.
+
+### Not proven here
+
+- **Real calendar apps.** How Apple Calendar, Google Calendar and Outlook treat the invite files and the feed
+  (add, update on a move, remove on a cancel, how often the feed is read).
+- **Real email clients.** The four booking emails were read as HTML and are in the shared email page; they were
+  not opened in Gmail, Apple Mail or Outlook, light or dark.
+- **A real phone.** The picker was checked in a desktop browser at 390 px, not on an iPhone or Android phone.
+- **Production itself.** Nothing was booked on production: the calendar is closed there.
+- **A business whose saved time zone is wrong** cannot change it in the dashboard (it never could). Tell me and I
+  will change it by hand, or ask for a setting.
+
+### For the mobile app's next build (nothing to do now)
+
+- Show a quote's booked time and "Time needed" (`GET /api/quotes/:id` already answers `calendar` when the
+  calendar is open for the business), and let "Approve & send" send `timeNeeded`.
+- A Bookings screen (`GET /api/calendar/bookings`), with move and cancel.
+- "Time to allow" on a service (the list is in `@qolumns/shared`, `TIME_NEEDED_CHOICES`).
+- Until then the app shows a booked quote as "accepted", and approving from the app uses the services' own times.

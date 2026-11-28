@@ -74,6 +74,9 @@ export const RATE_LIMITS = {
     { seconds: MINUTE, perIp: 10, perKey: 3 },
     { seconds: HOUR, perIp: 60, perKey: 10 },
   ],
+  // T-213: a customer reading a business's free times from their quote page (a read; the key is the quote,
+  // counted once its link has been checked). Booking, moving and cancelling are quote_actions.
+  quote_times: [{ seconds: MINUTE, perIp: 30, perKey: 30 }],
   // T-199: the live check as a business types its own address (signed in; the key is the business)
   address_check: [{ seconds: MINUTE, perIp: 120, perKey: 120 }],
   // T-210: the private voice test (platform admins only; the key is the admin). Starting a call mints a

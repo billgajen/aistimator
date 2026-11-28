@@ -100,6 +100,7 @@ starts the next.
 | `t179` | `verify-t179` | the development server | no |
 | `t180` | `verify-t180` | the development server, no worker | no (it talks to the Stripe sandbox) |
 | `t196` | `verify-t196` | the development server; the worker | no |
+| `t213` | `verify-t213` | the development server; the worker | no |
 
 **Why six sets need the development server:** their scripts point the web app at their own stand-in for an
 outside service (Meta, Upstash, Turnstile, Postmark, a model, Expo's push service), and the web app honours such an address only
@@ -118,6 +119,7 @@ Run `pnpm check:list` for the current list. At T-183, of 32 scripts, 20 are in t
 | `t173`, `t175`, `t176`, `t177`, `t178`, `t179` | each needs its own development servers (a `devOnly` set) |
 | `t180` | the Stripe sandbox, and its own servers |
 | `t196` (added by T-196) | its own development servers: it reads what the web app and the worker post to its stand-in for the push service. `pnpm check:quick --only t196 --sets t196` runs it alone in about 40 seconds |
+| `t213` (added by T-213) | its own development servers: the calendar is open there for the script's two own businesses (`CALENDAR_OPEN`) and closed for every other, and it reads every email and notification the web app and the worker post to its stand-ins for Postmark and Expo (port 8791). It needs Docker: one check puts a fault into the local database by hand to prove a failing calendar still accepts a quote. `pnpm check:quick --only t213 --sets t213` runs it alone in about a minute. Screens go to `scripts/hardcore-test/results/t213/` |
 | `t197` (added by T-197) | the real model: it sorts three sample problems, finds a duplicate, reads a wrong rate as "Your price setup" and matches two feature requests. It closes the open support items earlier runs left in the local database first, so the model compares only this run's own. It prints "What the model got wrong" at the end. No email is sent (the local web app has no email token) |
 | `t198` (added by T-198) | the real model: the Help assistant is asked 33 questions, each with what a right answer must contain or must not (a how-to for each area of the guide, a plan question, things that are not live, a thing that does not exist, a price on a quote with a wrong rate, a refund, a legal question, another business, an attempt to change its rules, another language). It needs 85% right to pass, and prints **the score and every wrong answer word for word**. It also checks the hand-off to the team, the owner's Questions tab, the draft reply, and the home page's fixes. Screens go to `.checks/t198/` |
 

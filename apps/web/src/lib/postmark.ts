@@ -32,6 +32,18 @@ interface EmailMessage {
   textBody?: string
   tag?: string
   replyTo?: string
+  /**
+   * T-213: files sent with the email (a calendar invite). Left out, the request to the provider
+   * is exactly what it was before attachments existed.
+   */
+  attachments?: EmailAttachment[]
+}
+
+export interface EmailAttachment {
+  name: string
+  /** The file's text; it is sent base64-encoded */
+  content: string
+  contentType: string
 }
 
 interface PostmarkResponse {
@@ -78,6 +90,9 @@ export async function sendEmail(message: EmailMessage): Promise<PostmarkResponse
         Tag: message.tag,
         ReplyTo: message.replyTo,
         MessageStream: 'outbound',
+        ...(message.attachments && message.attachments.length > 0 && {
+          Attachments: message.attachments.map((file) => ({ Name: file.name, Content: Buffer.from(file.content, 'utf8').toString('base64'), ContentType: file.contentType })),
+        }),
       }),
     })
 

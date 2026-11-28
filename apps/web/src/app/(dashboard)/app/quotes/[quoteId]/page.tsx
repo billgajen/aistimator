@@ -133,11 +133,18 @@ export default function QuoteDetailPage({
 
   // T-146: one-tap approval of a quote awaiting review
   const [approving, setApproving] = useState(false)
+  // T-213: "Time needed", when the business changes it for this quote (null: as filled from its services)
+  const [timeNeeded, setTimeNeeded] = useState<string | null>(null)
   const handleApprove = async () => {
     setApproving(true)
     setActionNote(null)
     try {
-      const response = await fetch(`/api/quotes/${quoteId}/approve`, { method: 'POST' })
+      // T-213: "Time needed" goes with the approval when the calendar is open for the business
+      const timeNeededChoice = data?.calendar?.timeNeeded
+      const response = await fetch(
+        `/api/quotes/${quoteId}/approve`,
+        timeNeededChoice ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ timeNeeded: timeNeeded ?? timeNeededChoice.value }) } : { method: 'POST' }
+      )
       const json = await response.json().catch(() => null)
       if (response.ok) {
         // T-157: never point at Text link when it isn't on the page
@@ -453,6 +460,24 @@ export default function QuoteDetailPage({
               : 'The customer sees “Your estimate is being prepared” and no price until you approve.'
             : null
         }
+        beforeApprove={
+          data.calendar?.timeNeeded ? (
+            <div className="mt-4 max-w-xs" data-testid="quote-time-needed">
+              <label htmlFor="quote-time-needed" className="block text-sm font-semibold text-text-primary">Time needed</label>
+              <select
+                id="quote-time-needed"
+                value={timeNeeded ?? data.calendar.timeNeeded.value}
+                onChange={(e) => setTimeNeeded(e.target.value)}
+                className="mt-1 min-h-[44px] w-full rounded-lg border border-field bg-white px-3 text-sm text-text-primary focus:outline-none focus:ring-2"
+              >
+                {data.calendar.timeNeeded.options.map((option) => (
+                  <option key={option.key} value={option.key}>{option.label}</option>
+                ))}
+              </select>
+              <p className="mt-1 text-xs text-text-muted">The customer picks an arrival time that leaves this long.</p>
+            </div>
+          ) : undefined
+        }
       />
 
       {/* T-186: a quote the business made asks the business, here. Answering prices it again. */}
@@ -572,7 +597,17 @@ export default function QuoteDetailPage({
       {(quote.status === 'failed' || (pricing?.total ?? 0) <= 0) && <CustomerSent request={data.request} serviceName={data.service?.name ?? null} madeByBusiness={data.madeByBusiness === true} />}
 
       {/* T-151: what the customer told you when accepting (it is what you act on next) */}
-      {acceptance && <AcceptanceCard details={acceptance} />}
+      {acceptance && (
+        <AcceptanceCard
+          details={acceptance}
+          booking={data.calendar?.booking ?? null}
+          customerName={customer?.name ?? null}
+          onChanged={(message) => {
+            setActionNote({ text: message, tone: 'ok' })
+            void fetchQuote()
+          }}
+        />
+      )}
 
       {/* 2. T-169: what the AI understood, with the customer's photos. Nothing when it produced nothing. */}
       <UnderstoodPanel understanding={data.understanding} photos={data.photos ?? []} customerName={customer.name} madeByBusiness={data.madeByBusiness === true} />

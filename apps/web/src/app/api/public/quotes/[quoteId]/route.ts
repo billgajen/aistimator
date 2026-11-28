@@ -10,6 +10,8 @@ import { customerReadLines } from '@/lib/customer-read'
 import { customerTerms } from '@/lib/quote-terms'
 import { quotePdfCanBeMade } from '@/lib/quote-pdf'
 import { pricingForCustomerView } from '@/lib/quote-sections-service'
+import { calendarOpen } from '@/lib/calendar-open'
+import { customerCalendarView } from '@/lib/calendar/customer'
 import type {
   QuoteViewResponse,
   QuoteViewBusiness,
@@ -442,6 +444,16 @@ export async function GET(
       ...(!isProvisional && customerTerms(tenant.default_terms_text) && { terms: customerTerms(tenant.default_terms_text)! }),
       // T-193: what the room scan measured, the plans and the models (asked for when the customer opens one)
       ...(customerScan && !isQuoteProcessing(quote.status) && { roomScan: customerScan }),
+    }
+    // T-213: the calendar. Asked for only when it is open for this business (nothing is read
+    // otherwise), and the key is left out unless there is a time to pick or a booked time to show.
+    if (calendarOpen(quote.tenant_id)) {
+      const calendar = await customerCalendarView(
+        supabase,
+        { id: quote.id, tenant_id: quote.tenant_id, status: quote.status, service_id: quote.service_id as string | null, pricing_json: fullPricing },
+        response.acceptQuoteEnabled === true && canCustomerDecide(quote.status)
+      )
+      if (calendar) response.calendar = calendar
     }
 
     return NextResponse.json(response)

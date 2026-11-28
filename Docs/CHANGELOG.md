@@ -15,6 +15,133 @@
 
 ## Issues & Resolutions
 
+### 2026-11-28: T-213 — Calendar: availability, a time picked on the estimate page, bookings in the portal (AD-104)
+
+**Built 28 Nov 2026.** Checks: `pnpm check:quick`, 41 of 41 (33 scripts, 2,782 checks) in 4 min 24 s; then `pnpm check:full`,
+56 of 57 (49 scripts, 4,252 checks) in 38 min 37 s. The one failure was `verify-t196`'s last check, which still
+expected "Turned off in your phone's settings": T-207 had changed those words to "your device's settings" and
+that script runs at the full level only, so nothing had run it since. The expected words were corrected and
+`pnpm check:failed` passed (61 of 61). `verify-t213` passed 184 of 184 in that full run. It was also run once
+against a BUILT web app (no email or notification stand-in is honoured there): 159 of 184, the other 25 being
+exactly the checks that read an email or a notification.
+
+Web and one migration (52). No worker change, no pricing or billing code, no new dependency, no mobile app
+change. **Closed for everyone until `CALENDAR_OPEN` is set** (a list of business ids, or `all`); the owner sets it.
+
+**The owner's decisions (28 Nov 2026, recorded in `Docs/00-v1-scope.md`).** The calendar is in v1, for launch, on
+every plan. The AI call assistant (web call) is in v1 too and arrives in T-214, booking through this calendar.
+There is no staging environment before launch.
+
+**What it is.** A customer who accepted used to answer "When suits you?" from three choices, and the accepted
+page said "You agree a time". Now a business sets its availability once, a customer who accepts picks a real
+arrival window from its free times, and the business sees its bookings in the portal and in its own calendar app.
+
+#### AD-104: one calendar per business, arrival windows, additive migrations, and a yes that is never lost
+**Decision.** Four rules, each with its reason.
+1. **One calendar per business.** One row of availability (`calendar_settings`) and one list of booked and
+   blocked time (`bookings`) per business; no crews, no second calendar. Everything that books goes through one
+   engine (`lib/calendar/store.ts`): the estimate page today, the call assistant in T-214 (`source: 'assistant'`,
+   with or without a quote; the table already stores `visit` and `call_back`), the portal's block time. So a
+   time offered in one place can never clash with one taken in another.
+2. **Arrival windows, not appointments.** A customer picks a window (1 hour, 2 hours, or morning/afternoon) and
+   the business arrives inside it. A booking's busy time is the window's start plus the time the job needs, and
+   never shorter than the window. Windows start on a 30-minute grid counted from opening time and are laid end
+   to end; after a booking the next window starts where the travel gap ends (8 to 10 booked, 30 minutes' gap:
+   10:30 to 12:30 is next). The gap is kept on both sides of a booking; blocked time is exactly what the
+   business typed, with no gap. A job of N days takes N working days in a row: days closed every week are
+   stepped over, a day off or anything booked stops the run.
+3. **Migrations only add, until launch.** There is no staging environment, so migration 52 creates two tables,
+   two nullable columns and four functions, and changes no existing row. Nothing is renamed, dropped or
+   re-typed. With the calendar closed for a business, every page, route and email is what it was.
+4. **Acceptance is never blocked by the calendar.** A time taken a moment ago accepts nothing and shows fresh
+   times ("That time has just been taken. Please pick another."). Any OTHER calendar failure accepts the quote
+   without a time, exactly as before the calendar, and the business's email says the customer could not pick
+   one. A yes is never lost.
+
+**How overlapping bookings are made impossible.** Two layers, both in the database (migration 52).
+- `bookings_no_overlap`: an exclusion constraint over (business, the time range from window start to busy-until)
+  for rows whose status is `booked`. Postgres refuses the second of two overlapping rows whoever writes it,
+  however close together they arrive. It needs the `btree_gist` extension. A cancelled row never blocks.
+- `calendar_book` / `calendar_move`: one business's bookings are taken one at a time (an advisory lock held to
+  the end of the transaction) and checked again under that lock, with the travel gap and the day's maximum,
+  which a constraint cannot express. With `p_accept`, the quote is accepted in the same step, inside one
+  sub-transaction with the insert: if the constraint refuses the booking, the acceptance is undone with it.
+- The server never trusts a window as sent: it finds it again in what the engine offers (`findFreeWindow`) and
+  takes the busy time from there.
+
+**What was built.**
+- **Opening it** (`lib/calendar-open.ts`, shaped like `whatsapp-open.ts`): `CALENDAR_OPEN` unset means closed for
+  everyone. Closed: no Calendar item, no availability, no picker, nothing new in an email, and the calendar's
+  own routes answer 404. Open but not saved: the business sees the Calendar; its customers see no change.
+- **Data** (migration 52): `calendar_settings` (ids `cal_…`), `bookings` (ids `bkg_…`: kind job/visit/call_back/
+  block, source estimate/assistant/business, status, arrival window, busy-until, who cancelled and when, a
+  change counter, reminder-sent time, an optional quote, contact fields), `services.time_needed`,
+  `quotes.time_needed`. Every instant is UTC; the business's zone is `tenants.time_zone`. Row security: a
+  business reads and writes only its own rows; a signed-out caller reads neither table; the booking functions
+  are the server's alone.
+- **Free times** (`lib/calendar/free-times.ts`, `zone.ts`): one pure engine, Intl only, no date library. Right
+  across the US and UK clock changes (unit-tested for the four change weekends of 2027).
+- **Time needed** (`packages/shared/src/time-needed.ts`): the one list of choices; several services add
+  together (past a working day they become whole days). On a service ("Time to allow"), and changeable for one
+  quote at approval on the portal's quote page and the emailed approve card. Auto-send, the phone app and
+  Home's one-tap approve use the services' own times. "Longer, we'll arrange it": no picker for that quote.
+- **The estimate page**: Accept opens the picker in place of "When suits you?" (three soonest windows, "More
+  dates", the zone named once, a line saying what is picked), with the way out always there ("None of these
+  suit me, I'll arrange a time with {business}"). The accepted page shows the booked time with "Add to my
+  calendar", "Change time" and "Cancel this time" until the business's cut-off.
+- **Routes**: `GET /api/public/quotes/:id/times` (times only, behind the quote's link and its own limit),
+  accept with `details.window`, `PATCH`/`DELETE /api/public/quotes/:id/booking`, `…/booking/invite`;
+  `/api/calendar/availability`, `/bookings`, `/bookings/:id`, `/bookings/:id/times`, `/feed`;
+  `GET /api/public/calendar/:secret.ics`.
+- **After a booking** (`lib/calendar/notify.ts`, `ics.ts`, `email-templates.ts`, `reminders.ts`): the customer's
+  one confirmation with an invite; the business's "accepted" email and notification carry the time; change and
+  cancel either way with an updated or cancelling invite (one stable id per booking, the change counter as its
+  sequence); one reminder for a booking within 36 hours, from the daily job.
+- **The portal**: Calendar (Bookings: an agenda by day with move, cancel and block time; Availability, on one
+  screen, with the private calendar feed), Home's "Next up", the booked time on the quote page, a "Booked {date}"
+  mark in the quotes list, and a "Set your availability" step in "Get set up".
+- **Help**: `Docs/help/15-calendar.md` (14 entries), built into the assistant's guide.
+
+**Found while building.**
+- **A GET route was handed an old read of the calendar.** `GET …/times` answered 404 for a business that had
+  just saved its availability: Next kept an earlier read of `calendar_settings` made by the same route (the
+  T-183 lesson; `dynamic = 'force-dynamic'` alone did not stop it). The same would have offered a window that
+  had since been booked (the database would still have refused it). **Fix:** `loadCalendar` and the public
+  quote lookup call `noStore()`, so a calendar is read fresh on every request. Found by `verify-t213`.
+- **Instants came back in two spellings** (`…+00:00` from the database, `…Z` from the engine), so a window the
+  page compared by text did not match itself. Every instant now leaves the server as `…Z`.
+- **A phone's month grid made each day 31 px wide.** Under 640 px the free days are large buttons in a wrapping
+  grid; from 640 px they are a month calendar with the free days marked.
+- **The "just taken" sentence was briefly shown beside the old times.** The form now shows "Looking up…" until
+  the fresh times arrive.
+- **A feed address could not be made for a business that had saved its availability** (an upsert whose insert
+  half lacked a required column). It is now an update for a row that exists.
+
+**Closed changes nothing: how it is held.** `verify-t213` section A, against real servers with the calendar open
+for two other businesses: the calendar's pages and routes answer 404; `/api/leads/new-count`, `/api/tenant`, the
+public quote, the quote detail and the quotes list carry no new key; a body with a picked window is refused as a
+body with no timing always was; accepting answers exactly `{ status, acceptedAt }`; and the email the business
+gets is compared **byte for byte** with the HTML written by the template as it stood at commit `d7c4f7d` (the
+last before the calendar), with the same request parts and no attachment. The existing verify scripts run with
+`CALENDAR_OPEN` unset, so every one of them is also a closed-calendar check.
+
+**Tests.** `calendar-t213.test.ts` (80 unit tests). `verify-t213.mts` (183 checks, a browser at 390 and 1280 px),
+in its own server set `t213` (the development server, with stand-ins for Postmark and Expo), so it runs at the
+full level, or alone with `pnpm check:quick --only t213 --sets t213` (about a minute).
+Two existing tests gained one line each, because each is a list that must name every new thing of its kind:
+`email-from.test.ts` (a new file that sends email) and `help-guide-t198.test.ts` (a new guide page). No other
+existing test was changed.
+
+**Constraints.**
+- A GET route that reads the calendar must go through `loadCalendar` (or call `noStore()` itself).
+- A new email about a booking goes through `lib/calendar/notify.ts`; `email-from.test.ts` lists every sender.
+- A business's time zone is saved from Availability only when it has none. One that is wrong cannot be changed
+  in the dashboard yet (it never could be); it is changed by hand.
+- The calendar's notifications ride on the phone app's "Accepted estimates" switch (no new switch, no app build).
+- `verify-t213` needs Docker for one check (it adds and removes a constraint in the LOCAL database to make the
+  booking step fail).
+- Until launch, a migration only adds (rule 3 above).
+
 ### 2026-11-28: T-212 — Oumn test call, round three: calls that always end, OpenAI speed, manner fixes
 
 **Deployed 28 Nov 2026, web only** (commit 00fd265, `npx vercel deploy --prod --yes` from the repo root, Vercel

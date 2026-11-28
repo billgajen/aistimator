@@ -410,6 +410,6 @@ check('a template whose only service has the card’s name shows no service line
 const lines = cards.map((c) => servicesOf(c.title!)).filter((line): line is string => Boolean(line))
 const tied = (line: string) => line.replace(/&nbsp;/g, '\u00A0')
 check('in every other card the "·" is tied to the name before it (a space that does not break), so it never starts a line', lines.length === 6 && lines.every((line) => !/[^\u00A0]·/.test(tied(line))) && lines.filter((line) => /\u00A0· /.test(tied(line))).length >= 4, lines.length)
-check('the words the app shows for its switches and its dev build are the shared ones', PUSH_COPY.unavailable === 'Available in the App Store version' && PUSH_COPY.refused === "Turned off in your phone's settings")
+check('the words the app shows for its switches and its dev build are the shared ones', PUSH_COPY.unavailable === 'Available in the App Store version' && PUSH_COPY.refused === "Turned off in your device's settings") // T-207 made it "device" (found stale by T-213's full run)
 
 finish()

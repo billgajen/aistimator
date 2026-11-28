@@ -121,9 +121,18 @@ function pushBaseUrl(): string | undefined {
 }
 
 /** Tell the business's phones about one event on one quote. Never throws. */
-export async function notifyPhones(event: PushEvent, quoteId: string, eventId?: string | null, supabase: Admin = createAdminClient()): Promise<PushResult> {
+export async function notifyPhones(
+  event: PushEvent,
+  quoteId: string,
+  eventId?: string | null,
+  supabase: Admin = createAdminClient(),
+  /** T-213: the calendar's own sentence and claim key on an existing event (shared push.ts); left out, nothing changes */
+  extra?: { say?: (body: string) => string; eventKey?: string }
+): Promise<PushResult> {
   return sendBusinessPush(
     {
+      ...(extra?.say && { say: extra.say }),
+      ...(extra?.eventKey && { eventKey: extra.eventKey }),
       store: pushStore(supabase),
       fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(PUSH_TIMEOUT_MS) }),
       baseUrl: pushBaseUrl(),

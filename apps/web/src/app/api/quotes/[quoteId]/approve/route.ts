@@ -13,7 +13,10 @@ export const dynamic = 'force-dynamic'
 export async function POST(request: Request, { params }: { params: { quoteId: string } }) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
+  // T-213: the quote page sends "Time needed"; the app and Home's one-tap approve send no body
+  const body = (await request.json().catch(() => null)) as { timeNeeded?: unknown } | null
   const result = await approveQuote({
+    timeNeeded: body?.timeNeeded,
     supabase: auth.supabase,
     quoteId: params.quoteId,
     tenantId: auth.tenantId,

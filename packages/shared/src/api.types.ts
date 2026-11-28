@@ -261,22 +261,77 @@ export interface QuoteViewResponse {
    * customer is shown no price.
    */
   terms?: string
+  /**
+   * T-213: the calendar, only for a business it is open for and only when there is something to
+   * show: a time to pick when accepting, or the time this quote is booked for. Absent otherwise,
+   * and the page is then exactly what it was before the calendar.
+   */
+  calendar?: CustomerCalendarView
+}
+
+/** T-213: an arrival window, as ISO instants (UTC). `busyUntil` is when the job's time ends. */
+export interface CalendarWindow {
+  start: string
+  end: string
+  busyUntil: string
+}
+
+/** T-213: what the estimate page knows of the business's calendar */
+export interface CustomerCalendarView {
+  /** The business's time zone (an IANA name) and how it is said, once, under the times */
+  timeZone: string
+  zone: string
+  /** Pressing Accept opens the time picker (the business's free times are asked for then) */
+  picker: boolean
+  /** The time this quote is booked for */
+  booking?: {
+    window: CalendarWindow
+    /** "Tuesday 3 December, arriving 8 to 10 am, about 2 hours" */
+    line: string
+    /** The same in parts: "Tuesday 3 December", "8 to 10 am", "about 2 hours" */
+    day: string
+    arriving: string
+    about: string
+    /** The customer may still change or cancel (the business's cut-off has not passed) */
+    canChange: boolean
+  }
+}
+
+/** T-213: GET /api/public/quotes/:id/times */
+export interface QuoteTimesResponse {
+  timeZone: string
+  zone: string
+  locale: string
+  /** "about 2 hours" */
+  about: string
+  /** Days with free arrival windows, soonest first; days with none are left out */
+  days: Array<{ date: string; windows: CalendarWindow[] }>
+  /** The first and last day a time could be on (the picker's calendar runs between them) */
+  from: string
+  to: string
 }
 
 export interface AcceptQuoteRequest {
   token: string
   /** T-151: when suits the customer, the job address and a phone number */
   details?: {
-    timing: 'asap' | 'two_weeks' | 'flexible'
+    /** One of the three choices; left out when a time is picked (T-213) */
+    timing?: 'asap' | 'two_weeks' | 'flexible'
     timingNote?: string | null
     address: string
     phone: string
+    /** T-213: the arrival window the customer picked from the business's free times */
+    window?: { start: string; end: string }
   }
 }
 
 export interface AcceptQuoteResponse {
   status: 'accepted'
   acceptedAt: string
+  /** T-213: the time booked with the acceptance */
+  booking?: CustomerCalendarView['booking']
+  /** T-213: accepted, but the calendar could not book the time; the business has been told */
+  timeNotBooked?: true
 }
 
 export interface DeclineQuoteRequest {
@@ -384,6 +439,8 @@ export interface QuoteListItem {
   madeByBusiness?: boolean
   /** T-186: how many questions are open on it (0 when none) */
   openQuestions?: number
+  /** T-213: the day this quote is booked for, short ("3 Dec"); only for a business the calendar is open for */
+  bookedDay?: string
 }
 
 export interface QuotesListResponse {
@@ -666,6 +723,13 @@ export interface QuoteDetailResponse {
   roomScan?: RoomScanView
   /** T-199: on the free start, the plan that keeps room scan ("Pro"), for the small tag beside it */
   roomScanTag?: string | null
+  /** T-213: the calendar on this quote; absent for a business the calendar is not open for */
+  calendar?: {
+    /** "Time needed": the quote's own value or its services' times, and the choices */
+    timeNeeded: { value: string; label: string; options: Array<{ key: string; label: string }> } | null
+    /** The booked time, when the customer picked one */
+    booking: { id: string; day: string; window: string; timeNeeded: string | null; zone: string } | null
+  }
 }
 
 /**

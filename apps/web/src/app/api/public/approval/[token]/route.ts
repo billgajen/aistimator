@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { hashApprovalToken, isApprovalTokenShape, approvalOutcomeCopy, type ApprovalOutcome } from '@qolumns/shared'
 import { createAdminClient } from '@/lib/supabase/server'
 import { approveByLink } from '@/lib/approval-link'
+import { TIME_NEEDED_HEADER } from '@/lib/calendar/time-needed-header'
 import { checkPublicRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
 
 export const dynamic = 'force-dynamic'
@@ -34,7 +35,9 @@ export async function POST(request: Request, { params }: { params: { token: stri
   if (!limited.allowed) return rateLimitedResponse(limited)
 
   try {
-    const result = await approveByLink(createAdminClient(), token)
+    // T-213: the card sends "Time needed" in a header when the calendar is open for the business. The
+    // route still reads no body: the link's token is the only thing that says which quote.
+    const result = await approveByLink(createAdminClient(), token, new Date(), { timeNeeded: request.headers.get(TIME_NEEDED_HEADER) })
     const copy = approvalOutcomeCopy(result.outcome, { customerName: result.summary?.customerName, businessName: result.summary?.businessName, emailed: result.emailed })
     return NextResponse.json(
       {
