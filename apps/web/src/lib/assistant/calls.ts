@@ -1,0 +1,239 @@
+/**
+ * T-214: the record of a call. Server only.
+ *
+ * One row a call (assistant_calls): who, when, how long by OUR clock, what her tools did, the
+ * transcript the page sends as it goes, the notes written afterwards, and what it cost us. No
+ * audio is ever sent to us, so none can be stored.
+ *
+ * How long a call lasted is ours to say, not the page's: it is the time from the row being made to
+ * the moment it ended, and the page's own count is believed only within a few seconds of that (the
+ * ring before she answers). A call that stops sending anything is taken as over after 90 seconds
+ * (the caller closed the page) and is ended at its last sign of life.
+ */
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { ASSISTANT, billedSeconds, type AssistantCallKind } from '@qolumns/shared'
+import { CALL_LIMIT_SECONDS } from './config'
+import type { CallContact } from './session'
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the admin client is not typed with the schema
+type Db = SupabaseClient<any, any, any>
+
+export type PlacedOn = 'estimate' | 'quote_link' | 'widget' | 'portal'
+
+/** What one of her tools did, kept on the call for the notes and for the business */
+export type CallEventKind =
+  | 'estimate' // a price was given
+  | 'estimate_sent' // a real request was made and goes out by the business's own approval setting
+  | 'visit_booked'
+  | 'call_back_booked'
+  | 'call_back' // a person is to call back
+  | 'urgent'
+  | 'question' // something she could not answer
+  | 'complaint'
+  | 'change_request' // a change to an estimate, asked for on its page
+  | 'preferred_time'
+  | 'contact_corrected'
+
+export interface CallEvent {
+  at: string
+  kind: CallEventKind
+  text: string
+  data?: Record<string, unknown>
+}
+
+export interface TranscriptLine {
+  who: 'caller' | 'her'
+  /** Seconds into the call */
+  at: number
+  text: string
+}
+
+export interface CallRow {
+  id: string
+  tenant_id: string
+  kind: AssistantCallKind | 'call_back_form'
+  placed_on: PlacedOn
+  quote_id: string | null
+  made_quote_id: string | null
+  booking_id: string | null
+  status: 'live' | 'ended'
+  engine: string | null
+  model: string | null
+  voice: string | null
+  started_at: string
+  last_seen_at: string
+  ended_at: string | null
+  seconds: number
+  billed_seconds: number
+  end_reason: string | null
+  outcome: string | null
+  needs_action: boolean
+  contact_json: CallContact | null
+  transcript_json: TranscriptLine[] | null
+  events_json: CallEvent[]
+  notes_json: unknown
+  notes_sent_at: string | null
+  cost_json: unknown
+  created_at: string
+}
+
+/** What a signed-in business may read of a call: everything but what it cost us */
+export const CALL_COLUMNS_FOR_BUSINESS =
+  'id, tenant_id, kind, placed_on, quote_id, made_quote_id, booking_id, status, voice, started_at, ended_at, seconds, billed_seconds, end_reason, outcome, needs_action, contact_json, transcript_json, events_json, notes_json, created_at'
+
+/** The page sends its transcript as it goes: kept to a size, and to the two speakers */
+export function cleanTranscript(raw: unknown): TranscriptLine[] {
+  if (!Array.isArray(raw)) return []
+  const out: TranscriptLine[] = []
+  for (const item of raw.slice(0, 600)) {
+    const line = item as Partial<TranscriptLine> | null
+    if (!line || (line.who !== 'caller' && line.who !== 'her') || typeof line.text !== 'string') continue
+    const text = line.text.replace(/\s+/g, ' ').trim().slice(0, 2000)
+    if (text) out.push({ who: line.who, at: typeof line.at === 'number' && Number.isFinite(line.at) ? Math.max(0, Math.round(line.at * 10) / 10) : 0, text })
+  }
+  return out
+}
+
+/**
+ * How long a call lasted. `elapsed` is our own clock (row made to now); `claimed` is the page's
+ * count from her first sound. The page is believed only inside the ring's allowance, and never
+ * past the call limit. Pure.
+ */
+export function callSeconds(elapsed: number, claimed: unknown, allowance = 15): number {
+  const ours = Math.max(0, Math.min(Math.round(elapsed), CALL_LIMIT_SECONDS))
+  const theirs = typeof claimed === 'number' && Number.isFinite(claimed) && claimed >= 0 ? Math.round(claimed) : ours
+  return Math.max(Math.max(0, ours - allowance), Math.min(ours, theirs))
+}
+
+export async function createCall(
+  db: Db,
+  call: { tenantId: string; kind: AssistantCallKind | 'call_back_form'; placedOn: PlacedOn; quoteId?: string | null; engine?: string | null; model?: string | null; voice?: string | null; contact?: CallContact | null }
+): Promise<string> {
+  const { data, error } = await db
+    .from('assistant_calls')
+    .insert({ tenant_id: call.tenantId, kind: call.kind, placed_on: call.placedOn, quote_id: call.quoteId ?? null, engine: call.engine ?? null, model: call.model ?? null, voice: call.voice ?? null, contact_json: call.contact ?? null })
+    .select('id')
+    .single()
+  if (error || !data) throw new Error(`assistant call: ${error?.message ?? 'not made'}`)
+  return (data as { id: string }).id
+}
+
+export async function loadCall(db: Db, tenantId: string, callId: string): Promise<CallRow | null> {
+  const { data } = await db.from('assistant_calls').select('*').eq('id', callId).eq('tenant_id', tenantId).maybeSingle()
+  return (data as CallRow | null) ?? null
+}
+
+/** Something one of her tools did, kept on the call (and a sign of life). The call must be this business's own. */
+export async function addEvent(db: Db, tenantId: string, callId: string, event: Omit<CallEvent, 'at'>, more: Partial<Pick<CallRow, 'made_quote_id' | 'booking_id' | 'needs_action' | 'contact_json'>> = {}): Promise<void> {
+  const row = await loadCall(db, tenantId, callId)
+  if (!row) return
+  const events = [...(row.events_json ?? []), { at: new Date().toISOString(), ...event }].slice(-80)
+  await db.from('assistant_calls').update({ events_json: events, last_seen_at: new Date().toISOString(), ...more }).eq('id', callId).eq('tenant_id', tenantId)
+}
+
+/** The page's sign of life, with the transcript so far */
+export async function saveProgress(db: Db, tenantId: string, callId: string, transcript: TranscriptLine[]): Promise<void> {
+  await db
+    .from('assistant_calls')
+    .update({ last_seen_at: new Date().toISOString(), ...(transcript.length > 0 && { transcript_json: transcript }) })
+    .eq('id', callId)
+    .eq('tenant_id', tenantId)
+    .eq('status', 'live')
+}
+
+export interface CallEnd {
+  transcript?: TranscriptLine[]
+  reason?: string | null
+  /** The page's own count of the call's seconds, from her first sound */
+  claimedSeconds?: unknown
+  cost?: unknown
+  /** End it as of this instant (an abandoned call ends at its last sign of life) */
+  at?: Date
+}
+
+/**
+ * End a call. Only a live call can be ended, and only once: the row that comes back is the call as
+ * it ended, and null means it had already ended (a page that says goodbye twice counts once).
+ */
+export async function endCall(db: Db, tenantId: string, callId: string, end: CallEnd = {}): Promise<CallRow | null> {
+  const row = await loadCall(db, tenantId, callId)
+  if (!row || row.status !== 'live') return null
+  const at = end.at ?? new Date()
+  const seconds = callSeconds((at.getTime() - Date.parse(row.started_at)) / 1000, end.claimedSeconds)
+  // the form that only asks for a call-back used no minutes
+  const counted = row.kind === 'call_back_form' ? 0 : billedSeconds(seconds)
+  const { data } = await db
+    .from('assistant_calls')
+    .update({
+      status: 'ended',
+      ended_at: at.toISOString(),
+      seconds,
+      billed_seconds: counted,
+      end_reason: typeof end.reason === 'string' ? end.reason.slice(0, 60) : row.end_reason,
+      ...(end.transcript && end.transcript.length > 0 && { transcript_json: end.transcript }),
+      ...(end.cost !== undefined && { cost_json: end.cost }),
+    })
+    .eq('id', callId)
+    .eq('tenant_id', tenantId)
+    .eq('status', 'live')
+    .select('*')
+  return ((data ?? []) as CallRow[])[0] ?? null
+}
+
+/** Calls that stopped sending anything: each is ended at its last sign of life. The daily job and each new call's start ask this. */
+export async function abandonedCalls(db: Db, now: Date = new Date(), tenantId?: string): Promise<CallRow[]> {
+  let query = db.from('assistant_calls').select('*').eq('status', 'live').lt('last_seen_at', new Date(now.getTime() - ASSISTANT.abandonedAfterSeconds * 1000).toISOString()).limit(50)
+  if (tenantId) query = query.eq('tenant_id', tenantId)
+  const { data } = await query
+  return (data ?? []) as CallRow[]
+}
+
+/** What came of a call, in one word, from what her tools did. Pure. */
+export function outcomeOf(events: readonly CallEvent[], transcript: readonly TranscriptLine[] | null): { outcome: string; needsAction: boolean } {
+  const has = (kind: CallEventKind) => events.some((e) => e.kind === kind)
+  if (has('urgent')) return { outcome: 'urgent', needsAction: true }
+  if (has('complaint')) return { outcome: 'complaint', needsAction: true }
+  if (has('call_back') || has('call_back_booked')) return { outcome: 'call_back', needsAction: true }
+  if (has('visit_booked')) return { outcome: 'visit_booked', needsAction: true }
+  if (has('estimate_sent')) return { outcome: 'estimate_sent', needsAction: events.some((e) => e.kind === 'estimate_sent' && e.data?.waitsForApproval === true) }
+  if (has('change_request')) return { outcome: 'change_request', needsAction: true }
+  if (has('question')) return { outcome: 'question', needsAction: false }
+  if (has('estimate')) return { outcome: 'estimate_given', needsAction: false }
+  return { outcome: (transcript ?? []).some((line) => line.who === 'caller') ? 'talked' : 'no_answer', needsAction: false }
+}
+
+export const OUTCOME_WORDS: Record<string, string> = {
+  urgent: 'Urgent',
+  complaint: 'Complaint',
+  call_back: 'Call-back wanted',
+  visit_booked: 'Visit booked',
+  estimate_sent: 'Estimate sent',
+  change_request: 'Change asked for',
+  question: 'Asked a question',
+  estimate_given: 'Price given',
+  talked: 'Talked',
+  no_answer: 'Nobody spoke',
+}
+
+/**
+ * The 90 days: transcripts, notes and the caller's details are emptied from calls older than that.
+ * The row stays (a free account's minutes are counted for the life of the account), with nothing
+ * in it that says who called or what was said. Returns how many calls were emptied.
+ */
+export async function emptyOldCalls(db: Db, now: Date = new Date(), keepDays: number = ASSISTANT.keepDays): Promise<number> {
+  const before = new Date(now.getTime() - keepDays * 86_400_000).toISOString()
+  // Found first, then emptied by id: an `or` on a write is also applied to the rows it returns, and
+  // an emptied row no longer matches it (the count would always be nought).
+  const { data: old, error: readError } = await db
+    .from('assistant_calls')
+    .select('id')
+    .lt('started_at', before)
+    .or('transcript_json.not.is.null,notes_json.not.is.null,contact_json.not.is.null')
+    .limit(1000)
+  if (readError) throw new Error(`assistant retention: ${readError.message}`)
+  const ids = ((old ?? []) as Array<{ id: string }>).map((row) => row.id)
+  if (ids.length === 0) return 0
+  const { error } = await db.from('assistant_calls').update({ transcript_json: null, notes_json: null, contact_json: null, events_json: [] }).in('id', ids).lt('started_at', before)
+  if (error) throw new Error(`assistant retention: ${error.message}`)
+  return ids.length
+}

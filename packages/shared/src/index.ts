@@ -103,6 +103,8 @@ export * from './help-guide'
 export * from './help-ask'
 // T-213: "Time to allow" for a service and the time a quote needs (the calendar)
 export * from './time-needed'
+// T-214: the assistant's name and numbers (minutes, test minutes, retention)
+export * from './assistant'
 
 // ID prefixes for stable, readable IDs
 export const ID_PREFIXES = {

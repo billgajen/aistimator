@@ -24,7 +24,7 @@ export const SUB_PROCESSORS: readonly SubProcessor[] = [
   { name: 'Supabase', does: 'the database and sign-in, held in the EU', setting: 'SUPABASE_SERVICE_ROLE_KEY' },
   { name: 'Cloudflare', does: 'storage of photos, documents and PDFs, the processing of each request, and the check that tells people from bots', setting: 'R2_BUCKET_NAME' },
   { name: 'Vercel', does: 'hosting of the website, the dashboard and the quote pages', setting: 'NEXT_PUBLIC_APP_URL' },
-  { name: 'Google', does: 'the AI models that read a request’s photos and words', setting: 'GEMINI_API_KEY' },
+  { name: 'Google', does: 'the AI models that read a request’s photos and words and, on a call with the AI assistant, hear and answer the caller', setting: 'GEMINI_API_KEY' },
   { name: 'Postmark', does: 'sending email', setting: 'POSTMARK_API_TOKEN' },
   { name: 'DocRaptor', does: 'making the PDF of a quote', setting: 'DOCRAPTOR_API_KEY' },
   { name: 'Upstash', does: 'counting requests by network address for a few minutes, to stop abuse', setting: 'UPSTASH_REDIS_REST_URL' },

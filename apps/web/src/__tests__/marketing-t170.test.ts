@@ -6,14 +6,14 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync, readdirSync, existsSync, statSync } from 'fs'
 import { join } from 'path'
-import { getPlan, offeredPlans, DEMO_SAMPLE_PHOTO_PATH } from '@qolumns/shared'
+import { ASSISTANT_NAME, assistantPlanLine, getPlan, offeredPlans, DEMO_SAMPLE_PHOTO_PATH } from '@qolumns/shared'
 import { TRADES } from '@/lib/marketing/trades'
 import { TRADE_PHOTOS, CLOSING_PHOTO, VAN_PHOTO, scenePhotoSrc, type ScenePhoto } from '@/lib/marketing/photos'
 import { HERO_PHOTO } from '@/lib/marketing/hero-photo'
 import { shortLink } from '@/components/marketing/ShortLink'
 import { DEMO_SAMPLE_PHOTOS } from '@/lib/demo/sample-photos'
 import { DEMO_SERVICE_PICKS } from '@/lib/demo/demo-services'
-import { COMING_SOON, PLAN_CHANNEL_LINES, PLAN_FEATURE_LINES, PLAN_HOSTED_PAGES, PRICING_DESCRIPTION, PRICING_LEAD, planLines, sitePlans } from '@/lib/marketing/plan-claims'
+import { COMING_SOON, PLAN_ASSISTANT_LIVE, PLAN_CHANNEL_LINES, PLAN_FEATURE_LINES, PLAN_HOSTED_PAGES, PRICING_DESCRIPTION, PRICING_LEAD, planLines, sitePlans } from '@/lib/marketing/plan-claims'
 import { ADD_IT } from '@/lib/marketing/home-copy'
 
 const ROOT = join(__dirname, '..', '..', '..', '..')
@@ -237,11 +237,15 @@ describe('T-170: Pricing says only what a business can use today', () => {
       ['Every customer gets their own estimate page to open, accept and come back to', true],
       // T-199: the mobile app comes with every plan (not released yet)
       ['The mobile app: see, approve and send your quotes from your phone', false],
+      // T-214: the assistant's minutes are on every plan, "Coming soon" until she is open to every business
+      [assistantPlanLine(30), false],
     ])
+    expect(PLAN_ASSISTANT_LIVE).toBe(false)
+    expect(assistantPlanLine(30)).toBe(`30 minutes a month of ${ASSISTANT_NAME}, who answers your customers' calls on the web`)
     expect(planLines(pro!).filter((l) => l.live).map((l) => l.label).slice(2)).toEqual(['Estimates under your brand alone, with no badge of ours', 'See how your estimates compare with your final invoices'])
     // T-193: the room scan is on Pro
-    expect(planLines(pro!).filter((l) => !l.live).map((l) => l.label)).toEqual(['Quotes inside WhatsApp, on your own business number', 'The mobile app: see, approve and send your quotes from your phone', 'On-site quotes in the app: price a job while you are there', 'Measure a room by scanning it with your phone', 'Your own address: yourname.qolumns.com'])
-    expect(planLines(business!).filter((l) => !l.live).map((l) => l.label)).toEqual(['Quotes inside WhatsApp, on your own business number', 'The mobile app: see, approve and send your quotes from your phone', 'On-site quotes in the app: price a job while you are there', 'Measure a room by scanning it with your phone', 'Your own address: yourname.qolumns.com', 'Logins for your whole team', 'Faster answers from us when you need help'])
+    expect(planLines(pro!).filter((l) => !l.live).map((l) => l.label)).toEqual(['Quotes inside WhatsApp, on your own business number', 'The mobile app: see, approve and send your quotes from your phone', 'On-site quotes in the app: price a job while you are there', assistantPlanLine(120), 'Measure a room by scanning it with your phone', 'Your own address: yourname.qolumns.com'])
+    expect(planLines(business!).filter((l) => !l.live).map((l) => l.label)).toEqual(['Quotes inside WhatsApp, on your own business number', 'The mobile app: see, approve and send your quotes from your phone', 'On-site quotes in the app: price a job while you are there', assistantPlanLine(120), 'Measure a room by scanning it with your phone', 'Your own address: yourname.qolumns.com', 'Logins for your whole team', 'Faster answers from us when you need help'])
     for (const plan of offeredPlans()) expect(planLines(plan).map((l) => l.label).join(' '), plan.id).not.toMatch(/\bSMS\b|text message|by text/i)
     expect(PLAN_CHANNEL_LINES.sms.shown).toBe(false)
     for (const plan of offeredPlans()) {

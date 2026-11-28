@@ -122,11 +122,14 @@ Working style unchanged: one ticket at a time, plan → implement → checks →
 
 ---
 
-## 7. Oumn: a voice assistant for each business (planned; T-210 is step 0)
+## 7. Oumn: a voice assistant for each business (the web call is built: T-214)
 
-Added 27 November 2026 (T-210), revised 28 November (T-211, T-212, T-213). **The web call is in the v1 scope since
-the owner's decision of 28 November 2026** (`Docs/00-v1-scope.md`); it is built in T-214. Of what is below, the
-step 0 test and the calendar (T-213) are built.
+Added 27 November 2026 (T-210), revised 28 November (T-211, T-212, T-213, T-214). **The web call is in the v1
+scope since the owner's decision of 28 November 2026** (`Docs/00-v1-scope.md`) **and was built in T-214**
+(AD-105): on the estimate page, with real estimates, real bookings of a visit or a call back, notes after every
+call, minutes by plan and an Assistant page in the portal. It is closed until `ASSISTANT_OPEN` is set. Still to
+come: the button on the quote link and the website form and the public copy (T-215), the on-site app's calls
+list, and a phone line only if web calls show the demand. Her name is the one constant `ASSISTANT_NAME`.
 
 **What she is.** Oumn is an AI voice assistant that answers for a business. A customer talks to her and she
 answers questions from the business's own information, gives an estimate in the business's prices, and offers
@@ -142,9 +145,9 @@ phone line is a later step, and only if web calls show the demand.
 **A calendar shared with the estimate page.** Offering a time needs the business's free times. That calendar
 was built in T-213 (AD-104): one calendar per business, one free-times engine, and one booking step that the
 database takes in turn, so a time offered by voice and a time picked on the estimate page can never clash. The
-estimate page books a job when a customer accepts. Oumn will find free times and book a visit through the same
-engine in T-214 (a booking with `source: 'assistant'`, which may have no quote); until then her test call still
-uses made-up times.
+estimate page books a job when a customer accepts. Since T-214 Oumn finds free times and books a visit or a call
+back through the same engine (a booking with `source: 'assistant'` and no quote). The private test page still
+uses made-up times and still only says what it would do.
 
 **Step 0: the test call (T-210, done; round two T-211; round three T-212).** A private admin page (`/admin/voice-test`) where the owner talks to
 her as a customer of any business. It answers five questions before the full build is committed to:

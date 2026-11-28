@@ -4,9 +4,9 @@
  */
 import { getRegion } from '@qolumns/shared'
 import type { WorkerPreview } from '@/lib/pricing-preview'
-import type { VoiceBusiness } from '@/lib/voice/business'
-import { NO_NOTES, type CallSession } from '@/lib/voice/session'
-import type { ToolCall } from '@/lib/voice/tools'
+import type { VoiceBusiness } from '@/lib/assistant/business'
+import { NO_NOTES, type CallSession } from '@/lib/assistant/session'
+import type { ToolCall } from '@/lib/assistant/tools'
 
 export function business(over: Partial<VoiceBusiness> = {}): VoiceBusiness {
   const us = getRegion('US')
@@ -24,6 +24,7 @@ export function business(over: Partial<VoiceBusiness> = {}): VoiceBusiness {
     currency: 'USD',
     serviceArea: { everywhere: false, areas: ['63021', 'Missouri'], postalCodeLabel: 'ZIP code' },
     terms: 'Half is due before work starts.',
+    basedIn: '',
     services: [
       {
         id: 'svc_a',
@@ -38,6 +39,7 @@ export function business(over: Partial<VoiceBusiness> = {}): VoiceBusiness {
           { id: 'rush', question: 'Is it urgent?', type: 'boolean', required: false, choices: [], help: null },
         ],
         measurements: [{ id: 'measured_area', what: 'Area read from photos', unit: 'sq ft' }],
+        typicalJob: null,
         row: { id: 'svc_a', name: 'Service A' },
         rules: { baseFee: 0 },
         fields: [
@@ -46,7 +48,7 @@ export function business(over: Partial<VoiceBusiness> = {}): VoiceBusiness {
           { fieldId: 'rush', type: 'boolean', label: 'Is it urgent?', required: false },
         ],
       },
-      { id: 'svc_b', name: 'Service B', description: null, included: [], notIncluded: [], assumptions: [], questions: [], measurements: [], row: { id: 'svc_b', name: 'Service B' }, rules: null, fields: [] },
+      { id: 'svc_b', name: 'Service B', description: null, included: [], notIncluded: [], assumptions: [], questions: [], measurements: [], typicalJob: null, row: { id: 'svc_b', name: 'Service B' }, rules: null, fields: [] },
     ],
     ...over,
   }

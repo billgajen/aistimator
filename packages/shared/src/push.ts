@@ -347,3 +347,51 @@ export async function sendBusinessPush(sender: PushSender, event: PushEvent, quo
     return { ...result, skipped: 'error' }
   }
 }
+
+/**
+ * T-214: one line to a business's phones that is not about a quote: a call with the assistant
+ * that needs the business (a call back, something urgent, a complaint, a visit booked with no
+ * estimate yet). It answers to one of the existing switches (`pref`), so no app build is needed.
+ * There is no quote to claim the event against, so the caller sends it once (the call's own
+ * record says when its notes went). Its data carries a quote only when the call made one. Never
+ * throws.
+ */
+export async function sendBusinessLine(
+  sender: Pick<PushSender, 'store' | 'fetch' | 'baseUrl' | 'accessToken' | 'log'>,
+  line: { tenantId: string; pref: keyof PushPrefs; body: string; quoteId?: string | null; label: string }
+): Promise<PushResult> {
+  const log = sender.log ?? (() => undefined)
+  const result: PushResult = { sent: 0, failed: 0, removed: 0 }
+  try {
+    const seen = new Set<string>()
+    const devices = (await sender.store.devices(line.tenantId)).filter((d) => {
+      if (!isExpoPushToken(d.token) || d.prefs[line.pref] !== true || seen.has(d.token)) return false
+      seen.add(d.token)
+      return true
+    })
+    if (devices.length === 0) return { ...result, skipped: 'no_devices' }
+    const body = line.body.replace(/\s+/g, ' ').trim().slice(0, 170)
+    const messages = devices.map((d) => ({ to: d.token, body, data: { ...(line.quoteId && { quoteId: line.quoteId }), event: 'call' }, sound: 'default' as const, channelId: PUSH_ANDROID_CHANNEL.id, priority: 'high' as const }))
+    for (let i = 0; i < messages.length; i += EXPO_PUSH_BATCH) {
+      const batch = messages.slice(i, i + EXPO_PUSH_BATCH)
+      try {
+        const answer = (await post(sender as PushSender, '/send', batch)) as { data?: ExpoTicket[] } | null
+        const read = readTickets(batch, answer?.data)
+        result.sent += read.accepted.length
+        result.failed += read.failed
+        if (read.dead.length > 0) {
+          await sender.store.removeTokens(read.dead)
+          result.removed += read.dead.length
+        }
+        if (read.accepted.length > 0) await sender.store.saveTickets(read.accepted)
+      } catch {
+        result.failed += batch.length
+      }
+    }
+    log(`[Push] ${line.label}: sent ${result.sent}, failed ${result.failed}, removed ${result.removed}`)
+    return result
+  } catch (error) {
+    log(`[Push] ${line.label}: not sent (${error instanceof Error ? error.name : 'unknown error'})`)
+    return { ...result, skipped: 'error' }
+  }
+}

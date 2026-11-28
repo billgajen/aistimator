@@ -14,30 +14,34 @@ import { join } from 'node:path'
 import { comparisonVoices, getLiveMinutePrice, getModelPrice, resolveComparisonModel, resolveModelRoute } from '@qolumns/shared'
 import registry from '../../../../packages/shared/src/ai-models.json'
 import type { WorkerPreview } from '@/lib/pricing-preview'
-import { CALL_LIMIT_SECONDS, ENGINES, TOKEN_LIFE_SECONDS, WRAP_UP_SECONDS, callNotice, liveSocketUrl, voiceTestEnabled } from '@/lib/voice/config'
-import { NO_MINUTES, minuteCost } from '@/lib/voice/cost'
-import { NO_RECORD, afterStrike, clearGuard, deviceIdOf, guardStatus, ipHashOf, isStrike, keepSeconds, recordStrike, startCall, stateOf, type GuardStore } from '@/lib/voice/guard'
-import { END_REASONS, VOICE_GUARD } from '@/lib/voice/guard-config'
-import { HUMAN_CHECK_TIMEOUT_MS, humanCheckOf, mayStartCall } from '@/lib/voice/human-check'
-import { LIVE_TUNING, lockedSetup, mintLiveToken, slidingWindow, tokenRequest } from '@/lib/voice/live-token'
-import { currencyWord, moneyWords, numberWords } from '@/lib/voice/money-words'
-import { BROWSER_MAY_SEND, OPENAI_LIVE_URL, createLiveSession, liveSessionRequest, openAiEnabled } from '@/lib/voice/openai-live'
-import { NO_NOTES, readSession, signSession } from '@/lib/voice/session'
-import { spokenAmounts } from '@/lib/voice/spoken'
-import { FREE_TIMES_GIVEN, TOOLS, TOOL_NAMES, functionTools, notesForHer, runTool, toolDeclarations, toolResponse, type ToolOutcome } from '@/lib/voice/tools'
-import { TYPICAL_PRICE_CALLS, basisOf, minimumOf, typicalPlan, typicalPrice } from '@/lib/voice/typical'
-import { testSlots } from '@/lib/voice/slots'
+import { CALL_LIMIT_SECONDS, ENGINES, TOKEN_LIFE_SECONDS, WRAP_UP_SECONDS, callNotice, liveSocketUrl, voiceTestEnabled } from '@/lib/assistant/config'
+import { NO_MINUTES, minuteCost } from '@/lib/assistant/cost'
+import { NO_RECORD, afterStrike, clearGuard, deviceIdOf, guardStatus, ipHashOf, isStrike, keepSeconds, recordStrike, startCall, stateOf, type GuardStore } from '@/lib/assistant/guard'
+import { END_REASONS, VOICE_GUARD } from '@/lib/assistant/guard-config'
+import { HUMAN_CHECK_TIMEOUT_MS, humanCheckOf, mayStartCall } from '@/lib/assistant/human-check'
+import { LIVE_TUNING, lockedSetup, mintLiveToken, slidingWindow, tokenRequest } from '@/lib/assistant/live-token'
+import { currencyWord, moneyWords, numberWords } from '@/lib/assistant/money-words'
+import { BROWSER_MAY_SEND, OPENAI_LIVE_URL, createLiveSession, liveSessionRequest, openAiEnabled } from '@/lib/assistant/openai-live'
+import { NO_NOTES, readSession, signSession } from '@/lib/assistant/session'
+import { spokenAmounts } from '@/lib/assistant/spoken'
+import { FREE_TIMES_GIVEN, TOOLS, TOOL_NAMES, functionTools, notesForHer, runTool, toolDeclarations, toolResponse, type ToolOutcome } from '@/lib/assistant/tools'
+import { TYPICAL_PRICE_CALLS, basisOf, minimumOf, typicalPlan, typicalPrice } from '@/lib/assistant/typical'
+import { testSlots } from '@/lib/assistant/slots'
 import { NOW, business, call, priced, session } from './voice-fixture'
 
 const ROOT = join(__dirname, '../../../..')
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8')
-const VOICE_DIR = 'apps/web/src/lib/voice'
+const VOICE_DIR = 'apps/web/src/lib/assistant'
 const VOICE_FILES = readdirSync(join(ROOT, VOICE_DIR)).map((f) => `${VOICE_DIR}/${f}`)
 const SESSION_ROUTE = 'apps/web/src/app/api/admin/voice-test/session/route.ts'
 const TOOL_ROUTE = 'apps/web/src/app/api/admin/voice-test/tool/route.ts'
 const GUARD_ROUTE = 'apps/web/src/app/api/admin/voice-test/guard/route.ts'
 const REFEREE_ROUTE = 'apps/web/src/app/api/admin/voice-test/referee/route.ts'
 const ROUTES = [SESSION_ROUTE, TOOL_ROUTE, GUARD_ROUTE, REFEREE_ROUTE]
+/** T-214: the one module every call is opened by */
+const START = `${VOICE_DIR}/start.ts`
+/** T-214: the modules of the engine that write a row (a real call is kept; the test page passes none of them) */
+const WRITERS = ['calls.ts', 'notify.ts', 'questions.ts', 'settings.ts']
 const PAGE = 'apps/web/src/app/admin/voice-test/page.tsx'
 const COMPONENT = 'apps/web/src/components/voice-test/VoiceTest.tsx'
 const code = (path: string) => read(path).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1')
@@ -248,7 +252,9 @@ describe('T-211 B5: who is counted. The raw address is never stored', () => {
       expect(route.match(/\bip\b/g)!.length, file).toBeLessThanOrEqual(file === SESSION_ROUTE ? 5 : 4)
       expect(route, file).not.toMatch(/console\.[a-z]+\([^)]*\bip\b|signSession\([^)]*\bip\b[,\s}]/)
     }
-    expect(code(SESSION_ROUTE)).toContain('deviceId: visitor.deviceId, ipHash: visitor.ipHash')
+    // T-214: the call is opened by the one shared module, which signs the session with the visitor it is handed
+    expect(code(SESSION_ROUTE)).toMatch(/await openCall\(\{[\s\S]*?\n {6}visitor,\n/)
+    expect(code(START)).toContain('deviceId: input.visitor.deviceId,\n      ipHash: input.visitor.ipHash,')
     expect(code(`${VOICE_DIR}/session.ts`)).not.toMatch(/\bip:\s|rawIp|clientIp/)
     // the strike is kept for the session's device and hash: the tool route never reads an address for it
     expect(code(TOOL_ROUTE)).toContain('strikeOnce(guardStore(), session.callId, { deviceId: session.deviceId, ipHash: session.ipHash }, nowSeconds)')
@@ -278,9 +284,14 @@ describe('T-211 A1: a call does not start without a passed check', () => {
     expect(HUMAN_CHECK_TIMEOUT_MS).toBe(3000)
     expect(code(SESSION_ROUTE)).toContain('ip, HUMAN_CHECK_TIMEOUT_MS))')
     expect(code('apps/web/src/lib/turnstile.ts')).toContain('timeoutMs: number = SITEVERIFY_TIMEOUT_MS')
-    const order = ['checkContact({', 'humanCheckOf(await verifyTurnstileToken(', 'await startCall(guardStore(), visitor, business.id, nowSeconds)', 'buildInstruction(business, setup)', 'await mintLiveToken(', 'await createLiveSession('].map((mark) => route.indexOf(mark))
+    // T-214: the last step, opening the call, is the one shared module's (lib/assistant/start.ts)
+    const order = ['checkContact({', 'humanCheckOf(await verifyTurnstileToken(', 'await startCall(guardStore(), visitor, business.id, nowSeconds)', 'await openCall({'].map((mark) => route.indexOf(mark))
     expect(order.every((at) => at > 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
+    const start = code(START)
+    const opening = ['buildInstruction(business, setup)', 'await mintLiveToken(', 'await createLiveSession(', 'signSession('].map((mark) => start.indexOf(mark))
+    expect(opening.every((at) => at > 0)).toBe(true)
+    expect([...opening].sort((a, b) => a - b)).toEqual(opening)
     expect(route).toContain("if (!mayStartCall(human)) return fail(403, 'HUMAN_CHECK', HUMAN_CHECK_MESSAGE)")
     expect(route).toContain("if (!contact.ok) return fail(400, 'INVALID_CONTACT'")
     expect(route).toContain("if (!start.allowed) return fail(403, 'CALLS_UNAVAILABLE', start.message, { why: start.why, guard: start.status })")
@@ -298,8 +309,8 @@ describe('T-211 A1: a call does not start without a passed check', () => {
 })
 
 describe('T-211 her tools: the business and the caller are the session\'s', () => {
-  it('get_business_info is gone, and so (T-212) is the typical-price tool: there are seven', () => {
-    expect([...TOOL_NAMES]).toEqual(['get_estimate', 'get_free_times', 'book_time', 'send_estimate', 'update_contact', 'request_person', 'end_call'])
+  it('get_business_info is gone, and so (T-212) is the typical-price tool: there are eight (T-214 added note_for_team)', () => {
+    expect([...TOOL_NAMES]).toEqual(['get_estimate', 'get_free_times', 'book_time', 'send_estimate', 'update_contact', 'request_person', 'note_for_team', 'end_call'])
     expect(TOOLS.map((t) => t.name)).toEqual([...TOOL_NAMES])
     for (const file of [...VOICE_FILES, ...ROUTES, COMPONENT]) expect(code(file), file).not.toMatch(/get_business_info|not_on_list|get_typical_price/)
   })
@@ -313,7 +324,7 @@ describe('T-211 her tools: the business and the caller are the session\'s', () =
     expect(gemini.find((d) => d.name === 'end_call')!.parameters).toEqual({ type: 'OBJECT', properties: { reason: { type: 'STRING', enum: ['finished', 'off_topic', 'abusive', 'silent'], description: expect.any(String) } }, required: ['reason'] })
     expect(open.find((d) => d.name === 'end_call')).toMatchObject({ type: 'function', parameters: { type: 'object', properties: { reason: { type: 'string', enum: ['finished', 'off_topic', 'abusive', 'silent'] } } } })
     const props = (name: string) => Object.keys(TOOLS.find((t) => t.name === name)!.parameters.properties)
-    expect(TOOL_NAMES.map(props)).toEqual([['serviceId', 'answers'], ['fromDate'], ['slot'], [], ['field', 'value'], ['reason', 'urgent'], ['reason']])
+    expect(TOOL_NAMES.map(props)).toEqual([['serviceId', 'answers'], ['kind', 'fromDate'], ['slot', 'kind'], [], ['field', 'value'], ['reason', 'urgent'], ['kind', 'text'], ['reason']])
   })
 
   it('no tool takes a business or a caller: an argument naming one is turned away, on every tool', async () => {
@@ -554,7 +565,7 @@ describe('T-211 E: speed and cost', () => {
       inputAudioTranscription: { languageCodes: ['en-US'] },
       outputAudioTranscription: {},
     })
-    expect(request.bidiGenerateContentSetup.tools[0]!.functionDeclarations.map((d) => (d as { name: string }).name)).toEqual([...TOOL_NAMES])
+    expect(request.bidiGenerateContentSetup.tools![0]!.functionDeclarations.map((d) => (d as { name: string }).name)).toEqual([...TOOL_NAMES])
     expect(new Date(request.expireTime).getTime() - NOW.getTime()).toBe(TOKEN_LIFE_SECONDS * 1000)
   })
 
@@ -671,17 +682,28 @@ describe('T-211 F: the second engine, for comparison only', () => {
     expect(String(calls[0]!.init.body)).not.toContain('the-openai-key')
     expect(await createLiveSession('k', setup, { fetchImpl: (async () => new Response('{}', { status: 401 })) as unknown as typeof fetch })).toEqual({ ok: false, status: 401 })
     expect(await createLiveSession('k', setup, { fetchImpl: (async () => { throw new Error('down') }) as unknown as typeof fetch })).toEqual({ ok: false, status: 0 })
-    const route = code(SESSION_ROUTE)
+    // T-214: the keys are read in one place, the module every call is opened by; no route reads one
+    const route = code(START)
     expect(route.match(/OPENAI_API_KEY/g)).toHaveLength(1)
-    expect(route.match(/GEMINI_API_KEY/g)).toHaveLength(1)
-    const answered = route.slice(route.indexOf('return NextResponse.json({\n      engine,'))
+    // (Google's is read by ai-endpoint.ts, which also holds the local checks' stand-in: ignored in a production build)
+    expect(route).toContain('const apiKey = assistantAiKey()')
+    const endpoint = code(`${VOICE_DIR}/ai-endpoint.ts`)
+    expect(endpoint.match(/GEMINI_API_KEY/g)).toHaveLength(1)
+    expect(endpoint).toContain("return base && process.env.NODE_ENV !== 'production' ? base.replace(/\\/+$/, '') : null")
+    expect(route.indexOf('    payload: {\n      engine,')).toBeGreaterThan(0)
+    const answered = route.slice(route.indexOf('    payload: {\n      engine,'))
     expect(answered).not.toMatch(/apiKey|secret\b/)
+    for (const file of [SESSION_ROUTE, 'apps/web/src/app/api/public/assistant/start/route.ts']) expect(code(file), file).not.toMatch(/_API_KEY/)
     for (const file of [COMPONENT, `${VOICE_DIR}/call-client.ts`, PAGE]) expect(code(file), file).not.toMatch(/_API_KEY|x-goog-api-key|Bearer /)
   })
 
   it('her tools run on our server on this engine too: the page passes each call to the same route', () => {
     const client = code(`${VOICE_DIR}/call-client.ts`)
-    expect(client.match(/fetch\('\/api\/admin\/voice-test\/tool'/g)).toHaveLength(1)
+    // T-214: one client for every call; which routes it posts to is the page's (the test page's, or a customer's)
+    expect(client).toContain("export const TEST_ROUTES: CallRoutes = { tool: '/api/admin/voice-test/tool', referee: '/api/admin/voice-test/referee' }")
+    expect(client).toContain("export const CALL_ROUTES: CallRoutes = { tool: '/api/public/assistant/tool', referee: '/api/public/assistant/referee', progress: '/api/public/assistant/progress' }")
+    expect(client.match(/fetch\(this\.routes\.tool,/g)).toHaveLength(2)
+    expect(client).not.toMatch(/fetch\('\/api\//)
     expect(client).toContain("if (event.type === 'response.output_item.done' && event.item?.type === 'function_call') {")
     expect(client).toContain("send({ type: 'response.item.create', item: { type: 'function_call_output', call_id: call.id, output: JSON.stringify(response) } })")
     expect(client).toContain("const channel = peer.createDataChannel('oai-events')")
@@ -702,6 +724,11 @@ describe('T-211 the page is still private and off by default', () => {
 
   it('nothing of a call is logged, and nothing but a strike or a count is kept', () => {
     for (const file of ROUTES) expect(code(file), file).not.toMatch(/console\.(log|info|warn)\(|logAdminActivity/)
-    for (const file of [...VOICE_FILES, ...ROUTES, PAGE, COMPONENT]) expect(code(file), file).not.toMatch(/\.(insert|upsert|rpc)\(|\.from\('[a-z_]+'\)\.(update|delete)\(/)
+    // T-214: the engine is now the real one, and a real call is kept. The test page still keeps nothing: its routes
+    // pass no `actions`, so every tool only says what it would do. The modules that write a row are these, by name.
+    const writes = /\.(insert|upsert|rpc)\(|\.from\('[a-z_]+'\)\s*\.(update|delete)\(/
+    for (const file of [...ROUTES, PAGE, COMPONENT]) expect(code(file), file).not.toMatch(writes)
+    expect(VOICE_FILES.filter((file) => writes.test(code(file))).map((file) => file.slice(VOICE_DIR.length + 1)).sort()).toEqual(WRITERS)
+    for (const file of [TOOL_ROUTE, REFEREE_ROUTE]) expect(code(file), file).not.toMatch(/callActions|actions:/)
   })
 })

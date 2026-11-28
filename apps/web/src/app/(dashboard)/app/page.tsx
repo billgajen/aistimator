@@ -1,4 +1,5 @@
 import { calendarOpen } from '@/lib/calendar-open'
+import { assistantOpen } from '@/lib/assistant-open'
 import { homeCalendar } from '@/lib/calendar/portal'
 import { NextUp } from '@/components/home/NextUp'
 import { syncSelectedPlan } from '@/lib/signup-choices'
@@ -92,7 +93,7 @@ export default async function DashboardPage() {
   // T-199: what the business can use (the one rule), for the free start's line and its own address
   // T-213: and the calendar's share of Home ("Next up", the setup step), read beside them. Nothing is
   // read for a business the calendar is not open for.
-  const [{ access, address }, { data: tenant }, planLimit, calendar] = await Promise.all([
+  const [{ access, address }, { data: tenant }, planLimit, calendar, assistantTried] = await Promise.all([
     addressAndAccess(createAdminClient(), profile.tenant_id),
     supabase
       .from('tenants')
@@ -101,6 +102,10 @@ export default async function DashboardPage() {
       .single(),
     checkPlanLimit(supabase, profile.tenant_id),
     calendarOpen(profile.tenant_id) ? homeCalendar(supabase, profile.tenant_id) : null,
+    // T-214: has the owner tried the assistant? Asked only for a business she is open for.
+    assistantOpen(profile.tenant_id)
+      ? supabase.from('assistant_settings').select('tried_at').eq('tenant_id', profile.tenant_id).maybeSingle().then(({ data }) => Boolean((data as { tried_at?: string | null } | null)?.tried_at))
+      : undefined,
   ])
 
   // T-160: unfinished requests the business has not seen yet (the same rule
@@ -281,6 +286,8 @@ export default async function DashboardPage() {
     hasRealRequest,
     // T-213: a "Set your availability" step, only for a business the calendar is open for
     ...(calendar && { availabilitySaved: calendar.saved }),
+    // T-214: a "Try your assistant" step, only for a business the assistant is open for
+    ...(assistantTried !== undefined && { assistantTried }),
   })
   // T-202: "Try it yourself" stays on Home until the first real request, while a service is switched on
   const offerTryIt = showTryItOnHome({ hasRealRequest, hasActiveService: services.any && !services.allOff })

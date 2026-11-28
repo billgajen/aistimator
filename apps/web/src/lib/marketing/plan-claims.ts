@@ -12,7 +12,7 @@
  *
  * What a plan includes is the owner's decision and is not changed here.
  */
-import { ADDRESS_COPY, APP_DOMAIN, addressHostFrom, appPlanLines, offeredPlans } from '@qolumns/shared'
+import { ADDRESS_COPY, APP_DOMAIN, ASSISTANT, addressHostFrom, appPlanLines, assistantPlanLine, offeredPlans } from '@qolumns/shared'
 import type { PlanChannel, PlanDefinition, PlanFeatureSet } from '@qolumns/shared'
 import { PRICING_DEMO_LINKS } from './site-copy'
 
@@ -320,10 +320,24 @@ export const PLAN_HOSTED_PAGES: PlanLine = {
  * The lines of one plan, live ones first, in the plan's own order within each
  * group.
  */
+/**
+ * T-214: the assistant's minutes, a line on every plan. NOT LIVE until the owner opens the assistant
+ * to every business (ASSISTANT_OPEN=all): until then the line carries the "Coming soon" mark, like
+ * every line that is not live. Changing `live` to true here is the one edit that day.
+ */
+export const PLAN_ASSISTANT_LIVE = false
+export function planAssistantLine(plan: PlanDefinition): PlanLine {
+  return {
+    label: assistantPlanLine(plan.assistantMinutes ?? ASSISTANT.otherPlanMinutes),
+    live: PLAN_ASSISTANT_LIVE,
+    found: 'Built in T-214 and opened business by business (ASSISTANT_OPEN). Not open to every business yet.',
+  }
+}
+
 export function planLines(plan: PlanDefinition): PlanLine[] {
   // T-199: the app is on every plan (PLAN_APP); starting a quote in it is the `mobile_app` channel's own line
   const onsite = plan.channels.includes('mobile_app') ? [PLAN_CHANNEL_LINES.mobile_app] : []
-  const lines: PlanLine[] = [...plan.channels.filter((c) => c !== 'mobile_app').map((c) => PLAN_CHANNEL_LINES[c]), PLAN_HOSTED_PAGES, PLAN_APP, ...onsite]
+  const lines: PlanLine[] = [...plan.channels.filter((c) => c !== 'mobile_app').map((c) => PLAN_CHANNEL_LINES[c]), PLAN_HOSTED_PAGES, PLAN_APP, ...onsite, planAssistantLine(plan)]
   for (const key of ['custom_branding', 'calibration_insights', 'lidar_scanning', 'own_address', 'multiple_users', 'priority_support'] as const) {
     const line = PLAN_FEATURE_LINES[key]
     if (plan.features[key] && line) lines.push(line)

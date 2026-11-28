@@ -76,6 +76,9 @@ export default function SettingsPage() {
   const [currency, setCurrency] = useState('USD')
   const [region, setRegion] = useState<RegionCode>('US')
   const [unitSystem, setUnitSystem] = useState<UnitSystem | null>(null)
+  // T-214: shown only for a business the calendar or the assistant is open for (the answer carries them only then)
+  const [timeZone, setTimeZone] = useState<string | null>(null)
+  const [basedIn, setBasedIn] = useState<string | null>(null)
   const [taxEnabled, setTaxEnabled] = useState(false)
   const [taxLabel, setTaxLabel] = useState('')
   const [taxRatePercent, setTaxRatePercent] = useState('0')
@@ -110,6 +113,9 @@ export default function SettingsPage() {
       setCurrency(tenant.currency)
       setRegion(tenant.region)
       setUnitSystem(tenant.unitSystem)
+      const more = tenant as unknown as { timeZone?: string | null; basedIn?: string }
+      setTimeZone(more.timeZone === undefined ? null : (more.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone))
+      setBasedIn(more.basedIn === undefined ? null : more.basedIn)
       setTaxEnabled(tenant.taxEnabled)
       setTaxLabel(tenant.taxLabel || '')
       setTaxRatePercent(((tenant.taxRate || 0) * 100).toString())
@@ -153,7 +159,7 @@ export default function SettingsPage() {
         if (!/^[A-Za-z]{3}$/.test(currency.trim())) {
           throw new Error('Currency must be a 3-letter ISO code, e.g. USD')
         }
-        updates = { name, region, unitSystem, currency: currency.trim().toUpperCase() }
+        updates = { name, region, unitSystem, currency: currency.trim().toUpperCase(), ...(basedIn !== null && { basedIn }), ...(timeZone !== null && { timeZone }) }
       } else if (section === 'tax') {
         updates = {
           taxEnabled,
@@ -343,6 +349,29 @@ export default function SettingsPage() {
               </select>
             </div>
           </div>
+
+          {(timeZone !== null || basedIn !== null) && (
+            <div className="mt-6 grid gap-6 sm:grid-cols-2" data-testid="business-location">
+              {basedIn !== null && (
+                <div>
+                  <label htmlFor="based-in" className="block text-sm font-medium text-text-secondary">Based in</label>
+                  <input id="based-in" type="text" maxLength={80} value={basedIn} onChange={(e) => setBasedIn(e.target.value)} placeholder="Your town or city" className="mt-1 w-full rounded-xl border border-border px-3 py-2 focus:border-primary focus:outline-none focus:ring-2" />
+                  <p className="mt-1 text-xs text-text-muted">Your assistant says where you are based when a caller asks whether you cover a place and you have set no service area.</p>
+                </div>
+              )}
+              {timeZone !== null && (
+                <div>
+                  <label htmlFor="time-zone" className="block text-sm font-medium text-text-secondary">Time zone</label>
+                  <select id="time-zone" value={timeZone} onChange={(e) => setTimeZone(e.target.value)} className="mt-1 w-full rounded-xl border border-border px-3 py-2 focus:border-primary focus:outline-none focus:ring-2">
+                    {[timeZone, ...((Intl as unknown as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.('timeZone') ?? []).filter((z) => z !== timeZone)].map((z) => (
+                      <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>
+                    ))}
+                  </select>
+                  <p className="mt-1 text-xs text-text-muted">Your working hours and every booked time are shown in this zone. Changing it moves how booked times are shown, not when they are.</p>
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="mt-6 flex justify-end">
             <button

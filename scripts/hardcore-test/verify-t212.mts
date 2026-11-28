@@ -31,12 +31,13 @@
 import { h, finish } from './t201/harness.mts'
 import { http } from './lib.mjs'
 import { DEFAULT_LIVE_VOICE, getLivePrice, resolveModelRoute } from '../../packages/shared/src/ai-models'
-import { CALL_LIMIT_SECONDS, CONNECTED_NOTE, SESSION_LIFE_SECONDS, SILENT_NOTE, THINGS_TO_TRY, WRAP_UP_NOTE, WRAP_UP_SECONDS, callNotice } from '../../apps/web/src/lib/voice/config'
-import { VOICE_GUARD } from '../../apps/web/src/lib/voice/guard-config'
-import { systemNote } from '../../apps/web/src/lib/voice/instructions'
-import { CLOSING_NOTE, WARN_NOTE } from '../../apps/web/src/lib/voice/referee'
-import { newTicket, readTicket, signTicket } from '../../apps/web/src/lib/voice/referee-ticket'
-import { NO_NOTES, signSession, type CallSession } from '../../apps/web/src/lib/voice/session'
+import { CALL_LIMIT_SECONDS, CONNECTED_NOTE, SESSION_LIFE_SECONDS, SILENT_NOTE, THINGS_TO_TRY, WRAP_UP_NOTE, WRAP_UP_SECONDS, callNotice } from '../../apps/web/src/lib/assistant/config'
+import { VOICE_GUARD } from '../../apps/web/src/lib/assistant/guard-config'
+import { systemNote } from '../../apps/web/src/lib/assistant/instructions'
+import { moneyWords } from '../../apps/web/src/lib/assistant/money-words'
+import { CLOSING_NOTE, WARN_NOTE } from '../../apps/web/src/lib/assistant/referee'
+import { newTicket, readTicket, signTicket } from '../../apps/web/src/lib/assistant/referee-ticket'
+import { NO_NOTES, signSession, type CallSession } from '../../apps/web/src/lib/assistant/session'
 
 const { app, cfg, check, section, rows, patch } = h
 const SESSION = `${app}/api/admin/voice-test/session`
@@ -47,9 +48,13 @@ const TARGET_SECONDS = VOICE_GUARD.closingStartSeconds + VOICE_GUARD.closingLine
 
 const one = await h.business('voice-three')
 const serviceA = await h.paintService(one)
-await h.paintService(one)
+const serviceB = await h.paintService(one)
 const boss = await h.business('voice-admin')
 await patch('user_profiles', `id=eq.${boss.userId}`, { role: 'admin' })
+// T-214: the first service's "Typical job", and what the engine charges for it (18.00 a square foot and 7.35 a foot: the harness's rates)
+const TYPICAL_JOB = [{ fieldId: 'wall_area', value: 400 }, { fieldId: 'trim_length', value: 120 }]
+const TYPICAL_TOTAL = 8082
+const TYPICAL_BASIS = 'Wall area (square feet): 400; Trim length (feet): 120'
 const CONTACT = { name: 'Dana Reyes', email: 'dana.reyes@example.com', phone: '(555) 201-3434' }
 const ticketFor = (over: Partial<Parameters<typeof newTicket>[0]> = {}) => newTicket({ callId: `check-${Math.random().toString(36).slice(2)}`, adminId: boss.userId, deviceId: 'device-check-0123456789', ipHash: null, brief: { business: one.name, services: ['Exterior wall painting'] }, exp: nowSeconds() + SESSION_LIFE_SECONDS, ...over })
 const signedSession = () => signSession({ v: 2, callId: 'check', tenantId: one.tenantId, adminId: boss.userId, engine: 'gemini', voice: DEFAULT_LIVE_VOICE, contact: CONTACT, deviceId: 'device-check-0123456789', ipHash: null, notes: NO_NOTES, exp: nowSeconds() + SESSION_LIFE_SECONDS } satisfies CallSession, cfg.serviceKey)
@@ -97,6 +102,10 @@ section('B. Typical prices as a call opens: the engine\'s, and nothing written')
     forms: JSON.stringify(await rows('widget_configs', `tenant_id=eq.${one.tenantId}&select=*&order=id`)),
     adminLog: (await rows('admin_activity_logs', `admin_user_id=eq.${boss.userId}&select=id`)).length,
   })
+  // T-214: both services are priced per unit (so much a square foot), where the smallest answers would be one
+  // unit and a price for that would mislead. Such a service has a typical price only from the business's own
+  // "Typical job": the first service is given one, the second is left without.
+  await patch('services', `id=eq.${serviceA}`, { typical_job_json: TYPICAL_JOB })
   const before = await snapshot()
   // The real route: it prices every service's typical price (through the real worker) before it asks an engine for
   // anything. At this level it then stops for want of a key (503); with a key it opens a call (200). Either way the
@@ -107,24 +116,30 @@ section('B. Typical prices as a call opens: the engine\'s, and nothing written')
   const opened = starts.find((s) => s.status === 200)
   if (opened) {
     const given = opened.json?.typical as Array<{ serviceId: string; total: number; say: string; basis: string }> | undefined
-    check('with a call opened: each service\'s typical price is the engine\'s for the smallest answers (25.35), in words, and is in her instructions', given?.length === 2 && given.every((t) => t.total === 25.35 && t.say === 'twenty-five dollars and thirty-five cents' && t.basis === 'Wall area (square feet): 1; Trim length (feet): 1') && String(opened.json?.instruction).includes('Typical price: "twenty-five dollars and thirty-five cents", for a job of: Wall area (square feet): 1; Trim length (feet): 1.'), given)
+    const instruction = String(opened.json?.instruction)
+    const say = moneyWords(TYPICAL_TOTAL, 'USD')
+    check('with a call opened: the service with a "Typical job" has the engine\'s price for THAT job (8,082.00), in words, and it is in her instructions', given?.length === 1 && given[0]!.serviceId === serviceA && given[0]!.total === TYPICAL_TOTAL && !!say && given[0]!.say === say && given[0]!.basis === TYPICAL_BASIS && instruction.includes(`Typical price: "${say}", for a job of: ${TYPICAL_BASIS}.`), given)
+    check('…and the service priced per unit with no "Typical job" has none: she is told to ask the questions, and a price for one square foot is nowhere', !given?.some((t) => t.serviceId === serviceB) && (instruction.match(/Typical price: none\. It depends on the size of the job/g) ?? []).length === 1 && !instruction.includes('twenty-five dollars and thirty-five cents'), { given: given?.map((t) => t.serviceId), serviceB, told: instruction.split('\n').filter((line) => /^\s*Typical price: /.test(line)).map((line) => line.trim().slice(0, 90)) })
     check('…and her instructions do not hold the caller\'s name, email or phone', !/Dana|Reyes|example\.com|555/.test(String(opened.json?.instruction)))
   }
-  // The same figure from "Test your pricing", for the same smallest answers: it is the same pricing path
+  // The same figures from "Test your pricing": it is the same pricing path
   const service = (await rows('services', `id=eq.${serviceA}&select=*`))[0] as Record<string, unknown>
-  const preview = await http('POST', `${app}/api/services/preview-price`, {
+  const testYourPricing = (values: Record<string, number>) => http('POST', `${app}/api/services/preview-price`, {
     headers: one.cookie,
     body: {
       serviceId: serviceA,
       service: { name: service.name, description: service.description, documentTypeDefault: 'instant_estimate', scopeIncludes: service.scope_includes, scopeExcludes: service.scope_excludes, defaultAssumptions: service.default_assumptions, mediaConfig: service.media_config, workSteps: service.work_steps, expectedSignals: [],
         suggestedFields: [{ fieldId: 'wall_area', label: 'Wall area (square feet)', type: 'number', required: true, criticalForPricing: true }, { fieldId: 'trim_length', label: 'Trim length (feet)', type: 'number', required: true, criticalForPricing: true }],
         pricingRules: { baseFee: 0, minimumCharge: 0, addons: [], multipliers: [], workSteps: service.work_steps } },
-      values: { wall_area: 1, trim_length: 1 },
+      values,
     },
   })
-  check('"Test your pricing" gives 25.35 for those smallest answers', preview.status === 200 && preview.json?.price?.total === 25.35, preview.json?.price?.total)
+  const preview = await testYourPricing({ wall_area: 1, trim_length: 1 })
+  check('"Test your pricing" gives 25.35 for the smallest answers', preview.status === 200 && preview.json?.price?.total === 25.35, preview.json?.price?.total)
+  const typicalPreview = await testYourPricing({ wall_area: 400, trim_length: 120 })
+  check('"Test your pricing" gives 8,082.00 for the "Typical job": the figure she was given', typicalPreview.status === 200 && typicalPreview.json?.price?.total === TYPICAL_TOTAL, typicalPreview.json?.price?.total)
   const after = await snapshot()
-  for (const key of Object.keys(before) as Array<keyof typeof before>) check(`after three call starts (six typical prices): ${key} as it was`, before[key] === after[key], { before: String(before[key]).slice(0, 200), after: String(after[key]).slice(0, 200) })
+  for (const key of Object.keys(before) as Array<keyof typeof before>) check(`after three call starts (three typical prices): ${key} as it was`, before[key] === after[key], { before: String(before[key]).slice(0, 200), after: String(after[key]).slice(0, 200) })
   check('there was nothing to begin with: no quote, no request, no lead, no usage count', before.quotes === 0 && before.requests === 0 && before.leads === 0 && before.usage === '[]', before)
   const gone = await http('POST', `${app}/api/admin/voice-test/tool`, { headers: boss.cookie, body: { session: signedSession(), name: 'get_typical_price', args: { serviceId: serviceA } } })
   check('there is no typical-price tool any more', gone.json?.ok === false && gone.json?.code === 'UNKNOWN_TOOL', gone.json)

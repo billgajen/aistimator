@@ -9,8 +9,10 @@
  * No server import here: the page reads these too.
  */
 
-/** Her name */
-export const ASSISTANT_NAME = 'Oumn'
+import { ASSISTANT_NAME, assistantNotice } from '@qolumns/shared'
+
+/** Her name: the ONE shared constant (packages/shared/src/assistant.ts), passed on for the files here */
+export { ASSISTANT_NAME }
 
 /** A call is ended at this many seconds, whatever is being said */
 export const CALL_LIMIT_SECONDS = 8 * 60
@@ -71,7 +73,7 @@ export const THINGS_TO_TRY: readonly string[] = [
 ]
 
 /** What is said under the Start call button, and will be on the real page */
-export const callNotice = (businessName: string) => `${ASSISTANT_NAME} is ${businessName}'s AI assistant. Calls are transcribed so ${businessName} can follow up.`
+export const callNotice = assistantNotice
 
 /** The device id the page keeps (localStorage and a cookie): who is counted for strikes and daily limits */
 export const DEVICE_KEY = 'qolumns.voice.device'

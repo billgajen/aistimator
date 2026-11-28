@@ -18,9 +18,9 @@
 import { h, finish } from './t201/harness.mts'
 import { http } from './lib.mjs'
 import { DEFAULT_LIVE_VOICE } from '../../packages/shared/src/ai-models'
-import { SESSION_LIFE_SECONDS } from '../../apps/web/src/lib/voice/config'
-import { NO_NOTES, signSession, type CallSession } from '../../apps/web/src/lib/voice/session'
-import { testSlots } from '../../apps/web/src/lib/voice/slots'
+import { SESSION_LIFE_SECONDS } from '../../apps/web/src/lib/assistant/config'
+import { NO_NOTES, signSession, type CallSession } from '../../apps/web/src/lib/assistant/session'
+import { testSlots } from '../../apps/web/src/lib/assistant/slots'
 
 const { app, cfg, check, section, rows, patch } = h
 const SESSION = `${app}/api/admin/voice-test/session`

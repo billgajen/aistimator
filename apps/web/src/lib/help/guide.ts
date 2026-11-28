@@ -26,6 +26,8 @@ import {
   freeOfferLabel,
   APP_DOMAIN,
   ADDRESS_HOLD_DAYS,
+  ASSISTANT,
+  ASSISTANT_NAME,
   routeOf,
   type HelpFacts,
   type HelpFlag,
@@ -83,6 +85,11 @@ export function helpFacts(plans: PlanDefinition[] = offeredPlans()): HelpFacts {
     // the plan a new business works like while it has free quotes left, and the offer in the site's words
     'freeStart.plan': freeStartPlan()?.name ?? 'no plan',
     'free.offer': freeOfferLabel(),
+    // T-214: the assistant's name and her figures, each from the one place that sets it
+    assistant: ASSISTANT_NAME,
+    'assistant.free': String(ASSISTANT.freeMinutesTotal),
+    'assistant.testMinutes': String(ASSISTANT.ownerTestMinutes),
+    'assistant.keepDays': String(ASSISTANT.keepDays),
   }
   for (const plan of plans) {
     const key = planKey(plan)
@@ -90,6 +97,7 @@ export function helpFacts(plans: PlanDefinition[] = offeredPlans()): HelpFacts {
     tokens[`plan.${key}.monthly`] = planMoney(plan.monthlyPrice[GUIDE_CURRENCY] ?? 0)
     if (typeof plan.annualPrice?.[GUIDE_CURRENCY] === 'number') tokens[`plan.${key}.yearly`] = planMoney(plan.annualPrice[GUIDE_CURRENCY]!)
     tokens[`plan.${key}.quotes`] = plan.quoteLimit > 0 ? plan.quoteLimit.toLocaleString('en-US') : 'unlimited'
+    tokens[`plan.${key}.assistantMinutes`] = String(plan.assistantMinutes ?? ASSISTANT.otherPlanMinutes)
   }
   const live = Object.fromEntries((['whatsapp', 'app', 'roomScan', 'ownAddress'] satisfies NotLiveYet[]).map((flag) => [flag, isLive(flag)])) as Record<HelpFlag, boolean>
   return { tokens, live }
@@ -111,6 +119,8 @@ export const HELP_PAGE_NAMES: Record<string, string> = {
   // T-213: only in the menu of a business the calendar is open for; the guide says so
   '/app/calendar': M.calendar,
   '/app/calendar/availability': 'Availability',
+  // T-214: only in the menu of a business the assistant is open for; the guide says so
+  '/app/assistant': M.assistant,
   '/app/settings': M.settings,
   '/app/settings/billing': 'Billing',
   '/app/settings/branding': 'Branding',

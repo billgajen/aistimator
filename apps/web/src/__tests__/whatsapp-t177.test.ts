@@ -820,7 +820,7 @@ describe('T-177 item 9: the Privacy and Terms pages', () => {
       expect(src, page).toContain('{operatorStatement(process.env.NEXT_PUBLIC_COMPANY_NUMBER)}')
       // T-189 added the data-processing section to the Terms and the sign-up source to the Privacy Policy;
       // T-198 added what is sent to Help and to the help assistant (the Privacy Policy only)
-      expect(src, page).toContain(page.includes('privacy') ? 'Last updated: 21 November 2026' : 'Last updated: 19 November 2026')
+      expect(src, page).toContain('Last updated: 28 November 2026')
       expect(src, page).not.toMatch(/Billiom|company number \d/)
     }
     expect(read('apps/web/.env.example')).toMatch(/^NEXT_PUBLIC_COMPANY_NUMBER=$/m)
@@ -831,7 +831,7 @@ describe('T-177 item 9: the Privacy and Terms pages', () => {
     const terms = code('apps/web/src/app/terms/page.tsx')
     expect(terms).toContain('These terms are governed by ${GOVERNING_LAW}.')
     // T-189: "7. Data processing" went in after "Your customers' data", so these two moved down one
-    const whatsapp = terms.slice(terms.indexOf("title: '11. WhatsApp'"), terms.indexOf("title: '12. Governing law'"))
+    const whatsapp = terms.slice(terms.indexOf("title: '11. WhatsApp'"), terms.indexOf("title: '12. The AI assistant on calls'"))
     expect(whatsapp).toMatch(/a number your business owns and has the right to use/)
     expect(whatsapp).toMatch(/WhatsApp Business Messaging Policy and the WhatsApp Commerce Policy/)
     expect(whatsapp).toMatch(/may pause the assistant on your number if Meta restricts or suspends it/)

@@ -11,6 +11,7 @@
  */
 
 import type { QuoteStatus } from './database.types'
+import { ASSISTANT_NAME } from './assistant'
 import { PAYMENTS_LIVE, canCopyQuoteLink, canSendQuoteAgain } from './quote-status'
 
 // ---------------------------------------------------------------------------
@@ -258,6 +259,8 @@ export const QUOTE_TURN_COPY = {
     settings: 'Settings',
     /** T-213: shown only to a business the calendar is open for */
     calendar: 'Calendar',
+    /** T-214: shown only to a business the assistant is open for. Her name is the one shared constant. */
+    assistant: ASSISTANT_NAME,
   },
   /** T-160: unfinished requests (people who started and did not finish) */
   unfinished: {

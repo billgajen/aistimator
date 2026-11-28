@@ -14,6 +14,7 @@ import {
   PUSH_PREF_COLUMNS,
   PUSH_TIMEOUT_MS,
   getRegion,
+  sendBusinessLine,
   sendBusinessPush,
   type PushDevice,
   type PushEvent,
@@ -142,6 +143,23 @@ export async function notifyPhones(
     event,
     quoteId,
     eventId
+  )
+}
+
+/**
+ * T-214: tell a business's phones one line that is not about a quote (a call with the assistant
+ * that needs the business). On the "New requests" switch. Never throws.
+ */
+export async function notifyPhonesOfCall(tenantId: string, body: string, options: { quoteId?: string | null; callId: string }, supabase: Admin = createAdminClient()): Promise<PushResult> {
+  return sendBusinessLine(
+    {
+      store: pushStore(supabase),
+      fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(PUSH_TIMEOUT_MS) }),
+      baseUrl: pushBaseUrl(),
+      accessToken: process.env.EXPO_ACCESS_TOKEN || undefined,
+      log: (line) => console.log(line),
+    },
+    { tenantId, pref: 'newRequest', body, quoteId: options.quoteId ?? null, label: `call ${options.callId}` }
   )
 }
 

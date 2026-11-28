@@ -30,6 +30,8 @@ export type AiTask =
   | 'voice_call'
   /** T-212: label one caller turn of a voice call (on topic, small talk, off topic, abusive, goodbye). Text in, one word out; no tools. */
   | 'call_referee'
+  /** T-214: write the notes of a finished call for the business, from its transcript. Text in, JSON out; no tools. */
+  | 'call_notes'
 
 export const AI_TASKS: AiTask[] = [
   'extraction_pass',
@@ -46,6 +48,7 @@ export const AI_TASKS: AiTask[] = [
   'help_answer',
   'voice_call',
   'call_referee',
+  'call_notes',
 ]
 
 export interface ModelRoute {
@@ -344,4 +347,15 @@ export class AiUsageMeter {
       byTask,
     }
   }
+}
+
+/**
+ * T-214: the voice engine of every real call on this deployment: Gemini Live by default, OpenAI
+ * GPT-Live as the second (the owner's decision, 28 Nov 2026). It is the registry's `live.engine`,
+ * and `AI_VOICE_ENGINE` overrides it per deployment. Never chosen per business.
+ */
+export type VoiceEngine = 'gemini' | 'openai'
+export function resolveVoiceEngine(env: EnvLike = {}): VoiceEngine {
+  const chosen = (env.AI_VOICE_ENGINE ?? (registry as unknown as { live: { engine?: string } }).live.engine ?? 'gemini').trim().toLowerCase()
+  return chosen === 'openai' ? 'openai' : 'gemini'
 }

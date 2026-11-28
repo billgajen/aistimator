@@ -447,6 +447,7 @@ function QuotesList() {
                           {quote.customerName}
                           {quote.isTest && <TestBadge />}
                           {quote.bookedDay && <BookedMark day={quote.bookedDay} />}
+                          {quote.fromCall && <CallMark />}
                         </span>
                         {quote.customerEmail && <span className="block truncate text-sm text-text-secondary">{quote.customerEmail}</span>}
                       </span>
@@ -515,6 +516,15 @@ function QuotesList() {
       )}
       </>)}
     </div>
+  )
+}
+
+/** T-214: a small mark on a request that was made on a call with the assistant */
+function CallMark() {
+  return (
+    <span className="ml-2 inline-flex items-center rounded-full bg-mist px-2 py-0.5 text-[11px] font-semibold text-text-secondary" title="This request was made on a call with your assistant." data-testid="call-mark">
+      Call
+    </span>
   )
 }
 

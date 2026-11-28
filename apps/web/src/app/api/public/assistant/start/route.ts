@@ -1,0 +1,137 @@
+import { NextResponse, type NextRequest } from 'next/server'
+import { comparisonVoices, resolveComparisonModel, resolveVoiceEngine } from '@qolumns/shared'
+import { assistantOpen } from '@/lib/assistant-open'
+import { loadVoiceBusiness } from '@/lib/assistant/business'
+import { createCall } from '@/lib/assistant/calls'
+import { resolveContext } from '@/lib/assistant/context'
+import { deviceIdOf, ipHashOf, startCall, guardStatus } from '@/lib/assistant/guard'
+import { CALL_GUARD } from '@/lib/assistant/guard-config'
+import { guardStore } from '@/lib/assistant/guard-store'
+import { HUMAN_CHECK_MESSAGE, HUMAN_CHECK_TIMEOUT_MS, humanCheckOf, mayStartCall } from '@/lib/assistant/human-check'
+import { openAiEnabled } from '@/lib/assistant/openai-live'
+import { readBody } from '@/lib/assistant/route-session'
+import { sessionSecret } from '@/lib/assistant/session'
+import { customerAvailability, loadAssistant } from '@/lib/assistant/settings'
+import { openCall } from '@/lib/assistant/start'
+import { calendarOpen } from '@/lib/calendar-open'
+import { loadCalendar } from '@/lib/calendar/store'
+import { checkRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
+import { createAdminClient } from '@/lib/supabase/server'
+import { verifyTurnstileToken } from '@/lib/turnstile'
+
+export const dynamic = 'force-dynamic'
+export const maxDuration = 30
+
+const fail = (status: number, code: string, message: string, more: Record<string, unknown> = {}) => NextResponse.json({ error: { code, message }, ...more }, { status })
+const notThere = () => fail(404, 'NOT_FOUND', 'Not found')
+/** What the platform's test page is sent and a customer's page is not: what a call costs us, how the engine is tuned, and counts of other visitors */
+const NOT_FOR_A_CUSTOMER = ['prices', 'minutePrice', 'backendPrice', 'tuning', 'guard']
+
+/**
+ * POST /api/public/assistant/start (T-214)
+ *
+ * Starts one call with a business's assistant: a customer's from an estimate page
+ * (`{ quoteId, token }`), a visitor's from a quote link or website form (`{ tenantKey, contact }`),
+ * or the owner's own test (`{ ownerTest: true }`, signed in). In order: whose call it is
+ * (lib/assistant/context.ts); the assistant is open for that business and switched on, and it has
+ * minutes left; the bot check where a visitor typed their own details; blocks and the day's
+ * limits; then the call is opened the one way every call is, and recorded.
+ *
+ * When she cannot start, the answer says why in a way the page can act on (`callBack: true`: show
+ * the "Request a call-back" form), never a reason that tells a visitor about the business's plan.
+ * For a business the assistant is not open for, the route is not there (404).
+ */
+export async function POST(request: NextRequest) {
+  const ip = getClientIp(request)
+  const body = await readBody(request, 40_000)
+  if (!body) return fail(400, 'INVALID_REQUEST', 'Something is missing. Reload the page and try again.')
+  const db = createAdminClient()
+  try {
+    const found = await resolveContext(db, body)
+    if (!found.ok) return fail(found.status, found.code, found.message, found.fields ? { fields: found.fields } : {})
+    const ctx = found.context
+    if (!assistantOpen(ctx.tenantId)) return notThere()
+    const limit = await checkRateLimit('assistant_start', { ip, key: ctx.tenantId })
+    if (!limit.allowed) return rateLimitedResponse(limit)
+
+    const state = await loadAssistant(db, ctx.tenantId)
+    if (!state) return notThere()
+    if (ctx.kind === 'owner_test') {
+      if (!state.testMinutes.left) return fail(409, 'NO_TEST_MINUTES', 'You have used this month’s test minutes. They start again next month.')
+    } else {
+      const why = customerAvailability(state)
+      if (why === 'off') return notThere()
+      if (why) return fail(409, 'UNAVAILABLE', "Calls aren't available right now", { callBack: true })
+    }
+
+    // A visitor who typed their own details passes the bot check first: a call costs money from its first second
+    let humanCheck = 'not_needed'
+    if (ctx.kind === 'customer' && ctx.placedOn !== 'estimate') {
+      const human = humanCheckOf(await verifyTurnstileToken(typeof body.turnstileToken === 'string' ? body.turnstileToken : undefined, ip, HUMAN_CHECK_TIMEOUT_MS))
+      if (!mayStartCall(human)) return fail(403, 'HUMAN_CHECK', HUMAN_CHECK_MESSAGE)
+      humanCheck = human
+    }
+
+    const secret = sessionSecret()
+    if (!secret) return fail(503, 'NOT_CONFIGURED', 'Calls are not set up on this server.')
+    const visitor = { deviceId: deviceIdOf(body.deviceId), ipHash: ipHashOf(ip, secret) }
+    const now = new Date()
+    const nowSeconds = Math.floor(now.getTime() / 1000)
+    // Strikes, blocks and the day's limits. The owner's own test is not a visitor: it is only read, never counted.
+    const start = ctx.kind === 'owner_test' ? { allowed: true as const, status: await guardStatus(guardStore(), visitor, null, nowSeconds, CALL_GUARD) } : await startCall(guardStore(), visitor, ctx.tenantId, nowSeconds, CALL_GUARD)
+    if (!start.allowed) return fail(403, 'UNAVAILABLE', start.message, { callBack: true })
+
+    const business = await loadVoiceBusiness(db, ctx.tenantId)
+    if (!business) return notThere()
+
+    // The engine is the deployment's, never the business's or the page's
+    const engine = resolveVoiceEngine(process.env) === 'openai' && openAiEnabled() ? 'openai' : 'gemini'
+    const sdp = typeof body.sdp === 'string' && body.sdp.length > 0 && body.sdp.length < 20_000 ? body.sdp : undefined
+    if (engine === 'openai' && !sdp) return fail(409, 'ENGINE', 'Reload the page and try again.', { engine })
+    const voice = engine === 'gemini' ? state.voice : (comparisonVoices(resolveComparisonModel('voice_call_openai', process.env).model)?.default ?? '')
+
+    const calendar = state.switches.bookings && calendarOpen(ctx.tenantId) ? await loadCalendar(db, ctx.tenantId).catch(() => null) : null
+    const callId = await createCall(db, { tenantId: ctx.tenantId, kind: ctx.kind, placedOn: ctx.placedOn, quoteId: ctx.quoteId, engine, voice, contact: ctx.contact })
+    const opened = await openCall({
+      kind: ctx.kind,
+      business,
+      engine,
+      voice,
+      contact: ctx.contact,
+      userId: ctx.userId,
+      visitor,
+      callId,
+      secret,
+      setup: {
+        basedIn: business.basedIn,
+        generalAdvice: state.switches.advice,
+        prices: state.switches.prices,
+        canBook: Boolean(calendar?.saved),
+        questions: state.switches.questions,
+        greeting: state.greeting,
+        urgent: state.urgent,
+        answers: state.answers,
+        quote: ctx.quote,
+        real: true,
+      },
+      quoteId: ctx.quoteId,
+      quoteToken: ctx.quoteToken,
+      sdp,
+      guard: start.status,
+      humanCheck,
+      now,
+    })
+    if (!opened.ok) {
+      // a call that never opened used nothing and is not kept
+      await db.from('assistant_calls').delete().eq('id', callId).eq('tenant_id', ctx.tenantId)
+      return fail(opened.status, opened.code, opened.message, { callBack: ctx.kind === 'customer' })
+    }
+    await db.from('assistant_calls').update({ model: opened.model }).eq('id', callId).eq('tenant_id', ctx.tenantId)
+    // What a customer's page is sent: enough to connect and to draw the screen. Never her instructions, never a price of ours.
+    const payload = Object.fromEntries(Object.entries(opened.payload).filter(([key]) => !NOT_FOR_A_CUSTOMER.includes(key)))
+    return NextResponse.json({ ...payload, guard: { blocked: false, blockedUntil: null, strikes: 0, deviceCallsToday: null, businessCallsToday: null, unavailable: false } })
+  } catch (error) {
+    console.error('[Assistant] Could not start a call:', error instanceof Error ? error.name : 'unknown error')
+    return fail(500, 'INTERNAL_ERROR', 'The call could not be started.', { callBack: true })
+  }
+}

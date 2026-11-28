@@ -2,12 +2,12 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
 import { previewPriceNow } from '@/lib/pricing-preview'
 import { checkRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
-import { notThere, voiceTestAdmin } from '@/lib/voice/access'
-import { loadVoiceBusiness } from '@/lib/voice/business'
-import { isStrike, strikeOnce } from '@/lib/voice/guard'
-import { guardStore } from '@/lib/voice/guard-store'
-import { readSession, sessionSecret, signSession, type CallSession } from '@/lib/voice/session'
-import { runTool, toolResponse } from '@/lib/voice/tools'
+import { notThere, voiceTestAdmin } from '@/lib/assistant/access'
+import { loadVoiceBusiness } from '@/lib/assistant/business'
+import { isStrike, strikeOnce } from '@/lib/assistant/guard'
+import { guardStore } from '@/lib/assistant/guard-store'
+import { readSession, sessionSecret, signSession, type CallSession } from '@/lib/assistant/session'
+import { runTool, toolResponse } from '@/lib/assistant/tools'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,9 +18,9 @@ const fail = (status: number, code: string, message: string) => NextResponse.jso
  *
  * One of her tool calls, passed through by the test page. The business and the caller's details
  * are the signed call session's and nothing else's: a tool's arguments cannot name either. Every
- * tool reads or pretends; none writes a row, sends anything or counts a quote (lib/voice/tools.ts).
+ * tool reads or pretends; none writes a row, sends anything or counts a quote (lib/assistant/tools.ts).
  * A tool that changes the call's own state (a corrected detail, a price given) is answered with
- * a newly signed session. An off-topic or abusive ending is kept as a strike (lib/voice/guard.ts).
+ * a newly signed session. An off-topic or abusive ending is kept as a strike (lib/assistant/guard.ts).
  *
  * Nothing of a call is logged: not the arguments, not the answer.
  */

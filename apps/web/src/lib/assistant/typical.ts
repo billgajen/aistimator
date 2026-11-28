@@ -68,7 +68,18 @@ export function basisOf(fields: readonly WidgetField[], answers: readonly Answer
 
 export type TypicalPrice =
   | { ok: true; priced: Extract<WorkerPreview, { success: true }>; answers: Answer[]; basis: string; dependsOn: string[] }
-  | { ok: false; why: 'needs_photos' | 'no_price' | 'unavailable' }
+  | { ok: false; why: 'needs_photos' | 'no_price' | 'unavailable' | 'per_unit' }
+
+/**
+ * T-214: is this service priced per unit from an answer? Then "the smallest job" is one unit (one
+ * square foot, one metre), and a typical price from it would mislead: she gives none, and asks the
+ * questions instead, unless the business has set a "Typical job".
+ */
+export function pricedPerUnit(service: Pick<VoiceService, 'fields' | 'row'>): boolean {
+  const steps = (service.row.work_steps as Array<{ costType?: string; quantitySource?: { type?: string; fieldId?: string } }> | null) ?? []
+  const asked = new Set(service.fields.filter((f) => f.type === 'number').flatMap((f) => [f.fieldId, f.mapsToSignal].filter((id): id is string => !!id)))
+  return steps.some((step) => step.costType === 'per_unit' && step.quantitySource?.type === 'form_field' && !!step.quantitySource.fieldId && asked.has(step.quantitySource.fieldId))
+}
 
 /**
  * The typical price of one service. `price` is the pricing worker's `/preview`; `input` builds
@@ -76,7 +87,14 @@ export type TypicalPrice =
  */
 export async function typicalPrice(service: VoiceService, price: (answers: Answer[]) => Promise<WorkerPreview>): Promise<TypicalPrice> {
   if (!service.rules) return { ok: false, why: 'no_price' }
+  // T-214: no "Typical job" set, and the smallest answers would be one unit of a per-unit price
+  if (!service.typicalJob && pricedPerUnit(service)) return { ok: false, why: 'per_unit' }
   const plan = typicalPlan(service)
+  // The business's own "Typical job" answers stand in place of the smallest ones
+  for (const given of service.typicalJob ?? []) {
+    plan.fixed = [...plan.fixed.filter((a) => a.fieldId !== given.fieldId), given]
+    plan.choices = plan.choices.filter((c) => c.field.fieldId !== given.fieldId)
+  }
   const chosen = new Map<string, Answer>(plan.choices.map((c) => [c.field.fieldId, c.options[0]!]))
   const answersNow = () => [...plan.fixed, ...chosen.values()]
   let calls = 0

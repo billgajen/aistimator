@@ -88,6 +88,18 @@ export const RATE_LIMITS = {
   ],
   // T-210: one of her tool calls during a test call (each reads the business; an estimate asks the pricing worker)
   voice_test_tool: [{ seconds: MINUTE, perIp: 120, perKey: 60 }],
+  // T-214: starting a call with the assistant (it costs money by the minute from its first second). The key is the business.
+  assistant_start: [
+    { seconds: MINUTE, perIp: 6, perKey: 30 },
+    { seconds: HOUR, perIp: 30, perKey: 300 },
+  ],
+  // T-214: what a call sends as it goes: her tool calls, the referee's turns, its transcript (the key is the call)
+  assistant_call: [{ seconds: MINUTE, perIp: 240, perKey: 120 }],
+  // T-214: the "Request a call-back" form (each emails the business; the key is the business)
+  assistant_call_back: [
+    { seconds: MINUTE, perIp: 3, perKey: 20 },
+    { seconds: HOUR, perIp: 10, perKey: 100 },
+  ],
   // The sign-up relay to Meta: a person signs up once
   marketing: [{ seconds: MINUTE, perIp: 5, perKey: 1000 }],
   // Sign-up: the key is the email address (so one address cannot be sent email after email)

@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTurnstile } from '@/components/embed/useTurnstile'
 import { checkContact, type ContactRequirement } from '@/lib/contact-rules'
-import { VoiceCall, deviceId, type CallStart } from '@/lib/voice/call-client'
-import { ASSISTANT_NAME, CALL_LIMIT_SECONDS, ENGINE_NAMES, THINGS_TO_TRY, WRAP_UP_SECONDS, callNotice, type Engine } from '@/lib/voice/config'
-import { callCost, median, minuteCost, usdText, worst } from '@/lib/voice/cost'
-import type { GuardStatus } from '@/lib/voice/guard'
-import { VOICE_GUARD } from '@/lib/voice/guard-config'
-import { bannedWordsSaid, delaysOf, endingSeconds, forTheTeam, moneySaid, notOffered, plainDelaysOf, priceChecks, repeatedSentences, resultsText, toolDelaysOf, triggerName, type CallPrices, type CallResults } from '@/lib/voice/results'
+import { VoiceCall, deviceId, type CallStart } from '@/lib/assistant/call-client'
+import { ASSISTANT_NAME, CALL_LIMIT_SECONDS, ENGINE_NAMES, THINGS_TO_TRY, WRAP_UP_SECONDS, callNotice, type Engine } from '@/lib/assistant/config'
+import { callCost, median, minuteCost, usdText, worst } from '@/lib/assistant/cost'
+import type { GuardStatus } from '@/lib/assistant/guard'
+import { VOICE_GUARD } from '@/lib/assistant/guard-config'
+import { bannedWordsSaid, delaysOf, endingSeconds, forTheTeam, moneySaid, notOffered, plainDelaysOf, priceChecks, repeatedSentences, resultsText, toolDelaysOf, triggerName, type CallPrices, type CallResults } from '@/lib/assistant/results'
 
 /**
  * T-210, T-211: the private voice test page. One call at a time: give the details a customer

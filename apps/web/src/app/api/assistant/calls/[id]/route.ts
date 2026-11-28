@@ -1,0 +1,33 @@
+import { NextResponse } from 'next/server'
+import { CALL_COLUMNS_FOR_BUSINESS, OUTCOME_WORDS, type CallRow } from '@/lib/assistant/calls'
+import { whenLine } from '@/lib/assistant/notify'
+import { assistantFor, assistantNotFound, portalCall } from '@/lib/assistant/portal'
+import { businessTimeZone } from '@/lib/won'
+import { getRegion } from '@qolumns/shared'
+
+export const dynamic = 'force-dynamic'
+
+/**
+ * GET /api/assistant/calls/:id
+ * T-214: one of the business's calls: its notes, what her tools did, and the transcript. Never
+ * what it cost us (those columns are not read). Another business's call is not found.
+ */
+export async function GET(_request: Request, { params }: { params: { id: string } }) {
+  const mine = await assistantFor()
+  if (!mine.ok) return mine.response
+  const { data } = await mine.db.from('assistant_calls').select(CALL_COLUMNS_FOR_BUSINESS).eq('id', params.id).eq('tenant_id', mine.tenantId).maybeSingle()
+  const row = data as unknown as CallRow | null
+  if (!row) return assistantNotFound()
+  const { data: tenant } = await mine.db.from('tenants').select('region, time_zone').eq('id', mine.tenantId).maybeSingle()
+  const region = getRegion((tenant as { region?: string } | null)?.region)
+  return NextResponse.json({
+    ...portalCall(row),
+    when: whenLine(row.started_at, row.seconds, businessTimeZone(tenant as { time_zone?: string | null; region?: string | null } | null), region.locale),
+    outcomeWord: row.kind === 'call_back_form' ? 'Call-back wanted (the form)' : (OUTCOME_WORDS[row.outcome ?? ''] ?? 'Call'),
+    contact: row.contact_json,
+    notes: row.notes_json,
+    events: row.events_json ?? [],
+    transcript: row.transcript_json ?? [],
+    placedOn: row.placed_on,
+  })
+}

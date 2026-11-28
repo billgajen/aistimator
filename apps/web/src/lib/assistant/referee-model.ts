@@ -7,7 +7,8 @@
  * Nothing of the caller's words is logged.
  */
 import { getModelPrice } from '@qolumns/shared'
-import { geminiModelFor, geminiThinkingConfig, geminiUrlFor } from '@/lib/ai/models'
+import { geminiModelFor, geminiThinkingConfig } from '@/lib/ai/models'
+import { assistantAiKey, helperModelUrl } from './ai-endpoint'
 import { VOICE_GUARD, type RefereeLabel } from './guard-config'
 import { readRefereeAnswer } from './referee'
 
@@ -21,12 +22,12 @@ export interface RefereeAnswer {
   usd: number | null
 }
 
-export async function askReferee(prompt: string, apiKey: string | undefined = process.env.GEMINI_API_KEY, { fetchImpl = fetch, timeoutMs = VOICE_GUARD.refereeTimeoutMs }: { fetchImpl?: typeof fetch; timeoutMs?: number } = {}): Promise<RefereeAnswer> {
+export async function askReferee(prompt: string, apiKey: string | undefined = assistantAiKey(), { fetchImpl = fetch, timeoutMs = VOICE_GUARD.refereeTimeoutMs }: { fetchImpl?: typeof fetch; timeoutMs?: number } = {}): Promise<RefereeAnswer> {
   const began = Date.now()
   const none = (): RefereeAnswer => ({ label: null, ms: Date.now() - began, tokensIn: 0, tokensOut: 0, usd: null })
   if (!apiKey) return none()
   try {
-    const response = await fetchImpl(`${geminiUrlFor('call_referee')}?key=${apiKey}`, {
+    const response = await fetchImpl(`${helperModelUrl('call_referee')}?key=${apiKey}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: AbortSignal.timeout(timeoutMs),

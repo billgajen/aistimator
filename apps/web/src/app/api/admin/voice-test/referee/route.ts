@@ -1,12 +1,12 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { checkRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
-import { notThere, voiceTestAdmin } from '@/lib/voice/access'
-import { isStrike, strikeOnce } from '@/lib/voice/guard'
-import { guardStore } from '@/lib/voice/guard-store'
-import { refereePrompt, refereeStep, type RefereeTurn } from '@/lib/voice/referee'
-import { askReferee } from '@/lib/voice/referee-model'
-import { readTicket, signTicket } from '@/lib/voice/referee-ticket'
-import { sessionSecret } from '@/lib/voice/session'
+import { notThere, voiceTestAdmin } from '@/lib/assistant/access'
+import { isStrike, strikeOnce } from '@/lib/assistant/guard'
+import { guardStore } from '@/lib/assistant/guard-store'
+import { refereePrompt, refereeStep, type RefereeTurn } from '@/lib/assistant/referee'
+import { askReferee } from '@/lib/assistant/referee-model'
+import { readTicket, signTicket } from '@/lib/assistant/referee-ticket'
+import { sessionSecret } from '@/lib/assistant/session'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,7 +16,7 @@ const fail = (status: number, code: string, message: string) => NextResponse.jso
  * POST /api/admin/voice-test/referee (T-212)
  *
  * One caller turn in, a label and what to do about it out. The caller's WORDS go to a small text
- * model (no audio, no tools); the rules in lib/voice/referee.ts turn its label into nothing, a
+ * model (no audio, no tools); the rules in lib/assistant/referee.ts turn its label into nothing, a
  * warning, a steer, or the end of the call. The call's counts are in the signed ticket the page
  * sends back each time, so the page cannot lower them. When the rules end a call as off topic or
  * abusive, the strike is kept here.

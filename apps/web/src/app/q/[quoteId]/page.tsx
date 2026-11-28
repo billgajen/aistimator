@@ -2,6 +2,7 @@
 
 import { AcceptDetailsForm } from '@/components/quote/AcceptDetailsForm'
 import { BookedTime } from '@/components/quote/BookedTime'
+import { AssistantCall } from '@/components/assistant/AssistantCall'
 import { Money, SectionLabel } from '@/components/quote/document-parts'
 import { MinimumNote } from '@/components/quote/MinimumNote'
 import { MeasuredOnSite } from '@/components/room-scan/RoomScanCard'
@@ -574,6 +575,19 @@ export default function QuotePage({ params }: QuotePageProps) {
 
           {/* ============ Body ============ */}
           <div className="px-6 sm:px-10 py-8">
+            {/* T-214: "Talk to Oumn", under the price, only when the business has switched her on (the key is absent
+                otherwise). With no minutes left it is "Request a call-back": never a dead button. */}
+            {quote.assistant && token && (
+              <div className="mb-8" data-testid="assistant-block">
+                <AssistantCall
+                  place={{ type: 'estimate', quoteId, token, knownPhone: customer.phone ?? null }}
+                  businessName={business.name}
+                  logoUrl={business.logoUrl}
+                  engine={quote.assistant.engine}
+                  available={quote.assistant.available}
+                />
+              </div>
+            )}
             {/* Scope */}
             {notes.scopeSummary && (
               <section className="mb-8">

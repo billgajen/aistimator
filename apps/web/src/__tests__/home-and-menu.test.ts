@@ -445,7 +445,12 @@ describe('the menu, in sections', () => {
   }
 
   it('Work, Set up, Account', () => {
-    expect(section('work')).toEqual(['home /app home', 'quotes /app/quotes quotes', 'unfinished /app/quotes?filter=unfinished unfinished', 'analytics /app/analytics analytics'])
+    // T-214: Calendar and the assistant are OPTIONAL items, in Work: each is in the list, marked optional, and is
+    // shown only to a business it is open for. Every other item is always shown.
+    expect(section('work')).toEqual(['home /app home', 'quotes /app/quotes quotes', 'unfinished /app/quotes?filter=unfinished unfinished', 'calendar /app/calendar calendar', 'assistant /app/assistant assistant', 'analytics /app/analytics analytics'])
+    const optional = [...layout.matchAll(/\{ key: '([^']+)', href: '[^']+', label: M\.\w+, icon: \w+, optional: '([^']+)' \}/g)].map((m) => `${m[1]} when ${m[2]}`)
+    expect(optional).toEqual(['calendar when calendar', 'assistant when assistant'])
+    expect(layout).toContain('section.items.filter((item) => !item.optional || has[item.optional])')
     expect(section('set-up')).toEqual(['services /app/services services', 'quote-link /app/quote-link quoteLink', 'whatsapp /app/whatsapp whatsapp'])
     expect(section('account')).toEqual(['settings /app/settings settings'])
     const M = QUOTE_TURN_COPY.menu

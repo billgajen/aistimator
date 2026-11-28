@@ -11,6 +11,8 @@ import { customerTerms } from '@/lib/quote-terms'
 import { quotePdfCanBeMade } from '@/lib/quote-pdf'
 import { pricingForCustomerView } from '@/lib/quote-sections-service'
 import { calendarOpen } from '@/lib/calendar-open'
+import { assistantOpen } from '@/lib/assistant-open'
+import { assistantForCustomer } from '@/lib/assistant/settings'
 import { customerCalendarView } from '@/lib/calendar/customer'
 import type {
   QuoteViewResponse,
@@ -454,6 +456,12 @@ export async function GET(
         response.acceptQuoteEnabled === true && canCustomerDecide(quote.status)
       )
       if (calendar) response.calendar = calendar
+    }
+    // T-214: the assistant. Asked for only when she is open for this business (nothing is read otherwise),
+    // and the key is left out unless the business has switched her on.
+    if (assistantOpen(quote.tenant_id) && !isQuoteProcessing(quote.status)) {
+      const assistant = await assistantForCustomer(supabase, quote.tenant_id)
+      if (assistant) response.assistant = assistant
     }
 
     return NextResponse.json(response)

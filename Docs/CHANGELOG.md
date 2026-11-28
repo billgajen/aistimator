@@ -15,6 +15,175 @@
 
 ## Issues & Resolutions
 
+### 2026-11-28: T-214 — The assistant (Oumn) in the real app (AD-105)
+
+**Built 28 Nov 2026.**
+
+Checks: `pnpm check:quick`, 41 of 41 (33 scripts, 2,783 checks) in 5 min 36 s; then `pnpm check:full`, 56 of 58
+(50 scripts, 4,458 checks) in 44 min 35 s, with `verify-t214` 206 of 206 and `verify-t213` 184 of 184. The two
+failures were one check each, and neither was the product:
+- **`verify-t212`** still expected a typical price for one square foot (25.35) when a call opens. That is the
+  price rule E8 of this ticket removes: both of its services are priced per unit and had no "Typical job". The
+  check opens a real call, so it runs at the full level only and the quick level never saw it. It now gives the
+  first service a "Typical job" (400 square feet, 120 feet) and checks the engine's price for that job (8,082.00,
+  the same figure "Test your pricing" gives), and that the second service, with none, has no typical price and
+  that she is told to ask the questions. My first wording of the new check was itself wrong (it looked for
+  "twenty-five dollars", which her instructions hold in a fixed example of how to say an amount) and was narrowed.
+- **`verify-t197`**: "the duplicate is found" asks the real model whether two problem reports are the same. It
+  answered no three times this evening and yes on the fourth (`pnpm check:failed`, alone). Nothing of T-214 is
+  near problem reports, and the same check passed on the same code at 18:38. Nothing was tuned (a live model's
+  answer is not a gate); it is listed under "Not proven".
+
+`pnpm check:failed` then passed, 4 of 4 (`verify-t212` 55 of 55, `verify-t197` 104 of 104 on its second try alone).
+
+**The ticket was finished in a second session.** The first lost power during its full run (at about 19:12, with
+everything built and the quick level passed). Nothing had reached production: read before anything else, the
+latest migration recorded there was 52 and none of migration 53's columns, tables, rules or grants existed; the
+live web app was T-213's (deployed 16:45, before this ticket began). In that interrupted run `verify-t175` and
+`verify-t173` had timed out; both passed in the full run above.
+
+Web and one migration (53). No worker change (the request she makes goes through the pipeline the form uses,
+which already takes any `source`; nothing in `apps/worker` was touched). No pricing or billing code, no Stripe
+change, no new dependency, no mobile app change. **Closed for everyone until `ASSISTANT_OPEN` is set** (a list of
+business ids, or `all`); the owner sets it. Open, she is still OFF for a business until that business switches
+her on.
+
+**The owner's decisions (28 Nov 2026, recorded in `Docs/00-v1-scope.md`).** The assistant is in v1, on every plan,
+as a web call only. Gemini Live is the engine; OpenAI's stays as a second engine chosen for the whole deployment
+through the registry, never per business. Her name is one shared constant. Minutes: Starter 30, Pro 120, a
+business with no plan 10 in total; the owner's own test calls have 20 a month of their own. Transcripts are kept,
+audio is not, and they are emptied after 90 days. No staging, so the migration only adds; closed is exactly as
+today.
+
+**What it is.** The private test page of T-210 to T-212 became the product. A customer presses "Talk to Oumn"
+under the price on their estimate and talks to her. She knows that estimate, explains its lines, gives prices
+only from the pricing engine, sends an estimate as a real request, books a visit or a call back into the
+calendar, takes a message, and alerts the business at once when something is urgent. After every call the
+business gets her notes by email.
+
+#### AD-105: one call engine, real actions through the product's existing paths, and minutes counted from the calls themselves
+**Decision.** Five rules, each with its reason.
+1. **One engine for every call.** `lib/voice` became `lib/assistant`, and the test page, a customer's call and the
+   owner's own test call all open through `lib/assistant/start.ts` and run the same tools, referee, timers and
+   page-side ending. *Why:* three rounds of fixes were made on the test page; a second engine for customers would
+   lose them one by one.
+2. **A tool does a real thing only through a path the product already has.** The route hands `runTool` a set of
+   `actions` (`lib/assistant/actions.ts`) made from the SIGNED session. Sending an estimate is
+   `createQuoteSubmission`, the call the form and the chat widget make, with `source: { type: 'call', callId }`:
+   it is priced by the worker, counted as one quote and sent by the service's approval setting like any request.
+   Booking is the calendar's `bookTime` with `source: 'assistant'`, `kind: 'visit' | 'call_back'` and no quote
+   (the job is booked when the customer accepts). A change to an estimate is the estimate page's own "ask a
+   question". The admin test page passes no `actions`, so there every tool still only says what it would do.
+   *Why:* AD-001 (the price is the engine's) and one calendar (AD-104) hold without a second implementation.
+3. **The business is the session's.** A customer's session has an empty `adminId` and `kind: 'customer'`; the
+   owner's has their user id and `kind: 'owner_test'`; `readSession` refuses a mix of the two, and the public
+   routes never read a session of the platform's test page. No tool takes a business, a call or a caller
+   (`only()` turns an argument naming one away before anything runs).
+4. **Minutes are the sum of the calls.** There is no counter to drift: `assistant_calls.billed_seconds` is
+   summed, by kind, for the month (a plan) or for ever (no plan). A call's length is our own clock's, from the
+   row being made to the end; the page's claim is believed only inside 15 seconds of it (the ring). It is
+   rounded up to ten seconds. Minutes are asked about only when a call STARTS, so a call under way is never cut
+   off. The 90 days empty a call's transcript, notes and caller; the row stays, or a free account's total would
+   come back.
+5. **Closed is held by one function.** `assistantOpen(tenantId)` (`lib/assistant-open.ts`, like the calendar's).
+   Every page, route, menu item, answer key, email and daily-job pass of hers asks it or the loader that asks it.
+
+**Rejected.** A counter table for minutes (two sources of truth). Letting her press Accept (a yes is the
+customer's). Booking the job by voice (it needs the accepted estimate's details). A per-business engine choice
+(the owner's decision). Storing audio (never needed: the engine gives both sides as text).
+
+**What was built.**
+- **Opening:** `ASSISTANT_OPEN` (ids or `all`). `assistant_settings.enabled` starts false.
+- **Shared name and numbers:** `packages/shared/src/assistant.ts` (`ASSISTANT_NAME`, the minutes, rounding, the
+  80% line, the 90 days, the notice under the button). `plans.ts` has `assistantMinutes` (30, 120). The help
+  guide writes `{{assistant}}`. A unit test fails if any file but that one types her name.
+- **Registry:** task `call_notes`; `live.engine` with `AI_VOICE_ENGINE` (`resolveVoiceEngine`).
+- **Migration 53 (adds only):** `services.typical_job_json`, `tenants.based_in`; tables `assistant_settings`,
+  `assistant_calls`, `assistant_answers`. A business may read its own rows; `assistant_calls.cost_json`, `engine`
+  and `model` are not readable by a business at all (column grants); only the server writes.
+- **Customer:** `components/assistant/AssistantCall.tsx`, one component for the estimate page, the owner's test
+  call and (T-215) the quote link and the website form: the button and notice, the details form by the
+  business's contact rules with the bot check, microphone help, the ring, the call screen (her name, the
+  business, a calm speaking mark, Mute, End, and cards: the estimate with its lines, free times to tap, a
+  confirmation), a clear end screen, and "Request a call-back" whenever she cannot start. On the estimate page it
+  is under the price, only when the business has her on.
+- **Public routes:** `/api/public/assistant/start`, `/tool`, `/referee`, `/progress`, `/call-back`.
+- **After a call** (`lib/assistant/notify.ts`): notes by the `call_notes` model, with the prices and what was
+  done taken from the call's own record and never from the model; the business's email with its buttons; the
+  phones only when there is something to do (on the "New requests" switch); a caller who left mid-way kept as an
+  unfinished request; a question the notes found that she did not record herself kept as a "Question for you";
+  the 80% email once. Urgent: an email and a notification at once, during the call. Nothing about a call goes to
+  the customer.
+- **Portal:** `/app/assistant` (on or off, minutes, "Call your assistant", prices and three switches, five
+  voices with a preview, the opening line, what counts as urgent, "Questions for you", the calls and their notes
+  and transcripts). The menu's optional item. Settings: "Based in" and an editable time zone. Services: "Typical
+  job". Home: "Try your assistant". Billing: the minutes. Quotes: a "Call" mark. Pricing page: a minutes line on
+  each plan, marked "Coming soon" until she is open to every business (`PLAN_ASSISTANT_LIVE`).
+- **Daily job:** ends a call that stopped without a goodbye (at its last sign of life) and finishes it; empties
+  calls older than 90 days. Only when `ASSISTANT_OPEN` is set.
+- **Behaviour (her instructions and the referee):** she is never given the caller's name; she greets once and
+  never guesses the time of day; a complaint, anger or criticism is never abuse (apologise once, fix, offer a
+  call back, record it, never comment on tone); abuse is only swearing or insults aimed at someone, threats,
+  sexual or hateful talk; one gentle warning, then the end; the referee is shown whole sentences and "unsure"
+  labels nothing; with per-unit pricing and no "Typical job" she gives no typical price.
+- **Help, privacy, terms:** `Docs/help/16-assistant.md`; the Privacy Policy's new section 4 and the Terms' new
+  section 12 (both dated 28 November 2026; on the owner's lawyer list). The Google line of the sub-processor
+  list now says calls too.
+- **The T-213 menu test, fixed properly:** Calendar and the assistant are entries of the menu's own list, marked
+  `optional`, and the two menu tests say so. T-213 had written the Calendar entry with its keys in another order
+  so the tests' pattern would not see it.
+
+**Found while building.**
+- **An `or` filter on a write is also applied to the rows the write returns** (Supabase's REST interface). The
+  "claim it once" write for the 80% email used one, and the row no longer matched once written: the winner was
+  told it had lost and no email went. The 90-day pass counted nought for the same reason. Both now use plain
+  filters (two writes, or find-then-write). A unit test forbids `.update(…).or(` in `lib/assistant`.
+- **A call that sends nothing for 90 seconds is taken as over.** The page sends its transcript every 15 seconds;
+  a tool call is a sign of life too.
+- **On a phone the End button was below the cards.** Mute and End now come before the cards, the call takes the
+  top of the screen as it starts, and the screen never scrolls past the controls to show a card.
+- **The owner's test call with no test minutes left offered "Request a call-back"** (from yourself). It now says
+  the test minutes are used.
+- **The help guide passed its budget** (about 193,000 characters against 190,000): raised to 210,000, as T-204 did.
+
+**One real call per engine (local stack, real Chrome, the estimate page at 390 px, a recorded caller).**
+- **Gemini Live, twice** (86 s and 89 s). Connected 4.2 to 4.3 s after the press. Delay before she answers:
+  median 1.08 s and 1.10 s (0.84 to 1.24 s; 6.7 s once, around sending an estimate on the development server,
+  where the request waits for its price; production queues it). **Cost: 6.5 and 6.0 cents a minute** ($0.093 and
+  $0.089 a call), most of it her instructions read again each turn (45,000 to 51,000 text tokens in): dearer than
+  the test page's 3.8 to 5.3 cents, because she is now told the caller's estimate, the business's switches and
+  its answers. First call: one request made (source `call`, priced 7,347.00, sent), one visit booked, both
+  cards on the end screen. Second call: she did not hear the trim length, asked for it, was told "send it", and
+  said a team member would send it (nothing was made: correct); a visit booked; the guarantee question recorded
+  as a "Question for you"; the notes email arrived with its buttons. The first call's notes email was lost by
+  the test script (it closed its stand-in early), not by the product.
+- **OpenAI: not run.** There is no key on this machine. The engine runs the same tools and endings and was last
+  built from the documentation (T-211, T-212); a call on it is still unproven.
+
+**Tests.** `assistant-t214.test.ts` (33 unit tests: the opening rule, minutes, the referee's rules, the name
+rule, the typical-job rule, the shape of the notes, pinning). The three voice test files updated for the shared
+engine. `verify-t214.mts` (206 checks; a browser at 390 and 1280 px; its own server set with one stand-in for the
+Live token, the two helper models, Postmark, Expo and Upstash, so no engine or model is asked). It is in the full
+level only (it needs the development server). `scripts/hardcore-test/real-call-t214.mts` makes the real call by
+hand.
+
+**Constraints.**
+- Never type her name: `ASSISTANT_NAME`. Never name a model: the registry's tasks.
+- A new tool goes through `runTool`, takes no business, and does its real work through `ToolActions`.
+- Never put an `or` filter on a write whose returned rows are read.
+- A migration before launch only adds.
+- `ASSISTANT_AI_BASE_URL` is for local checks and is ignored in a production build.
+
+**Not proven.**
+- A real microphone, a real phone, iPhone Safari, echo with a loudspeaker: the owner's first calls.
+- OpenAI's engine (above).
+- The notes email in Gmail, Apple Mail and Outlook.
+- The daily job's two passes on production (they run only once `ASSISTANT_OPEN` is set).
+- A lost notes email is not sent again: if Postmark fails at that moment the notes are still on the Assistant
+  page, but no second email is tried.
+- `verify-t197`'s duplicate check is unreliable with the live model (three misses in four tries on 28 Nov). Not
+  this ticket's code; worth a look when problem reports are next touched.
+
 ### 2026-11-28: T-213 — Calendar: availability, a time picked on the estimate page, bookings in the portal (AD-104)
 
 **Deployed 28 Nov 2026: migration 52, then the web** (commit cbc976f). No worker (it was not changed), no app

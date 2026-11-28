@@ -117,7 +117,7 @@ export function AvailabilityForm() {
           <h2 id="av-zone" className="font-display text-base font-bold text-text-primary">Time zone</h2>
           {data.timeZoneSet ? (
             <p className="mt-1 text-sm text-text-secondary" data-testid="time-zone-set">
-              Your times are in <span className="font-semibold text-text-primary">{data.zone}</span> ({data.timeZone.replace(/_/g, ' ')}). If that is wrong, tell us through Help.
+              Your times are in <span className="font-semibold text-text-primary">{data.zone}</span> ({data.timeZone.replace(/_/g, ' ')}). You can change it in <a href="/app/settings" className="font-semibold text-primary underline underline-offset-2">Settings</a>.
             </p>
           ) : (
             <div className="mt-2 max-w-sm">

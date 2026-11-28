@@ -56,6 +56,11 @@ export interface PlanDefinition {
   offered: boolean
   /** Highlighted on the pricing page */
   recommended?: boolean
+  /**
+   * T-214: minutes a month of the AI call assistant (the owner's decision, 28 Nov 2026: Starter 30,
+   * Pro 120). A plan that names none gets `ASSISTANT.otherPlanMinutes` (assistant.ts).
+   */
+  assistantMinutes?: number
 }
 
 const BASE_FEATURES: PlanFeatureSet = {
@@ -88,6 +93,7 @@ export const PLANS: PlanDefinition[] = [
     monthlyPrice: US_STARTER_MONTHLY,
     annualPrice: annualFromMonthly(US_STARTER_MONTHLY),
     quoteLimit: 50, // confirmed (T-180)
+    assistantMinutes: 30, // the owner's decision (T-214)
     channels: ['widget'],
     features: { ...BASE_FEATURES },
     overageEnabled: false,
@@ -100,6 +106,7 @@ export const PLANS: PlanDefinition[] = [
     monthlyPrice: US_PRO_MONTHLY,
     annualPrice: annualFromMonthly(US_PRO_MONTHLY),
     quoteLimit: 200, // confirmed (T-180)
+    assistantMinutes: 120, // the owner's decision (T-214)
     channels: ['widget', 'sms', 'whatsapp', 'mobile_app'],
     // T-193 (owner's decision): room scan is a Pro feature (Business keeps it)
     // T-199 (owner's decision): choosing its own address is a Pro feature (Business keeps it)
@@ -118,6 +125,7 @@ export const PLANS: PlanDefinition[] = [
     monthlyPrice: US_BUSINESS_MONTHLY,
     annualPrice: annualFromMonthly(US_BUSINESS_MONTHLY),
     quoteLimit: 600, // TODO-OWNER: confirm
+    assistantMinutes: 120, // not offered (T-200); a business still on it keeps Pro's minutes (T-214)
     channels: ['widget', 'sms', 'whatsapp', 'mobile_app'],
     features: {
       ...BASE_FEATURES,

@@ -9,16 +9,16 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEFAULT_LIVE_VOICE, LIVE_VOICES, getLivePrice, resolveModelRoute } from '@qolumns/shared'
 import registry from '../../../../packages/shared/src/ai-models.json'
-import { NO_TOKENS, addUsage, callCost, median, worst } from '@/lib/voice/cost'
-import { TEST_SLOT_DAYS, TEST_SLOT_HOURS, isTestSlot, testSlots } from '@/lib/voice/slots'
-import { checkSpokenPrice, spokenAmounts, wordsToNumber } from '@/lib/voice/spoken'
-import { runTool, toolResponse } from '@/lib/voice/tools'
-import { VOICE_WORKLETS } from '@/lib/voice/worklets'
+import { NO_TOKENS, addUsage, callCost, median, worst } from '@/lib/assistant/cost'
+import { TEST_SLOT_DAYS, TEST_SLOT_HOURS, isTestSlot, testSlots } from '@/lib/assistant/slots'
+import { checkSpokenPrice, spokenAmounts, wordsToNumber } from '@/lib/assistant/spoken'
+import { runTool, toolResponse } from '@/lib/assistant/tools'
+import { VOICE_WORKLETS } from '@/lib/assistant/worklets'
 import { NOW, call, priced, session } from './voice-fixture'
 
 const ROOT = join(__dirname, '../../../..')
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8')
-const VOICE_DIR = 'apps/web/src/lib/voice'
+const VOICE_DIR = 'apps/web/src/lib/assistant'
 const VOICE_FILES = readdirSync(join(ROOT, VOICE_DIR)).map((f) => `${VOICE_DIR}/${f}`)
 const ROUTES = ['apps/web/src/app/api/admin/voice-test/session/route.ts', 'apps/web/src/app/api/admin/voice-test/tool/route.ts', 'apps/web/src/app/api/admin/voice-test/guard/route.ts']
 const PAGE = 'apps/web/src/app/admin/voice-test/page.tsx'
@@ -42,7 +42,10 @@ describe('T-210 get_estimate writes nothing', () => {
   })
 
   it('nothing in the voice test writes a row: the loader, the routes and the page only read', () => {
-    for (const file of [...VOICE_FILES, ...ROUTES, PAGE, 'apps/web/src/components/voice-test/VoiceTest.tsx']) {
+    // T-214: the engine is the real one now, and a real call is kept by four modules (its tools reach them through actions.ts) (voice-t211.test.ts names them).
+    // The TEST PAGE still writes nothing: its routes and page, and every module of the engine but those four.
+    const writers = ['calls.ts', 'notify.ts', 'questions.ts', 'settings.ts'].map((f) => `${VOICE_DIR}/${f}`)
+    for (const file of [...VOICE_FILES.filter((f) => !writers.includes(f)), ...ROUTES, PAGE, 'apps/web/src/components/voice-test/VoiceTest.tsx']) {
       // (the `.update(` in these files is a signature or a hash being computed, over a template string; strikes and
       // call counts go to Upstash with an expiry, through guard-store.ts, and are not rows)
       expect(code(file), file).not.toMatch(/\.(insert|upsert|delete|rpc)\(|\.update\((?!`qolumns:voice-)/)

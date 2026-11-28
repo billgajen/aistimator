@@ -72,3 +72,15 @@ export const VOICE_GUARD = {
 
 /** The same settings with any numbers and words (a test tries other numbers) */
 export type GuardConfig = { [K in keyof typeof VOICE_GUARD]: (typeof VOICE_GUARD)[K] extends number ? number : (typeof VOICE_GUARD)[K] extends string ? string : (typeof VOICE_GUARD)[K] }
+
+/**
+ * T-214: the same protection for real calls, with a real day's numbers. The test page's limits are
+ * for one tester; a business's customers together need room, and what really caps a business's
+ * calls is its minutes. A visitor over a limit, or blocked, is shown the form, never a dead button.
+ */
+export const CALL_GUARD: GuardConfig = {
+  ...VOICE_GUARD,
+  callsPerDevicePerDay: 6,
+  callsPerBusinessPerDay: 150,
+  limitMessage: "Calls aren't available right now",
+}

@@ -1,0 +1,122 @@
+/**
+ * T-214: the assistant, in one place.
+ *
+ * Her NAME is this one constant. Every page, email, prompt and help entry reads it from here (the
+ * help guide writes `{{assistant}}`), so changing her name is a one-line edit.
+ *
+ * Her numbers are here too: the minutes a business gets, the owner's own test minutes, how a
+ * call's length is rounded, and how long a transcript is kept. A plan's minutes are on the plan
+ * itself (plans.ts, `assistantMinutes`). Nothing about any business or trade is in this file.
+ */
+import { getPlan, subscriptionLive } from './plans'
+
+/** Her name. Change it here and nowhere else. */
+export const ASSISTANT_NAME = 'Oumn'
+
+export const ASSISTANT = {
+  /** A business with no plan (the free start): this many minutes IN TOTAL, never renewed */
+  freeMinutesTotal: 10,
+  /** A plan that names no minutes of its own (a legacy plan) */
+  otherPlanMinutes: 30,
+  /** The owner's own test calls from the portal: this many minutes a month, never counted against the plan */
+  ownerTestMinutes: 20,
+  /** A call's length is rounded UP to this many seconds */
+  roundToSeconds: 10,
+  /** The business is emailed once when this share of the month's minutes is used */
+  warnAtShare: 0.8,
+  /** Transcripts and notes are deleted after this many days. Audio is never kept. */
+  keepDays: 90,
+  /** A call that sent nothing for this long is taken as over (the caller closed the page) */
+  abandonedAfterSeconds: 90,
+  /** A visit she books is given this long; a call-back this long (time-needed keys) */
+  visitTimeNeeded: '1h',
+  callBackTimeNeeded: '30m',
+  /** How many voices a business chooses from */
+  voicesOffered: 5,
+  /** The most a greeting line or an urgent note may be */
+  greetingLimit: 160,
+  urgentLimit: 400,
+  answerLimit: 600,
+} as const
+
+/** What a call was: a customer's, the owner trying her, or the platform's own test page */
+export type AssistantCallKind = 'customer' | 'owner_test' | 'admin_test'
+
+/** What she may do with prices */
+export const ASSISTANT_PRICE_MODES = ['off', 'typical', 'full'] as const
+export type AssistantPriceMode = (typeof ASSISTANT_PRICE_MODES)[number]
+
+/** What a business switches on and off. The defaults are what a business that changed nothing gets. */
+export interface AssistantSwitches {
+  prices: AssistantPriceMode
+  bookings: boolean
+  questions: boolean
+  advice: boolean
+}
+export const DEFAULT_ASSISTANT_SWITCHES: AssistantSwitches = { prices: 'full', bookings: true, questions: true, advice: true }
+
+export interface AssistantAllowance {
+  minutes: number
+  /** 'month' = this billing month; 'total' = for the life of the account (a free account) */
+  per: 'month' | 'total'
+}
+
+/** The minutes a business has: its plan's while the plan is live, else the free total */
+export function assistantAllowance(subscription: { plan_id?: string | null; status?: string | null } | null | undefined): AssistantAllowance {
+  const plan = subscription && subscriptionLive(subscription.status) ? getPlan(subscription.plan_id) : null
+  if (!plan) return { minutes: ASSISTANT.freeMinutesTotal, per: 'total' }
+  return { minutes: plan.assistantMinutes ?? ASSISTANT.otherPlanMinutes, per: 'month' }
+}
+
+/** A call's seconds as they are counted: rounded up to the nearest ten. A call that never connected counts nothing. */
+export function billedSeconds(seconds: number): number {
+  if (!Number.isFinite(seconds) || seconds <= 0) return 0
+  return Math.ceil(seconds / ASSISTANT.roundToSeconds) * ASSISTANT.roundToSeconds
+}
+
+export interface MinutesState {
+  usedSeconds: number
+  limitSeconds: number
+  /** Whole minutes used (rounded up) and allowed, for a line of text */
+  usedMinutes: number
+  limitMinutes: number
+  per: 'month' | 'total'
+  /** 0 to 1 */
+  share: number
+  /** ok; warning from 80%; limit when none are left */
+  level: 'ok' | 'warning' | 'limit'
+  /** A new call may start */
+  left: boolean
+}
+
+export function minutesState(usedSeconds: number, allowance: AssistantAllowance): MinutesState {
+  const limitSeconds = allowance.minutes * 60
+  const used = Math.max(0, usedSeconds)
+  const share = limitSeconds > 0 ? Math.min(1, used / limitSeconds) : 1
+  return {
+    usedSeconds: used,
+    limitSeconds,
+    usedMinutes: Math.min(allowance.minutes, Math.ceil(used / 60)),
+    limitMinutes: allowance.minutes,
+    per: allowance.per,
+    share,
+    level: used >= limitSeconds ? 'limit' : share >= ASSISTANT.warnAtShare ? 'warning' : 'ok',
+    left: used < limitSeconds,
+  }
+}
+
+/** "12 of 30 minutes used this month" / "4 of 10 free minutes used" */
+export function minutesLine(state: Pick<MinutesState, 'usedMinutes' | 'limitMinutes' | 'per'>): string {
+  return state.per === 'total' ? `${state.usedMinutes} of ${state.limitMinutes} free minutes used` : `${state.usedMinutes} of ${state.limitMinutes} minutes used this month`
+}
+
+/** A plan line for the pricing page: "30 minutes a month of Oumn, who answers your customers' calls on the web" */
+export function assistantPlanLine(minutes: number): string {
+  return `${minutes} minutes a month of ${ASSISTANT_NAME}, who answers your customers' calls on the web`
+}
+
+/** What is said under the button that starts a call, on every page that has one */
+export const assistantNotice = (businessName: string) => `${ASSISTANT_NAME} is ${businessName}'s AI assistant. Calls are transcribed so ${businessName} can follow up.`
+
+/** The emergency line of what she is told when someone may be in danger is the region's own (regions: emergencyNumber) */
+export const ASSISTANT_CALL_BACK_LINE = "I'll ask someone to call you back."

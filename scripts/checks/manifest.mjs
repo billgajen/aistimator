@@ -99,6 +99,27 @@ export const SERVERS = {
     worker: { EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8791/push' },
     devOnly: true,
   },
+  // T-214: the assistant, open for the script's two own businesses (the calendar for the first of them) and
+  // closed for every other. The script starts one stand-in, on port 8798, for everything a call reaches outside
+  // this machine: the Live token and the two helper models (ASSISTANT_AI_BASE_URL), Postmark, Expo, and Upstash
+  // (strikes, blocks and the day's limits). No voice engine and no model is asked for anything.
+  t214: {
+    web: {
+      ...STANDARD_WEB,
+      ASSISTANT_OPEN: 'tnt_t214assistantopen00000a,tnt_t214assistantopen00000b',
+      CALENDAR_OPEN: 'tnt_t214assistantopen00000a',
+      ASSISTANT_AI_BASE_URL: 'http://127.0.0.1:8798/ai',
+      AI_VOICE_ENGINE: 'gemini',
+      POSTMARK_API_TOKEN: 'local-postmark-t214',
+      POSTMARK_FROM_EMAIL: 'quotes@example.test',
+      POSTMARK_API_BASE_URL: 'http://127.0.0.1:8798/postmark',
+      EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8798/push',
+      UPSTASH_REDIS_REST_URL: 'http://127.0.0.1:8798/upstash',
+      UPSTASH_REDIS_REST_TOKEN: 'local-upstash-t214',
+    },
+    worker: { EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8798/push' },
+    devOnly: true,
+  },
 }
 
 /**
@@ -196,6 +217,11 @@ export const SCRIPTS = [
   // on the estimate page (a browser, at 390 and 1280 px), two customers on one window, a calendar that fails,
   // change and cancel, the reminder once, the feed, and one business never reading another's calendar.
   { id: 't213', server: 't213', model: 'none', browser: true, minutes: 20 },
+  // T-214: the assistant in the real app. Closed: nothing different. Open: a call from an estimate page that sends
+  // an estimate (one request, each approval setting), a visit that cannot be double-booked, minutes that run out
+  // mid-call, a blocked visitor given the form, the notes email, the daily job, the owner's test call, one business
+  // never seeing another's call; and the call screen and the portal page in a browser at 390 and 1280 px.
+  { id: 't214', server: 't214', model: 'none', browser: true, minutes: 25 },
 ]
 
 /** Lint, typecheck and unit tests: every level runs these first */

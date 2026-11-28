@@ -4556,3 +4556,108 @@ CALENDAR_OPEN=tnt_812592c3a48e37e482f56522,tnt_933df4745c2265d16be0ebb3,tnt_4cbe
 - A Bookings screen (`GET /api/calendar/bookings`), with move and cancel.
 - "Time to allow" on a service (the list is in `@qolumns/shared`, `TIME_NEEDED_CHOICES`).
 - Until then the app shows a booked quote as "accepted", and approving from the app uses the services' own times.
+
+## T-214 — The assistant (Oumn) in the real app
+
+Built and deployed 28 November 2026: migration 53 is on production and the web is live. The worker was not
+changed. There is nothing you have to do for the deploy itself.
+
+She is **closed for everyone** until you set `ASSISTANT_OPEN`. Closed, nothing is different for any business or
+customer. Open, she is still **off** for a business until that business switches her on.
+
+### 1. Open her for your test businesses
+
+- [ ] Vercel → estimator-web → Settings → Environment Variables → Production: add
+
+```
+ASSISTANT_OPEN=tnt_812592c3a48e37e482f56522,tnt_933df4745c2265d16be0ebb3,tnt_4cbe2121dc1e4139b4ed84e1
+```
+
+  These are, in order: Harbor Lane Painting (made 25 Nov), Harbor Lane Painting (made 23 Nov, Google Play's
+  reviewer's account) and Bluum: the same three as `CALENDAR_OPEN` in the T-213 section above. She books into
+  the calendar, so set `CALENDAR_OPEN` for the same businesses if you have not yet (without it she takes the
+  time that suits the caller and passes it to you).
+- [ ] `GEMINI_API_KEY` is already set in production (the test page used it). Nothing else is needed for Gemini.
+- [ ] Deploy the web so it takes effect: `npx vercel deploy --prod --yes` from the repo root.
+- [ ] **Remove the two test settings when you are done with the old test page:** `VOICE_TEST_ENABLED`, and
+  `OPENAI_API_KEY` unless you want OpenAI as the engine (step 4).
+
+### 2. What to test (as one of those businesses)
+
+- [ ] **Menu:** "Oumn" is under Work, after Calendar. Sign in as any other business: it is not there.
+- [ ] **Try her first:** open Oumn → "Call your assistant" → press the button and allow the microphone. Ask what
+  a job costs, ask for an estimate and tell her to send it, ask something she cannot know, say goodbye. This is
+  the first call with a real microphone: mine used a recorded caller.
+- [ ] **What you get:** an email with her notes within a minute (who, what they wanted, prices, what she sent or
+  booked, what she could not answer, the next step, the transcript, and the buttons). The call is under "Calls"
+  on the page. Home's "Get set up" shows "Try your assistant" as done. The estimate she sent you is a test and
+  does not count on your plan.
+- [ ] **Switch her on**, then open one of your estimates on your **phone**: "Talk to Oumn" is under the price.
+  Call her. Ask her to explain a line, ask for a change (it arrives as a customer question on that estimate),
+  ask to book a visit and tap a time on the screen.
+- [ ] **Check the three ways an estimate goes out:** set a service to each approval setting in turn and have her
+  send an estimate for it. She should say what will happen ("you'll get it by email now" / "…marked as an
+  estimate we'll confirm" / "the team will check it and email it to you"), and Quotes should show it with a
+  "Call" mark.
+- [ ] **Her settings:** try "Typical prices only" and "No prices"; a different voice ("Hear it"); an opening
+  line; something under "What counts as urgent for you" and then say it on a call (you should get the email and
+  the notification while still on the call).
+- [ ] **Questions for you:** after a call where she said she would get you to confirm something, answer it on
+  the page, call again and ask the same thing.
+- [ ] **Be a difficult caller:** complain about a price, be sarcastic, be angry. She should apologise once, offer
+  a call back, and never warn you or end the call. Then swear AT her: one gentle warning, then the call ends.
+- [ ] **Settings:** "Based in" and "Time zone" are under Business Information. **Services:** "Typical job" is in
+  a service's editor (leave it empty on a service priced by size and ask her what it normally costs: she should
+  give no figure and ask your questions).
+- [ ] **Billing:** the minutes are under the usage figures.
+
+### 3. Open her to everyone (one step, when you are ready)
+
+- [ ] Change the value to `ASSISTANT_OPEN=all` in Vercel and deploy the web. Every business then has the Oumn
+  page; its customers see nothing until that business switches her on.
+- [ ] Tell me, and I will change one line (`PLAN_ASSISTANT_LIVE` in `plan-claims.ts`) so the minutes line on the
+  pricing page loses its "Coming soon" mark. Until then the pricing page and the billing page show "30 / 120
+  minutes a month of Oumn…" as coming soon, which is true while she is closed.
+
+### 4. If you want OpenAI as the engine (not needed)
+
+- [ ] Set `AI_VOICE_ENGINE=openai` and `OPENAI_API_KEY` in Vercel and deploy. It applies to every business.
+  **This engine has never made a call** (there is no key on my machine): try it on your own test call first.
+  Add OpenAI to the sub-processor list before customers use it (tell me).
+
+### For your lawyer's list
+
+- [ ] **Privacy Policy, new section 4 "Calls with the AI assistant"** and **Terms, new section 12 "The AI
+  assistant on calls"** (both pages now dated 28 November 2026). I wrote them plainly: calls are transcribed by
+  an AI assistant, the caller is told before the call, transcripts and notes are kept 90 days, audio is not
+  kept, and any further notice or consent the law needs is the business's. Have them read, in particular for
+  US states that need every party's consent to a recording or transcript, and for the UK and EU.
+- [ ] The Privacy Policy's list of providers now says Google's models also "hear and answer the caller".
+
+### What a call costs us (measured, two real calls on Gemini, 28 Nov)
+
+- 6.0 and 6.5 cents a minute on calls of about a minute and a half. Starter's 30 minutes is then about $1.90 a
+  month at most and Pro's 120 about $7.50. A recorded caller talks less than a person, so a real call may cost
+  more. Every call's cost is kept (`assistant_calls.cost_json`), never shown to a business.
+
+### Not proven here
+
+- **A real microphone, a real phone, iPhone Safari, a loudspeaker's echo.** Your first calls.
+- **OpenAI's engine.** Never run.
+- **The notes email in real email clients** (Gmail, Apple Mail, Outlook; light and dark).
+- **Production itself.** No call was made on production: she is closed there.
+- **A lost notes email is not sent again.** If the email service fails at that moment, the notes are still on
+  the Oumn page.
+- **How she behaves is a live model's.** On one of my two real calls she did not hear part of a sentence and
+  asked for it again; on the other she was told "send it" with nothing to send and said a team member would
+  (nothing was sent: right, and the notes listed the promise). Your calls are the real test.
+
+### For the mobile app's next build (nothing to do now)
+
+- A Calls screen: the list and a call's notes and transcript (`GET /api/assistant`, `GET /api/assistant/calls/:id`).
+- Notifications about a call are sent on the "New requests" switch, with `event: 'call'` and the quote's id when
+  the call made a request. Today's app build was not written for them: one for a call with no request has
+  nothing to open. The next build should open the call, and may want its own switch.
+- The "Call" mark on a quote (`fromCall` in the quotes list), and the minutes on the plan screen.
+- "Typical job" on a service, "Based in" and the time zone in settings.
+- Until then: the app shows a request she made like any other request, and nothing else of hers.

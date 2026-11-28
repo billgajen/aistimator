@@ -84,7 +84,8 @@ export function portalBooking(state: CalendarState, row: BookingRow, quote?: Quo
     timeNeeded: row.kind === 'block' ? null : timeNeededLabel(row.time_needed),
     quoteId: row.quote_id,
     customerName: quote?.customer_json?.name ?? row.contact_name ?? null,
-    serviceName: one(quote?.services as { name?: string } | null)?.name ?? null,
+    // T-214: a visit or a call back the assistant booked has no quote, so no service: it is named for what it is
+    serviceName: one(quote?.services as { name?: string } | null)?.name ?? (row.kind === 'visit' ? 'Visit' : row.kind === 'call_back' ? 'Call back' : null),
     address: quote?.acceptance_json?.address ?? row.address ?? null,
     phone: quote?.acceptance_json?.phone ?? quote?.customer_json?.phone ?? row.contact_phone ?? null,
     note: row.note,

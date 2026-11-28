@@ -64,6 +64,8 @@ interface ServiceFormData {
   reviewMode: ReviewMode
   /** T-213: "Time to allow", a key from the shared list (shown only when the calendar is open for the business) */
   timeNeeded: string
+  /** T-214: "Typical job": the amount of a typical job for each number question, as typed (shown only when the assistant is open) */
+  typicalJob: Record<string, string>
   scopeIncludes: string[]
   scopeExcludes: string[]
   defaultAssumptions: string[]
@@ -83,6 +85,7 @@ const defaultFormData: ServiceFormData = {
   description: '',
   reviewMode: 'show_then_confirm',
   timeNeeded: DEFAULT_TIME_NEEDED,
+  typicalJob: {},
   scopeIncludes: [],
   scopeExcludes: [],
   defaultAssumptions: [],
@@ -212,11 +215,14 @@ export default function ServicesPage() {
   const [showTemplates, setShowTemplates] = useState(false)
   // T-213: "Time to allow" is shown only for a business the calendar is open for
   const [calendarIsOpen, setCalendarIsOpen] = useState(false)
+  // T-214: "Typical job" is shown only for a business the assistant is open for
+  const [assistantIsOpen, setAssistantIsOpen] = useState(false)
   useEffect(() => {
     fetch('/api/tenant')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         setCalendarIsOpen(data?.calendarOpen === true)
+        setAssistantIsOpen(data?.assistantOpen === true)
         const currency = data?.tenant?.currency
         // T-133: Intl symbol for any ISO currency
         if (currency) setCurrencySymbol(sharedCurrencySymbol(currency, getRegion(data?.tenant?.region).locale))
@@ -277,6 +283,7 @@ export default function ServicesPage() {
       description: service.description || '',
       reviewMode: reviewModeOf(service),
       timeNeeded: (service as { time_needed?: string | null }).time_needed || DEFAULT_TIME_NEEDED,
+      typicalJob: Object.fromEntries((((service as { typical_job_json?: Array<{ fieldId: string; value: number }> | null }).typical_job_json) ?? []).map((a) => [a.fieldId, String(a.value)])),
       scopeIncludes: service.scope_includes || [],
       scopeExcludes: service.scope_excludes || [],
       defaultAssumptions: service.default_assumptions || [],
@@ -443,6 +450,7 @@ export default function ServicesPage() {
       autoSend: formData.reviewMode === 'auto_send',
       holdUntilApproved: formData.reviewMode === 'hold_until_approved',
       ...(calendarIsOpen && { timeNeeded: formData.timeNeeded }),
+      ...(assistantIsOpen && { typicalJob: Object.entries(formData.typicalJob).map(([fieldId, value]) => ({ fieldId, value })) }),
       scopeIncludes: formData.scopeIncludes,
       scopeExcludes: formData.scopeExcludes,
       defaultAssumptions: formData.defaultAssumptions,
@@ -1036,6 +1044,32 @@ export default function ServicesPage() {
                           Customers who accept pick an arrival time that leaves this long. You can change it for one quote when you approve it.
                         </p>
                       </div>
+                    )}
+
+                    {/* T-214: what a typical job is, for the assistant's typical price */}
+                    {assistantIsOpen && (formData.suggestedFields ?? []).some((f) => f.type === 'number') && (
+                      <fieldset data-testid="typical-job">
+                        <legend className="mb-1 block text-sm font-medium text-text-primary">Typical job <span className="font-normal text-text-muted">(optional)</span></legend>
+                        <p className="mb-2 text-xs text-text-muted">
+                          The size of a typical job. Your assistant uses it when a caller asks what this normally costs. Leave it empty and, where you price by size, she gives no typical price and asks your questions instead.
+                        </p>
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          {(formData.suggestedFields ?? []).filter((f) => f.type === 'number').map((f) => (
+                            <div key={f.fieldId}>
+                              <label htmlFor={`typical-${f.fieldId}`} className="mb-1 block text-xs font-medium text-text-secondary">{f.label}</label>
+                              <input
+                                id={`typical-${f.fieldId}`}
+                                type="number"
+                                inputMode="decimal"
+                                min={0}
+                                value={formData.typicalJob[f.fieldId] ?? ''}
+                                onChange={(e) => setFormData({ ...formData, typicalJob: { ...formData.typicalJob, [f.fieldId]: e.target.value } })}
+                                className="w-full rounded-lg border border-border bg-background px-3.5 py-2.5 text-sm focus:border-primary focus:outline-none focus:ring-2"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      </fieldset>
                     )}
 
                     {/* AI Draft Generation Indicator */}

@@ -245,7 +245,8 @@ describe('T-152: old URLs still work (the five-item menu was replaced by T-160)'
   it('the menu: T-160 put it in sections; "Prices" is "Services" and "Share" is "Quote link"', () => {
     const layout = read('apps/web/src/app/(dashboard)/layout.tsx')
     const items = [...layout.matchAll(/\{ key: '([^']+)', href: '([^']+)'/g)].map((m) => m[2])
-    expect(items).toEqual(['/app', '/app/quotes', '/app/quotes?filter=unfinished', '/app/analytics', '/app/services', '/app/quote-link', '/app/whatsapp', '/app/settings'])
+    // T-214: /app/calendar and /app/assistant are the menu's two optional items (shown only to a business each is open for)
+    expect(items).toEqual(['/app', '/app/quotes', '/app/quotes?filter=unfinished', '/app/calendar', '/app/assistant', '/app/analytics', '/app/services', '/app/quote-link', '/app/whatsapp', '/app/settings'])
   })
 
   it('renamed pages redirect, and every old page still exists or redirects', async () => {

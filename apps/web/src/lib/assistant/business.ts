@@ -19,7 +19,7 @@ type Admin = ReturnType<typeof createAdminClient>
 
 /** The columns of a service the pricing worker prices from (its own list, apps/worker quote-processor) */
 const SERVICE_COLUMNS =
-  'id, name, description, scope_includes, scope_excludes, default_assumptions, media_config, prompt_context, expected_signals, work_steps, low_confidence_mode, confidence_threshold, high_value_threshold, draft_config, tax_exempt, auto_send, hold_until_approved'
+  'id, name, description, scope_includes, scope_excludes, default_assumptions, media_config, prompt_context, expected_signals, work_steps, low_confidence_mode, confidence_threshold, high_value_threshold, draft_config, tax_exempt, auto_send, hold_until_approved, typical_job_json'
 
 export interface VoiceQuestion {
   id: string
@@ -42,6 +42,11 @@ export interface VoiceService {
   questions: VoiceQuestion[]
   /** Sizes the customer's photos normally give: there are no photos on a call, so a customer can state one */
   measurements: Array<{ id: string; what: string; unit: string | null }>
+  /**
+   * T-214: the business's "Typical job" for this service: the answers a typical price is worked
+   * out from. Null: none set (the smallest answers are used, unless those would mislead).
+   */
+  typicalJob: Array<{ fieldId: string; value: number | string | boolean }> | null
   /** For the pricing worker only */
   row: Record<string, unknown>
   rules: unknown
@@ -66,6 +71,8 @@ export interface VoiceBusiness {
   serviceArea: { everywhere: boolean; areas: string[]; postalCodeLabel: string }
   /** The business's standard terms, as it wrote them. Null when it wrote none. */
   terms: string | null
+  /** T-214: the town or city the business is based in (Settings); empty when it has not said */
+  basedIn: string
   services: VoiceService[]
 }
 
@@ -88,18 +95,41 @@ export function measurementsOf(steps: readonly WorkStepConfig[], signals: readon
   return out
 }
 
+/**
+ * T-214: a service's "Typical job" as stored, held to that service's own questions: an answer to a
+ * question the service does not ask is dropped, and a number question keeps only a number above 0.
+ * Null when nothing usable is left.
+ */
+export function typicalJobOf(stored: unknown, fields: readonly WidgetField[]): VoiceService['typicalJob'] {
+  if (!Array.isArray(stored)) return null
+  const out: NonNullable<VoiceService['typicalJob']> = []
+  for (const item of stored.slice(0, 40)) {
+    const entry = item as { fieldId?: unknown; value?: unknown } | null
+    const field = fields.find((f) => f.fieldId === entry?.fieldId)
+    if (!field || out.some((a) => a.fieldId === field.fieldId)) continue
+    if (field.type === 'number') {
+      const n = typeof entry!.value === 'number' ? entry!.value : Number(entry!.value)
+      if (Number.isFinite(n) && n > 0 && n <= 1_000_000) out.push({ fieldId: field.fieldId, value: n })
+    } else if (typeof entry!.value === 'string' || typeof entry!.value === 'boolean') {
+      const options = field.options ?? []
+      if (options.length === 0 || options.some((o) => String(o.value) === String(entry!.value))) out.push({ fieldId: field.fieldId, value: entry!.value })
+    }
+  }
+  return out.length > 0 ? out : null
+}
+
 export const questionsOf = (fields: readonly WidgetField[]): VoiceQuestion[] =>
   fields.map((f) => ({ id: f.fieldId, question: f.label, type: f.type, required: f.required === true, choices: (f.options ?? []).map((o) => ({ value: String(o.value), label: String(o.label ?? o.value) })), help: f.helpText ?? null }))
 
 /** One business with its active services, or null when there is no such business */
 export async function loadVoiceBusiness(admin: Admin, tenantId: string): Promise<VoiceBusiness | null> {
   const [{ data: tenant }, { data: services }, { data: rules }, { data: configs }] = await Promise.all([
-    admin.from('tenants').select('id, name, region, currency, time_zone, service_area_mode, service_area_values, default_terms_text, contact_requirement').eq('id', tenantId).maybeSingle(),
+    admin.from('tenants').select('id, name, region, currency, time_zone, service_area_mode, service_area_values, default_terms_text, contact_requirement, based_in').eq('id', tenantId).maybeSingle(),
     admin.from('services').select(SERVICE_COLUMNS).eq('tenant_id', tenantId).eq('active', true).order('name'),
     admin.from('service_pricing_rules').select('service_id, rules_json').eq('tenant_id', tenantId),
     admin.from('widget_configs').select('service_id, config_json').eq('tenant_id', tenantId),
   ])
-  const t = tenant as { id: string; name: string; region?: string | null; currency?: string | null; time_zone?: string | null; service_area_mode?: string | null; service_area_values?: unknown[] | null; default_terms_text?: string | null; contact_requirement?: string | null } | null
+  const t = tenant as { id: string; name: string; region?: string | null; currency?: string | null; time_zone?: string | null; service_area_mode?: string | null; service_area_values?: unknown[] | null; default_terms_text?: string | null; contact_requirement?: string | null; based_in?: string | null } | null
   if (!t) return null
   const region = getRegion(t.region)
   const fieldsFor = (serviceId: string): WidgetField[] => {
@@ -127,6 +157,7 @@ export async function loadVoiceBusiness(admin: Admin, tenantId: string): Promise
       postalCodeLabel: region.copy.postalCodeLabel,
     },
     terms: t.default_terms_text?.trim() || null,
+    basedIn: t.based_in?.trim().slice(0, 80) || '',
     services: ((services ?? []) as unknown as Array<Record<string, unknown>>).map((row) => {
       const fields = fieldsFor(String(row.id))
       return {
@@ -138,6 +169,7 @@ export async function loadVoiceBusiness(admin: Admin, tenantId: string): Promise
         assumptions: strings(row.default_assumptions),
         questions: questionsOf(fields),
         measurements: measurementsOf((row.work_steps as WorkStepConfig[] | null) ?? [], (row.expected_signals as ExpectedSignalConfig[] | null) ?? [], fields),
+        typicalJob: typicalJobOf(row.typical_job_json, fields),
         row,
         rules: ((rules ?? []) as Array<{ service_id: string; rules_json: unknown }>).find((r) => r.service_id === row.id)?.rules_json ?? null,
         fields,

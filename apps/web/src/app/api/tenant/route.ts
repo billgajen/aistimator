@@ -1,4 +1,6 @@
 import { calendarOpen } from '@/lib/calendar-open'
+import { assistantOpen } from '@/lib/assistant-open'
+import { isTimeZone } from '@/lib/calendar/zone'
 import { CONTACT_REQUIREMENTS, type ContactRequirement } from '@/lib/contact-rules'
 import { getPack } from '@/lib/vertical-packs'
 import { OTHER_TRADE, tradeIds, tradeValue, tradesProblem } from '@/lib/trades'
@@ -61,9 +63,15 @@ export async function GET() {
     return NextResponse.json({
       // T-213: only for a business the calendar is open for (the key is absent otherwise)
       ...(calendarOpen(tenant.id) && { calendarOpen: true }),
+      // T-214: the same for the assistant
+      ...(assistantOpen(tenant.id) && { assistantOpen: true }),
       tenant: {
         id: tenant.id,
         name: tenant.name,
+        // T-214: the business's time zone (the calendar and the assistant read it) and where it is based
+        // (the assistant says it when no area is set). Only for a business either is open for.
+        ...((calendarOpen(tenant.id) || assistantOpen(tenant.id)) && { timeZone: (tenant as { time_zone?: string | null }).time_zone ?? null }),
+        ...(assistantOpen(tenant.id) && { basedIn: (tenant as { based_in?: string | null }).based_in ?? '' }),
         // T-133: region + unit-system override (null = region default)
         region: getRegion(tenant.region).code,
         unitSystem: tenant.unit_system ?? null,
@@ -158,7 +166,13 @@ export async function PUT(request: NextRequest) {
       tradeOther,
       contactRequirement,
       pricesChecked,
+      basedIn,
+      timeZone,
     } = body as {
+      /** T-214: the town or city the business is based in; kept only for a business the assistant is open for */
+      basedIn?: string | null
+      /** T-214: the business's time zone (an IANA name); kept only for a business the calendar or the assistant is open for */
+      timeZone?: string
       /** T-152: the business confirmed its prices (setup or the Services page) */
       pricesChecked?: boolean
       /** T-151: 'email' | 'phone' | 'both' — which contact details customers must give */
@@ -312,6 +326,18 @@ export async function PUT(request: NextRequest) {
       updates.prices_checked_at = new Date().toISOString()
     }
 
+    // T-214: where the business is based, and its time zone. Stored times stay in UTC: changing the zone
+    // changes how every booked time is SHOWN, and which hours of the day its working hours mean.
+    if (basedIn !== undefined && assistantOpen(profile.tenant_id)) {
+      updates.based_in = typeof basedIn === 'string' && basedIn.trim() ? basedIn.replace(/\s+/g, ' ').trim().slice(0, 80) : null
+    }
+    if (timeZone !== undefined && (calendarOpen(profile.tenant_id) || assistantOpen(profile.tenant_id))) {
+      if (!isTimeZone(timeZone)) {
+        return NextResponse.json({ error: { code: 'INVALID_INPUT', message: 'Choose a time zone from the list.' } }, { status: 400 })
+      }
+      updates.time_zone = timeZone
+    }
+
     if (contactRequirement !== undefined) {
       if (!CONTACT_REQUIREMENTS.includes(contactRequirement as ContactRequirement)) {
         return NextResponse.json(
@@ -382,6 +408,10 @@ export async function PUT(request: NextRequest) {
       tenant: {
         id: tenant.id,
         name: tenant.name,
+        // T-214: the business's time zone (the calendar and the assistant read it) and where it is based
+        // (the assistant says it when no area is set). Only for a business either is open for.
+        ...((calendarOpen(tenant.id) || assistantOpen(tenant.id)) && { timeZone: (tenant as { time_zone?: string | null }).time_zone ?? null }),
+        ...(assistantOpen(tenant.id) && { basedIn: (tenant as { based_in?: string | null }).based_in ?? '' }),
         // T-133: region + unit-system override (null = region default)
         region: getRegion(tenant.region).code,
         unitSystem: tenant.unit_system ?? null,

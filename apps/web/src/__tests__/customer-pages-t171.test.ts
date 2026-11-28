@@ -267,8 +267,9 @@ describe('T-171: the billing page, and the small leftovers', () => {
     // T-200: Business is no longer on offer there; a business that holds it still sees its card, with its lines marked
     expect(offeredPlans().map((p) => p.id)).toEqual(['plan_us_starter', 'plan_us_pro'])
     const business = getPlan('plan_us_business')!
-    // T-181: text messages are no longer on any page. T-199: seven, with the mobile app (every plan) and its own address
-    expect(planLines(business).filter((l) => !l.live).length).toBe(7)
+    // T-181: text messages are no longer on any page. T-199: seven, with the mobile app (every plan) and its own address.
+    // T-214: eight, with the assistant's minutes
+    expect(planLines(business).filter((l) => !l.live).length).toBe(8)
     expect(read('apps/web/src/app/api/billing/route.ts')).toContain('billingPagePlans(currentPlan).map((p) => toPlanInfo(p))')
   })
 

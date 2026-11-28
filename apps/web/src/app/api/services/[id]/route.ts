@@ -1,4 +1,6 @@
 import { calendarOpen } from '@/lib/calendar-open'
+import { assistantOpen } from '@/lib/assistant-open'
+import { cleanTypicalJob } from '@/lib/assistant/typical-job'
 import { isServiceTimeNeeded } from '@qolumns/shared'
 import { createClient } from '@/lib/supabase/server'
 import { normalizeFieldOption } from '@/lib/field-options'
@@ -134,6 +136,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       autoSend,
       holdUntilApproved,
       timeNeeded,
+      typicalJob,
       scopeIncludes,
       scopeExcludes,
       defaultAssumptions,
@@ -152,6 +155,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       holdUntilApproved?: boolean
       /** T-213: "Time to allow", a key from the shared list; kept only for a business the calendar is open for */
       timeNeeded?: string
+      /** T-214: "Typical job": the answers the assistant's typical price is worked out from; kept only for a business the assistant is open for */
+      typicalJob?: unknown
       scopeIncludes?: string[]
       scopeExcludes?: string[]
       defaultAssumptions?: string[]
@@ -211,6 +216,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (typeof holdUntilApproved === 'boolean' && autoSend !== true) {
       updates.hold_until_approved = holdUntilApproved
       if (holdUntilApproved && autoSend === undefined) updates.auto_send = false
+    }
+    if (typicalJob !== undefined && assistantOpen(profile.tenant_id)) {
+      updates.typical_job_json = cleanTypicalJob(typicalJob)
     }
     if (isServiceTimeNeeded(timeNeeded) && calendarOpen(profile.tenant_id)) {
       updates.time_needed = timeNeeded

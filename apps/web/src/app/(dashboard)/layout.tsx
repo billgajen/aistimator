@@ -2,7 +2,7 @@
 
 import { usePathname, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { Suspense, useCallback, useEffect, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { PRODUCT_NAME, QUOTE_TURN_COPY, SUPPORT_COPY, parseHelpParam } from '@qolumns/shared'
 import { UNFINISHED_CHANGED_EVENT } from '@/lib/unfinished-leads'
 import { NEEDS_YOU_MARK } from '@/lib/status-tone'
@@ -27,14 +27,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   // T-160: unfinished requests the business has not seen yet (the menu badge).
   // Read again on every page change, and when the Unfinished list says it changed.
   const [newUnfinished, setNewUnfinished] = useState(0)
-  // T-213: the Calendar item, only for a business the calendar is open for (the same answer says so)
+  // T-213, T-214: the menu's two optional items, each only for a business it is open for (the same answer says so)
   const [calendar, setCalendar] = useState(false)
+  const [assistant, setAssistant] = useState(false)
+  const optional = useMemo(() => ({ calendar, assistant }), [calendar, assistant])
   const loadNewUnfinished = useCallback(() => {
     fetch('/api/leads/new-count')
       .then((res) => (res.ok ? res.json() : null))
-      .then((json: { count?: number; calendar?: boolean } | null) => {
+      .then((json: { count?: number; calendar?: boolean; assistant?: boolean } | null) => {
         if (typeof json?.count === 'number') setNewUnfinished(json.count)
         if (json) setCalendar(json.calendar === true)
+        if (json) setAssistant(json.assistant === true)
       })
       .catch(() => undefined)
   }, [])
@@ -94,8 +97,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <nav className="flex-1 overflow-y-auto px-3 pb-3" aria-label="Main">
         {/* The Unfinished item is told apart from Quotes by the address's
             ?filter, which needs a Suspense boundary on prerendered pages */}
-        <Suspense fallback={<NavSections pathname={pathname} filter={null} badge={newUnfinished} calendar={calendar} onNavigate={closeMenu} />}>
-          <NavWithFilter pathname={pathname} badge={newUnfinished} calendar={calendar} onNavigate={closeMenu} />
+        <Suspense fallback={<NavSections pathname={pathname} filter={null} badge={newUnfinished} optional={optional} onNavigate={closeMenu} />}>
+          <NavWithFilter pathname={pathname} badge={newUnfinished} optional={optional} onNavigate={closeMenu} />
         </Suspense>
       </nav>
 
@@ -182,13 +185,18 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
 // Navigation components
 
-type NavKey = 'home' | 'quotes' | 'unfinished' | 'analytics' | 'services' | 'quote-link' | 'whatsapp' | 'settings' | 'calendar'
+type NavKey = 'home' | 'quotes' | 'unfinished' | 'analytics' | 'services' | 'quote-link' | 'whatsapp' | 'settings' | 'calendar' | 'assistant'
+
+/** T-213, T-214: a menu item that is there only for a business it is open for (CALENDAR_OPEN, ASSISTANT_OPEN) */
+type OptionalItem = 'calendar' | 'assistant'
 
 interface NavEntry {
   key: NavKey
   href: string
   label: string
   icon: React.ComponentType<{ className?: string }>
+  /** An optional item: shown only when the business has it. Every other item is always shown. */
+  optional?: OptionalItem
 }
 
 const M = QUOTE_TURN_COPY.menu
@@ -203,6 +211,9 @@ const NAV_SECTIONS: Array<{ key: 'work' | 'set-up' | 'account'; label: string; i
       { key: 'quotes', href: '/app/quotes', label: M.quotes, icon: QuotesIcon },
       // The Unfinished tab of the quotes list
       { key: 'unfinished', href: '/app/quotes?filter=unfinished', label: M.unfinished, icon: UnfinishedIcon },
+      // The two optional items: each is shown only to a business it is open for
+      { key: 'calendar', href: '/app/calendar', label: M.calendar, icon: CalendarIcon, optional: 'calendar' },
+      { key: 'assistant', href: '/app/assistant', label: M.assistant, icon: AssistantIcon, optional: 'assistant' },
       { key: 'analytics', href: '/app/analytics', label: M.analytics, icon: AnalyticsIcon },
     ],
   },
@@ -222,16 +233,9 @@ const NAV_SECTIONS: Array<{ key: 'work' | 'set-up' | 'account'; label: string; i
   },
 ]
 
-/**
- * T-213: the Calendar item. It is not in the list above: it is shown only to a business the
- * calendar is open for (CALENDAR_OPEN), in Work, after the quotes and before Analytics.
- */
-const CALENDAR_ENTRY: NavEntry = { href: '/app/calendar', key: 'calendar', label: M.calendar, icon: CalendarIcon }
-
-function itemsOf(section: (typeof NAV_SECTIONS)[number], calendar: boolean): NavEntry[] {
-  if (!calendar || section.key !== 'work') return section.items
-  const at = section.items.findIndex((item) => item.key === 'analytics')
-  return at === -1 ? [...section.items, CALENDAR_ENTRY] : [...section.items.slice(0, at), CALENDAR_ENTRY, ...section.items.slice(at)]
+/** The items of a section that this business has: every fixed one, and the optional ones that are open for it */
+function itemsOf(section: (typeof NAV_SECTIONS)[number], has: Record<OptionalItem, boolean>): NavEntry[] {
+  return section.items.filter((item) => !item.optional || has[item.optional])
 }
 
 /** Which item the current address belongs to */
@@ -243,7 +247,7 @@ function isActiveItem(key: NavKey, href: string, pathname: string, filter: strin
   return pathname === href || pathname.startsWith(`${href}/`)
 }
 
-function NavWithFilter(props: { pathname: string; badge: number; calendar: boolean; onNavigate: () => void }) {
+function NavWithFilter(props: { pathname: string; badge: number; optional: Record<OptionalItem, boolean>; onNavigate: () => void }) {
   const filter = useSearchParams().get('filter')
   return <NavSections {...props} filter={filter} />
 }
@@ -252,13 +256,13 @@ function NavSections({
   pathname,
   filter,
   badge,
-  calendar,
+  optional,
   onNavigate,
 }: {
   pathname: string
   filter: string | null
   badge: number
-  calendar: boolean
+  optional: Record<OptionalItem, boolean>
   onNavigate: () => void
 }) {
   return (
@@ -267,7 +271,7 @@ function NavSections({
         <div key={section.key} data-testid="nav-section" data-section={section.key}>
           <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-text-muted">{section.label}</p>
           <div className="space-y-0.5">
-            {itemsOf(section, calendar).map((item) => (
+            {itemsOf(section, optional).map((item) => (
               <NavItem
                 key={item.key}
                 item={item}
@@ -336,6 +340,14 @@ function ShareIcon({ className }: { className?: string }) {
   return (
     <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13.19 8.688a4.5 4.5 0 011.242 7.244l-4.5 4.5a4.5 4.5 0 01-6.364-6.364l1.757-1.757m13.35-.622l1.757-1.757a4.5 4.5 0 00-6.364-6.364l-4.5 4.5a4.5 4.5 0 001.242 7.244" />
+    </svg>
+  )
+}
+
+function AssistantIcon({ className }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 18.75a6 6 0 006-6v-1.5m-6 7.5a6 6 0 01-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 01-3-3V4.5a3 3 0 116 0v8.25a3 3 0 01-3 3z" />
     </svg>
   )
 }

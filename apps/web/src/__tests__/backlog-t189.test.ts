@@ -264,8 +264,9 @@ describe('T-189 item 4: data processing in the Terms', () => {
     expect(section.length).toBeGreaterThan(500)
     const titles = [...terms.matchAll(/title: '(\d+)\. /g)].map((m) => Number(m[1]))
     expect(titles).toEqual(titles.map((_, i) => i + 1))
-    expect(titles).toHaveLength(13)
-    expect(terms).toContain('Last updated: 19 November 2026')
+    // T-214: fourteen, with "12. The AI assistant on calls"
+    expect(titles).toHaveLength(14)
+    expect(terms).toContain('Last updated: 28 November 2026')
   })
 
   it('it says each thing the ticket asked for, in plain words', () => {
@@ -447,7 +448,7 @@ describe('T-189 item 6: where a new business came from', () => {
     expect(privacy).toMatch(/When a business signs up we also keep how it found us: the site it came from, any campaign tags on the link it followed, and the first page of ours it opened\./)
     expect(privacy).toMatch(/This is not a cookie, holds nothing that identifies you, and reaches us only if you sign up\./)
     // T-198 added what is sent to Help and to the help assistant
-    expect(privacy).toContain('Last updated: 21 November 2026')
+    expect(privacy).toContain('Last updated: 28 November 2026')
   })
 })
 

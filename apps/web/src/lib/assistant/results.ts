@@ -6,8 +6,9 @@
  *
  * Pure. No browser API here.
  */
+import type { CallCard } from './tools'
 import { findConfidenceLanguage, type LiveMinutePrice, type LiveModelPrice, type ModelPrice } from '@qolumns/shared'
-import { ENGINE_NAMES, type Engine } from './config'
+import { ASSISTANT_NAME, ENGINE_NAMES, type Engine } from './config'
 import { callCost, median, minuteCost, usdText, worst, type CallTokens, type MinuteUsage } from './cost'
 import type { GuardStatus } from './guard'
 import type { EndReason, RefereeLabel } from './guard-config'
@@ -120,6 +121,12 @@ export interface CallResults {
   corrected: Array<{ at: number; field: string; value: string }>
   /** What went wrong, in the order it happened */
   problems: string[]
+  /** T-214: what the call screen shows as she works (an estimate, the free times, a confirmation), newest last */
+  cards?: Array<{ at: number; card: CallCard }>
+  /** T-214: the caller has muted their microphone */
+  muted?: boolean
+  /** T-214: she is speaking now (the call screen's indicator) */
+  speaking?: boolean
 }
 
 /** What she said from one moment of the call to another */
@@ -364,7 +371,7 @@ export function resultsText(r: CallResults, prices: CallPrices): string {
   }
 
   out.push('', 'TRANSCRIPT')
-  for (const e of r.transcript) out.push(`  ${clock(e.at)} ${e.who === 'her' ? 'Oumn' : 'Caller'}: ${e.text.trim()}`)
+  for (const e of r.transcript) out.push(`  ${clock(e.at)} ${e.who === 'her' ? ASSISTANT_NAME : 'Caller'}: ${e.text.trim()}`)
   out.push('', '3. HOW SHE SOUNDS: for the listener to write (Mac Chrome, iPhone Safari, a British listener).')
   return out.join('\n')
 }

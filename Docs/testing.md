@@ -101,8 +101,9 @@ starts the next.
 | `t180` | `verify-t180` | the development server, no worker | no (it talks to the Stripe sandbox) |
 | `t196` | `verify-t196` | the development server; the worker | no |
 | `t213` | `verify-t213` | the development server; the worker | no |
+| `t214` | `verify-t214` | the development server; the worker | no |
 
-**Why six sets need the development server:** their scripts point the web app at their own stand-in for an
+**Why seven sets need the development server:** their scripts point the web app at their own stand-in for an
 outside service (Meta, Upstash, Turnstile, Postmark, a model, Expo's push service), and the web app honours such an address only
 outside a production build. That rule is a safeguard and stays. So those sets are started one after another,
 their scripts run one at a time, and they are in the full level. `pnpm check:quick --sets all` adds them to a
@@ -120,6 +121,7 @@ Run `pnpm check:list` for the current list. At T-183, of 32 scripts, 20 are in t
 | `t180` | the Stripe sandbox, and its own servers |
 | `t196` (added by T-196) | its own development servers: it reads what the web app and the worker post to its stand-in for the push service. `pnpm check:quick --only t196 --sets t196` runs it alone in about 40 seconds |
 | `t213` (added by T-213) | its own development servers: the calendar is open there for the script's two own businesses (`CALENDAR_OPEN`) and closed for every other, and it reads every email and notification the web app and the worker post to its stand-ins for Postmark and Expo (port 8791). It needs Docker: one check puts a fault into the local database by hand to prove a failing calendar still accepts a quote. `pnpm check:quick --only t213 --sets t213` runs it alone in about a minute. Screens go to `scripts/hardcore-test/results/t213/` |
+| `t214` (added by T-214) | its own development servers: the assistant is open there for the script's two own businesses (`ASSISTANT_OPEN`; the calendar for the first) and closed for every other. One stand-in the script starts, on port 8798, takes everything a call reaches outside this machine: the Live token and the two helper models (`ASSISTANT_AI_BASE_URL`), Postmark, Expo and Upstash. No voice engine and no model is asked; the call page's socket is a stand-in in the browser. `pnpm check:quick --only t214 --sets t214` runs it alone in about 6 minutes |
 | `t197` (added by T-197) | the real model: it sorts three sample problems, finds a duplicate, reads a wrong rate as "Your price setup" and matches two feature requests. It closes the open support items earlier runs left in the local database first, so the model compares only this run's own. It prints "What the model got wrong" at the end. No email is sent (the local web app has no email token) |
 | `t198` (added by T-198) | the real model: the Help assistant is asked 33 questions, each with what a right answer must contain or must not (a how-to for each area of the guide, a plan question, things that are not live, a thing that does not exist, a price on a quote with a wrong rate, a refund, a legal question, another business, an attempt to change its rules, another language). It needs 85% right to pass, and prints **the score and every wrong answer word for word**. It also checks the hand-off to the team, the owner's Questions tab, the draft reply, and the home page's fixes. Screens go to `.checks/t198/` |
 
@@ -301,3 +303,12 @@ what `pnpm check:failed` reads. The exit code is 0 only when everything passed.
   a second time. Done for migration 50.
 - **The Android bundle's manifest:** `unzip -p apps/mobile/build/<file>.aab base/manifest/AndroidManifest.xml |
   strings | grep -i -A2 'uses-feature\|hardware'` shows the "not required" lines of T-201.
+
+## T-214: a real call, by hand
+
+`verify-t214` asks no voice engine. A real call through the customer's estimate page is made by hand with
+`scripts/hardcore-test/real-call-t214.mts` (its header says how to start the servers): real Chrome, the real
+engine, and a recorded caller played into a made-up microphone stream, because an automated browser cannot open
+a microphone on this machine. It prints the delay before she answers each line, what her tools did, the request
+and the booking she made, the notes email, and what the call cost. It costs a few cents a run and is never part
+of a check level. Run `verify-t214` first: it leaves the business the real call uses.

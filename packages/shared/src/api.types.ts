@@ -267,6 +267,12 @@ export interface QuoteViewResponse {
    * and the page is then exactly what it was before the calendar.
    */
   calendar?: CustomerCalendarView
+  /**
+   * T-214: the assistant, only for a business she is open for AND switched on. `available` false
+   * means a call cannot start now (the business has no minutes left): the page offers "Request a
+   * call-back" in place of her button. Absent otherwise, and the page is then exactly what it was.
+   */
+  assistant?: { available: boolean; engine: 'gemini' | 'openai' }
 }
 
 /** T-213: an arrival window, as ISO instants (UTC). `busyUntil` is when the job's time ends. */
@@ -441,6 +447,8 @@ export interface QuoteListItem {
   openQuestions?: number
   /** T-213: the day this quote is booked for, short ("3 Dec"); only for a business the calendar is open for */
   bookedDay?: string
+  /** T-214: the request was made on a call with the assistant (its source is "call") */
+  fromCall?: boolean
 }
 
 export interface QuotesListResponse {

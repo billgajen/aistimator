@@ -1,9 +1,9 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { checkRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
-import { notThere, voiceTestAdmin } from '@/lib/voice/access'
-import { clearGuard, deviceIdOf, guardStatus, ipHashOf } from '@/lib/voice/guard'
-import { guardStore } from '@/lib/voice/guard-store'
-import { sessionSecret } from '@/lib/voice/session'
+import { notThere, voiceTestAdmin } from '@/lib/assistant/access'
+import { clearGuard, deviceIdOf, guardStatus, ipHashOf } from '@/lib/assistant/guard'
+import { guardStore } from '@/lib/assistant/guard-store'
+import { sessionSecret } from '@/lib/assistant/session'
 
 export const dynamic = 'force-dynamic'
 

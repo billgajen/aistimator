@@ -13,27 +13,29 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { CUSTOMER_BANNED_WORDS, comparisonReasoning, getModelPrice, getRegion, resolveModelRoute } from '@qolumns/shared'
 import registry from '../../../../packages/shared/src/ai-models.json'
-import { THINGS_TO_TRY } from '@/lib/voice/config'
-import { NO_MINUTES } from '@/lib/voice/cost'
-import { guardStatus, strikeOnce, type GuardStore } from '@/lib/voice/guard'
-import { VOICE_GUARD } from '@/lib/voice/guard-config'
-import { areaRule, buildBackendInstruction, buildInstruction, buildVoiceInstruction, type CallSetup } from '@/lib/voice/instructions'
-import { moneyWords } from '@/lib/voice/money-words'
-import { BACKEND_MAX_OUTPUT_TOKENS, BROWSER_MAY_SEND, liveSessionRequest } from '@/lib/voice/openai-live'
-import { ALREADY_STEERED, ALREADY_WARNED, CLOSING_NOTE, CLOSING_SAY, NO_REFEREE_STATE, STEER_NOTE, WARN_NOTE, isFinalGoodbye, readRefereeAnswer, refereePrompt, refereeStep, type RefereeState } from '@/lib/voice/referee'
-import { askReferee } from '@/lib/voice/referee-model'
-import { newTicket, readTicket, signTicket } from '@/lib/voice/referee-ticket'
-import { endingSeconds, forTheTeam, moneySaid, notOffered, priceChecks, repeatedSentences, resultsText, validAmounts, type CallResults } from '@/lib/voice/results'
-import { TOOL_NAMES, functionTools, typicalPrices } from '@/lib/voice/tools'
+import { THINGS_TO_TRY } from '@/lib/assistant/config'
+import { NO_MINUTES } from '@/lib/assistant/cost'
+import { guardStatus, strikeOnce, type GuardStore } from '@/lib/assistant/guard'
+import { VOICE_GUARD } from '@/lib/assistant/guard-config'
+import { areaRule, buildBackendInstruction, buildInstruction, buildVoiceInstruction, type CallSetup } from '@/lib/assistant/instructions'
+import { moneyWords } from '@/lib/assistant/money-words'
+import { BACKEND_MAX_OUTPUT_TOKENS, BROWSER_MAY_SEND, liveSessionRequest } from '@/lib/assistant/openai-live'
+import { ALREADY_STEERED, ALREADY_WARNED, CLOSING_NOTE, CLOSING_SAY, NO_REFEREE_STATE, STEER_NOTE, WARN_NOTE, isFinalGoodbye, readRefereeAnswer, refereePrompt, refereeStep, type RefereeState } from '@/lib/assistant/referee'
+import { askReferee } from '@/lib/assistant/referee-model'
+import { newTicket, readTicket, signTicket } from '@/lib/assistant/referee-ticket'
+import { endingSeconds, forTheTeam, moneySaid, notOffered, priceChecks, repeatedSentences, resultsText, validAmounts, type CallResults } from '@/lib/assistant/results'
+import { TOOL_NAMES, functionTools, typicalPrices } from '@/lib/assistant/tools'
 import { business, priced } from './voice-fixture'
-import type { RefereeLabel } from '@/lib/voice/guard-config'
+import type { RefereeLabel } from '@/lib/assistant/guard-config'
 
 const ROOT = join(__dirname, '../../../..')
 const read = (path: string) => readFileSync(join(ROOT, path), 'utf8')
-const VOICE_DIR = 'apps/web/src/lib/voice'
+const VOICE_DIR = 'apps/web/src/lib/assistant'
 const VOICE_FILES = readdirSync(join(ROOT, VOICE_DIR)).map((f) => `${VOICE_DIR}/${f}`)
 const SESSION_ROUTE = 'apps/web/src/app/api/admin/voice-test/session/route.ts'
 const REFEREE_ROUTE = 'apps/web/src/app/api/admin/voice-test/referee/route.ts'
+/** T-214: the one module every call is opened by (the test page's route and a customer's both call it) */
+const START = `${VOICE_DIR}/start.ts`
 const PAGE = 'apps/web/src/app/admin/voice-test/page.tsx'
 const COMPONENT = 'apps/web/src/components/voice-test/VoiceTest.tsx'
 const CLIENT = `${VOICE_DIR}/call-client.ts`
@@ -165,7 +167,8 @@ describe('T-212 A1: a referee that fails leaves the call running', () => {
     expect(prompt).toContain('When you are unsure between off_topic and anything else, do not answer off_topic.')
     // a caller who says goodbye and then talks on about something else has still said goodbye
     expect(prompt).toContain('It is still goodbye when they then carry on talking about something that is not the business.')
-    expect(prompt).toContain('If any part of the turn is abusive, the turn is abusive.')
+    // T-214: abuse is only swearing or insults AIMED at someone, threats, sexual or hateful talk; anger is not abuse
+    expect(prompt).toContain('abusive: ONLY swearing or insults aimed at the assistant or at a person, threats, sexual talk or hateful talk. If any part of the turn is that, the turn is abusive. Being angry, rude, sarcastic or unhappy is not abusive.')
     const model = code(`${VOICE_DIR}/referee-model.ts`)
     expect(model).not.toMatch(/tools|functionDeclarations|inlineData|audio/)
     // only earlier turns it is allowed, cut to the last few
@@ -259,7 +262,7 @@ describe('T-212 A3: the page ends the call, in this order', () => {
     for (const reason of ['finished', 'off_topic', 'silent'] as const) expect(CLOSING_NOTE[reason], reason).toMatch(/goodbye/)
     for (const note of Object.values(CLOSING_NOTE)) expect(note).toMatch(/Nothing else\.$/)
     expect(CLOSING_SAY.abusive).toBe('I am ending the call now.')
-    expect(WARN_NOTE).toContain('one calm warning')
+    expect(WARN_NOTE).toContain('one gentle warning')
     expect(STEER_NOTE).toContain('what we can help with')
     // she warns and steers by herself; the page asks only when her own words were not it, so the caller does not hear it twice
     expect(ALREADY_WARNED.test("That kind of language isn't acceptable, and I'll have to end the call if it continues.")).toBe(true)
@@ -330,9 +333,10 @@ describe('T-212 C: how she talks', () => {
       expect(told).not.toMatch(/Dana|Reyes|greet .* by first name/i)
     }
     // the name from the form does not reach her instructions at all: there is nowhere to put it
-    const route = code(SESSION_ROUTE)
-    expect(route).toContain('const setup = { hasEmail: !!contact.clean.email, hasPhone: !!contact.clean.phone, basedIn, generalAdvice, typical: typical.given, noTypical: typical.missing }')
-    expect(route).not.toMatch(/callerName|firstName/)
+    // (T-214: the setup is made in the one module every call is opened by)
+    const route = code(START)
+    expect(route).toContain('const setup: CallSetup = { ...input.setup, hasEmail: !!contact.email, hasPhone: !!contact.phone, typical: typical.given, noTypical: typical.missing }')
+    for (const file of [START, SESSION_ROUTE, 'apps/web/src/app/api/public/assistant/start/route.ts', `${VOICE_DIR}/context.ts`]) expect(code(file), file).not.toMatch(/callerName|firstName/)
     expect(code(`${VOICE_DIR}/instructions.ts`)).not.toMatch(/callerName|firstNameOf/)
     // …and update_contact still corrects the stored one
     expect(text).toContain('or says their name is something else: take the right one, call update_contact')
@@ -420,7 +424,9 @@ describe('T-212 C: how she talks', () => {
       for (const word of CUSTOMER_BANNED_WORDS) expect(rest.toLowerCase(), word).not.toMatch(new RegExp(`(^|[^a-z])${word}([^a-z]|$)`))
       expect(told).not.toMatch(trades)
     }
-    for (const file of [...VOICE_FILES, SESSION_ROUTE, REFEREE_ROUTE, PAGE, COMPONENT]) expect(code(file), file).not.toMatch(trades)
+    // (in code, a bare `window` is the calendar's word for a free time, or the browser's: the files are held to every other word)
+    const inCode = new RegExp(trades.source.replace('|window|', '|'), 'i')
+    for (const file of [...VOICE_FILES, SESSION_ROUTE, REFEREE_ROUTE, PAGE, COMPONENT, 'apps/web/src/components/assistant/AssistantCall.tsx', 'apps/web/src/components/assistant/AssistantPanel.tsx']) expect(code(file), file).not.toMatch(inCode)
     // only the business's own words differ between two businesses
     const other = buildInstruction(business({ name: 'Marlow & Sons', services: [], terms: null }), setup())
     expect(other.split('WHAT YOU KNOW ABOUT')[0]!.split('Marlow & Sons').join('NAME')).toBe(buildInstruction(business({ services: [], terms: null }), setup()).split('WHAT YOU KNOW ABOUT')[0]!.split('Harlow Works').join('NAME'))
@@ -471,9 +477,10 @@ describe('T-212 B2: typical prices are worked out as the call opens, and are the
   })
 
   it('it needs no tool, and it writes nothing: its one way out is the price it is handed', () => {
-    expect(TOOL_NAMES).toEqual(['get_estimate', 'get_free_times', 'book_time', 'send_estimate', 'update_contact', 'request_person', 'end_call'])
-    const route = code(SESSION_ROUTE)
-    expect(route).toContain('const typical = await typicalPrices(business, { price: previewPriceNow })')
+    expect(TOOL_NAMES).toEqual(['get_estimate', 'get_free_times', 'book_time', 'send_estimate', 'update_contact', 'request_person', 'note_for_team', 'end_call'])
+    const route = code(START)
+    // T-214: none are worked out for a business that gives no prices on a call
+    expect(route).toContain("const typical = input.setup.prices === 'off' ? { given: [], missing: [] } : await typicalPrices(business, { price: previewPriceNow })")
     expect(route).toContain('typical: typical.given,')
     const tools = code(`${VOICE_DIR}/tools.ts`)
     expect(tools).not.toMatch(/\.(insert|update|upsert|delete|rpc)\(|createAdminClient|fetch\(/)
@@ -572,7 +579,7 @@ describe('T-212 B: the second engine is told when to hand work to its backend', 
     expect(request.session.instructions).toBe(voice)
     expect(request.session.delegation).toMatchObject({ type: 'responses', acknowledgement_delay_ms: 0, responses: { model: 'b', instructions: backend, tool_choice: 'auto', parallel_tool_calls: true, max_output_tokens: BACKEND_MAX_OUTPUT_TOKENS, reasoning: { effort: 'low' } } })
     expect(liveSessionRequest({ model: 'v', backendModel: 'b', backendReasoning: null, voice: 'a', voiceInstruction: 'x', backendInstruction: 'y', tools: [], sdp: 's' }).session.delegation.responses).not.toHaveProperty('reasoning')
-    const route = code(SESSION_ROUTE)
+    const route = code(START)
     expect(route).toContain("const instruction = engine === 'gemini' ? buildInstruction(business, setup) : buildVoiceInstruction(business, setup)")
     expect(route).toContain("const backendReasoning = comparisonReasoning('voice_call_openai_backend', process.env)")
     expect(route).toContain('backendInstruction: buildBackendInstruction(business, setup)')

@@ -13,6 +13,8 @@ import { businessReplyTo } from '@/lib/business-email'
 import { checkWhatsAppTokens } from '@/lib/whatsapp-renewal'
 import { dueReminders } from '@/lib/quote-reminders'
 import { sendBookingReminders } from '@/lib/calendar/reminders'
+import { abandonedCalls, emptyOldCalls, endCall } from '@/lib/assistant/calls'
+import { afterCall } from '@/lib/assistant/notify'
 
 /**
  * GET /api/cron/lifecycle — Vercel Cron (daily, see vercel.json)
@@ -31,6 +33,8 @@ import { sendBookingReminders } from '@/lib/calendar/reminders'
  *    24 hours.
  * 4. T-175: WhatsApp connections close to running out are renewed with Meta,
  *    or the business is emailed to reconnect (lib/whatsapp-renewal.ts).
+ * 6. T-214: the assistant's calls: one that stopped without a goodbye is ended
+ *    and its notes sent; transcripts and notes older than 90 days are emptied.
  * 5. T-213: one reminder to the customer for a booking that starts within the
  *    next 36 hours, for a business the calendar is open for with reminders on
  *    (lib/calendar/reminders.ts). Never twice.
@@ -213,8 +217,30 @@ export async function GET(request: Request) {
     console.log(`[Lifecycle] Booking reminders: sent=${bookingReminders.sent} failed=${bookingReminders.failed}`)
   }
 
+  // ---- 6. T-214: the assistant's calls ---------------------------------------
+  // Only where the assistant is open at all (ASSISTANT_OPEN): unset, nothing is asked and the answer
+  // below is exactly what it was. A call whose page was closed without a goodbye is ended at its last
+  // sign of life and finished (notes, email); transcripts and notes older than 90 days are emptied.
+  let assistant: { ended: number; emptied: number } | null = null
+  if (process.env.ASSISTANT_OPEN) {
+    assistant = { ended: 0, emptied: 0 }
+    try {
+      for (const stale of await abandonedCalls(supabase)) {
+        const ended = await endCall(supabase, stale.tenant_id, stale.id, { reason: 'left', at: new Date(stale.last_seen_at) })
+        if (ended) {
+          assistant.ended++
+          await afterCall(supabase, ended)
+        }
+      }
+      assistant.emptied = await emptyOldCalls(supabase)
+    } catch (assistantError) {
+      console.error('[Lifecycle] Assistant pass failed:', assistantError instanceof Error ? assistantError.name : 'unknown error')
+    }
+    console.log(`[Lifecycle] Assistant: ended=${assistant.ended} emptied=${assistant.emptied}`)
+  }
+
   console.log(
     `[Lifecycle] Done: expired=${expiredCount} remindersSent=${remindersSent} remindersFailed=${remindersFailed} demoDeleted=${demo.quotes} whatsappRenewed=${whatsapp.renewed} whatsappWarned=${whatsapp.warned}`
   )
-  return NextResponse.json({ expired: expiredCount, remindersSent, remindersFailed, demoDeleted: demo, whatsapp, ...(bookingReminders && { bookingReminders }) })
+  return NextResponse.json({ expired: expiredCount, remindersSent, remindersFailed, demoDeleted: demo, whatsapp, ...(bookingReminders && { bookingReminders }), ...(assistant && { assistant }) })
 }

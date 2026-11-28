@@ -22,7 +22,8 @@
  *   come back as another language.
  * This model takes no thinking setting (Google's docs say to leave it out), so none is sent.
  */
-import { LIVE_TOKEN_URL, TOKEN_LIFE_SECONDS, TOKEN_START_SECONDS } from './config'
+import { liveTokenUrl } from './ai-endpoint'
+import { TOKEN_LIFE_SECONDS, TOKEN_START_SECONDS } from './config'
 
 /** Every number of the Live API session that this ticket chose */
 export const LIVE_TUNING = {
@@ -63,7 +64,8 @@ export function lockedSetup(setup: LiveSetup) {
     model: `models/${setup.model}`,
     generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: setup.voice } } } },
     systemInstruction: { parts: [{ text: setup.instruction }] },
-    tools: [{ functionDeclarations: setup.tools }],
+    // (a session with no tools at all, the voice preview, is sent none)
+    ...(setup.tools.length > 0 && { tools: [{ functionDeclarations: setup.tools }] }),
     realtimeInputConfig: { automaticActivityDetection: { silenceDurationMs: LIVE_TUNING.silenceDurationMs, prefixPaddingMs: LIVE_TUNING.prefixPaddingMs } },
     contextWindowCompression: slidingWindow(setup),
     // Both sides of the call as text, for the page's transcript and its price check
@@ -83,7 +85,7 @@ export type MintResult = { ok: true; token: string } | { ok: false; status: numb
 /** Ask Google for the token. The key goes in a header to Google and nowhere else. */
 export async function mintLiveToken(apiKey: string, setup: LiveSetup, { now = new Date(), fetchImpl = fetch }: { now?: Date; fetchImpl?: typeof fetch } = {}): Promise<MintResult> {
   try {
-    const response = await fetchImpl(LIVE_TOKEN_URL, { method: 'POST', headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' }, body: JSON.stringify(tokenRequest(setup, now)), signal: AbortSignal.timeout(15_000) })
+    const response = await fetchImpl(liveTokenUrl(), { method: 'POST', headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' }, body: JSON.stringify(tokenRequest(setup, now)), signal: AbortSignal.timeout(15_000) })
     const json = (await response.json().catch(() => null)) as { name?: unknown } | null
     if (!response.ok || typeof json?.name !== 'string' || !json.name) return { ok: false, status: response.status }
     return { ok: true, token: json.name }

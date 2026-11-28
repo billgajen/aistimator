@@ -6,6 +6,7 @@ import { COMING_SOON, PLUS_TAX, planLines } from '@/lib/marketing/plan-claims'
 import type { BillingResponse, PlanInfo } from '@qolumns/shared'
 import { pendingChangeLine, type PendingPlanChange } from '@/lib/billing-pending'
 import { planEndedNote } from '@/lib/plan-ended'
+import { AssistantMinutes } from '@/components/assistant/AssistantMinutes'
 
 export default function BillingPage() {
   return (
@@ -370,6 +371,9 @@ function BillingPageContent() {
             {currentPlan && !testAccount && <p className="mt-1 text-xs text-text-muted">Before tax. Tax is added by Stripe, who sells the plan.</p>}
           </div>
         </div>
+
+        {/* T-214: the assistant's minutes (nothing for a business she is not open for) */}
+        <AssistantMinutes />
       </div>
 
       {/* Available plans */}

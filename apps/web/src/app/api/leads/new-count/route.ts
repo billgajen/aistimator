@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { currentTenant } from '@/lib/current-tenant'
 import { countUnfinished } from '@/lib/unfinished-leads'
 import { calendarOpen } from '@/lib/calendar-open'
+import { assistantOpen } from '@/lib/assistant-open'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,5 +20,6 @@ export async function GET() {
     return NextResponse.json({ error: { code: 'DB_ERROR', message: 'Failed to load' } }, { status: 500 })
   }
   // T-213: the menu's Calendar item, only for a business the calendar is open for (the key is absent otherwise)
-  return NextResponse.json({ count, ...(calendarOpen(auth.tenantId) && { calendar: true }) })
+  // T-214: and the Assistant item, only for a business the assistant is open for
+  return NextResponse.json({ count, ...(calendarOpen(auth.tenantId) && { calendar: true }), ...(assistantOpen(auth.tenantId) && { assistant: true }) })
 }

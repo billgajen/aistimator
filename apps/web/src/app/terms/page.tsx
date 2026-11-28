@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { SiteNav } from '@/components/marketing/SiteNav'
 import { SiteFooter } from '@/components/marketing/SiteFooter'
-import { GOVERNING_LAW, OPERATOR, PRODUCT_NAME, SUPPORT_EMAIL, operatorStatement } from '@qolumns/shared'
+import { ASSISTANT, ASSISTANT_NAME, GOVERNING_LAW, OPERATOR, PRODUCT_NAME, SUPPORT_EMAIL, operatorStatement } from '@qolumns/shared'
 import { SUB_PROCESSORS, subProcessorLine } from '@/lib/legal/sub-processors'
 
 export const metadata: Metadata = {
@@ -112,12 +112,17 @@ const SECTIONS: Section[] = [
     body: `If you connect a WhatsApp number to ${PRODUCT_NAME}, it must be a number your business owns and has the right to use. You must follow the WhatsApp Business Messaging Policy and the WhatsApp Commerce Policy, and you are responsible for the messages sent from your number, including those the assistant sends on your behalf. Meta charges you directly for WhatsApp. ${PRODUCT_NAME} may pause the assistant on your number if Meta restricts or suspends it, if your plan no longer includes WhatsApp, or if your subscription is not active; your connection is kept, and you can remove it at any time with Disconnect.`,
   },
   {
+    // T-214. (For the owner's lawyer list: OWNER-TODO, T-214.)
+    title: '12. The AI assistant on calls',
+    body: `If you switch on the AI assistant (${ASSISTANT_NAME}), she speaks to your customers on your behalf, by voice, on the web. She gives prices only from your price list, and what she says about your work comes from your settings and your own answers: you are responsible for keeping them right. Calls are transcribed, not recorded: transcripts and notes are kept for you for ${ASSISTANT.keepDays} days and then deleted. Your customers are told before a call that she is an AI assistant and that the call is transcribed; any other notice or consent the law requires where you and your customers are is yours to give or get. Your plan includes a number of minutes; when they are used, your customers are offered a call back in her place. She is not for emergencies.`,
+  },
+  {
     // T-177
-    title: '12. Governing law',
+    title: '13. Governing law',
     body: `These terms are governed by ${GOVERNING_LAW}.`,
   },
   {
-    title: '13. Contact',
+    title: '14. Contact',
     body: `Questions about these terms: email ${SUPPORT_EMAIL}, or contact us through your dashboard.`,
   },
 ]
@@ -130,7 +135,7 @@ export default function TermsPage() {
         <h1 className="font-display text-4xl font-extrabold tracking-tight text-text-primary">
           Terms of Service
         </h1>
-        <p className="mt-3 text-sm text-text-muted">Last updated: 19 November 2026</p>
+        <p className="mt-3 text-sm text-text-muted">Last updated: 28 November 2026</p>
         {/* T-177: who runs the product. The company number comes from NEXT_PUBLIC_COMPANY_NUMBER. */}
         <p className="mt-3 leading-relaxed text-text-secondary" data-testid="operator">
           {operatorStatement(process.env.NEXT_PUBLIC_COMPANY_NUMBER)}

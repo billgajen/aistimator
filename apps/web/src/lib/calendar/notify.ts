@@ -30,6 +30,7 @@ type Db = SupabaseClient<any, any, any>
 type Slot = Pick<BookingRow, 'window_start' | 'window_end'>
 
 export interface BookingFacts {
+  /** Empty for a booking with no quote (a visit or a call back booked by the assistant, T-214) */
   quoteId: string
   tenantId: string
   businessName: string
@@ -76,6 +77,29 @@ export async function bookingFacts(db: Db, tenantId: string, quoteId: string): P
     address: row.acceptance_json?.address || null,
     phone: row.acceptance_json?.phone || row.customer_json?.phone || null,
     isDemo: row.is_demo === true || tenant?.is_demo === true,
+  }
+}
+
+/**
+ * T-214: what an email about a booking with NO quote needs to know (a visit or a call back the
+ * assistant booked): the business from its own row, the customer from the booking's contact fields.
+ */
+export async function bookingFactsWithoutQuote(db: Db, booking: BookingRow): Promise<BookingFacts | null> {
+  const { data } = await db.from('tenants').select('id, name, region, branding_json, is_demo').eq('id', booking.tenant_id).maybeSingle()
+  const tenant = data as { id: string; name?: string; region?: string | null; branding_json?: TenantBranding | null; is_demo?: boolean | null } | null
+  if (!tenant) return null
+  return {
+    quoteId: '',
+    tenantId: tenant.id,
+    businessName: tenant.name || 'the business',
+    branding: tenant.branding_json ?? null,
+    locale: getRegion(tenant.region).locale,
+    customerName: booking.contact_name || 'there',
+    customerEmail: booking.contact_email || null,
+    serviceName: booking.kind === 'call_back' ? 'A call back' : 'A visit',
+    address: booking.address || null,
+    phone: booking.contact_phone || null,
+    isDemo: tenant.is_demo === true,
   }
 }
 
@@ -148,8 +172,8 @@ export interface TellInput {
 export async function tellCustomer(db: Db, input: TellInput): Promise<boolean> {
   try {
     const { booking } = input
-    if (!booking.quote_id || !isPostmarkConfigured()) return false
-    const facts = input.facts ?? (await bookingFacts(db, booking.tenant_id, booking.quote_id))
+    if (!isPostmarkConfigured()) return false
+    const facts = input.facts ?? (booking.quote_id ? await bookingFacts(db, booking.tenant_id, booking.quote_id) : await bookingFactsWithoutQuote(db, booking))
     if (!facts || facts.isDemo || !facts.customerEmail) return false
     const time = emailTime(booking, input.timeZone, facts.locale, booking.time_needed)
     const stillChangeable = Date.parse(booking.window_start) - Date.now() > input.cutoffHours * 3_600_000
@@ -165,7 +189,7 @@ export async function tellCustomer(db: Db, input: TellInput): Promise<boolean> {
       address: facts.address,
       by: input.by,
       changeNote: stillChangeable ? changeNote(input.cutoffHours) : null,
-      quoteViewUrl: await quoteLink(db, booking.quote_id, input.token),
+      quoteViewUrl: booking.quote_id ? await quoteLink(db, booking.quote_id, input.token) : null,
       primaryColor: facts.branding?.primaryColor,
       brand: await customerEmailBrand(db, facts.tenantId, facts.branding),
       invite: input.kind !== 'reminder',

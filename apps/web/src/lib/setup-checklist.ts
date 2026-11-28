@@ -32,6 +32,11 @@ export interface ChecklistInput {
    * for; left out, there is no such step and the list is exactly what it was.
    */
   availabilitySaved?: boolean
+  /**
+   * T-214: has the owner made a test call to the assistant? Given only for a business the assistant
+   * is open for; left out, there is no such step.
+   */
+  assistantTried?: boolean
 }
 
 /**
@@ -43,7 +48,7 @@ export function quoteLinkShared(input: Pick<ChecklistInput, 'quoteLinkCopiedAt' 
 }
 
 export interface ChecklistStep {
-  id: 'service' | 'prices' | 'share' | 'availability' | 'first_request'
+  id: 'service' | 'prices' | 'share' | 'availability' | 'assistant' | 'first_request'
   label: string
   completed: boolean
   href: string
@@ -80,6 +85,8 @@ export function buildChecklist(input: ChecklistInput): { steps: ChecklistStep[];
     ...(input.availabilitySaved === undefined
       ? []
       : [{ id: 'availability' as const, label: 'Set your availability', completed: input.availabilitySaved, href: '/app/calendar/availability' }]),
+    // T-214: only for a business the assistant is open for; done after the owner's first test call
+    ...(input.assistantTried === undefined ? [] : [{ id: 'assistant' as const, label: 'Try your assistant', completed: input.assistantTried, href: '/app/assistant' }]),
     { id: 'first_request', label: 'First real request received', completed: input.hasRealRequest, href: '/app/quotes' },
   ]
   const done = steps.filter((s) => s.completed).length

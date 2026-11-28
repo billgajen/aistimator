@@ -259,6 +259,8 @@ export async function GET(request: Request) {
         total: pricing?.total || 0,
         currency: pricing?.currency || 'GBP',
         ...(booked[quote.id] && { bookedDay: booked[quote.id] }),
+        // T-214: a request made on a call with the assistant (absent for every other)
+        ...((requestSourceOf(quote) as { type?: unknown } | null | undefined)?.type === 'call' && { fromCall: true }),
       }
     })
 

@@ -74,6 +74,28 @@ Ship a compact SaaS that a business can:
   (T-215); showing bookings or "time needed" in the on-site app (its next build); booking a visit before a quote
   exists (the assistant, T-214; the table already stores it).
 
+### The call assistant in the real app (the owner's decisions, 28 Nov 2026; T-214, AD-105)
+- **The assistant is in v1, on every plan, as a web call only.** No phone line, no SMS, no WhatsApp call.
+- **Engine:** Gemini Live by default. OpenAI's stays as a second engine, chosen for the whole deployment through
+  the registry (`ai-models.json`, `AI_VOICE_ENGINE`), never per business.
+- **Her name is one shared constant** (`ASSISTANT_NAME` in `packages/shared/src/assistant.ts`; today "Oumn").
+  Every page, email, prompt and help entry reads it, so changing it is a one-line edit.
+- **Minutes:** Starter 30 a month, Pro 120 a month, a business with no plan 10 in total. The owner's own test
+  calls from the portal have 20 minutes a month that do not count. A call is counted in steps of ten seconds,
+  rounded up. At 80% the business is emailed once; at 100% new callers are offered "Request a call-back", and a
+  call under way is never cut off. Wording only on the pricing page; nothing changes in Stripe.
+- **Transcripts are kept; audio is not.** Transcripts, notes and the caller's details are emptied after 90 days.
+- **What she does:** explains an estimate, gives prices only from the pricing engine, sends an estimate as a real
+  request through the normal pipeline (source "call", one quote, the service's approval setting), books a VISIT
+  or a CALL-BACK into the calendar (never the job, never Accept), takes a message, and alerts the business at
+  once when something is urgent. A complaint is never abuse.
+- **It is opened business by business** (`ASSISTANT_OPEN`) until the owner opens it to everyone, and each
+  business switches her on itself. Closed, every page, route and email is exactly as it was.
+- **No staging before launch:** migration 53 only adds.
+- Not in this scope: the button on the quote link and the website form, and public site copy about her (T-215;
+  the call component and the routes already take a call from them); the calls list and call notifications in
+  the on-site app (its next build); a phone number.
+
 ### Support (T-197, the owner's decision, 21 Nov 2026)
 - **One place for a business to get help**, in the dashboard: a Help item on every page that opens a panel to
   report a problem, report a problem with one estimate, suggest a feature, and see its own reports and requests

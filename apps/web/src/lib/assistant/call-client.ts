@@ -34,7 +34,8 @@ import { NO_MINUTES, NO_TOKENS, addUsage, type LiveUsage } from './cost'
 import type { GuardStatus } from './guard'
 import type { EndReason, RefereeLabel } from './guard-config'
 import { systemNote } from './instructions'
-import { ALREADY_STEERED, ALREADY_WARNED, CLOSING_NOTE, CLOSING_SAY, STEER_NOTE, STEER_SAY, WARN_NOTE, WARN_SAY, isFinalGoodbye, type RefereeAction } from './referee'
+import { ALREADY_STEERED, ALREADY_WARNED, CLOSING_NOTE, CLOSING_SAY, STEER_NOTE, STEER_SAY, WARN_NOTE, WARN_SAY, isFinalGoodbye, wholeSentences, type RefereeAction } from './referee'
+import type { CallCard } from './tools'
 import type { CallPrices, CallResults, Ending, ToolRecord } from './results'
 import type { CallContact } from './session'
 import type { EngineFigures } from './spoken'
@@ -117,6 +118,21 @@ interface HerCall {
   name: string
   args: unknown
 }
+
+/**
+ * T-214: where a call's page sends her tool calls and the referee's turns, and (a real call) its
+ * transcript as it goes and its end. The platform's test page has its own two routes and reports
+ * nothing: its calls are not recorded.
+ */
+export interface CallRoutes {
+  tool: string
+  referee: string
+  progress?: string
+}
+export const TEST_ROUTES: CallRoutes = { tool: '/api/admin/voice-test/tool', referee: '/api/admin/voice-test/referee' }
+export const CALL_ROUTES: CallRoutes = { tool: '/api/public/assistant/tool', referee: '/api/public/assistant/referee', progress: '/api/public/assistant/progress' }
+/** How often a real call sends its transcript so far (its sign of life) */
+const PROGRESS_EVERY_MS = 15_000
 
 /** How one engine carries a call. The call itself (below) is the same for both. */
 interface Transport {
@@ -217,15 +233,19 @@ export class VoiceCall {
   // the ending
   private closing: { lineStartedAt: number | null; afterTool: boolean } | null = null
 
+  private reportedAt = 0
+  private endReported = false
+
   constructor(
     private readonly engine: Engine,
     private readonly onChange: () => void,
-    browser: string
+    browser: string,
+    private readonly routes: CallRoutes = TEST_ROUTES
   ) {
     this.results = {
       business: '', engine, model: '', voice: '', browser, seconds: 0, status: 'starting', endedBecause: null, endReason: null, ending: null,
       transcript: [], turns: [], tools: [], referee: [], typical: [], delegations: 0, engineErrors: [], tokens: NO_TOKENS, contexts: [], minutes: NO_MINUTES, guard: null,
-      contact: { name: '', email: null, phone: null }, corrected: [], problems: [],
+      contact: { name: '', email: null, phone: null }, corrected: [], problems: [], cards: [], muted: false,
     }
   }
 
@@ -563,7 +583,19 @@ export class VoiceCall {
     const at = performance.now()
 
     // The caller's words go to the referee once they pause, or every few seconds if they do not
-    if (this.unjudged.trim() && (at - this.lastWordAt >= limits.refereeQuietMs || at - this.unjudgedSince >= limits.refereeEveryMs)) this.judge()
+    // T-214: it is shown WHOLE sentences. A pause is the caller's voice AND their words both quiet (a gap between two
+    // pieces of the transcript is not a pause); a caller who never pauses is read sentence by sentence as each ends.
+    if (this.unjudged.trim()) {
+      const paused = at - this.lastWordAt >= limits.refereeQuietMs && (this.lastVoiceAt === null || at - this.lastVoiceAt >= limits.refereeQuietMs)
+      if (paused) this.judge()
+      else if (at - this.unjudgedSince >= limits.refereeEveryMs) this.judge(at - this.unjudgedSince >= limits.refereeEveryMs * 2 ? 'all' : 'sentences')
+    }
+
+    // A real call sends its transcript so far every few seconds: its sign of life, and what is kept if the page is closed
+    if (this.routes.progress && this.session && at - this.reportedAt >= PROGRESS_EVERY_MS) {
+      this.reportedAt = at
+      void fetch(this.routes.progress, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ session: this.session, transcript: this.results.transcript }) }).catch(() => undefined)
+    }
 
     // Her memory of the call is trimmed as it goes on. What her tools answered is put back, quietly, once a minute.
     if (this.soFar && !this.herPlaying && this.waiting === 0 && at - this.remindedAt > REMIND_EVERY_MS) {
@@ -573,7 +605,9 @@ export class VoiceCall {
 
     // Silence is counted from the caller's last sound, or from the end of what she last said, whichever is later
     const since = Math.max(this.lastVoiceAt ?? this.startedAt, this.lastTurnAt, this.herPlaying ? at : this.herStoppedAt)
-    if (this.askedAt === null) {
+    if (this.results.muted) {
+      // muted on purpose: that is not silence
+    } else if (this.askedAt === null) {
       if (!this.herPlaying && this.waiting === 0 && at - since >= limits.silenceAskSeconds * 1000) {
         this.askedAt = at
         this.transport?.note('silent')
@@ -590,6 +624,7 @@ export class VoiceCall {
 
   /** Her voice started or stopped being heard */
   private herSound(playing: boolean) {
+    this.results.speaking = playing
     if (playing === this.herPlaying) return
     this.herPlaying = playing
     if (playing) {
@@ -674,9 +709,17 @@ export class VoiceCall {
   // ---------- the referee ----------
 
   /** Send the caller's latest words to the referee. It runs beside the call: nothing waits for it. */
-  private judge() {
-    const turn = this.unjudged.replace(/\s+/g, ' ').trim()
-    this.unjudged = ''
+  private judge(how: 'pause' | 'sentences' | 'all' = 'pause') {
+    let said = this.unjudged
+    if (how === 'sentences') {
+      // talking without a pause: only the sentences that have finished; the one being said waits for its end
+      const parts = wholeSentences(said)
+      if (!parts.ready) return
+      said = parts.ready
+      this.unjudged = parts.rest
+      this.unjudgedSince = performance.now()
+    } else this.unjudged = ''
+    const turn = said.replace(/\s+/g, ' ').trim()
     if (!turn || this.closing || this.over) return
     // What came before, for context: the last few lines of the call, without the words being judged
     const earlier = this.results.transcript.slice(-(this.start?.limits.refereeContextTurns ?? 4) - 1, -1).map((e) => ({ who: e.who, text: e.text.trim() }))
@@ -690,7 +733,7 @@ export class VoiceCall {
     let action: RefereeAction = { kind: 'none' }
     let usd: number | null = null
     try {
-      const response = await fetch('/api/admin/voice-test/referee', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket: this.ticket, turn, earlier }), signal: AbortSignal.timeout(allowed + 500) })
+      const response = await fetch(this.routes.referee, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket: this.ticket, turn, earlier }), signal: AbortSignal.timeout(allowed + 500) })
       const json = (await response.json().catch(() => null)) as { label?: RefereeLabel | null; action?: RefereeAction; ticket?: string; usd?: number | null; guard?: { blocked: boolean; blockedUntil: number | null; strikes: number; recorded: boolean } } | null
       if (response.ok && json) {
         // The ticket holds the call's counts: the next turn must carry the newest one
@@ -744,9 +787,9 @@ export class VoiceCall {
     let record: ToolRecord
     let end: EndReason | undefined
     try {
-      const response = await fetch('/api/admin/voice-test/tool', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: this.session, name: call.name, args }) })
+      const response = await fetch(this.routes.tool, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: this.session, name: call.name, args }) })
       const json = (await response.json().catch(() => null)) as {
-        ok?: boolean; response?: unknown; session?: string; wouldDo?: string; engine?: EngineFigures
+        ok?: boolean; response?: unknown; session?: string; wouldDo?: string; engine?: EngineFigures; card?: CallCard
         contact?: CallContact; end?: EndReason; guard?: { blocked: boolean; blockedUntil: number | null; strikes: number; recorded: boolean }; error?: { message?: string }
       } | null
       const took = Math.round(performance.now() - began)
@@ -755,6 +798,7 @@ export class VoiceCall {
         // The server hands back a newer session when the call's own state changed: the next tool call must carry it
         if (json.session) this.session = json.session
         if (json.session) this.remindedAt = performance.now()
+        if (json.card) this.results.cards = [...(this.results.cards ?? []), { at, card: json.card }]
         if (json.contact) {
           const field = String((args as { field?: unknown }).field ?? '')
           this.results.corrected.push({ at, field, value: String((json.contact as unknown as Record<string, string | null>)[field] ?? '') })
@@ -849,6 +893,60 @@ export class VoiceCall {
     this.finish(because, 'end_button')
   }
 
+  /** T-214: Mute. While muted nothing the caller says is sent, heard or counted; silence is not counted against them either. */
+  setMuted(muted: boolean) {
+    if (this.over || this.closing) return
+    this.results.muted = muted
+    this.micOpen = !muted
+    this.voiceNow = false
+    this.mic?.getAudioTracks().forEach((track) => {
+      track.enabled = !muted
+    })
+    // unmuting is a sound of life: the silence timers start again from here
+    this.lastVoiceAt = performance.now()
+    this.askedAt = null
+    this.onChange()
+  }
+
+  /**
+   * T-214: the caller tapped a free time on the screen. It is booked through her own tool route
+   * (the same as saying it), and she is told, so that she confirms it aloud in one line.
+   */
+  async pick(slot: string, kind: string): Promise<boolean> {
+    if (this.over || this.closing) return false
+    this.waiting += 1
+    let ok = false
+    try {
+      const response = await fetch(this.routes.tool, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: this.session, name: 'book_time', args: { slot, kind } }) })
+      const json = (await response.json().catch(() => null)) as { ok?: boolean; response?: { when?: string; error?: string }; session?: string; card?: CallCard } | null
+      if (json?.session) this.session = json.session
+      ok = json?.ok === true
+      if (json?.card) this.results.cards = [...(this.results.cards ?? []).filter((c) => c.card.type !== 'times'), { at: this.now(), card: json.card }]
+      this.results.tools.push({ at: this.now(), name: 'book_time', args: { slot, kind, tapped: true }, ok, response: json?.response, ms: 0 })
+      const when = json?.response?.when
+      if (ok && when) this.transport?.ask(`the caller tapped a time on their screen and it is booked: ${when}. Say that it is booked, with the time, in one line, and ask if there is anything else.`, `That's booked for ${when}. Is there anything else?`)
+      else this.transport?.ask('the caller tapped a time on their screen, and it has just been taken. Say so in one line and offer the other times.', 'That time has just been taken. Would another one suit you?')
+    } catch {
+      /* the tap did nothing: the times stay on the screen */
+    } finally {
+      this.waiting -= 1
+      this.onChange()
+    }
+    return ok
+  }
+
+  /** A real call says how it ended: once, in a message that still goes when the page is being closed */
+  private report() {
+    if (!this.routes.progress || !this.session || this.endReported) return
+    this.endReported = true
+    const body = JSON.stringify({ session: this.session, transcript: this.results.transcript, end: { reason: this.results.endReason ?? this.results.ending?.trigger ?? 'ended', seconds: this.results.seconds, tokens: this.results.tokens, minutes: this.results.minutes } })
+    try {
+      if (!navigator.sendBeacon?.(this.routes.progress, new Blob([body], { type: 'text/plain' }))) void fetch(this.routes.progress, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body, keepalive: true }).catch(() => undefined)
+    } catch {
+      void fetch(this.routes.progress, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body, keepalive: true }).catch(() => undefined)
+    }
+  }
+
   private finish(because: string | null, trigger: Ending['trigger']) {
     if (this.results.status === 'ended') return
     this.over = true
@@ -863,6 +961,7 @@ export class VoiceCall {
     this.transport?.close()
     this.mic?.getTracks().forEach((track) => track.stop())
     void this.audio?.close().catch(() => undefined)
+    this.report()
     this.onChange()
   }
 }

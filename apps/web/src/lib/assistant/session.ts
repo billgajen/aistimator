@@ -29,16 +29,39 @@ export interface CallNotes {
   visit: string | null
   estimateSent: boolean
   contactChanged: Array<'name' | 'email' | 'phone'>
+  /**
+   * T-214: the last estimate given, as the pricing path was asked for it: what "send it to me"
+   * turns into a real request. Only the newest is kept (a session is small).
+   */
+  last?: { serviceId: string; answers: Array<{ fieldId: string; value: string | number | boolean | string[] }> } | null
+  /** T-214: a call-back has been asked for in this call */
+  callBack?: boolean
 }
 
 export const NO_NOTES: CallNotes = { estimates: [], visit: null, estimateSent: false, contactChanged: [] }
+
+/**
+ * T-214: whose call it is.
+ *   customer     a customer's call: the session itself is the key (it is signed, names one call of
+ *                one business, and runs out with the call); `adminId` is empty
+ *   owner_test   the owner trying the assistant from the portal: only that signed-in user's requests
+ *   admin_test   the platform's own test page (T-210): only that admin's requests, and every tool
+ *                only says what it WOULD do
+ * A session with no kind is an admin test (the test page's sessions before T-214).
+ */
+export type SessionKind = 'customer' | 'owner_test' | 'admin_test'
 
 export interface CallSession {
   v: 2
   callId: string
   tenantId: string
-  /** The admin who started the call: only that admin's requests can use it */
+  /** The signed-in user who started the call (an admin test, the owner's test): only that user's requests can use it. Empty for a customer's call. */
   adminId: string
+  kind?: SessionKind
+  /** T-214: the estimate the caller is looking at (a call from an estimate page) */
+  quoteId?: string | null
+  /** T-214: that estimate's own link token (the caller's page already holds it): a change they ask for goes in as their own question */
+  quoteToken?: string | null
   engine: string
   voice: string
   contact: CallContact
@@ -80,5 +103,9 @@ export function readSession(signed: unknown, secret: string, input: { adminId: s
   if (session?.v !== 2 || typeof session.tenantId !== 'string' || !session.tenantId || typeof session.callId !== 'string' || typeof session.adminId !== 'string' || typeof session.exp !== 'number') return null
   if (typeof session.contact?.name !== 'string' || typeof session.notes !== 'object' || session.notes === null) return null
   if (session.exp <= input.nowSeconds || session.adminId !== input.adminId) return null
+  // a customer's session is never a signed-in user's, and the other way round
+  if ((kindOf(session) === 'customer') !== (session.adminId === '')) return null
   return session
 }
+
+export const kindOf = (session: Pick<CallSession, 'kind'>): SessionKind => session.kind ?? 'admin_test'

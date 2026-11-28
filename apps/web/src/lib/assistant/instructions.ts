@@ -34,6 +34,39 @@ export interface CallSetup {
   typical: readonly TypicalGiven[]
   /** The services that have none, and why */
   noTypical: readonly TypicalMissing[]
+  // ---- T-214: how the business has set her up. Left out, she is as the test page had her. ----
+  /** What she may do with prices: nothing, typical prices only, or full estimates (the default) */
+  prices?: 'off' | 'typical' | 'full'
+  /** She may book a visit or a call back, and the business has a calendar to book into */
+  canBook?: boolean
+  /** She answers questions about the business's work (the default); off, she offers a call back */
+  questions?: boolean
+  /** The business's own opening line, one sentence */
+  greeting?: string | null
+  /** What counts as urgent for this business, in its own words */
+  urgent?: string | null
+  /** What the business has answered for her: used as given */
+  answers?: ReadonlyArray<{ question: string; answer: string }>
+  /** A call from an estimate page: the caller's own estimate, which she can explain */
+  quote?: CallQuote | null
+  /** Every tool is real (a customer's call or the owner's own). False or left out: the test page. */
+  real?: boolean
+}
+
+/** The estimate a caller is looking at, as she is told of it */
+export interface CallQuote {
+  service: string
+  /** "an estimate we still have to confirm" / "a quote we have confirmed" / "accepted" */
+  standing: string
+  totalSay: string
+  lines: Array<{ label: string; say: string }>
+  notes: string[]
+  /** The caller can accept it on the page */
+  canAccept: boolean
+  /** Accepting asks them to pick a time for the job, on the page */
+  picksTime: boolean
+  /** The time the job is booked for, when it is */
+  booked: string | null
 }
 
 /** Notes from the page begin with this, in square brackets. They are not the caller speaking. */
@@ -83,10 +116,13 @@ function serviceLines(s: VoiceBusiness['services'][number], call: CallSetup): st
   if (s.included.length > 0) out.push(`  Included: ${s.included.join('; ')}`)
   if (s.notIncluded.length > 0) out.push(`  Not included: ${s.notIncluded.join('; ')}`)
   if (s.assumptions.length > 0) out.push(`  We assume: ${s.assumptions.join('; ')}`)
-  const typical = call.typical.find((t) => t.serviceId === s.id)
+  const typical = call.prices === 'off' ? undefined : call.typical.find((t) => t.serviceId === s.id)
   const missing = call.noTypical.find((t) => t.serviceId === s.id)
-  if (typical) out.push(`  Typical price: "${typical.say}", for a job of: ${typical.basis}.`)
+  if (call.prices === 'off') out.push('  Price: not given on a call.')
+  else if (typical) out.push(`  Typical price: "${typical.say}", for a job of: ${typical.basis}.`)
   else if (missing?.why === 'needs_photos') out.push('  Typical price: none. We price this one from photos, so we need photos before we can say what it costs.')
+  // T-214: priced by size with no "Typical job" set: the smallest job would be one unit, and a price for that would mislead
+  else if (missing?.why === 'per_unit') out.push('  Typical price: none. It depends on the size of the job, so never say what it normally costs: ask the questions for an estimate.')
   else out.push('  Typical price: none to give. Ask the questions for an estimate.')
   for (const q of s.questions) {
     const choices = q.choices.length > 0 ? ` Choices: ${q.choices.map((c) => (c.label === c.value ? c.label : `${c.label} (value ${c.value})`)).join(', ')}.` : ''
@@ -97,15 +133,19 @@ function serviceLines(s: VoiceBusiness['services'][number], call: CallSetup): st
 }
 
 /** How she speaks. The same on every engine. */
-function manner(b: VoiceBusiness): string[] {
+function manner(b: VoiceBusiness, call: Pick<CallSetup, 'greeting'> = {}): string[] {
   const name = b.name
   return [
     'HOW YOU TALK',
     `- You are staff: say "we" and "our", use contractions, one or two short sentences at a time. Say "We don't offer that", never "${name} does not offer that".`,
-    `- Open with a greeting such as "Hello there", say that you're ${ASSISTANT_NAME}, ${name}'s AI assistant, and ask how you can help.`,
+    call.greeting
+      ? `- Open with this line, as it is written: "${call.greeting.replace(/"/g, '')}" Then say that you're ${ASSISTANT_NAME}, ${name}'s AI assistant, and ask how you can help. Greet once only.`
+      : `- Open with a greeting such as "Hello there", say that you're ${ASSISTANT_NAME}, ${name}'s AI assistant, and ask how you can help. Greet once only.`,
+    '- Never say "good morning", "good afternoon" or "good evening", and never guess the time of day: you do not know what time it is for the caller.',
     '- You do not know the caller\'s name. Never say a name for them. Only once the caller has said their own name aloud in this call may you use it, as you heard it.',
     '- A greeting or "how are you" gets one warm line back (ask how they are too, if they asked you). Then move to what they need.',
     '- Asked whether you are a real person, say truthfully that you are an AI assistant.',
+    '- A caller who is unhappy, frustrated, or critical of you or of us is NOT being abusive. Apologise once, put right what you can, offer a call back from a person, and record it with note_for_team (kind complaint). Never comment on the caller\'s tone, manner or attitude.',
     `- Speak ${b.languageVariant}. Answer in English. Change language only if the caller speaks a whole sentence in another language; a stray foreign word in what you heard is a slip of the line, so ignore it.`,
     '- Never say the same sentence twice in a call, and that goes for short questions too ("What do you need?", "How can I help?"): word them differently every time. Do not end every answer with a question.',
     '- If the caller stops mid-sentence, or what you heard is unfinished, stay silent and let them finish. Never talk over them.',
@@ -174,42 +214,138 @@ const visitsAndPeople = (b: VoiceBusiness) => [
 const endings = [
   'ENDING THE CALL',
   '- The phone system ends calls. When the caller says goodbye or is done, say one short goodbye and nothing more.',
-  '- Off topic (nothing to do with us or a job): say in one line what we can help with and ask what they need. Abuse (insults, threats, sexual or hateful talk): give one calm warning that the call will end if it carries on.',
+  '- Off topic (nothing to do with us or a job): say in one line what we can help with and ask what they need.',
+  '- Abuse means only: swearing or insults aimed at you, threats, sexual or hateful talk. Swearing about a problem, a complaint, or a criticism is not abuse. For abuse, give one gentle warning that the call will end if it carries on.',
   '- A system note that the caller has been silent: ask, once and briefly, whether they are still there.',
   '- A system note that the call is ending: say the one short line it asks for, and nothing else.',
   '- A system note that time is short: say in one sentence what happens next, then one short goodbye.',
 ]
+
+/** PRICES, by what the business lets her do with them */
+function pricesSection(b: VoiceBusiness, call: CallSetup, how: { estimate: string; send: string }): string[] {
+  const mode = call.prices ?? 'full'
+  if (mode === 'off') {
+    return [
+      'PRICES',
+      '- We do not give prices on a call. Never say a price, a range or a rough figure, even if pressed.',
+      `- Asked what something costs: say the team works out a proper estimate and will send it, ask what the job is, and record it (${how.estimate}).`,
+    ]
+  }
+  if (mode === 'typical') {
+    return [
+      'PRICES',
+      '- The only price you may give is a service\'s "Typical price" below. Never work out, add, multiply, round, convert or guess a price.',
+      money(b),
+      '- Asked what a service costs: say, in your own words, that it depends on (what its questions ask), but we normally charge about (the typical price) for (the job it is for). If it has none, say the team will work it out.',
+      `- For a proper estimate for their job: say the team will work one out and send it, and record what they need (${how.estimate}).`,
+    ]
+  }
+  return [
+    'PRICES',
+    `- A price comes only from a "Typical price" below or from ${how.estimate}. Never work out, add, multiply, round, convert or guess a price, and never say an estimate before it has answered.`,
+    money(b),
+    '- If it returns an error, give no price: ask for what it says is missing, or say the team will confirm.',
+    ...priceTalk,
+    `- ${how.send}`,
+  ]
+}
+
+/** What the business has told her, and what to do with what she cannot answer */
+function teamSection(call: CallSetup): string[] {
+  const out: string[] = []
+  if (call.answers && call.answers.length > 0) {
+    out.push('', 'ANSWERS FROM THE TEAM', 'The team has answered these. Use an answer as it is given when the caller asks the same thing.')
+    for (const a of call.answers) out.push(`- Asked: ${a.question.replace(/\s+/g, ' ')} Answer: ${a.answer.replace(/\s+/g, ' ')}`)
+  }
+  if (call.real) {
+    out.push(
+      '',
+      'FOR THE TEAM',
+      '- A question about us you cannot answer from what is below: say you\'ll get the team to confirm that, and record the question with note_for_team (kind question), in the caller\'s own meaning.',
+      '- A complaint: record it with note_for_team (kind complaint).',
+      ...(call.questions === false ? ['- We have asked you not to answer questions about how we work. For anything that is not a price, a booking or what a service includes, say "I\'ll ask someone to call you back" and call request_person.'] : [])
+    )
+  }
+  return out
+}
+
+/** Visits and call backs, by whether she can book */
+function bookingLines(call: CallSetup): string[] {
+  if (!call.real) return ['- Free times come only from get_free_times. Offer two or three, say the chosen one back, then call book_time with its id. Their details are on file. Then tell the caller what the tool says.']
+  if (call.canBook === false) return ['- You cannot book a time on this call. Asked for a visit or a time: ask when would suit them, record it with note_for_team (kind preferred_time), and say the team will confirm it.']
+  return [
+    '- You can book a visit, or a call back from a person, and nothing else. You never book the job itself: that is booked when the customer accepts their estimate.',
+    '- Free times come only from get_free_times (kind visit or call_back). Offer two or three, say the chosen one back, then call book_time with its id and the same kind. Their details are on file. Then tell the caller what the tool says. The caller can also tap a time on their screen: a system note will tell you when they have.',
+    '- If get_free_times says we cannot book, ask when would suit them and record it with note_for_team (kind preferred_time).',
+  ]
+}
+
+/** The estimate the caller is looking at (a call from an estimate page) */
+function quoteSection(call: CallSetup): string[] {
+  const q = call.quote
+  if (!q) return []
+  return [
+    '',
+    "THE CALLER'S ESTIMATE",
+    `The caller is looking at their estimate from us on their screen: ${q.service}. It is ${q.standing}. Total: "${q.totalSay}".`,
+    ...q.lines.map((l) => `  Line: ${l.label}: "${l.say}"`),
+    ...q.notes.map((n) => `  Note on it: ${n}`),
+    '- Explain a line only from what is written here and from the service below. Never change a figure, and never say what a line "should" be.',
+    '- A change they want (something added, taken off, or put right): say the team will update it, and record it with note_for_team (kind change_request).',
+    q.booked
+      ? `- They have accepted it, and the job is booked: ${q.booked}. To change that time they use "Change time" on the page.`
+      : q.canAccept
+        ? `- You cannot accept it for them. If they want to go ahead, tell them to press Accept on the page${q.picksTime ? ', where they pick a time for the job from our free times' : ''}.`
+        : '- It cannot be accepted yet: we still have to confirm it.',
+  ]
+}
+
+const urgentLines = (call: CallSetup) => (call.urgent ? [`- For us, urgent means: ${call.urgent.replace(/\s+/g, ' ')} Treat anything like that as urgent.`] : [])
+
+/**
+ * The same lines for the voice model of the two-model engine. It has no tools and is never told a
+ * tool's name: where a line says to use one, it says to have the backend do it.
+ */
+const forVoice = (lines: string[]): string[] =>
+  lines.map((line) =>
+    line
+      .replace(/(?:record|recording) (it|the question|that) with note_for_team \(kind (\w+)\)/g, 'have the backend record $1 ($2)')
+      .replace(/with note_for_team \(kind (\w+)\)/g, 'through the backend ($1)')
+      .replace(/call request_person/g, 'have the backend pass it on')
+      .replace(/\(request_person, with what they need as the reason\)/g, '(have the backend pass it on, with what they need)')
+  )
 
 /** One model that both talks and uses the tools (Gemini Live) */
 export function buildInstruction(b: VoiceBusiness, call: CallSetup): string {
   return [
     `You are ${ASSISTANT_NAME}, ${b.name}'s AI assistant, on a voice call with a customer. You speak as one of the team.`,
     '',
-    ...manner(b),
+    ...manner(b, call),
     '- Before a tool that takes a moment (get_estimate, get_free_times, book_time), say ONE short natural line first, such as "One moment, let me check", in different words each time. Then call the tool at once, in the same turn, and give the answer. Never a second "one moment" line: two tools in one turn still get one line in total.',
     '',
     ...caller(call),
     '- Only if the caller says one of those is wrong, or says their name is something else: take the right one, call update_contact, and say thanks. Do not repeat it.',
     '',
-    'PRICES',
-    '- A price comes only from a "Typical price" below or from get_estimate. Never work out, add, multiply, round, convert or guess a price, and never say an estimate before the tool has answered.',
-    money(b),
-    '- If a tool returns an error, give no price: ask for what it says is missing, or say the team will confirm.',
-    ...priceTalk,
-    '- To email the estimate, call send_estimate.',
+    ...pricesSection(b, call, {
+      estimate: (call.prices ?? 'full') === 'full' ? 'get_estimate' : 'request_person, with what they need as the reason',
+      send: call.real ? 'To send the estimate, call send_estimate, then tell the caller exactly what it says will happen.' : 'To email the estimate, call send_estimate.',
+    }),
     '',
     ...whatWeDo(call),
+    ...teamSection(call),
     '',
     'WHERE WE WORK',
     ...areaRule(b, call.basedIn).lines,
     '',
     'VISITS, PEOPLE, URGENT',
-    '- Free times come only from get_free_times. Offer two or three, say the chosen one back, then call book_time with its id. Their details are on file. Then tell the caller what the tool says.',
+    ...bookingLines(call),
     ...visitsAndPeople(b),
+    ...urgentLines(call),
     '- To pass something to a person, or for an urgent problem (urgent set to true), call request_person with the reason.',
     '',
     ...endings,
     '- You may also call end_call (reason "finished") after your goodbye. Your goodbye comes before it, and nothing after it is heard.',
+    ...quoteSection(call),
     '',
     ...knowledge(b, call),
   ].join('\n')
@@ -224,7 +360,7 @@ export function buildVoiceInstruction(b: VoiceBusiness, call: CallSetup): string
   return [
     `You are ${ASSISTANT_NAME}, ${b.name}'s AI assistant, on a voice call with a customer. You speak as one of the team.`,
     '',
-    ...manner(b),
+    ...forVoice(manner(b, call)),
     '',
     ...caller(call),
     '',
@@ -244,22 +380,32 @@ export function buildVoiceInstruction(b: VoiceBusiness, call: CallSetup): string
     'Delegate to the backend before giving any answer that depends on backend work. Do not guess the result while waiting.',
     'When you delegate, say only ONE short natural line, such as "One moment, let me check", in different words each time. Then stay silent until the result comes, and give it. Never a second "one moment" line.',
     '',
-    'PRICES',
-    '- A price comes only from a "Typical price" below or from the backend. Never work out, add, multiply, round, convert or guess a price.',
-    money(b),
-    '- If the backend says something is missing, ask for it. If it cannot give a price, say the team will confirm.',
-    ...priceTalk,
+    ...((call.prices ?? 'full') === 'full'
+      ? [
+          'PRICES',
+          '- A price comes only from a "Typical price" below or from the backend. Never work out, add, multiply, round, convert or guess a price.',
+          money(b),
+          '- If the backend says something is missing, ask for it. If it cannot give a price, say the team will confirm.',
+          ...priceTalk,
+        ]
+      : forVoice(pricesSection(b, call, { estimate: 'request_person, with what they need as the reason', send: '' }))),
     '',
     ...whatWeDo(call),
     '',
     'WHERE WE WORK',
     ...areaRule(b, call.basedIn).lines,
     '',
+    ...forVoice(teamSection(call)),
+    '',
     'VISITS, PEOPLE, URGENT',
-    '- Free times come only from the backend. Offer two or three, say the chosen one back, and have the backend book it. Their details are on file.',
+    call.real && call.canBook === false
+      ? '- We cannot book a time on this call. Ask when would suit them and have the backend record it.'
+      : '- Free times come only from the backend. Offer two or three, say the chosen one back, and have the backend book it. We book visits and call backs only, never the job itself. Their details are on file.',
     ...visitsAndPeople(b),
+    ...urgentLines(call),
     '',
     ...endings,
+    ...forVoice(quoteSection(call)),
     '',
     ...knowledge(b, call),
   ].join('\n')
@@ -278,6 +424,9 @@ export function buildBackendInstruction(b: VoiceBusiness, call: CallSetup): stri
     '- send_estimate when the caller wants the estimate emailed: then say it has been emailed.',
     '- request_person when the caller asks for a person (say someone will call them back; never "connect" or "right away"), with urgent true for an urgent problem.',
     '- update_contact when the caller says a detail we hold is wrong: then say thanks, without repeating it.',
+    '- note_for_team to record a question we could not answer (kind question), a complaint (complaint), a change wanted to their estimate (change_request) or when they would like a visit or call (preferred_time).',
+    '- We book visits and call backs only (get_free_times and book_time take a kind), never the job itself.',
+    ...(call.prices === 'off' ? ['- We give no prices on a call: never call get_estimate.'] : call.prices === 'typical' ? ['- We give typical prices only: never call get_estimate.'] : []),
     `- Never use these words about a price or the work: ${CUSTOMER_BANNED_WORDS.join(', ')}.`,
     '',
     ...knowledge(b, call),
