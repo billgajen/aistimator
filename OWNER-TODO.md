@@ -4482,7 +4482,8 @@ if you added it), then deploy again.
 
 ## T-213 — Calendar (availability, a time picked on the estimate page, bookings in the portal)
 
-Built 28 November 2026. DEPLOY_STATE_T213
+Built and deployed 28 November 2026: migration 52 is on production and the web is live (Vercel
+`estimator-r9w7pb1bw`). The worker was not changed. There is nothing you have to do for the deploy itself.
 
 The calendar is **closed for everyone** until you set `CALENDAR_OPEN`. Closed, nothing is different for any
 business or customer.

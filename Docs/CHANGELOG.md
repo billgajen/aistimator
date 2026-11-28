@@ -17,7 +17,24 @@
 
 ### 2026-11-28: T-213 — Calendar: availability, a time picked on the estimate page, bookings in the portal (AD-104)
 
-**Built 28 Nov 2026.** Checks: `pnpm check:quick`, 41 of 41 (33 scripts, 2,782 checks) in 4 min 24 s; then `pnpm check:full`,
+**Deployed 28 Nov 2026: migration 52, then the web** (commit cbc976f). No worker (it was not changed), no app
+build. `CALENDAR_OPEN` is not set in production, so the calendar is closed for every business.
+- **Migration 52** by `bash scripts/deploy-migration-52.sh`, after the whole script had been run against a local
+  copy of the database put back to migration 51, and a second time at 52. On production: Before, latest 51, no
+  `btree_gist`, none of the calendar's tables, columns or functions; After, latest 52, `btree_gist` 1, both
+  columns nullable, both tables with row security on, 6 policies, nothing open to a signed-out caller, both
+  booking rules, the four functions for the server only. Businesses 8, services 24, quotes 25 and accepted
+  quotes 5, the same before and after; no availability, no booking, no time needed on any row.
+- **Web** by `npx vercel deploy --prod --yes` from the repo root: Vercel `estimator-r9w7pb1bw`, Ready, on
+  qolumns.com.
+- **On the live site afterwards** (signed out; page views and empty requests only): the home page loads; the two
+  Calendar pages send you to sign in; the portal's calendar routes answer 401; the feed with a made-up address,
+  the free times, the invite and a change of booking for a made-up quote answer 404; accepting with no token
+  answers 401 as before. Nothing was booked, and no business was opened, on production.
+- Read from production to write the owner's steps: the ids and names of the businesses called Harbor Lane
+  Painting and Bluum (there are two Harbor Lane Paintings), and the latest migration recorded.
+
+Checks: `pnpm check:quick`, 41 of 41 (33 scripts, 2,782 checks) in 4 min 24 s; then `pnpm check:full`,
 56 of 57 (49 scripts, 4,252 checks) in 38 min 37 s. The one failure was `verify-t196`'s last check, which still
 expected "Turned off in your phone's settings": T-207 had changed those words to "your device's settings" and
 that script runs at the full level only, so nothing had run it since. The expected words were corrected and
