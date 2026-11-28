@@ -4562,6 +4562,9 @@ CALENDAR_OPEN=tnt_812592c3a48e37e482f56522,tnt_933df4745c2265d16be0ebb3,tnt_4cbe
 Built and deployed 28 November 2026: migration 53 is on production and the web is live. The worker was not
 changed. There is nothing you have to do for the deploy itself.
 
+- [ ] **Open one estimate link you already have** (any customer's, or your own test one) and see that it looks
+  as it did: I cannot open a real link from here. Nothing of hers should be on it while she is closed.
+
 She is **closed for everyone** until you set `ASSISTANT_OPEN`. Closed, nothing is different for any business or
 customer. Open, she is still **off** for a business until that business switches her on.
 

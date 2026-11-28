@@ -17,7 +17,26 @@
 
 ### 2026-11-28: T-214 — The assistant (Oumn) in the real app (AD-105)
 
-**Built 28 Nov 2026.**
+**Deployed 28 Nov 2026: migration 53, then the web** (commit 9db4290). No worker (it was not changed), no app
+build. `ASSISTANT_OPEN` is not set in production, so the assistant is closed for every business.
+- **Migration 53** by `bash scripts/deploy-migration-53.sh`, after the whole script had been run against a local
+  copy of the database put back to migration 52, and a second time at 53. On production: Before, latest 52, none
+  of the assistant's columns, tables, rules or grants; After, latest 53, both columns nullable, the three tables
+  with row security on, 3 rules (none that writes), nothing open to a signed-out caller, nothing a business can
+  write, the cost columns not readable by a business (22 of a call's columns are). Businesses 8, services 24,
+  quotes 25 and bookings 2, the same before and after; no settings row, no call, no question, no "Typical job",
+  no "Based in" on any row.
+- **Web** by `npx vercel deploy --prod --yes` from the repo root: Vercel `estimator-2x6kblmrp`, Ready, on
+  qolumns.com. The deployment before it, to go back to: `estimator-rbgbb4917` (the owner's, 16:45, T-213's code
+  with `CALENDAR_OPEN` set).
+- **On the live site afterwards** (signed out; page views and empty requests only): the home, pricing, privacy
+  and terms pages load; the pricing page has the minutes line with its "Coming soon" mark; privacy has section 4
+  and terms section 12; the Assistant page and the test page send you to sign in; the portal's assistant routes
+  answer 401; her public routes, sent a made-up estimate, answer 404 (start, call-back), 401 (tool, progress)
+  and 400 (referee); the calendar's answers are as they were. No call was started, no request made, and no
+  business was opened, on production.
+- Setting names read in Vercel (names only): `ASSISTANT_OPEN` absent; `GEMINI_API_KEY`, `CALENDAR_OPEN`,
+  `VOICE_TEST_ENABLED` and `OPENAI_API_KEY` present.
 
 Checks: `pnpm check:quick`, 41 of 41 (33 scripts, 2,783 checks) in 5 min 36 s; then `pnpm check:full`, 56 of 58
 (50 scripts, 4,458 checks) in 44 min 35 s, with `verify-t214` 206 of 206 and `verify-t213` 184 of 184. The two
@@ -179,6 +198,8 @@ hand.
 - OpenAI's engine (above).
 - The notes email in Gmail, Apple Mail and Outlook.
 - The daily job's two passes on production (they run only once `ASSISTANT_OPEN` is set).
+- A real customer's estimate page after the deploy (a link needs its own token, which is never stored): the
+  owner opens one existing link.
 - A lost notes email is not sent again: if Postmark fails at that moment the notes are still on the Assistant
   page, but no second email is tried.
 - `verify-t197`'s duplicate check is unreliable with the live model (three misses in four tries on 28 Nov). Not
