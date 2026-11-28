@@ -17,7 +17,26 @@
 
 ### 2026-11-28: T-215 — Assistant fixes from the first live calls (AD-106)
 
-**Built 28 Nov 2026.**
+**Deployed 28 Nov 2026: migration 54, then the web** (commit 27add57). No worker (it was not changed), no app
+build.
+- **Migration 54** by `bash scripts/deploy-migration-54.sh`, after the whole script had been run against a local
+  copy of the database put back to migration 53, and a second time at 54. On production: Before, latest 53, no
+  `speaking_pace`; After, latest 54, the column is text, not null, default 'normal', with its check; 15 columns
+  where there were 14. The one settings row, the business with her on, its price setting, the one rule on the
+  table, 4 calls and 8 businesses are the same before and after; no row has a pace other than normal.
+- **Web** by `npx vercel deploy --prod --yes` from the repo root: Vercel `estimator-lognzmpzr`, Ready, on
+  qolumns.com. The deployment before it, to go back to: `estimator-da27ckjdh` (the owner's, made after T-214's
+  with `ASSISTANT_OPEN` set).
+- **On the live site afterwards** (signed out; page views and empty requests only): the home and pricing pages
+  load; the Assistant page and the test page send you to sign in; the portal's assistant routes answer 401, and
+  so does saving a pace; her public routes, sent made-up ids, answer 404 (start, call-back) and 401 (tool,
+  referee, progress); the request route answers 400 to an empty request. Read afterwards: latest migration 54,
+  1 settings row, none with a pace other than normal, 4 calls and 25 quotes, as before. No call was started and
+  no request made on production.
+- Setting names read in Vercel (names only): `ASSISTANT_OPEN`, `CALENDAR_OPEN`, `GEMINI_API_KEY`,
+  `VOICE_TEST_ENABLED` and `OPENAI_API_KEY` present.
+- Since the records were read for this ticket the owner had put "Prices" back to "Full estimates" and made a
+  fourth call; neither was touched.
 
 Checks: `pnpm check:quick`, 41 of 41 (33 scripts, 2,783 checks) in 4 min 53 s (`verify-t164` passed on its second
 try, alone: its first try missed the tape rule's animation on a page this ticket does not touch); nothing failed,
