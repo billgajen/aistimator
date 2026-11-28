@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation'
-import { DEFAULT_LIVE_VOICE, LIVE_VOICES, comparisonVoices, resolveComparisonModel, resolveModelRoute } from '@qolumns/shared'
+import { DEFAULT_LIVE_VOICE, LIVE_VOICES, comparisonVoices, getLiveMinutePrice, getLivePrice, getModelPrice, resolveComparisonModel, resolveModelRoute } from '@qolumns/shared'
 import { contactRequirementOf } from '@/lib/contact-rules'
 import { createAdminClient } from '@/lib/supabase/server'
 import { voiceTestAdmin } from '@/lib/voice/access'
@@ -33,11 +33,13 @@ export default async function VoiceTestPage() {
   const businesses = [...found.values()].sort((a, b) => a.name.localeCompare(b.name))
 
   // The second engine is offered only when its key is set (AD-102)
-  const engines: EngineChoice[] = [{ id: 'gemini' as Engine, model: resolveModelRoute('voice_call', process.env).model, voices: [...LIVE_VOICES], defaultVoice: DEFAULT_LIVE_VOICE }]
+  // A price is a model's, never a voice's: each engine's prices are read from the registry here, once, with its model
+  const gemini = resolveModelRoute('voice_call', process.env).model
+  const engines: EngineChoice[] = [{ id: 'gemini' as Engine, model: gemini, voices: [...LIVE_VOICES], defaultVoice: DEFAULT_LIVE_VOICE, prices: { live: getLivePrice(gemini), minute: null, backend: null } }]
   if (openAiEnabled()) {
     const model = resolveComparisonModel('voice_call_openai', process.env).model
     const voices = comparisonVoices(model)
-    if (voices) engines.push({ id: 'openai', model, voices: [...voices.voices], defaultVoice: voices.default })
+    if (voices) engines.push({ id: 'openai', model, voices: [...voices.voices], defaultVoice: voices.default, prices: { live: null, minute: getLiveMinutePrice(model), backend: getModelPrice(resolveComparisonModel('voice_call_openai_backend', process.env).model) } })
   }
 
   return <VoiceTest businesses={businesses} defaultBusinessId={found.has(DEFAULT_TEST_BUSINESS_ID) ? DEFAULT_TEST_BUSINESS_ID : (businesses[0]?.id ?? '')} engines={engines} turnstileSiteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || null} />

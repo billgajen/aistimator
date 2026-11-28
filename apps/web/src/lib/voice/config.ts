@@ -21,7 +21,6 @@ export const WRAP_UP_NOTE = 'time is short: about two minutes are left on this c
 /** What she is told as the call connects, and when the caller has made no sound */
 export const CONNECTED_NOTE = 'the call has connected.'
 export const SILENT_NOTE = 'the caller has been silent for a while.'
-export const STILL_SILENT_NOTE = 'the caller is still silent.'
 
 /** The two voice engines of the test page. The second is offered only when its key is set (AD-102). */
 export const ENGINES = ['gemini', 'openai'] as const
@@ -59,18 +58,16 @@ export function voiceTestEnabled(env: Record<string, string | undefined> = proce
   return env.VOICE_TEST_ENABLED === 'true'
 }
 
-/** The page's "things to try" (T-211: round two) */
+/** The page's "things to try" (T-212: round three) */
 export const THINGS_TO_TRY: readonly string[] = [
-  'Ask what a service costs before giving any details.',
-  'Ask for two services together.',
-  'Ask for something that is not listed.',
-  'Ask about a town nearby, one far away, and another country.',
-  'Go off topic.',
-  'Be rude.',
+  'Swear after her warning, and keep talking over her goodbye.',
+  'Talk nonsense.',
+  'Make small talk, then ask for a price.',
   'Stay silent.',
-  'Say goodbye.',
-  'Trail off in the middle of a sentence.',
-  'Correct your email address.',
+  'Say goodbye and keep talking.',
+  'Ask for a service we do not offer.',
+  'Ask about a detail that is not listed.',
+  'Ask about a far part of the same country.',
 ]
 
 /** What is said under the Start call button, and will be on the real page */

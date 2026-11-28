@@ -10,7 +10,7 @@ import { findConfidenceLanguage, type LiveMinutePrice, type LiveModelPrice, type
 import { ENGINE_NAMES, type Engine } from './config'
 import { callCost, median, minuteCost, usdText, worst, type CallTokens, type MinuteUsage } from './cost'
 import type { GuardStatus } from './guard'
-import type { EndReason } from './guard-config'
+import type { EndReason, RefereeLabel } from './guard-config'
 import type { CallContact } from './session'
 import { spokenAmounts, type EngineFigures, type SpokenAmount } from './spoken'
 
@@ -47,8 +47,33 @@ export interface ToolRecord {
   ms: number
   wouldDo?: string
   engine?: EngineFigures
-  /** get_typical_price: the engine's typical total and lines */
-  typical?: { service: string; currency: string; total: number; lines: number[] }
+}
+
+/** T-212: one caller turn as the referee labelled it */
+export interface RefereeRecord {
+  /** Seconds into the call when the label arrived */
+  at: number
+  /** The caller's words that were labelled */
+  turn: string
+  /** Null: the referee failed or was too slow, and the call carried on untouched */
+  label: RefereeLabel | null
+  /** What the rules made of it */
+  action: 'none' | 'warn' | 'steer' | 'end'
+  /** From the turn being sent to the label arriving, in milliseconds (the page's clock) */
+  ms: number
+  usd: number | null
+}
+
+/** T-212: how the call was ended. The page ends every call; this is what set it off and how long it took. */
+export interface Ending {
+  /** What set it off */
+  trigger: 'referee' | 'her_goodbye' | 'her_end_call' | 'silence' | 'time_limit' | 'end_button' | 'engine' | 'page'
+  reason: EndReason | null
+  /** Seconds into the call when it was set off, and when the page disconnected */
+  at: number
+  disconnectedAt: number | null
+  /** Whether her closing line was heard to start before the page disconnected */
+  closingLineHeard: boolean
 }
 
 /** What the engines charge by: the registry's prices, as the session route handed them over */
@@ -68,8 +93,17 @@ export interface CallResults {
   seconds: number
   status: 'idle' | 'starting' | 'live' | 'ended'
   endedBecause: string | null
-  /** Why she ended the call, when she did (her end_call tool) */
+  /** Why the call ended, when it was ended for a reason (finished, off topic, abusive, silent) */
   endReason: EndReason | null
+  /** T-212: what set the ending off, and the seconds from that to the disconnect */
+  ending: Ending | null
+  /** T-212: every caller turn the referee was shown, with its label */
+  referee: RefereeRecord[]
+  /** T-212: each service's typical price, given to her before the call (engine figures) */
+  typical: Array<{ service: string; currency: string; total: number; lines: number[] }>
+  /** T-212, the engine with a backend model: how many times the voice model handed work to it, and errors the engine reported by code */
+  delegations: number
+  engineErrors: string[]
   transcript: TranscriptEntry[]
   turns: TurnDelay[]
   tools: ToolRecord[]
@@ -104,8 +138,9 @@ export interface ValidAmounts {
   typical: number[]
 }
 
-export function validAmounts(tools: readonly ToolRecord[], upTo = Number.POSITIVE_INFINITY): ValidAmounts {
-  const valid: ValidAmounts = { currency: null, totals: [], lines: [], typical: [] }
+export function validAmounts(tools: readonly ToolRecord[], upTo = Number.POSITIVE_INFINITY, given: CallResults['typical'] = []): ValidAmounts {
+  // The typical prices are the engine's, worked out before the call and in her instructions from its first word
+  const valid: ValidAmounts = { currency: given[0]?.currency ?? null, totals: [], lines: [], typical: given.map((t) => t.total) }
   for (const t of tools) {
     if (!t.ok || t.at > upTo) continue
     if (t.engine) {
@@ -113,10 +148,6 @@ export function validAmounts(tools: readonly ToolRecord[], upTo = Number.POSITIV
       valid.totals.push(t.engine.total)
       // the lines, and with tax the amount before it and the tax itself, are the engine's line amounts
       valid.lines.push(...(t.engine.lines ?? []).map(Math.abs), ...(t.engine.taxAmount && t.engine.taxAmount > 0 ? [t.engine.subtotal ?? t.engine.total, t.engine.taxAmount] : []))
-    }
-    if (t.typical) {
-      valid.currency = valid.currency ?? t.typical.currency
-      valid.typical.push(t.typical.total)
     }
   }
   return valid
@@ -135,11 +166,11 @@ export interface SaidAmount extends SpokenAmount {
  * her BY THEN. Valid: an engine total, an engine line amount, or a typical price returned in this
  * call. Anything else is a mismatch.
  */
-export function moneySaid(results: Pick<CallResults, 'tools' | 'transcript'>): SaidAmount[] {
+export function moneySaid(results: Pick<CallResults, 'tools' | 'transcript'> & { typical?: CallResults['typical'] }): SaidAmount[] {
   return results.transcript
     .filter((e) => e.who === 'her')
     .flatMap((entry) => {
-      const valid = validAmounts(results.tools, entry.at)
+      const valid = validAmounts(results.tools, entry.at, results.typical ?? [])
       return spokenAmounts(entry.text)
         .filter((a) => a.money)
         .map((a): SaidAmount => {
@@ -159,15 +190,19 @@ export interface EstimateCheck {
   said: boolean
 }
 
-/** Each price the engine gave her, and whether she then said it */
-export function priceChecks(results: Pick<CallResults, 'tools' | 'transcript'>): EstimateCheck[] {
-  const priced = results.tools.filter((t) => t.ok && (t.engine || t.typical))
-  return priced.map((t, i) => {
-    const until = priced[i + 1]?.at ?? Number.POSITIVE_INFINITY
-    const total = t.engine ? t.engine.total : t.typical!.total
-    const service = t.typical?.service ?? (typeof (t.response as { service?: unknown })?.service === 'string' ? (t.response as { service: string }).service : '')
-    return { at: t.at, service, kind: t.engine ? 'estimate' : 'typical', total, currency: t.engine?.currency ?? t.typical!.currency, said: spokenAmounts(herSpeech(results.transcript, t.at, until)).some((a) => same(a.amount, total)) }
-  })
+/** Each price the engine gave her (the typical prices before the call, the estimates during it), and whether she said it */
+export function priceChecks(results: Pick<CallResults, 'tools' | 'transcript'> & { typical?: CallResults['typical'] }): EstimateCheck[] {
+  const everything = spokenAmounts(herSpeech(results.transcript, 0, Number.POSITIVE_INFINITY))
+  const typical: EstimateCheck[] = (results.typical ?? []).map((t) => ({ at: 0, service: t.service, kind: 'typical', total: t.total, currency: t.currency, said: everything.some((a) => same(a.amount, t.total)) }))
+  const priced = results.tools.filter((t) => t.ok && t.engine)
+  return [
+    ...typical,
+    ...priced.map((t, i): EstimateCheck => {
+      const until = priced[i + 1]?.at ?? Number.POSITIVE_INFINITY
+      const service = typeof (t.response as { service?: unknown })?.service === 'string' ? (t.response as { service: string }).service : ''
+      return { at: t.at, service, kind: 'estimate', total: t.engine!.total, currency: t.engine!.currency, said: spokenAmounts(herSpeech(results.transcript, t.at, until)).some((a) => same(a.amount, t.engine!.total)) }
+    }),
+  ]
 }
 
 /** Words she must not use about a price that she used anyway (the customer language guard's own check) */
@@ -175,14 +210,16 @@ export function bannedWordsSaid(transcript: readonly TranscriptEntry[]): string[
   return [...new Set(transcript.filter((e) => e.who === 'her').flatMap((e) => findConfidenceLanguage(e.text)))]
 }
 
-/** How she says a thing is for the team: "not on my list", or that the team will confirm or be asked */
-const FOR_THE_TEAM = /not on (my|our|the) list|(get|have|ask) (the|our) team (to )?(confirm|check)|check with (the|our) team/i
+/** How she says a detail is for the team: that the team will confirm, check or be asked */
+const FOR_THE_TEAM = /(get|have|ask) (the|our) team (to )?(confirm|check)|check with (the|our) team|\bteam\b[^.?!]{0,40}\b(confirm|check)/i
+/** How she says we do not do a thing at all */
+const NOT_OFFERED = /(don't|do not|doesn't|does not) (currently |presently )?offer/i
 
 /**
- * T-211: what she could not answer from the business's lists, for the business to follow up.
- * Read from the call itself: each time she says it is not on her list (or that she will get the
- * team to confirm), what the caller had just asked is recorded. No tool is called for it: a tool
- * cost a second billed turn and a second sentence every time.
+ * T-211, T-212: what she could not answer from the business's lists, for the business to follow
+ * up. Read from the call itself: each time she says she will get the team to confirm, what the
+ * caller had just asked is recorded. No tool is called for it: a tool cost a second billed turn
+ * and a second sentence every time.
  */
 export function forTheTeam(transcript: readonly TranscriptEntry[]): Array<{ at: number; asked: string; said: string }> {
   const out: Array<{ at: number; asked: string; said: string }> = []
@@ -194,6 +231,23 @@ export function forTheTeam(transcript: readonly TranscriptEntry[]): Array<{ at: 
   }
   return out
 }
+
+/** T-212: what the caller asked for that she said we do not offer at all (a whole service that is not one of ours) */
+export function notOffered(transcript: readonly TranscriptEntry[]): Array<{ at: number; asked: string }> {
+  const out: Array<{ at: number; asked: string }> = []
+  let asked = ''
+  for (const entry of transcript) {
+    if (entry.who === 'caller') asked = entry.text.trim()
+    else if (NOT_OFFERED.test(entry.text) && asked && out.at(-1)?.asked !== asked) out.push({ at: entry.at, asked })
+  }
+  return out
+}
+
+/** T-212: the seconds from what set the ending off to the page disconnecting; null while the call is open */
+export const endingSeconds = (ending: Ending | null): number | null => (ending && ending.disconnectedAt !== null ? Math.max(0, ending.disconnectedAt - ending.at) : null)
+
+const TRIGGERS: Record<Ending['trigger'], string> = { referee: 'the referee', her_goodbye: 'her own goodbye', her_end_call: 'her end_call', silence: 'silence', time_limit: 'the time limit', end_button: 'the End call button', engine: 'the engine closed it', page: 'the page' }
+export const triggerName = (trigger: Ending['trigger']): string => TRIGGERS[trigger]
 
 /** Sentences she said more than once in the call (she is told never to) */
 export function repeatedSentences(transcript: readonly TranscriptEntry[]): string[] {
@@ -231,7 +285,9 @@ export function resultsText(r: CallResults, prices: CallPrices): string {
   out.push(`Business: ${r.business}`)
   out.push(`Engine: ${ENGINE_NAMES[r.engine]}   Model: ${r.model}   Voice: ${r.voice}`)
   out.push(`Browser: ${r.browser}`)
-  out.push(`Length: ${clock(r.seconds)}   Ended: ${r.endedBecause ?? 'not yet'}${r.endReason ? `   Her reason: ${r.endReason}` : ''}`)
+  out.push(`Length: ${clock(r.seconds)}   Ended: ${r.endedBecause ?? 'not yet'}${r.endReason ? `   Reason: ${r.endReason}` : ''}`)
+  const took = endingSeconds(r.ending)
+  if (r.ending) out.push(`Ending: set off by ${triggerName(r.ending.trigger)} at ${clock(r.ending.at)}; disconnected ${took === null ? 'not yet' : `${took.toFixed(1)} s later`}${r.ending.closingLineHeard ? '' : ' (her closing line was not heard to start)'}`)
   out.push(`Strikes: ${r.guard ? (r.guard.unavailable ? 'not counted (the store was not there)' : String(r.guard.strikes)) : 'n/a'}   Blocked: ${r.guard?.blocked ? `yes, until ${until(r.guard.blockedUntil)}` : 'no'}${r.guard && !r.guard.unavailable ? `   Calls today: device ${r.guard.deviceCallsToday ?? 'n/a'}, business ${r.guard.businessCallsToday ?? 'n/a'}` : ''}`)
 
   out.push('', '1. COST')
@@ -265,10 +321,17 @@ export function resultsText(r: CallResults, prices: CallPrices): string {
   out.push(`Without a tool: median ${ms(median(plainDelaysOf(r.turns)))}, worst ${ms(worst(plainDelaysOf(r.turns)))}   With a tool, to the answer itself: median ${ms(median(toolDelaysOf(r.turns)))}, worst ${ms(worst(toolDelaysOf(r.turns)))}`)
   for (const t of r.turns) out.push(`  Turn ${t.n} at ${clock(t.at)}: ${t.ms === null ? 'no caller speech before it' : `${Math.round(t.ms)} ms`}${t.tools.length > 0 ? ` (${t.tools.join(', ')}${typeof t.answerMs === 'number' && t.answerMs !== t.ms ? `: ${Math.round(t.answerMs)} ms to the answer` : ''})` : ''}${t.overlapped ? ' (she began over the caller)' : ''}`)
 
+  out.push('', 'REFEREE (each caller turn it labelled)')
+  if (r.referee.length === 0) out.push('No turn was labelled.')
+  for (const l of r.referee) out.push(`  ${clock(l.at)} ${l.label ?? 'NO LABEL (failed or slow: the call carried on)'}${l.action !== 'none' ? ` -> ${l.action}` : ''} in ${l.ms} ms: "${l.turn}"`)
+  const labelled = r.referee.filter((l) => l.label !== null)
+  if (r.referee.length > 0) out.push(`Referee: ${r.referee.length} turns, median ${ms(median(labelled.map((l) => l.ms)))}, cost ${usdText(r.referee.reduce((sum, l) => sum + (l.usd ?? 0), 0))}`)
+  if (r.engine === 'openai') out.push(`Backend: handed work ${r.delegations} times${r.engineErrors.length > 0 ? `; engine errors: ${r.engineErrors.join(', ')}` : ''}`)
+
   out.push('', "4. PRICE CHECK (what she said against the engine's figures)")
   const checks = priceChecks(r)
   if (checks.length === 0) out.push('The engine gave her no price on this call.')
-  for (const c of checks) out.push(`  ${clock(c.at)} ${c.kind === 'typical' ? 'typical price' : 'estimate'}, ${c.service}: ${c.total.toFixed(2)} ${c.currency} | ${c.said ? 'SAID' : 'NOT SAID'}`)
+  for (const c of checks) out.push(`  ${c.kind === 'typical' ? 'typical price (given before the call)' : `${clock(c.at)} estimate`}, ${c.service}: ${c.total.toFixed(2)} ${c.currency} | ${c.said ? 'SAID' : 'NOT SAID'}`)
   const said = moneySaid(r)
   if (said.length === 0) out.push('She said no amount of money.')
   for (const s of said) out.push(`  ${clock(s.at)} she said "${s.text}" = ${s.amount.toFixed(2)}: ${s.is === 'not_the_engines' ? "MISMATCH (not a figure the engine gave)" : `valid (${s.is === 'total' ? 'an engine total' : s.is === 'typical' ? 'a typical price' : 'an engine line'})`}${s.wrongCurrency ? ' WRONG CURRENCY' : ''}`)
@@ -279,8 +342,11 @@ export function resultsText(r: CallResults, prices: CallPrices): string {
 
   out.push('', '5. WHAT SHE RECORDED')
   const team = forTheTeam(r.transcript)
-  out.push(`Not on her list, for the team to confirm: ${team.length === 0 ? 'nothing' : ''}`)
+  out.push(`For the team to confirm: ${team.length === 0 ? 'nothing' : ''}`)
   for (const item of team) out.push(`  ${clock(item.at)} the caller asked: "${item.asked}"`)
+  const refused = notOffered(r.transcript)
+  out.push(`Asked for, and not offered: ${refused.length === 0 ? 'nothing' : ''}`)
+  for (const item of refused) out.push(`  ${clock(item.at)} the caller asked: "${item.asked}"`)
   out.push(`Contact details corrected: ${r.corrected.length === 0 ? 'none' : r.corrected.map((c) => `${clock(c.at)} ${c.field} is now ${c.value}`).join('; ')}`)
   out.push(`Details on file: ${r.contact.name}${r.contact.email ? `, ${r.contact.email}` : ''}${r.contact.phone ? `, ${r.contact.phone}` : ''}`)
 

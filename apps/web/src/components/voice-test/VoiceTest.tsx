@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTurnstile } from '@/components/embed/useTurnstile'
 import { checkContact, type ContactRequirement } from '@/lib/contact-rules'
-import { VoiceCall, deviceId, pricesOf, type CallStart } from '@/lib/voice/call-client'
+import { VoiceCall, deviceId, type CallStart } from '@/lib/voice/call-client'
 import { ASSISTANT_NAME, CALL_LIMIT_SECONDS, ENGINE_NAMES, THINGS_TO_TRY, WRAP_UP_SECONDS, callNotice, type Engine } from '@/lib/voice/config'
 import { callCost, median, minuteCost, usdText, worst } from '@/lib/voice/cost'
 import type { GuardStatus } from '@/lib/voice/guard'
 import { VOICE_GUARD } from '@/lib/voice/guard-config'
-import { bannedWordsSaid, delaysOf, forTheTeam, moneySaid, plainDelaysOf, priceChecks, repeatedSentences, resultsText, toolDelaysOf, type CallResults } from '@/lib/voice/results'
+import { bannedWordsSaid, delaysOf, endingSeconds, forTheTeam, moneySaid, notOffered, plainDelaysOf, priceChecks, repeatedSentences, resultsText, toolDelaysOf, triggerName, type CallPrices, type CallResults } from '@/lib/voice/results'
 
 /**
  * T-210, T-211: the private voice test page. One call at a time: give the details a customer
@@ -21,6 +21,8 @@ export interface EngineChoice {
   model: string
   voices: string[]
   defaultVoice: string
+  /** This engine's prices, by its model (never by a voice) */
+  prices: CallPrices
 }
 
 interface Props {
@@ -40,7 +42,7 @@ const SUB = 'text-sm font-semibold text-text-primary'
 const SMALL = 'text-sm text-text-secondary'
 
 /** A copy of the results, so that React sees a new value each time the call changes */
-const snapshot = (r: CallResults): CallResults => ({ ...r, transcript: r.transcript.map((e) => ({ ...e })), turns: r.turns.map((t) => ({ ...t })), tools: [...r.tools], contexts: [...r.contexts], corrected: [...r.corrected], problems: [...r.problems] })
+const snapshot = (r: CallResults): CallResults => ({ ...r, ending: r.ending ? { ...r.ending } : null, transcript: r.transcript.map((e) => ({ ...e })), turns: r.turns.map((t) => ({ ...t })), tools: [...r.tools], referee: [...r.referee], engineErrors: [...r.engineErrors], contexts: [...r.contexts], corrected: [...r.corrected], problems: [...r.problems] })
 
 export function VoiceTest({ businesses, defaultBusinessId, engines, turnstileSiteKey }: Props) {
   const [businessId, setBusinessId] = useState(defaultBusinessId)
@@ -108,24 +110,29 @@ export function VoiceTest({ businesses, defaultBusinessId, engines, turnstileSit
     setFieldErrors(contact.errors)
     if (!contact.ok) return
     setBusy(true)
+    // A call that never starts leaves no results panel: what stopped it is said once, under the button (T-212)
+    let opened = false
     const next = new VoiceCall(
       engine.id,
       () => {
         // at most one repaint a frame, however fast the call's messages arrive
-        if (frame.current !== null) return
+        if (!opened || frame.current !== null) return
         frame.current = requestAnimationFrame(() => {
           frame.current = null
-          if (call.current) setResults(snapshot(call.current.results))
+          if (call.current === next) setResults(snapshot(next.results))
         })
       },
       navigator.userAgent
     )
+    call.current?.end('another call was started')
     call.current = next
-    setResults(snapshot(next.results))
     try {
       // The microphone first: a browser allows it only from the press itself
       const ready = await next.prepare()
-      if (!ready) return
+      if (!ready) {
+        setError(`The call could not start: ${next.results.endedBecause ?? 'the audio could not be opened'}.`)
+        return
+      }
       const turnstileToken = await getToken()
       const response = await fetch('/api/admin/voice-test/session', {
         method: 'POST',
@@ -142,6 +149,8 @@ export function VoiceTest({ businesses, defaultBusinessId, engines, turnstileSit
       }
       setStart(json)
       setGuard(json.guard)
+      opened = true
+      setResults(snapshot(next.results))
       next.connect(json)
     } catch {
       setError('The call could not be started.')
@@ -152,17 +161,18 @@ export function VoiceTest({ businesses, defaultBusinessId, engines, turnstileSit
   }, [name, email, phone, business, engine, voice, basedIn, advice, businessId, getToken])
 
   const end = useCallback(() => call.current?.end(), [])
-  const prices = pricesOf(start)
+  // The prices shown are the engine's of the call on screen: by model, whatever voice is picked and whether or not a call has started
+  const prices = (engines.find((e) => e.id === (results?.engine ?? engine.id)) ?? engine).prices
 
   const copy = useCallback(async () => {
     if (!results) return
     try {
-      await navigator.clipboard.writeText(resultsText(results, pricesOf(start)))
+      await navigator.clipboard.writeText(resultsText(results, prices))
       setCopied(true)
     } catch {
       setError('The results could not be copied. Select the text below and copy it by hand.')
     }
-  }, [results, start])
+  }, [results, prices])
 
   const delays = results ? delaysOf(results.turns) : []
   const checks = results ? priceChecks(results) : []
@@ -170,6 +180,8 @@ export function VoiceTest({ businesses, defaultBusinessId, engines, turnstileSit
   const banned = results ? bannedWordsSaid(results.transcript) : []
   const repeats = results ? repeatedSentences(results.transcript) : []
   const team = results ? forTheTeam(results.transcript) : []
+  const refused = results ? notOffered(results.transcript) : []
+  const took = results ? endingSeconds(results.ending) : null
   const liveCost = results && results.engine === 'gemini' ? callCost(results.tokens, prices.live, results.seconds) : null
   const minuteUsage = results ? { ...results.minutes, seconds: results.minutes.seconds || results.seconds } : null
   const perMinute = results && results.engine === 'openai' && minuteUsage ? minuteCost(minuteUsage, prices.minute, prices.backend) : null
@@ -391,15 +403,46 @@ export function VoiceTest({ businesses, defaultBusinessId, engines, turnstileSit
                         {results.endReason && (
                           <>
                             {' '}
-                            (her reason: <span className="figure text-text-primary">{results.endReason}</span>)
+                            (reason: <span className="figure text-text-primary">{results.endReason}</span>)
                           </>
                         )}
                         .
+                        {results.ending && (
+                          <span data-testid="vt-ending">
+                            {' '}
+                            Set off by {triggerName(results.ending.trigger)} at <span className="figure">{clock(results.ending.at)}</span>; disconnected{' '}
+                            <span className={`figure font-semibold ${took !== null && took > 4 ? 'text-danger' : 'text-text-primary'}`}>{took === null ? 'not yet' : `${took.toFixed(1)} s`}</span> later.
+                          </span>
+                        )}
                       </>
                     ) : (
                       'Not ended yet.'
                     )}
                   </p>
+                </div>
+
+                <div data-testid="vt-referee">
+                  <h3 className={SUB}>Referee</h3>
+                  <p className={SMALL}>Each caller turn, labelled from its words by a small model beside the call. It decides warnings and endings; it never delays her.</p>
+                  {results.referee.length === 0 ? (
+                    <p className={`${SMALL} mt-2`}>No turn labelled yet.</p>
+                  ) : (
+                    <ol className="mt-2 space-y-1 text-sm text-text-secondary">
+                      {results.referee.map((l, i) => (
+                        <li key={i}>
+                          <span className="figure text-xs">{clock(l.at)}</span>{' '}
+                          <span className={`figure font-semibold ${l.label === 'abusive' || l.label === 'off_topic' ? 'text-danger' : 'text-text-primary'}`}>{l.label ?? 'no label (the call carried on)'}</span>
+                          {l.action !== 'none' && <> → {l.action}</>} in <span className="figure">{l.ms} ms</span>: &ldquo;{l.turn}&rdquo;
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                  {results.engine === 'openai' && (
+                    <p className="mt-2 text-sm text-text-secondary" data-testid="vt-backend">
+                      The backend was handed work <span className={`figure font-semibold ${results.delegations === 0 ? 'text-danger' : 'text-text-primary'}`}>{results.delegations}</span> times.
+                      {results.engineErrors.length > 0 && <span className="text-danger"> Engine errors: {results.engineErrors.join(', ')}.</span>}
+                    </p>
+                  )}
                 </div>
 
                 <div data-testid="vt-delay">
@@ -489,12 +532,17 @@ export function VoiceTest({ businesses, defaultBusinessId, engines, turnstileSit
                   <h3 className={SUB}>Price check</h3>
                   <p className={SMALL}>An amount she says is valid only if it is an engine total, an engine line or a typical price returned in this call.</p>
                   {checks.length === 0 ? (
-                    <p className={`${SMALL} mt-2`}>The engine has not given her a price yet.</p>
+                    <p className={`${SMALL} mt-2`}>The engine has given her no price.</p>
                   ) : (
                     <ul className="mt-2 space-y-1 text-sm text-text-secondary" data-testid="vt-given">
                       {checks.map((c, i) => (
                         <li key={i}>
-                          <span className="figure text-xs">{clock(c.at)}</span> {c.kind === 'typical' ? 'Typical price' : 'Estimate'}, {c.service}:{' '}
+                          {c.kind === 'typical' ? 'Typical price (given to her before the call)' : (
+                            <>
+                              <span className="figure text-xs">{clock(c.at)}</span> Estimate
+                            </>
+                          )}
+                          , {c.service}:{' '}
                           <span className="figure font-semibold text-text-primary">
                             {c.total.toFixed(2)} {c.currency}
                           </span>{' '}
@@ -531,10 +579,20 @@ export function VoiceTest({ businesses, defaultBusinessId, engines, turnstileSit
 
                 <div data-testid="vt-recorded">
                   <h3 className={SUB}>What she recorded</h3>
-                  <p className="mt-1 text-sm text-text-secondary">Not on her list, for the team to confirm (what the caller had asked each time she said so): {team.length === 0 && 'nothing'}</p>
+                  <p className="mt-1 text-sm text-text-secondary">For the team to confirm (what the caller had asked each time she said so): {team.length === 0 && 'nothing'}</p>
                   {team.length > 0 && (
                     <ul className="list-disc pl-5 text-sm text-text-primary" data-testid="vt-team">
                       {team.map((item, i) => (
+                        <li key={i}>
+                          <span className="figure text-xs">{clock(item.at)}</span> &ldquo;{item.asked}&rdquo;
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <p className="text-sm text-text-secondary">Asked for, and not offered: {refused.length === 0 && 'nothing'}</p>
+                  {refused.length > 0 && (
+                    <ul className="list-disc pl-5 text-sm text-text-primary" data-testid="vt-refused">
+                      {refused.map((item, i) => (
                         <li key={i}>
                           <span className="figure text-xs">{clock(item.at)}</span> &ldquo;{item.asked}&rdquo;
                         </li>

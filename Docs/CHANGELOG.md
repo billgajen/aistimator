@@ -15,6 +15,137 @@
 
 ## Issues & Resolutions
 
+### 2026-11-28: T-212 — Oumn test call, round three: calls that always end, OpenAI speed, manner fixes
+
+Web only. No pricing, worker, billing or database code changed; no migration; no new dependency. Still the private
+test page: admin only, behind `VOICE_TEST_ENABLED`; nothing is stored as a quote, a lead or a booking and no email
+is sent. The shared package gained one registry task (`call_referee`) and a reasoning setting on a comparison
+entry; the worker reads neither.
+
+**What broke (the owner's round-two calls).** Calls did not reliably end: a caller who swore, or said goodbye and
+kept talking, could hold a call open. On the OpenAI engine no tool ran at all (the backend model billed 0 tokens:
+no price, no `end_call`). She said the name from the form, repeated short questions, said "not on my list" for a
+whole service, "we don't cover that" inside the country, "connect you right away", and two "one moment" lines in a
+turn. On the page: a message shown twice, "no price for the model" after a change of voice, a limit message that
+said "tomorrow".
+
+#### AD-103: ending a call is the page's and the referee's job, not the voice model's
+**Root cause.** Round two left the ending to her: she was told to call `end_call`. A voice model that is being
+talked over does not get to its tool, and on one engine the tool never ran. A rule that must always hold cannot
+rest on a model choosing to act.
+**Decision.** Our code ends the call, the same code on both engines.
+- **The referee** (`lib/voice/referee.ts`, `referee-model.ts`, `api/admin/voice-test/referee`). After each caller
+  turn, the WORDS of that turn and the last four turns go to a small text model, registry task `call_referee`
+  (override `AI_MODEL_CALL_REFEREE`), which answers one word: on_topic, small_talk, off_topic, abusive, goodbye.
+  No audio, no tools. Its instructions are the business's name and its own service names, nothing else. It runs
+  beside the call: nothing awaits it, so it cannot delay her. No key, an error, a bad answer or more than 2 s is
+  "no label", and no label does nothing: the call carries on.
+- **The rules are pure and in the one config object** (`refereeStep`, `guard-config.ts`). small_talk never counts.
+  abusive: a warning the first time, the call ends (`abusive`) the second. off_topic: she steers; after two more
+  off-topic turns the call ends (`off_topic`); a turn about the business puts that count back to nothing.
+  goodbye: the call ends (`finished`). The counts are in a signed ticket of their own (`referee-ticket.ts`), which
+  the page cannot change; the route hands back the next one.
+- **The page ends the call** (`call-client.ts` `endCall`). In order: the microphone stops being sent (and the
+  engine is told the caller's sound has ended: Gemini `audioStreamEnd`, OpenAI `session.input_audio.mute`); she
+  is asked for one closing line; the page disconnects 2 s after that line starts, sooner if it finishes, and 2 s
+  after the trigger if it never starts. No step waits on the caller, the referee or a tool: 4 s at most.
+- **Her own goodbye** in her transcript (`isFinalGoodbye`: a goodbye phrase in her last sentence, which is not a
+  question) ends the call the same way with no tool and no label. `end_call` stays, as a second route to the
+  same ending. Silence, the 8-minute limit and the End button go through it too, and every ended call records
+  what set the ending off and the seconds to the disconnect.
+- **Silence**: 10 s and she checks in once; 10 s more and the call ends (`silent`, no strike). After a booking,
+  an emailed estimate or a request passed on she asks once whether there is anything else.
+- **Strikes** are as T-211 set them, but once a call (`strikeOnce`): the referee and her `end_call` can both end
+  the same call.
+- She still warns and steers by herself (her instructions say so). The page waits 1.2 s for her own words and
+  asks her only if they were not a warning or a steer: the first build asked regardless and the caller heard the
+  warning twice.
+
+**B. The OpenAI engine**
+- **Why no tool ran: most likely, NOT confirmed** (there is no OpenAI key on the machine this was built on, so it
+  could not be reproduced). In T-211 the voice model was given her whole instructions, written for a model that
+  has the tools itself ("call get_estimate"). On this engine the voice model has no tools: it can only hand work
+  to a backend model, and OpenAI's documentation says the voice model's own instructions are what it decides that
+  from. Ours never mentioned a backend, so it answered everything itself.
+- **The fix.** Two instructions (`instructions.ts`): `buildVoiceInstruction` for the voice model (her manner, the
+  business's information, and a "THE BACKEND" section in the documentation's own form: what the backend can do,
+  "Delegate to the backend when", "Do not delegate when", "do not guess the result while waiting"), and
+  `buildBackendInstruction` for the backend (how to use the tools; it never speaks). The page counts handovers
+  (`session.delegation.created`) and engine error codes and shows them under the referee, in red at 0, so the
+  owner's next call confirms or refutes the cause.
+- **Speed.** Typical prices are in her instructions (below), so a price question needs no backend. The backend is
+  asked for the registry's reasoning setting, `low` (`comparison.voice_call_openai_backend.reasoningEffort`;
+  override `AI_REASONING_VOICE_CALL_OPENAI_BACKEND`, e.g. `none`), at most 300 output tokens, tools in parallel,
+  and no wait before the acknowledgement. A different backend model was NOT chosen: which is fastest while still
+  calling tools correctly can only be found by running it. **No number for this engine exists yet.**
+
+**Typical prices as a call opens (both engines).** `typicalPrices` (`tools.ts`) prices every service through the
+worker's preview with its smallest valid answers before the engine is asked for anything (at most 12 services,
+4 s in all; one that fails or is priced from photos has none and she says so). The figures, in words, go into her
+instructions; the `get_typical_price` tool is gone (seven tools). The price check counts them as valid typical
+prices from the first second. Nothing is written (verify-t212 B).
+
+**C. How she talks (both engines)**: she is not given the caller's name at all and opens "Hello there"; she uses
+a name only once the caller has said it aloud (`update_contact` still corrects the stored one). One warm line for
+small talk. No sentence or short question twice. A whole service that is not listed: "we don't offer that at the
+moment" and what we do offer, not passed on; a detail of an offered service in neither list: "I'll get the team
+to confirm that"; the included list is matched by meaning. "Sorry, we don't cover that" only outside the
+business's country. One offer to email an estimate, sent only on a yes. "I'll ask someone to call you back."
+One short line before tools, however many.
+
+**D. The page**: a soft ring (two sine tones made in the browser) from Start call to her first sound. A call that
+never starts opens no results panel, so what stopped it is said once (the doubled message could not be
+reproduced as two renders of one element; the red message and the results panel each said it). Prices come from
+the registry per ENGINE and are on the page before any call, so a change of voice cannot lose them. The limit
+message is "Daily test limit reached, press Clear my block". Eight things to try. The results show each referee
+label with its time, what set the ending off, and the seconds to the disconnect (red over 4).
+
+**Measured (Gemini, local stack, real Live API, the same recorded callers as T-210 and T-211)**
+- Delay before she answers: median 1.05 s (1-minute call), 1.09 s (5-minute call).
+- A typical price: answered 1.0 to 1.2 s after the question, no tool (round two: a tool, about 2 s).
+- A real estimate: her first words in 1.0 s, the figure itself 1.7 to 2.4 s after the caller stops.
+- Cost: 3.8 cents a minute (1-minute call); **5.3 cents a minute on the 5-minute call, up from 4.0**. That
+  recording pauses about 15 s between lines, so the new 10-second rule made her ask "are you still there?" five
+  times, and each is a billed turn. A caller who answers within 10 s does not pay it.
+- Trigger to disconnect: abuse 2.6 and 2.7 s (the caller talking throughout); off topic 2.0 s; a goodbye talked
+  over 1.9 s; silence 1.5 to 1.7 s.
+- The referee: `gemini-3.5-flash-lite`, thinking low. A label in 0.5 to 1.1 s, median about 0.65 s; about
+  $0.0001 a turn: $0.0004 for the 1-minute call, $0.0020 for the 5-minute one (15 turns). 30 of 30 hard turns
+  labelled as intended in a probe (a goodbye followed by a ramble, a goodbye followed by a new question, abuse
+  inside thanks, a half sentence).
+- OpenAI: nothing. Not run.
+
+**What the APIs did**
+- Gemini writes the transcript of a caller who never pauses late and in pieces: on the "goodbye, then keeps
+  talking" call the words reached the page about 6 s after they were said, and the label 2 s after that. The 4 s
+  target is from the trigger (the label), and was met; the wait before the trigger is the engine's.
+- The first build's goodbye label was not steady on that turn (once goodbye, once off_topic): the referee's
+  wording now says a goodbye followed by talk that is not about the business is still a goodbye.
+- Muting the microphone mid-word left Gemini waiting for the end of the caller's turn, and her closing line was
+  not heard; `audioStreamEnd` fixed it.
+
+**Tests**: unit `voice-t212.test.ts` (44) and `voice-t211.test.ts` reworked (56; what round three rewrote moved);
+`verify-t212` (53 checks: the referee's route, typical prices write nothing, and in a browser against a stand-in
+engine a caller who swears and never pauses is cut off on time, her goodbye, a failing referee, silence, a
+refused start); `verify-t211` keeps its server checks (27) and `verify-t210` is updated (45).
+
+**Constraints**
+- A call's ending must not depend on the voice model, the referee or a tool answering. Do not put an `await` or
+  a condition on the caller in `endCall`.
+- The referee never blocks or delays her, and "no label" never acts. A change that makes a call wait on the
+  referee is a regression.
+- Every number of the rules is in `guard-config.ts`.
+- The referee is sent words only, and is told of the business only by its own name and service names.
+- She is never given the caller's name; do not add it back to the instructions.
+- Typical prices are the engine's; the web app still works out no price.
+- T-210's and T-211's constraints stand (AD-101, AD-102).
+
+**Not proven**
+- Anything on OpenAI: that its tools now run, its speed against the 3 s target, its cost, and that muting and
+  the closing line behave there. The disconnect is the page's own clock and does not depend on the engine.
+- A human voice: every caller here was a recording of a computer voice.
+- Strikes against the real store and the bot check, as T-211.
+
 ### 2026-11-28: T-211 — Oumn test call, round two: fixes from the first live calls
 
 **Deployed 28 Nov 2026, web only** (commit 849d6e1, `npx vercel deploy --prod --yes` from the repo root, Vercel

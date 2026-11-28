@@ -124,7 +124,7 @@ Working style unchanged: one ticket at a time, plan → implement → checks →
 
 ## 7. Oumn: a voice assistant for each business (planned; T-210 is step 0)
 
-Added 27 November 2026 (T-210), revised 28 November (T-211). Outside the v1 scope. Nothing below is built
+Added 27 November 2026 (T-210), revised 28 November (T-211, T-212). Outside the v1 scope. Nothing below is built
 except the step 0 test.
 
 **What she is.** Oumn is an AI voice assistant that answers for a business. A customer talks to her and she
@@ -143,7 +143,7 @@ does not exist yet. When it is built it is one calendar, used by Oumn and by the
 alike, so a time offered by voice and a time picked on the page can never clash. Until then she can only take
 a request for a visit.
 
-**Step 0: the test call (T-210, done; round two T-211).** A private admin page (`/admin/voice-test`) where the owner talks to
+**Step 0: the test call (T-210, done; round two T-211; round three T-212).** A private admin page (`/admin/voice-test`) where the owner talks to
 her as a customer of any business. It answers five questions before the full build is committed to:
 1. the cost of a minute of call;
 2. the delay before she answers;
@@ -160,18 +160,19 @@ around a tool. Her voice and manner were robotic: she spoke of the business in t
 sentences, said things the business had never said (an area it covers, a service it does not offer), and could
 not send an estimate or end a call.
 
-**The rules round two set (T-211).** These are the rules for the real build too.
+**The rules round two set (T-211).** These are the rules for the real build too, except where round three
+changed them (marked, and set out below).
 - **Before a call:** the caller gives a name and an email or phone number, by the business's own contact rules,
   and passes the site's bot check. Under the button: "Oumn is {business}'s AI assistant. Calls are transcribed
-  so {business} can follow up." She is given the details, greets by first name, and never asks for or says back
-  a name, an email or a phone number; a detail the caller says is wrong is corrected in the call.
+  so {business} can follow up." She never asks for or says back a name, an email or a phone number; a detail the caller says is wrong is
+  corrected in the call. (Round three: she is not given the name at all.)
 - **She is staff.** "We" and "our", contractions, one or two short sentences. She says she is an AI assistant
   when she opens and whenever asked. She never says the same sentence twice, says money in words in the
   business's currency, says a short line before a tool that takes a moment, answers in English unless the
   caller speaks a whole sentence in another language, and waits when a caller trails off.
 - **What she knows.** The business's information is in her instructions from the first word. "Not included"
-  is only for what a service lists as not included. Anything she cannot find is "not on my list, I'll get the
-  team to confirm", and is recorded for the business. A vague answer is confirmed as a number before pricing.
+  is only for what a service lists as not included. Anything she cannot find is for the team to confirm, and is recorded
+  for the business. (Round three splits this in two: a service we do not offer, and a detail we have not listed.) A vague answer is confirmed as a number before pricing.
 - **Prices.** A typical price up front ("it depends on …, but we normally charge about … for …"), from the
   same pricing path as an estimate with the smallest valid answers; none for a service priced from photos.
   Several services are priced one at a time and she never adds them: the written estimate shows the total.
@@ -181,13 +182,49 @@ not send an estimate or end a call.
   Another country is always no. She never promises an area that is not set.
 - **General advice** about the kind of work, short and basic, ending "the team will confirm when they see it";
   never step-by-step instructions for work that could injure or damage. The business can switch it off.
-- **Protection.** She ends a call herself: after a goodbye, after steering an off-topic caller once, after one
-  warning to an abusive one, and when nobody is there. An off-topic or abusive ending is a strike; two in a
+- **Protection.** A call ends after a goodbye, after an off-topic caller has been steered back, after one
+  warning to an abusive one, and when nobody is there. (Round three: the page and a referee end it, not her.)
+  An off-topic or abusive ending is a strike; two in a
   day block the device and the address for two days, and a strike within thirty days of a block ending blocks
   for seven. Three calls a device a day, twenty a business, eight minutes a call. If the store that counts
   them is down, the call goes ahead. A blocked visitor is shown the request form instead.
 - **Cost and speed.** Her memory of a call is a sliding window, so a long call does not cost more a minute than
   a short one; what her tools have answered is put back in her memory as it slides.
+
+**What round two found (the owner's live calls, 28 November 2026).** Calls did not reliably end. Ending was
+left to her (a tool she was told to call), and a voice model that is being talked over, or sworn at without a
+pause, does not get to its tool: the caller could keep a call open as long as they kept talking. On the second
+engine her tools never ran at all: no price, no ending. She said the name from the form before the caller had
+said it, repeated short questions, said "not on my list" for a whole service the business does not do, said
+"we don't cover that" for a place inside the country, promised to "connect you right away", and said two
+"one moment" lines in one turn.
+
+**The rules round three set (T-212).** These are the rules for the real build too.
+- **Ending a call is our code's job, not the voice model's (AD-103).** After each caller turn, the words of
+  that turn (never the audio) go to a small, fast text model, the referee, which labels them: about the
+  business, small talk, off topic, abusive, or a goodbye. It runs beside the call and never delays her; if it
+  fails or takes more than two seconds, nothing happens and the call carries on.
+- **The rules, all in one config object.** Small talk never counts. Abuse: one calm warning, and the second time
+  the call ends. Off topic: she steers back, and after two more off-topic turns the call ends. A goodbye, the
+  caller's or her own, ends it. Strikes and blocks are as round two set them.
+- **How it ends.** The page stops sending the caller's sound first. She says one short closing line. Two
+  seconds after that line starts (sooner if it finishes; and two seconds after the trigger if it never starts)
+  the page disconnects, whatever either side is doing: within four seconds of the trigger in every case. Her
+  own goodbye, read from her transcript, ends the call the same way. Her `end_call` tool stays as a second
+  route to the same ending.
+- **Silence.** Ten seconds with nobody speaking and she checks in once; ten more and the call ends. Not a
+  strike. After a job is done she asks once whether there is anything else, and the same timers apply.
+- **Typical prices are worked out before she says a word.** As a call opens, the pricing path prices each
+  service with its smallest valid answers and the figures go into her instructions, so "what does it cost?"
+  needs no tool and is answered in about a second. They are still the engine's figures, checked like any other.
+  Tools are for real estimates, free times, booking, sending, passing on and corrected details.
+- **Her manner.** She is never given the caller's name: she opens with "Hello there" and uses a name only once
+  the caller has said it aloud. Small talk gets one warm line back. No sentence and no short question twice.
+  A whole service the business does not do is "we don't offer that at the moment", with what it does offer,
+  and is not passed on; a detail of an offered service that is in neither of its lists is "I'll get the team
+  to confirm that". "We don't cover that" is only for another country. After an estimate she offers once to
+  email it. A person is "I'll ask someone to call you back", never "connect you". One short line before tools,
+  however many.
 
 **A second engine, for comparison only.** The test page can run the same call on OpenAI's GPT-Live when its key
 is set. It is not part of the product (AD-102).

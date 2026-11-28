@@ -28,6 +28,8 @@ export type AiTask =
   | 'help_answer'
   /** T-210: a spoken call with a business's assistant (the Live API: speech in, speech out). A private test for now. */
   | 'voice_call'
+  /** T-212: label one caller turn of a voice call (on topic, small talk, off topic, abusive, goodbye). Text in, one word out; no tools. */
+  | 'call_referee'
 
 export const AI_TASKS: AiTask[] = [
   'extraction_pass',
@@ -43,6 +45,7 @@ export const AI_TASKS: AiTask[] = [
   'support_reply',
   'help_answer',
   'voice_call',
+  'call_referee',
 ]
 
 export interface ModelRoute {
@@ -245,13 +248,18 @@ export interface LiveMinutePrice {
  */
 export type ComparisonModel = 'voice_call_openai' | 'voice_call_openai_backend'
 
-const COMPARISON = (registry as unknown as { comparison: Record<ComparisonModel, { provider: string; model: string }> }).comparison
+const COMPARISON = (registry as unknown as { comparison: Record<ComparisonModel, { provider: string; model: string; reasoningEffort?: string }> }).comparison
 const LIVE_EXTRA = (registry as unknown as { live: { minutePrices: Record<string, LiveMinutePrice>; comparisonVoices: Record<string, { default: string; voices: string[] }> } }).live
 
 /** The model a comparison runs on, after its env override (AI_MODEL_<NAME>) */
 export function resolveComparisonModel(name: ComparisonModel, env: EnvLike = {}): { provider: string; model: string } {
   const override = env[`AI_MODEL_${name.toUpperCase()}`]?.trim()
   return { provider: COMPARISON[name].provider, model: override || COMPARISON[name].model }
+}
+
+/** T-212: the reasoning setting a comparison model is asked for, after its env override (AI_REASONING_<NAME>); null when the registry sets none */
+export function comparisonReasoning(name: ComparisonModel, env: EnvLike = {}): string | null {
+  return env[`AI_REASONING_${name.toUpperCase()}`]?.trim() || COMPARISON[name].reasoningEffort || null
 }
 
 export function getLiveMinutePrice(model: string): LiveMinutePrice | null {

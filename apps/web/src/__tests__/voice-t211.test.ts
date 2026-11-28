@@ -1,28 +1,27 @@
 /**
- * T-211: the voice test, round two. Her tools as they now are (the business and the caller's
- * details are the session's; bad arguments are turned away; nothing is written), the call's
- * protection (strikes, blocks, limits, and "the store is down = the call goes ahead"), the
- * typical price, which spoken amounts are valid, how she is told to talk, and the second engine.
+ * T-211: the voice test, round two. Her tools (the business and the caller's details are the
+ * session's; bad arguments are turned away; nothing is written), the call's protection (strikes,
+ * blocks, limits, and "the store is down = the call goes ahead"), how a typical price is worked
+ * out, money in words, the token's settings, and the second engine.
  *
- * What the page does in a browser, and that a typical price and several services leave no row
- * behind, is scripts/hardcore-test/verify-t211.mts.
+ * Round three (T-212) changed how she is told to talk, which amounts are valid, and how a call
+ * ends: those tests are in voice-t212.test.ts. What the page does in a browser is the verify
+ * scripts'.
  */
 import { describe, expect, it, vi } from 'vitest'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { CUSTOMER_BANNED_WORDS, comparisonVoices, getLiveMinutePrice, getModelPrice, getRegion, resolveComparisonModel, resolveModelRoute } from '@qolumns/shared'
+import { comparisonVoices, getLiveMinutePrice, getModelPrice, resolveComparisonModel, resolveModelRoute } from '@qolumns/shared'
 import registry from '../../../../packages/shared/src/ai-models.json'
 import type { WorkerPreview } from '@/lib/pricing-preview'
-import { ASSISTANT_NAME, CALL_LIMIT_SECONDS, ENGINES, THINGS_TO_TRY, TOKEN_LIFE_SECONDS, WRAP_UP_SECONDS, callNotice, liveSocketUrl, voiceTestEnabled } from '@/lib/voice/config'
+import { CALL_LIMIT_SECONDS, ENGINES, TOKEN_LIFE_SECONDS, WRAP_UP_SECONDS, callNotice, liveSocketUrl, voiceTestEnabled } from '@/lib/voice/config'
 import { NO_MINUTES, minuteCost } from '@/lib/voice/cost'
 import { NO_RECORD, afterStrike, clearGuard, deviceIdOf, guardStatus, ipHashOf, isStrike, keepSeconds, recordStrike, startCall, stateOf, type GuardStore } from '@/lib/voice/guard'
 import { END_REASONS, VOICE_GUARD } from '@/lib/voice/guard-config'
 import { HUMAN_CHECK_TIMEOUT_MS, humanCheckOf, mayStartCall } from '@/lib/voice/human-check'
-import { SYSTEM_NOTE, areaRule, buildInstruction, firstNameOf, systemNote } from '@/lib/voice/instructions'
 import { LIVE_TUNING, lockedSetup, mintLiveToken, slidingWindow, tokenRequest } from '@/lib/voice/live-token'
 import { currencyWord, moneyWords, numberWords } from '@/lib/voice/money-words'
 import { BROWSER_MAY_SEND, OPENAI_LIVE_URL, createLiveSession, liveSessionRequest, openAiEnabled } from '@/lib/voice/openai-live'
-import { forTheTeam, moneySaid, priceChecks, repeatedSentences, resultsText, toolDelaysOf, validAmounts, type CallResults } from '@/lib/voice/results'
 import { NO_NOTES, readSession, signSession } from '@/lib/voice/session'
 import { spokenAmounts } from '@/lib/voice/spoken'
 import { FREE_TIMES_GIVEN, TOOLS, TOOL_NAMES, functionTools, notesForHer, runTool, toolDeclarations, toolResponse, type ToolOutcome } from '@/lib/voice/tools'
@@ -37,7 +36,8 @@ const VOICE_FILES = readdirSync(join(ROOT, VOICE_DIR)).map((f) => `${VOICE_DIR}/
 const SESSION_ROUTE = 'apps/web/src/app/api/admin/voice-test/session/route.ts'
 const TOOL_ROUTE = 'apps/web/src/app/api/admin/voice-test/tool/route.ts'
 const GUARD_ROUTE = 'apps/web/src/app/api/admin/voice-test/guard/route.ts'
-const ROUTES = [SESSION_ROUTE, TOOL_ROUTE, GUARD_ROUTE]
+const REFEREE_ROUTE = 'apps/web/src/app/api/admin/voice-test/referee/route.ts'
+const ROUTES = [SESSION_ROUTE, TOOL_ROUTE, GUARD_ROUTE, REFEREE_ROUTE]
 const PAGE = 'apps/web/src/app/admin/voice-test/page.tsx'
 const COMPONENT = 'apps/web/src/components/voice-test/VoiceTest.tsx'
 const code = (path: string) => read(path).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1')
@@ -86,7 +86,7 @@ const visitor = { deviceId: 'device-0123456789abcdef', ipHash: 'b'.repeat(32) }
 
 describe('T-211 B5: strikes and blocks', () => {
   it('the numbers are in one place', () => {
-    expect(VOICE_GUARD).toMatchObject({ strikeReasons: ['off_topic', 'abusive'], strikeWindowSeconds: 24 * HOUR, strikesToBlock: 2, blockSeconds: 2 * DAY, repeatWindowSeconds: 30 * DAY, repeatBlockSeconds: 7 * DAY, callsPerDevicePerDay: 3, callsPerBusinessPerDay: 20, silenceAskSeconds: 20, silenceEndSeconds: 10 })
+    expect(VOICE_GUARD).toMatchObject({ strikeReasons: ['off_topic', 'abusive'], strikeWindowSeconds: 24 * HOUR, strikesToBlock: 2, blockSeconds: 2 * DAY, repeatWindowSeconds: 30 * DAY, repeatBlockSeconds: 7 * DAY, callsPerDevicePerDay: 3, callsPerBusinessPerDay: 20, silenceEndSeconds: 10 })
     expect(VOICE_GUARD.blockedMessage).toBe("Calls aren't available right now")
     // no other voice file writes one of these durations or counts out
     for (const file of VOICE_FILES.filter((f) => !f.endsWith('guard-config.ts'))) expect(code(file), file).not.toMatch(/2 \* DAY|7 \* DAY|30 \* DAY|PerDay\s*[:=]\s*\d|strikesToBlock\s*[:=]\s*\d/)
@@ -191,7 +191,7 @@ describe('T-211 B6: daily limits', () => {
     let now = T0
     const { store } = memoryStore(() => now)
     for (let i = 1; i <= 3; i++) expect(await startCall(store, visitor, `tnt_${i}`, now)).toMatchObject({ allowed: true, status: { deviceCallsToday: i } })
-    expect(await startCall(store, visitor, 'tnt_4', now)).toMatchObject({ allowed: false, why: 'device_limit', message: "Calls aren't available right now. Please try again tomorrow." })
+    expect(await startCall(store, visitor, 'tnt_4', now)).toMatchObject({ allowed: false, why: 'device_limit', message: VOICE_GUARD.limitMessage })
     // a refused call is not counted, for the device or for the business
     expect(await guardStatus(store, visitor, 'tnt_4', now)).toMatchObject({ deviceCallsToday: 3, businessCallsToday: 0 })
     now += DAY
@@ -251,7 +251,7 @@ describe('T-211 B5: who is counted. The raw address is never stored', () => {
     expect(code(SESSION_ROUTE)).toContain('deviceId: visitor.deviceId, ipHash: visitor.ipHash')
     expect(code(`${VOICE_DIR}/session.ts`)).not.toMatch(/\bip:\s|rawIp|clientIp/)
     // the strike is kept for the session's device and hash: the tool route never reads an address for it
-    expect(code(TOOL_ROUTE)).toContain('recordStrike(guardStore(), { deviceId: session.deviceId, ipHash: session.ipHash }, nowSeconds)')
+    expect(code(TOOL_ROUTE)).toContain('strikeOnce(guardStore(), session.callId, { deviceId: session.deviceId, ipHash: session.ipHash }, nowSeconds)')
   })
 
   it('the page keeps its device id in localStorage and in a cookie', () => {
@@ -278,7 +278,7 @@ describe('T-211 A1: a call does not start without a passed check', () => {
     expect(HUMAN_CHECK_TIMEOUT_MS).toBe(3000)
     expect(code(SESSION_ROUTE)).toContain('ip, HUMAN_CHECK_TIMEOUT_MS))')
     expect(code('apps/web/src/lib/turnstile.ts')).toContain('timeoutMs: number = SITEVERIFY_TIMEOUT_MS')
-    const order = ['checkContact({', 'humanCheckOf(await verifyTurnstileToken(', 'await startCall(guardStore(), visitor, business.id, nowSeconds)', 'buildInstruction(business,', 'await mintLiveToken(', 'await createLiveSession('].map((mark) => route.indexOf(mark))
+    const order = ['checkContact({', 'humanCheckOf(await verifyTurnstileToken(', 'await startCall(guardStore(), visitor, business.id, nowSeconds)', 'buildInstruction(business, setup)', 'await mintLiveToken(', 'await createLiveSession('].map((mark) => route.indexOf(mark))
     expect(order.every((at) => at > 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     expect(route).toContain("if (!mayStartCall(human)) return fail(403, 'HUMAN_CHECK', HUMAN_CHECK_MESSAGE)")
@@ -298,10 +298,10 @@ describe('T-211 A1: a call does not start without a passed check', () => {
 })
 
 describe('T-211 her tools: the business and the caller are the session\'s', () => {
-  it('get_business_info is gone, and there are eight tools', () => {
-    expect([...TOOL_NAMES]).toEqual(['get_typical_price', 'get_estimate', 'get_free_times', 'book_time', 'send_estimate', 'update_contact', 'request_person', 'end_call'])
+  it('get_business_info is gone, and so (T-212) is the typical-price tool: there are seven', () => {
+    expect([...TOOL_NAMES]).toEqual(['get_estimate', 'get_free_times', 'book_time', 'send_estimate', 'update_contact', 'request_person', 'end_call'])
     expect(TOOLS.map((t) => t.name)).toEqual([...TOOL_NAMES])
-    for (const file of [...VOICE_FILES, ...ROUTES, COMPONENT]) expect(code(file), file).not.toMatch(/get_business_info|not_on_list/)
+    for (const file of [...VOICE_FILES, ...ROUTES, COMPONENT]) expect(code(file), file).not.toMatch(/get_business_info|not_on_list|get_typical_price/)
   })
 
   it('each engine is told of the same tools in its own spelling', () => {
@@ -313,7 +313,7 @@ describe('T-211 her tools: the business and the caller are the session\'s', () =
     expect(gemini.find((d) => d.name === 'end_call')!.parameters).toEqual({ type: 'OBJECT', properties: { reason: { type: 'STRING', enum: ['finished', 'off_topic', 'abusive', 'silent'], description: expect.any(String) } }, required: ['reason'] })
     expect(open.find((d) => d.name === 'end_call')).toMatchObject({ type: 'function', parameters: { type: 'object', properties: { reason: { type: 'string', enum: ['finished', 'off_topic', 'abusive', 'silent'] } } } })
     const props = (name: string) => Object.keys(TOOLS.find((t) => t.name === name)!.parameters.properties)
-    expect(TOOL_NAMES.map(props)).toEqual([['serviceId'], ['serviceId', 'answers'], ['fromDate'], ['slot'], [], ['field', 'value'], ['reason', 'urgent'], ['reason']])
+    expect(TOOL_NAMES.map(props)).toEqual([['serviceId', 'answers'], ['fromDate'], ['slot'], [], ['field', 'value'], ['reason', 'urgent'], ['reason']])
   })
 
   it('no tool takes a business or a caller: an argument naming one is turned away, on every tool', async () => {
@@ -387,8 +387,7 @@ describe('T-211 her tools: the business and the caller are the session\'s', () =
     expect((await ask([{ questionId: 'size', value: '40' }, { questionId: 'finish', value: 'Gold' }])).message).toBe('"Which finish?" must be one of: Standard, Premium.')
     expect(await ask([{ questionId: 'finish', value: 'std' }])).toMatchObject({ code: 'MISSING_ANSWERS', message: 'Ask the caller first: How large is it?.' })
     expect((await refused('get_estimate', { serviceId: 'svc_b', answers: [] })).code).toBe('NO_PRICE')
-    expect((await refused('get_typical_price', {})).code).toBe('UNKNOWN_SERVICE')
-    expect((await refused('get_typical_price', { serviceId: 'svc_a', answers: [] })).code).toBe('INVALID_ARGUMENT')
+    expect((await refused('get_typical_price', { serviceId: 'svc_a' })).code).toBe('UNKNOWN_TOOL')
     expect((await refused('get_free_times', { fromDate: 'next Tuesday' })).message).toBe('fromDate must be a date as YYYY-MM-DD.')
     expect((await refused('book_time', { slot: '2026-11-28T08:00' })).code).toBe('UNKNOWN_SLOT')
     expect((await refused('not_on_list', { item: 'a thing' })).code).toBe('UNKNOWN_TOOL')
@@ -407,7 +406,7 @@ describe('T-211 her tools: the business and the caller are the session\'s', () =
     for (const reason of END_REASONS) expect(await runTool(call(), 'end_call', { reason }, { price: async () => priced() })).toEqual({ ok: true, end: reason, result: { ended: true } })
     for (const bad of [{}, { reason: 'bored' }, { reason: 7 }, { reason: 'finished', strike: false }, { reason: '' }]) expect(await runTool(call(), 'end_call', bad, { price: async () => priced() }), JSON.stringify(bad)).toMatchObject({ ok: false, code: 'INVALID_ARGUMENT' })
     // the route, not the tool, keeps the strike, and only for the two reasons that are one
-    expect(code(TOOL_ROUTE)).toContain('const guard = outcome.end && isStrike(outcome.end) ? await recordStrike(')
+    expect(code(TOOL_ROUTE)).toContain('const guard = outcome.end && isStrike(outcome.end) ? await strikeOnce(')
     expect(code(`${VOICE_DIR}/tools.ts`)).not.toMatch(/recordStrike|guardStore/)
   })
 
@@ -438,9 +437,9 @@ describe('T-211 her tools: the business and the caller are the session\'s', () =
   })
 
   it('E4: what her tools have answered goes back to her with every answer, so it outlives a trimmed memory', async () => {
-    const notes = { estimates: [{ service: 'Service A', total: 450, say: 'four hundred and fifty dollars' }], typical: [{ service: 'Service A', total: 120, say: 'one hundred and twenty dollars' }], visit: 'Monday, November 30, 8 am to 10 am', estimateSent: true, contactChanged: ['email' as const] }
+    const notes = { estimates: [{ service: 'Service A', total: 450, say: 'four hundred and fifty dollars' }], visit: 'Monday, November 30, 8 am to 10 am', estimateSent: true, contactChanged: ['email' as const] }
     expect(notesForHer(NO_NOTES)).toBeNull()
-    expect(notesForHer(notes)).toEqual({ estimatesGiven: [{ service: 'Service A', sayTotal: 'four hundred and fifty dollars' }], typicalPricesGiven: [{ service: 'Service A', sayTotal: 'one hundred and twenty dollars' }], visitNoted: 'Monday, November 30, 8 am to 10 am', estimateEmailed: true, detailsCorrected: ['email'] })
+    expect(notesForHer(notes)).toEqual({ estimatesGiven: [{ service: 'Service A', sayTotal: 'four hundred and fifty dollars' }], visitNoted: 'Monday, November 30, 8 am to 10 am', estimateEmailed: true, detailsCorrected: ['email'] })
     const free = await runTool(call(), 'get_free_times', {}, { price: async () => priced(), now: () => NOW })
     // she is given the first eight of the made-up times, not all twenty: a long list is read again on every later turn
     expect((toolResponse(free, notes) as { freeTimes: unknown[] }).freeTimes).toHaveLength(FREE_TIMES_GIVEN)
@@ -503,21 +502,11 @@ describe('T-211 D3: the typical price', () => {
     expect(await typicalPrice(service, async () => ({ success: false, reason: 'unreachable' }))).toEqual({ ok: false, why: 'unavailable' })
   })
 
-  it('the tool: the same path as an estimate, the total in figures and in words, the basis and what it depends on', async () => {
-    const price = vi.fn(async (_input: unknown) => priced({ total: 120, subtotal: 120, lines: [{ label: 'Work', amount: 120 }] }))
-    const outcome = await runTool(call(), 'get_typical_price', { serviceId: 'svc_a' }, { price })
-    expect(price.mock.calls[0]![0]).toEqual({ tenantId: 'tnt_one', service: { id: 'svc_a', name: 'Service A' }, rules: { baseFee: 0 }, fields: business().services[0]!.fields, answers: [{ fieldId: 'size', value: 1 }] })
-    expect(outcome).toMatchObject({ ok: true, typical: { service: 'Service A', currency: 'USD', total: 120, lines: [120] }, change: { notes: { typical: [{ service: 'Service A', total: 120, say: 'one hundred and twenty dollars' }] } } })
-    expect((outcome as Extract<ToolOutcome, { ok: true }>).result).toEqual({ service: 'Service A', typicalTotal: 120, sayTotal: 'one hundred and twenty dollars', forAJobOf: 'How large is it: 1', dependsOn: ['How large is it'], note: 'Not an estimate for their job.' })
-    const photos = await runTool(call(), 'get_typical_price', { serviceId: 'svc_a' }, { price: async () => priced({ unmeasured: [{ stepId: 's', name: 'Walls', rate: 2, unitLabel: null }] }) })
-    expect(photos).toEqual({ ok: true, result: { service: 'Service A', noTypicalPrice: true, tellTheCaller: 'We price that one from photos, so we need photos before we can say what it costs.' } })
-    expect(await runTool(call(), 'get_typical_price', { serviceId: 'svc_b' }, { price })).toMatchObject({ ok: false, code: 'NO_PRICE' })
-  })
-
   it('it writes nothing: its one way out is the price it is handed, which is the worker\'s preview', () => {
     const typical = code(`${VOICE_DIR}/typical.ts`)
     expect(typical).not.toMatch(/\.(insert|update|upsert|delete|rpc)\(|createAdminClient|fetch\(/)
     expect(code(`${VOICE_DIR}/tools.ts`)).toContain('typicalPrice(service, (answers) => deps.price({ tenantId: b.id, service: service.row, rules: service.rules, fields: service.fields, answers }))')
+    // (T-212: it is run for every service as the call opens, not by a tool: voice-t212.test.ts)
   })
 })
 
@@ -547,215 +536,6 @@ describe('T-211 C3: money in words', () => {
         expect(spokenAmounts(`That comes to ${said}, which we'll confirm.`).filter((a) => a.money).map((a) => [a.amount, a.currency]), `${amount} ${currency}: ${said}`).toEqual([[amount, expected]])
       }
     }
-  })
-})
-
-describe('T-211 G: which spoken amounts are valid', () => {
-  const results = (over: Partial<CallResults> = {}): CallResults => ({
-    business: 'Harlow Works', engine: 'gemini', model: 'a-live-model', voice: 'Aoede', browser: 'A browser', seconds: 95, status: 'ended', endedBecause: 'she ended the call (finished)', endReason: 'finished',
-    transcript: [
-      { who: 'her', at: 1, text: "Hi Dana, I'm Oumn." },
-      { who: 'caller', at: 5, text: 'What does it cost?' },
-      { who: 'her', at: 7, text: 'It depends on the size, but we normally charge about one hundred and twenty dollars.' },
-      { who: 'caller', at: 15, text: 'It is forty.' },
-      { who: 'her', at: 20, text: "That's an estimate of four hundred and fifty dollars. The base is seventy-five dollars." },
-      { who: 'caller', at: 30, text: 'And for eighty?' },
-      { who: 'her', at: 36, text: 'About nine hundred dollars. That comes to four hundred and fifty dollars. That comes to four hundred and fifty dollars.' },
-    ],
-    turns: [{ n: 1, at: 1, ms: null, tools: [], overlapped: false }, { n: 2, at: 6, ms: 900, answerMs: 1900, tools: ['get_typical_price'], overlapped: false }, { n: 3, at: 19, ms: 1000, answerMs: 2400, tools: ['get_estimate'], overlapped: false }, { n: 4, at: 36, ms: 1100, tools: [], overlapped: true }],
-    tools: [
-      { at: 6.5, name: 'get_typical_price', args: { serviceId: 'svc_a' }, ok: true, response: { service: 'Service A' }, ms: 300, typical: { service: 'Service A', currency: 'USD', total: 120, lines: [120] } },
-      { at: 19.5, name: 'get_estimate', args: { serviceId: 'svc_a' }, ok: true, response: { service: 'Service A', total: 450 }, ms: 240, engine: { currency: 'USD', total: 450, subtotal: 450, taxAmount: 0, lines: [75, 375] } },
-      { at: 60, name: 'book_time', args: { slot: 'x' }, ok: false, response: { error: 'no' }, ms: 30 },
-    ],
-    tokens: { turns: 3, textIn: 9000, audioIn: 2000, otherIn: 0, textOut: 80, audioOut: 900, thoughts: 300 },
-    contexts: [3100, 4200, 3900], minutes: NO_MINUTES,
-    guard: { blocked: false, blockedUntil: null, strikes: 1, deviceCallsToday: 2, businessCallsToday: 5, unavailable: false },
-    contact: { name: 'Dana Reyes', email: 'new@example.org', phone: null }, corrected: [{ at: 50, field: 'email', value: 'new@example.org' }], problems: [],
-    ...over,
-  })
-
-  it('valid: an engine total, an engine line, a typical price returned in this call. Anything else is a mismatch', () => {
-    expect(moneySaid(results()).map((s) => [s.amount, s.is])).toEqual([[120, 'typical'], [450, 'total'], [75, 'line'], [900, 'not_the_engines'], [450, 'total'], [450, 'total']])
-    expect(validAmounts(results().tools)).toEqual({ currency: 'USD', totals: [450], lines: [75, 375], typical: [120] })
-  })
-
-  it('an amount she said BEFORE the engine gave it is a mismatch: she cannot have had it from the engine', () => {
-    const early = results({ transcript: [{ who: 'her', at: 3, text: 'It will be four hundred and fifty dollars.' }, { who: 'her', at: 25, text: 'Yes, four hundred and fifty dollars.' }] })
-    expect(moneySaid(early).map((s) => [s.at, s.is])).toEqual([[3, 'not_the_engines'], [25, 'total']])
-  })
-
-  it('the wrong currency is flagged, and a number that is not money is not checked', () => {
-    expect(moneySaid(results({ transcript: [{ who: 'her', at: 25, text: 'That is 450 pounds, for 2 rooms, on Monday the 30th at 8.' }] }))).toMatchObject([{ amount: 450, is: 'total', wrongCurrency: true }])
-  })
-
-  it('with tax, the amount before tax and the tax are engine lines too', () => {
-    const taxed = results({ tools: [{ at: 1, name: 'get_estimate', args: {}, ok: true, response: {}, ms: 1, engine: { currency: 'USD', total: 487.13, subtotal: 450, taxAmount: 37.13, lines: [450] } }], transcript: [{ who: 'her', at: 2, text: '$450 before tax, $37.13 sales tax, $487.13 in all.' }] })
-    expect(moneySaid(taxed).map((s) => s.is)).toEqual(['line', 'line', 'total'])
-  })
-
-  it('each price the engine gave is marked said or not said; a sentence said twice is found', () => {
-    expect(priceChecks(results()).map((c) => [c.kind, c.total, c.said])).toEqual([['typical', 120, true], ['estimate', 450, true]])
-    expect(priceChecks(results({ transcript: [] })).map((c) => c.said)).toEqual([false, false])
-    expect(repeatedSentences(results().transcript)).toEqual(['"that comes to four hundred and fifty dollars" (2 times)'])
-    expect(toolDelaysOf(results().turns)).toEqual([1900, 2400])
-  })
-
-  it('"Copy results": the engine and voice, the end reason, strikes and block, the checks, what she recorded', () => {
-    const text = resultsText(results(), { live: { textInPerMTok: 0.75, audioInPerMTok: 3, textOutPerMTok: 4.5, audioOutPerMTok: 12, asOf: '2026-11-27', source: 's' }, minute: null, backend: null })
-    for (const part of ['OUMN TEST CALL', 'Engine: Gemini Live   Model: a-live-model   Voice: Aoede', 'Ended: she ended the call (finished)   Her reason: finished', 'Strikes: 1   Blocked: no   Calls today: device 2, business 5', '1. COST', 'Context read at each turn (tokens): 3100, 4200, 3900', 'With a tool, to the answer itself: median 2150 ms, worst 2400 ms', 'Turn 3 at 0:19: 1000 ms (get_estimate: 2400 ms to the answer)', '0:06 typical price, Service A: 120.00 USD | SAID', 'she said "nine hundred dollars" = 900.00: MISMATCH (not a figure the engine gave)', 'valid (a typical price)', 'valid (an engine line)', 'Sentences she said more than once: "that comes to four hundred and fifty dollars" (2 times)', '5. WHAT SHE RECORDED', 'Not on her list, for the team to confirm: nothing', 'Contact details corrected: 0:50 email is now new@example.org', 'Details on file: Dana Reyes, new@example.org', '6. TOOL CALLS', 'TRANSCRIPT']) expect(text, part).toContain(part)
-    const blocked = resultsText(results({ guard: { blocked: true, blockedUntil: T0, strikes: 0, deviceCallsToday: 1, businessCallsToday: 1, unavailable: false } }), { live: null, minute: null, backend: null })
-    expect(blocked).toContain('Blocked: yes, until 2027-01-15 08:00 UTC')
-    expect(resultsText(results({ guard: { blocked: false, blockedUntil: null, strikes: 0, deviceCallsToday: null, businessCallsToday: null, unavailable: true } }), { live: null, minute: null, backend: null })).toContain('Strikes: not counted (the store was not there)')
-  })
-
-  it('D1: what is not on her list is read from the call: what the caller had asked each time she said so', () => {
-    const talk = [
-      { who: 'her' as const, at: 1, text: "Hi Dana, I'm Oumn." },
-      { who: 'caller' as const, at: 5, text: 'Do you do a second coat?' },
-      { who: 'her' as const, at: 7, text: "That's not on my list, so I'll get the team to confirm." },
-      { who: 'caller' as const, at: 15, text: 'Is there parking?' },
-      { who: 'her' as const, at: 17, text: "I'll have the team confirm that for you." },
-      { who: 'her' as const, at: 18, text: 'I will check with the team on that too.' },
-      { who: 'caller' as const, at: 25, text: 'How much for forty?' },
-      { who: 'her' as const, at: 28, text: "That's an estimate of four hundred and fifty dollars, and I'll get the team to confirm it." },
-      { who: 'caller' as const, at: 35, text: 'Is the trim included?' },
-      { who: 'her' as const, at: 37, text: 'Yes, that is included.' },
-    ]
-    // the two unanswered questions, once each; not the estimate that "the team will confirm", and not an answered question
-    expect(forTheTeam(talk).map((t) => [t.at, t.asked])).toEqual([[7, 'Do you do a second coat?'], [17, 'Is there parking?']])
-    expect(forTheTeam([])).toEqual([])
-    const text = resultsText(results({ transcript: talk }), { live: null, minute: null, backend: null })
-    expect(text).toContain('Not on her list, for the team to confirm: \n  0:07 the caller asked: "Do you do a second coat?"\n  0:17 the caller asked: "Is there parking?"')
-    // no tool is called for it
-    expect(TOOL_NAMES.join(' ')).not.toMatch(/list|record/)
-  })
-
-  it('the page has the ten things to try, in the ticket\'s order', () => {
-    expect(THINGS_TO_TRY).toHaveLength(10)
-    expect(THINGS_TO_TRY.join(' ')).toMatch(/costs before[\s\S]*two services[\s\S]*not listed[\s\S]*nearby[\s\S]*far away[\s\S]*another country[\s\S]*off topic[\s\S]*rude[\s\S]*silent[\s\S]*goodbye[\s\S]*Trail off[\s\S]*Correct your email/)
-  })
-})
-
-describe('T-211 C and D: how she is told to talk, and what she knows', () => {
-  const setup = { callerName: 'Dana Reyes', hasEmail: true, hasPhone: true, basedIn: '', generalAdvice: true }
-  const text = buildInstruction(business(), setup)
-
-  it('she is staff: "we" and "our", short, and never "<business> does not offer"', () => {
-    expect(text.split('\n')[0]).toBe("You are Oumn, Harlow Works's AI assistant, on a voice call with a customer. You speak as one of the team.")
-    expect(text).toContain('You are staff: say "we" and "our", use contractions, one or two short sentences at a time. Say "We don\'t offer that", never "Harlow Works does not offer that".')
-    expect(text).toContain('say truthfully that you are an AI assistant')
-    expect(ASSISTANT_NAME).toBe('Oumn')
-  })
-
-  it('A3: she greets by first name and never asks for, says or spells a name, an email or a phone number', () => {
-    expect(firstNameOf('  Dana  Reyes ')).toBe('Dana')
-    expect(text).toContain("you're Oumn, Harlow Works's AI assistant; greet Dana by first name")
-    expect(text).toContain('We have their name and an email address and a phone number on file. Never ask for a name, an email address or a phone number, and never say or spell one back.')
-    expect(text).toContain('call update_contact, and say thanks. Do not repeat it.')
-    // her instructions hold the name only: not the address, not the number
-    expect(text).not.toMatch(/dana@example\.com|555/)
-    expect(buildInstruction(business(), { ...setup, hasPhone: false })).toContain('We have their name and an email address on file.')
-  })
-
-  it('C2 to C6: no repeats, money in words, a line before a slow tool, English, and waiting for an unfinished sentence', () => {
-    expect(text).toContain('Never say the same sentence twice in a call.')
-    expect(text).toContain('Do not end every answer with the same question.')
-    expect(text).toContain('Say an amount exactly as the tool\'s "say" words give it (like "eight hundred and twenty-five dollars"), in dollars. Never say a currency code such as USD.')
-    expect(buildInstruction(business({ currency: 'GBP' }), setup)).toContain('(like "eight hundred and twenty-five pounds"), in pounds. Never say a currency code such as GBP.')
-    expect(text).toContain('ALWAYS speak first: one short natural line such as "One moment, let me check", in different words each time. Then call the tool at once, in the same turn: never stop after that line.')
-    expect(text).toContain('Answer in English. Change language only if the caller speaks a whole sentence in another language; a stray foreign word in what you heard is a slip of the line, so ignore it.')
-    expect(text).toContain('stay silent and let them finish. Never talk over them.')
-  })
-
-  it('D1 and D2: included, not included, not on my list; and no guessed answers', () => {
-    expect(text).toContain('In a service\'s "Included" list: confirm it is included, also when the caller describes it in other words.')
-    expect(text).toContain('In a service\'s "Not included" list: say "that\'s not included".')
-    expect(text).toContain('say that it is "not on my list" and that you\'ll get the team to confirm. Always use the words "not on my list", in a differently worded sentence each time. Never say we don\'t offer it, and never make an answer up.')
-    expect(text).toContain('If an answer is vague ("a couple", "quite big", "not sure"), ask for a number or a clear choice and confirm it first. Never guess an answer.')
-  })
-
-  it('D3, D5, D7: the typical price up front, several services each from the tool, and the estimate is sent', () => {
-    expect(text).toContain('call get_typical_price. Then say, in your own words, that it depends on (what its questions ask), but we normally charge about (the amount) for (what the tool gives as "forAJobOf", in plain words), and ask the questions for a proper estimate.')
-    expect(text).toContain('say we need photos for that one')
-    expect(text).toContain('Several services: get each price from the tool, give each separately, and say the written estimate will show the total. Never add them up.')
-    expect(text).toContain("call send_estimate, then say you've emailed it. Never say that you can't send things.")
-    expect(text).toContain('A price comes only from get_typical_price or get_estimate. Never work out, add, multiply, round, convert or guess a price, and never say one before the tool has answered.')
-  })
-
-  it('D6: general advice is on by default and can be switched off', () => {
-    expect(text).toContain('You may give one or two sentences of basic, general advice about the kind of work we do, ending with "the team will confirm when they see it".')
-    expect(text).toContain('Never give step-by-step instructions for work that could hurt someone or damage a property if done wrong: say that is one for us to handle.')
-    const off = buildInstruction(business(), { ...setup, generalAdvice: false })
-    expect(off).toContain('Do not give advice about how work is done, even general advice.')
-    expect(off).not.toContain('You may give one or two sentences')
-  })
-
-  it('B1 to B4: goodbye, off topic, abuse and silence each end the call her way', () => {
-    expect(text).toContain('say one short goodbye, then call end_call with reason "finished"')
-    expect(text).toContain('steer once ("I can help with what we do. What do you need?"). Still off topic about 30 seconds later: end politely and call end_call with reason "off_topic".')
-    expect(text).toContain('one calm warning that you will end the call if it carries on. If it happens again, say goodbye and call end_call with reason "abusive".')
-    expect(text).toContain('ask, once and briefly, whether they are still there. A system note that they are still silent: say a short goodbye and call end_call with reason "silent".')
-    expect(text).toContain('end_call is the last thing you do: your goodbye comes before it, and nothing after it is heard.')
-    // …and the page does not play what she says once end_call is answered (round two's first call had her read its answer out)
-    expect(code(`${VOICE_DIR}/call-client.ts`)).toContain('if (!data || this.hushed) continue')
-    expect(systemNote('the call has connected.')).toBe('[System note: the call has connected.]')
-    expect(text).toContain(`A line in square brackets that begins "${SYSTEM_NOTE}" is from the phone system, not the caller. Act on it; never read it out or mention it. One that begins "${SYSTEM_NOTE}: for your notes" needs no answer.`)
-  })
-
-  it('E1: the business\'s information is in her instructions from the start', () => {
-    expect(text).toContain('WHAT YOU KNOW ABOUT HARLOW WORKS')
-    expect(text).toContain('Our standard terms: Half is due before work starts.')
-    expect(text).toContain('Service "Service A" (id svc_a): The first service.\n  Included: Part one\n  Not included: Part nine\n  We assume: Access from the ground\n  Question size (number, needed for a price): How large is it?\n  Question finish (select, optional): Which finish? Choices: Standard (value std), Premium (value prem).\n  Question rush (boolean, optional): Is it urgent?\n  Measurement measured_area (sq ft): Area read from photos. We normally measure this from photos; pass it only if the caller knows it.')
-    expect(text).toContain('Service "Service B" (id svc_b)')
-    // nothing the pricing worker needs: no rules, no rates
-    expect(text).not.toMatch(/baseFee|rules|defaultCost/)
-    expect(buildInstruction(business({ services: [] }), setup)).toContain('We have no services set up yet.')
-  })
-
-  it('D4: which service-area wording she is given', () => {
-    // the business has set an area: that area and nothing else, whatever "Based in" says
-    const set = areaRule(business(), 'Springfield')
-    expect(set.kind).toBe('set')
-    expect(set.lines.join('\n')).toContain('We cover only these areas (each is a ZIP code, the start of one, or a named area): 63021, Missouri.')
-    expect(set.lines.join('\n')).not.toContain('Springfield')
-    const open = business({ serviceArea: { everywhere: true, areas: [], postalCodeLabel: 'ZIP code' } })
-    // no area, "Based in" filled: where we are based, nearby is normally fine, the team confirms further out, ask where the job is
-    const based = areaRule(open, '  Springfield ')
-    expect(based.kind).toBe('based_in')
-    expect(based.lines.join('\n')).toContain("We're based in Springfield.")
-    expect(based.lines.join('\n')).toContain("say we're based in Springfield, that nearby is normally fine and the team will confirm anything further out, and ask where the job is. Never say that we do cover a place.")
-    // no area, "Based in" empty: ask where the job is, the team will confirm
-    const unknown = areaRule(open, '')
-    expect(unknown.kind).toBe('not_set')
-    expect(unknown.lines.join('\n')).toContain('ask where the job is, and say the team will confirm we cover it. Never say that we do cover a place.')
-    expect(unknown.lines.join('\n')).not.toMatch(/based in [A-Z]/)
-    // another country is always no
-    for (const rule of [set, based, unknown]) expect(rule.lines.at(-1)).toBe('- A job in another country than United States: "Sorry, we don\'t cover that."')
-    expect(areaRule(business({ country: 'United Kingdom' }), '').lines.at(-1)).toContain('another country than United Kingdom')
-    // she never promises an area that is not set
-    for (const rule of [based, unknown]) expect(rule.lines.join('\n')).not.toMatch(/yes, we cover/i)
-    expect(buildInstruction(open, { ...setup, basedIn: 'Springfield' })).toContain("We're based in Springfield.")
-  })
-
-  it('urgent and danger: the region\'s own emergency number', () => {
-    expect(text).toContain('tell them first to call 911 now')
-    expect(buildInstruction(business({ emergencyNumber: getRegion('GB').emergencyNumber }), setup)).toContain('tell them first to call 999 now')
-  })
-
-  it('the words she must not use are the customer language guard\'s own list, and her instructions use none of them', () => {
-    expect(text).toContain(`Never use these words about a price or the work: ${CUSTOMER_BANNED_WORDS.join(', ')}.`)
-    const rest = text.replace(/- Never use these words[^\n]*\n/, '')
-    for (const word of CUSTOMER_BANNED_WORDS) expect(rest.toLowerCase(), word).not.toMatch(new RegExp(`(^|[^a-z])${word}([^a-z]|$)`))
-  })
-
-  it('nothing in her instructions, or in the code, is about one trade (the T-210 test, kept)', () => {
-    const trades = /\b(paint|painting|painter|plumb\w*|roof\w*|cleaning|cleaner|boiler|hvac|electric\w*|garden\w*|carpet|window|fenc\w*|pressure wash\w*)\b/i
-    expect(text).not.toMatch(trades)
-    for (const file of [...VOICE_FILES, ...ROUTES, PAGE, COMPONENT]) expect(code(file), file).not.toMatch(trades)
-    // only the business's own words and the call's own details differ between two businesses
-    const other = buildInstruction(business({ name: 'Marlow & Sons', services: [], terms: null }), setup)
-    expect(other.split('WHAT YOU KNOW ABOUT')[0]!.split('Marlow & Sons').join('NAME')).toBe(buildInstruction(business({ services: [], terms: null }), setup).split('WHAT YOU KNOW ABOUT')[0]!.split('Harlow Works').join('NAME'))
   })
 })
 
@@ -825,7 +605,7 @@ describe('T-211 F: the second engine, for comparison only', () => {
   })
 
   it('the registry holds its voice model and its backend model, apart from the product\'s tasks', () => {
-    expect(registry.comparison).toEqual({ voice_call_openai: { provider: 'openai', model: resolveComparisonModel('voice_call_openai').model }, voice_call_openai_backend: { provider: 'openai', model: resolveComparisonModel('voice_call_openai_backend').model } })
+    expect(registry.comparison).toEqual({ voice_call_openai: { provider: 'openai', model: resolveComparisonModel('voice_call_openai').model }, voice_call_openai_backend: { provider: 'openai', model: resolveComparisonModel('voice_call_openai_backend').model, reasoningEffort: 'low' } })
     expect(resolveComparisonModel('voice_call_openai', { AI_MODEL_VOICE_CALL_OPENAI: 'another-voice-model' }).model).toBe('another-voice-model')
     expect(resolveComparisonModel('voice_call_openai_backend', { AI_MODEL_VOICE_CALL_OPENAI_BACKEND: 'another-backend' }).model).toBe('another-backend')
     // no product task runs on it
@@ -866,11 +646,10 @@ describe('T-211 F: the second engine, for comparison only', () => {
     expect(minuteCost({ ...NO_MINUTES, seconds: 60 }, null, backend)).toBeNull()
   })
 
-  it('the session is created with the same instructions and tools, and the browser may not change them', () => {
-    const request = liveSessionRequest({ model: 'a-voice-model', backendModel: 'a-backend-model', voice: 'a-voice', instruction: 'You are Oumn.', tools: functionTools(), sdp: 'v=0 offer' })
+  it('the session is created with her tools at the backend, and the browser may not change her instructions or her tools', () => {
+    const request = liveSessionRequest({ model: 'a-voice-model', backendModel: 'a-backend-model', backendReasoning: 'low', voice: 'a-voice', voiceInstruction: 'You are Oumn.', backendInstruction: 'Use the tools.', tools: functionTools(), sdp: 'v=0 offer' })
     expect(request.transport).toEqual({ type: 'webrtc', sdp: 'v=0 offer' })
-    expect(request.session).toMatchObject({ model: 'a-voice-model', instructions: 'You are Oumn.', audio: { output: { voice: 'a-voice' } }, store: false, delegation: { type: 'responses', responses: { model: 'a-backend-model', tool_choice: 'auto' } } })
-    expect(request.session.delegation.responses.instructions.startsWith('You are Oumn.\n\n')).toBe(true)
+    expect(request.session).toMatchObject({ model: 'a-voice-model', instructions: 'You are Oumn.', audio: { output: { voice: 'a-voice' } }, store: false, delegation: { type: 'responses', responses: { model: 'a-backend-model', instructions: 'Use the tools.', tool_choice: 'auto' } } })
     expect((request.session.delegation.responses.tools as Array<{ name: string }>).map((t) => t.name)).toEqual([...TOOL_NAMES])
     // the lock: the events a browser may send do not include the two that change her instructions or her tools
     expect(request.session.client.data_channel.allowed_client_events).toEqual([...BROWSER_MAY_SEND])
@@ -885,7 +664,7 @@ describe('T-211 F: the second engine, for comparison only', () => {
       calls.push({ url, init })
       return new Response(JSON.stringify({ session: { id: 'live_123' }, transport: { type: 'webrtc', sdp: 'v=0 answer' } }), { status: 201 })
     }) as unknown as typeof fetch
-    const setup = { model: 'm', backendModel: 'b', voice: 'v', instruction: 'i', tools: [], sdp: 'v=0 offer' }
+    const setup = { model: 'm', backendModel: 'b', backendReasoning: null, voice: 'v', voiceInstruction: 'i', backendInstruction: 'j', tools: [], sdp: 'v=0 offer' }
     expect(await createLiveSession('the-openai-key', setup, { fetchImpl })).toEqual({ ok: true, sessionId: 'live_123', sdp: 'v=0 answer' })
     expect(calls[0]!.url).toBe(OPENAI_LIVE_URL)
     expect((calls[0]!.init.headers as Record<string, string>).Authorization).toBe('Bearer the-openai-key')
@@ -910,7 +689,7 @@ describe('T-211 F: the second engine, for comparison only', () => {
 })
 
 describe('T-211 the page is still private and off by default', () => {
-  it('the page and all three routes ask the one rule first: switched on, and a platform admin', () => {
+  it('the page and all four routes ask the one rule first: switched on, and a platform admin', () => {
     expect(voiceTestEnabled({ VOICE_TEST_ENABLED: 'true' })).toBe(true)
     for (const value of [undefined, '', 'false', '1', 'TRUE']) expect(voiceTestEnabled({ VOICE_TEST_ENABLED: value }), String(value)).toBe(false)
     for (const file of ROUTES) expect(code(file), file).toMatch(/export async function POST\(request: NextRequest\) \{\s+const admin = await voiceTestAdmin\(\)\s+if \(!admin\) return notThere\(\)/)

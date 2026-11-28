@@ -206,6 +206,25 @@ export async function recordStrike(store: GuardStore | null, visitor: Visitor, n
   }
 }
 
+/**
+ * T-212: a call can be ended as off topic or abusive by the referee and, at the same moment, by
+ * her own end_call. It is one ending and one strike: the first to arrive marks the call, and the
+ * second finds the mark. Never throws.
+ */
+export async function strikeOnce(store: GuardStore | null, callId: string, visitor: Visitor, now: number, cfg: GuardConfig = VOICE_GUARD): Promise<GuardState & { recorded: boolean }> {
+  if (!store) return { blocked: false, blockedUntil: null, strikes: 0, recorded: false }
+  try {
+    const first = await within(store.increment(`voice:struck:${callId}`, 60 * 60), cfg.storeTimeoutMs)
+    if (first > 1) {
+      const state = await guardStatus(store, visitor, null, now, cfg)
+      return { blocked: state.blocked, blockedUntil: state.blockedUntil, strikes: state.strikes, recorded: !state.unavailable }
+    }
+  } catch {
+    return { blocked: false, blockedUntil: null, strikes: 0, recorded: false }
+  }
+  return recordStrike(store, visitor, now, cfg)
+}
+
 /** Test only: forget a visitor's strikes and block, and today's counts for the device and the business */
 export async function clearGuard(store: GuardStore | null, visitor: Visitor, tenantId: string | null, now: number, cfg: GuardConfig = VOICE_GUARD): Promise<boolean> {
   if (!store) return false

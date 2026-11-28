@@ -16,40 +16,68 @@
  * Her tools still run on our server: the backend model's function calls reach the page on the
  * data channel, and the page passes each to the same tool route as the other engine's.
  *
- * BUILT FROM OPENAI'S DOCUMENTATION AND NOT YET RUN AGAINST OPENAI (no key was available when it
- * was written): see the changelog's T-211 entry.
+ * T-212: the voice model and the backend model are told different things. The voice model: how
+ * to talk, what she knows, and WHEN TO HAND WORK TO THE BACKEND. OpenAI's guide says that list is
+ * what the voice model decides from, and nothing else makes a tool run. Round two gave both models
+ * the same text with no such list, and on one live call no tool ran at all. The backend model: how
+ * to use the tools, with the lowest reasoning setting the registry names.
+ *
+ * WRITTEN FROM OPENAI'S DOCUMENTATION; NOT RUN BY ITS AUTHOR (no key on the machine it was built
+ * on). The owner's live calls are its test: see the changelog's T-211 and T-212 entries.
  */
 import { systemNote } from './instructions'
 
 export const OPENAI_LIVE_URL = 'https://api.openai.com/v1/live/sessions'
 
-/** The only events the browser may send on the session's data channel */
-export const BROWSER_MAY_SEND = ['response.item.create', 'response.create', 'session.close', 'session.commentary.append', 'session.thinking.append'] as const
+/**
+ * The only events the browser may send on the session's data channel. Not on the list: the two
+ * that would change her instructions or her tools (`session.update`, `session.instructions.append`).
+ * T-212: muting the caller is on it, because the page stops the caller's sound before it ends a call.
+ */
+export const BROWSER_MAY_SEND = ['response.item.create', 'response.create', 'session.close', 'session.commentary.append', 'session.thinking.append', 'session.input_audio.mute'] as const
+
+/** The backend's answer is one or two sentences for her to say: it is kept short, which is also faster */
+export const BACKEND_MAX_OUTPUT_TOKENS = 300
 
 export interface OpenAiSetup {
   model: string
   backendModel: string
+  /** The reasoning setting the backend model is asked for (the registry's, lowest that still uses tools); null sends none */
+  backendReasoning: string | null
   voice: string
-  instruction: string
+  /** What the voice model is told: how to talk, what she knows, and when to hand work to the backend */
+  voiceInstruction: string
+  /** What the backend model is told: how to use the tools */
+  backendInstruction: string
   /** Function tools, in JSON Schema (tools.ts `functionTools`) */
   tools: unknown[]
   /** The browser's WebRTC offer */
   sdp: string
 }
 
-/** What the backend model is told besides her instructions: it is the half of her that uses the tools */
-export const BACKEND_ROLE = 'You are the part of the assistant that uses the tools. Call the tool that is needed, then answer with what the caller should be told, in one or two short sentences.'
-
 /** What the session is created with: everything about the call that the browser must not choose */
 export function liveSessionRequest(setup: OpenAiSetup) {
   return {
     session: {
       model: setup.model,
-      instructions: setup.instruction,
+      instructions: setup.voiceInstruction,
       audio: { output: { voice: setup.voice } },
       // She opens the call: the session is told the call has connected
       input: [{ role: 'developer', content: [{ type: 'input_text', text: `${systemNote('the call has connected.')} Greet the caller now, then wait for them.` }] }],
-      delegation: { type: 'responses', responses: { model: setup.backendModel, instructions: `${setup.instruction}\n\n${BACKEND_ROLE}`, tools: setup.tools, tool_choice: 'auto' } },
+      delegation: {
+        type: 'responses',
+        // She says her own one line before a tool; no acknowledgement is asked of the engine on top of it
+        acknowledgement_delay_ms: 0,
+        responses: {
+          model: setup.backendModel,
+          instructions: setup.backendInstruction,
+          tools: setup.tools,
+          tool_choice: 'auto',
+          parallel_tool_calls: true,
+          max_output_tokens: BACKEND_MAX_OUTPUT_TOKENS,
+          ...(setup.backendReasoning && { reasoning: { effort: setup.backendReasoning } }),
+        },
+      },
       client: { data_channel: { allowed_client_events: [...BROWSER_MAY_SEND] } },
       store: false,
     },

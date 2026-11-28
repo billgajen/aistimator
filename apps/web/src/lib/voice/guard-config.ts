@@ -14,6 +14,9 @@ const DAY = 24 * HOUR
 export const END_REASONS = ['finished', 'off_topic', 'abusive', 'silent'] as const
 export type EndReason = (typeof END_REASONS)[number]
 
+/** T-212: what the referee calls one caller turn */
+export type RefereeLabel = 'on_topic' | 'small_talk' | 'off_topic' | 'abusive' | 'goodbye'
+
 export const VOICE_GUARD = {
   /** Endings that count as a strike. Silence never does: it may be a microphone fault. */
   strikeReasons: ['off_topic', 'abusive'] as readonly EndReason[],
@@ -31,20 +34,40 @@ export const VOICE_GUARD = {
   callsPerDevicePerDay: 3,
   /** Calls all visitors together may start with one business in a day */
   callsPerBusinessPerDay: 20,
-  /** With no sound from the caller for this long, she asks whether they are there… */
-  silenceAskSeconds: 20,
-  /** …and this long after that with still none, she ends the call */
+  /** With no sound from the caller for this long, she asks whether they are there… (T-212: 10 s, was 20) */
+  silenceAskSeconds: 10,
+  /** …and this long after that with still none, the call is ended as silent */
   silenceEndSeconds: 10,
-  /** How long she gives an off-topic caller after steering them once (said to her; she has no clock) */
-  offTopicSeconds: 30,
-  /** After `end_call`, how long the page waits for her last sentence before it disconnects anyway */
-  lastWordsSeconds: 8,
+
+  // T-212: the referee. It labels each caller turn; these rules decide what a label does.
+  /** The referee's labels */
+  labels: ['on_topic', 'small_talk', 'off_topic', 'abusive', 'goodbye'] as readonly RefereeLabel[],
+  /** Abusive turns that only earn a warning. The next one ends the call. */
+  abusiveWarnings: 1,
+  /** The first off-topic turn is steered back. This many MORE off-topic turns end the call. */
+  offTopicTurnsAfterSteer: 2,
+  /** A turn about the business puts the off-topic count back to nothing: three strays over a long, honest call are not three in a row */
+  onTopicClearsOffTopic: true,
+  /** How long the referee is given. Slower than this, its answer is not used and the call carries on untouched. */
+  refereeTimeoutMs: 2_000,
+  /** How many earlier turns the referee is shown, for context */
+  refereeContextTurns: 4,
+  /** A caller turn is sent to the referee once the caller has been quiet this long… */
+  refereeQuietMs: 600,
+  /** …or has been talking this long without a pause (so that talking non-stop is still read) */
+  refereeEveryMs: 3_500,
+
+  // T-212: how the PAGE ends a call, whoever decided it
+  /** After the trigger, how long she is given to START her one closing line before the page disconnects anyway */
+  closingStartSeconds: 2,
+  /** How long after her closing line starts the page disconnects, whatever either side is doing (sooner if the line finishes) */
+  closingLineSeconds: 2,
   /** How long the store (Upstash) is given to answer before the call goes ahead without it */
   storeTimeoutMs: 600,
   /** What a blocked visitor is told */
   blockedMessage: "Calls aren't available right now",
-  /** What a visitor over a day's limit is told */
-  limitMessage: "Calls aren't available right now. Please try again tomorrow.",
+  /** What a visitor over a day's limit is told. This is the TEST page's wording; the real build will show the request form. */
+  limitMessage: 'Daily test limit reached, press Clear my block',
 } as const
 
 /** The same settings with any numbers and words (a test tries other numbers) */

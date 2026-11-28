@@ -4443,3 +4443,40 @@ The copied results of each call (engine, delays, cost, the price check, what she
   happening, tell me.
 - How she sounds, a real microphone, iPhone Safari, echo without headphones: as before.
 
+## T-212 — Oumn test call, round three
+
+Built and deployed 28 November 2026 (web only; no worker, no migration). Nothing to set: `VOICE_TEST_ENABLED`
+and `OPENAI_API_KEY` are already in production. The page is at https://qolumns.com/admin/voice-test.
+
+### Your next calls
+
+- [ ] Work through the eight new "Things to try" on **Gemini**. Each ended call now shows, under the summary,
+  what set the ending off and how many seconds later the page disconnected (red if over 4), and a **Referee**
+  list with the label it gave each of your turns.
+- [ ] Make **one call on OpenAI GPT-Live** and ask for a real estimate. Then read the line under the Referee
+  list: "The backend was handed work N times". **This is the test of the fix for "no tools ran"**: I could not
+  run this engine here (no key on this Mac), so the cause I fixed is the most likely one, not a confirmed one.
+  - N of 1 or more, and a price in the price check: fixed.
+  - N of 0, or "Engine errors" on that line: not fixed. Send me the copied results of that call.
+- [ ] If you reach the daily limit the page now says "Daily test limit reached, press Clear my block".
+
+### Optional: a faster OpenAI backend
+
+- [ ] If OpenAI answers a price slower than 3 seconds, try its backend with no reasoning: Vercel → Environment
+  Variables → add `AI_REASONING_VOICE_CALL_OPENAI_BACKEND` = `none` for Production, then
+  `npx vercel deploy --prod --yes`. Remove it if her tools stop being called correctly.
+
+### After testing: switch both off
+
+As T-211 says above: delete `OPENAI_API_KEY` and `VOICE_TEST_ENABLED` (and `AI_REASONING_VOICE_CALL_OPENAI_BACKEND`
+if you added it), then deploy again.
+
+### Not proven here
+
+- **Everything on the OpenAI engine**: that its tools now run, its speed, its cost, and that muting the caller
+  and the closing line work on it as they do on Gemini. The ending itself does not depend on the engine: the
+  page disconnects on its own clock.
+- **A real voice.** The callers here were recordings of a computer voice. The referee reads the transcript, so
+  a mis-heard word can mis-label a turn; small talk and unclear phrases never count against the caller.
+- Strikes against the real store, the bot check, a real microphone, iPhone Safari: as T-211 says.
+

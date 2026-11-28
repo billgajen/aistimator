@@ -171,9 +171,12 @@ export const SCRIPTS = [
   // T-210: the private voice test: who can reach it, and her tools through the real route (the business is the
   // session's; an estimate writes nothing). Its browser part moved to t211 with the round-two page.
   { id: 't210', server: 'standard', model: 'none' },
-  // T-211: the voice test, round two: a typical price and several services write nothing; the details form, the
-  // price check, end_call, silence and the six- and eight-minute marks against a stand-in engine (a browser)
-  { id: 't211', server: 'standard', model: 'none', browser: true },
+  // T-211: the voice test, round two: the contact rules at the start of a call, several services and a corrected
+  // detail through the real tool route, and that they write nothing. Its browser part moved to t212.
+  { id: 't211', server: 'standard', model: 'none' },
+  // T-212: the voice test, round three: typical prices as a call opens write nothing; the referee's route; and, against
+  // a stand-in engine, a caller who swears and talks without a pause is cut off on time; her goodbye; silence (a browser)
+  { id: 't212', server: 'standard', model: 'none', browser: true },
 ]
 
 /** Lint, typecheck and unit tests: every level runs these first */

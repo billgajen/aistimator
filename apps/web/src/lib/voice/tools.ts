@@ -7,10 +7,12 @@
  * that is not this business's, a question that is not that service's, a value of the wrong kind,
  * a slot that is not on offer, are all turned away with a line she can act on.
  *
- * - get_typical_price and get_estimate ask the pricing worker's `/preview`, the path "Test your
- *   pricing" uses (T-204): the real rules engine, no AI, no photos, nothing written or counted.
- *   One service a call: the preview prices one service, so several services are several answers,
- *   and no total of them is made here or by her (the written estimate has it).
+ * - get_estimate asks the pricing worker's `/preview`, the path "Test your pricing" uses (T-204):
+ *   the real rules engine, no AI, no photos, nothing written or counted. One service a call: the
+ *   preview prices one service, so several services are several answers, and no total of them is
+ *   made here or by her (the written estimate has it). Each service's TYPICAL price comes from
+ *   the same path, once, as the call opens (`typicalPrices`), and is in her instructions: it
+ *   needs no tool (T-212).
  * - get_free_times gives FAKE test slots (slots.ts). No calendar exists yet.
  * - book_time, send_estimate and request_person DO NOTHING. They answer with what
  *   would have happened, for the test page to show.
@@ -31,7 +33,7 @@ import type { CallContact, CallNotes, CallSession } from './session'
 import { isTestSlot, parseCivilDate, testSlots } from './slots'
 import { typicalPrice } from './typical'
 
-export const TOOL_NAMES = ['get_typical_price', 'get_estimate', 'get_free_times', 'book_time', 'send_estimate', 'update_contact', 'request_person', 'end_call'] as const
+export const TOOL_NAMES = ['get_estimate', 'get_free_times', 'book_time', 'send_estimate', 'update_contact', 'request_person', 'end_call'] as const
 export type ToolName = (typeof TOOL_NAMES)[number]
 
 interface ToolSpec {
@@ -45,7 +47,6 @@ const text = { type: 'string' }
 
 /** The tools, once, in plain JSON Schema. Each engine is told of them in its own spelling. */
 export const TOOLS: readonly ToolSpec[] = [
-  { name: 'get_typical_price', description: 'What we normally charge for a service, before the caller has given details.', parameters: { type: 'object', properties: { serviceId: { ...text, description: 'Service id.' } }, required: ['serviceId'] } },
   {
     name: 'get_estimate',
     description: "An estimate for one service from the caller's answers. One service a call.",
@@ -105,8 +106,6 @@ export type ToolOutcome =
       wouldDo?: string
       /** For get_estimate: the engine's figures, for the page's price check */
       engine?: EngineFiguresOut
-      /** For get_typical_price: the engine's typical total, valid for her to say */
-      typical?: { service: string; currency: string; total: number; lines: number[] }
       /** The caller's details after update_contact */
       contact?: CallContact
       /** end_call: why */
@@ -236,26 +235,43 @@ async function getEstimate({ business: b, session }: ToolCall, args: unknown, de
   }
 }
 
-async function getTypicalPrice({ business: b, session }: ToolCall, args: unknown, deps: ToolDeps): Promise<ToolOutcome> {
-  const given = only(args, ['serviceId'])
-  if (!given) return refuse('INVALID_ARGUMENT', 'get_typical_price takes serviceId only.')
-  const service = serviceOf(b, given.serviceId)
-  if (!service) return refuse('UNKNOWN_SERVICE', 'That is not one of our services. Use an id from your instructions.')
-  // The same path as an estimate: the worker's /preview, with the smallest valid answers
-  const found = await typicalPrice(service, (answers) => deps.price({ tenantId: b.id, service: service.row, rules: service.rules, fields: service.fields, answers }))
-  if (!found.ok) {
-    if (found.why === 'needs_photos') return { ok: true, result: { service: service.name, noTypicalPrice: true, tellTheCaller: 'We price that one from photos, so we need photos before we can say what it costs.' } }
-    return found.why === 'no_price'
-      ? refuse('NO_PRICE', 'There is no typical price for this service. Do not give one: ask the questions for an estimate, or say the team will confirm.')
-      : refuse('ESTIMATE_UNAVAILABLE', 'The typical price is not available right now. Do not give a price: ask the questions for an estimate.')
+/** One service's typical price, worked out when the call starts and put in her instructions (T-212) */
+export interface TypicalGiven {
+  serviceId: string
+  service: string
+  currency: string
+  total: number
+  /** The words to say */
+  say: string
+  /** The answers it was priced from, as she can say them */
+  basis: string
+  lines: number[]
+}
+
+/** Why a service has no typical price */
+export type TypicalMissing = { serviceId: string; why: 'needs_photos' | 'no_price' | 'unavailable' }
+
+/**
+ * T-212: every service's typical price, before the call. The SAME path as an estimate (the
+ * worker's /preview, with the smallest valid answers: typical.ts), run once for each service as
+ * the call opens, so that "what does it cost?" needs no tool and no wait. Nothing is written.
+ * A service whose price does not arrive within `withinMs` simply has none: the call still starts.
+ */
+export async function typicalPrices(b: VoiceBusiness, deps: ToolDeps, { most = 12, withinMs = 4_000 }: { most?: number; withinMs?: number } = {}): Promise<{ given: TypicalGiven[]; missing: TypicalMissing[] }> {
+  const late = new Promise<null>((resolve) => setTimeout(() => resolve(null), withinMs))
+  const found = await Promise.all(
+    b.services.slice(0, most).map(async (service) => {
+      const result = await Promise.race([typicalPrice(service, (answers) => deps.price({ tenantId: b.id, service: service.row, rules: service.rules, fields: service.fields, answers })).catch(() => null), late])
+      return { service, result }
+    })
+  )
+  const given: TypicalGiven[] = []
+  const missing: TypicalMissing[] = []
+  for (const { service, result } of found) {
+    if (result?.ok) given.push({ serviceId: service.id, service: service.name, currency: result.priced.currency, total: result.priced.total, say: priceOut(result.priced.total, result.priced.currency, b.locale).say, basis: result.basis, lines: result.priced.lines.map((l) => l.amount) })
+    else missing.push({ serviceId: service.id, why: result ? result.why : 'unavailable' })
   }
-  const total = priceOut(found.priced.total, found.priced.currency, b.locale)
-  return {
-    ok: true,
-    typical: { service: service.name, currency: found.priced.currency, total: found.priced.total, lines: found.priced.lines.map((l) => l.amount) },
-    change: { notes: { ...session.notes, typical: keep(session.notes.typical.filter((t) => t.service !== service.name), { service: service.name, total: found.priced.total, say: total.say }, 6) } },
-    result: { service: service.name, typicalTotal: found.priced.total, sayTotal: total.say, forAJobOf: found.basis, dependsOn: found.dependsOn, note: 'Not an estimate for their job.' },
-  }
+  return { given, missing }
 }
 
 /** How many of the free times she is given at once */
@@ -324,7 +340,8 @@ function requestPerson(args: unknown): ToolOutcome {
   if (given.urgent !== undefined && typeof given.urgent !== 'boolean') return refuse('INVALID_ARGUMENT', 'urgent must be true or false.')
   const urgent = given.urgent === true
   // Nobody is told: this is the test. The page shows what would have been.
-  return { ok: true, result: { status: 'passed on', tellTheCaller: urgent ? 'The team has been alerted and will call back as soon as they can.' : 'Someone from the team will get back to them.' }, wouldDo: `would pass to a person${urgent ? ' (URGENT)' : ''}: ${reason}` }
+  // A web call cannot be put through to anyone: someone calls back
+  return { ok: true, result: { status: 'passed on', tellTheCaller: urgent ? "I've alerted the team, and I'll ask someone to call you back as soon as they can." : "I'll ask someone to call you back." }, wouldDo: `would pass to a person${urgent ? ' (URGENT)' : ''}: ${reason}` }
 }
 
 function endCall(args: unknown): ToolOutcome {
@@ -339,7 +356,6 @@ function endCall(args: unknown): ToolOutcome {
 export function notesForHer(notes: CallNotes): Record<string, unknown> | null {
   const out: Record<string, unknown> = {}
   if (notes.estimates.length > 0) out.estimatesGiven = notes.estimates.map((e) => ({ service: e.service, sayTotal: e.say }))
-  if (notes.typical.length > 0) out.typicalPricesGiven = notes.typical.map((t) => ({ service: t.service, sayTotal: t.say }))
   if (notes.visit) out.visitNoted = notes.visit
   if (notes.estimateSent) out.estimateEmailed = true
   if (notes.contactChanged.length > 0) out.detailsCorrected = notes.contactChanged
@@ -353,8 +369,6 @@ export function notesForHer(notes: CallNotes): Record<string, unknown> | null {
 export async function runTool(call: ToolCall, name: unknown, args: unknown, deps: ToolDeps): Promise<ToolOutcome> {
   const now = deps.now?.() ?? new Date()
   switch (name) {
-    case 'get_typical_price':
-      return getTypicalPrice(call, args, deps)
     case 'get_estimate':
       return getEstimate(call, args, deps)
     case 'get_free_times':

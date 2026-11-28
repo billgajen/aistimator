@@ -26,13 +26,12 @@ export interface CallContact {
 /** What her tools have answered so far in this call: kept short, and given back to her with every tool answer */
 export interface CallNotes {
   estimates: Array<{ service: string; total: number; say: string }>
-  typical: Array<{ service: string; total: number; say: string }>
   visit: string | null
   estimateSent: boolean
   contactChanged: Array<'name' | 'email' | 'phone'>
 }
 
-export const NO_NOTES: CallNotes = { estimates: [], typical: [], visit: null, estimateSent: false, contactChanged: [] }
+export const NO_NOTES: CallNotes = { estimates: [], visit: null, estimateSent: false, contactChanged: [] }
 
 export interface CallSession {
   v: 2
