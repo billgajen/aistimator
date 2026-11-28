@@ -17,6 +17,14 @@
 
 ### 2026-11-28: T-212 — Oumn test call, round three: calls that always end, OpenAI speed, manner fixes
 
+**Deployed 28 Nov 2026, web only** (commit 00fd265, `npx vercel deploy --prod --yes` from the repo root, Vercel
+`estimator-6y4anbmjj`). No worker, no migration, no app build. `VOICE_TEST_ENABLED` and `OPENAI_API_KEY` were
+already set in production. Checks before it: `pnpm check:quick`, 41 of 41 (33 scripts, 2,782 checks) in 4 min 38 s;
+`t202` passed on the runner's second try, alone. No `check:full` (the ticket's instruction).
+**On the live site afterwards** (a page view and four empty posts only): signed out, `/admin/voice-test` sends
+you to sign in and the four routes (session, tool, guard, referee) answer 404; the home page loads as before.
+As an admin on production it was not opened: the first calls there, on either engine, are the owner's.
+
 Web only. No pricing, worker, billing or database code changed; no migration; no new dependency. Still the private
 test page: admin only, behind `VOICE_TEST_ENABLED`; nothing is stored as a quote, a lead or a booking and no email
 is sent. The shared package gained one registry task (`call_referee`) and a reasoning setting on a comparison
