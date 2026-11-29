@@ -8,4 +8,14 @@ export const NAV_LINKS = [
 ] as const
 
 /** The header button's words at every width (T-165; T-155 had it below md only). In-page buttons say freeOfferLabel(). */
+/**
+ * T-219: the menu as it is drawn. Once the assistant is open to every business she has her own
+ * page, and its link sits between Features and Pricing; until then the menu is `NAV_LINKS` as it was.
+ */
+export function navLinks(murph: { href: string; label: string } | null): ReadonlyArray<{ href: string; label: string }> {
+  if (!murph) return NAV_LINKS
+  const at = NAV_LINKS.findIndex((link) => link.href === '/pricing')
+  return [...NAV_LINKS.slice(0, at), murph, ...NAV_LINKS.slice(at)]
+}
+
 export const HEADER_SHORT_CTA = 'Try it free'

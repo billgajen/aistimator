@@ -20,6 +20,11 @@
  * T-216: a look-up reads the stored text of the SESSION'S business (its website pages and
  * documents) and nothing else; an answer is kept on the call with its source, and a question it
  * could not answer becomes a "Question for you", as a question she records herself does.
+ *
+ * T-219: whatever she cannot finish is PASSED ON properly (handover-store.ts `passOn`): a call
+ * back, a message, an urgent problem, a complaint, a question the caller needs answered, and an
+ * estimate that could not be sent. The business is told once, at once; the caller is told what
+ * happens next and gets it in writing. What `passOn` promises is what she says.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ASSISTANT, ASSISTANT_NAME, parseTimeNeeded, reviewModeOf, type AssistantCallKind } from '@qolumns/shared'
@@ -34,7 +39,7 @@ import type { VoiceBusiness } from './business'
 import { addEvent, addLookupUse } from './calls'
 import { lookUp } from './knowledge-model'
 import { lookupCorpus } from './knowledge-store'
-import { alertUrgent } from './notify'
+import { passOn } from './handover-store'
 import { keepQuestion } from './questions'
 import type { CallSession } from './session'
 import type { Bookable, TeamNote, ToolActions } from './tools'
@@ -80,6 +85,11 @@ export function callActions({ db, business, session, kind }: CallActionsInput): 
   const tenantId = session.tenantId
   const callId = session.callId
   const event: typeof addEvent = (d, t, c, e, more) => addEvent(d, t, c, e, more).catch(() => undefined)
+  // T-219: the one way anything is passed to the business. The owner's own test is kept and shown, and nobody is emailed.
+  const pass = async (add: Parameters<typeof passOn>[1]['add']) => {
+    const passed = await passOn(db, { tenantId, callId, test: kind !== 'customer', add })
+    return passed ? { promise: passed.promise } : undefined
+  }
 
   return {
     async freeTimes(what, fromDate) {
@@ -125,8 +135,10 @@ export function callActions({ db, business, session, kind }: CallActionsInput): 
       const service = business.services.find((s) => s.id === estimate.serviceId)
       // T-215: whatever stops it, the business is told that an estimate was wanted and did NOT go, and why
       const notSent = async (why: 'no_contact' | 'failed', reason: string, code: string | null) => {
-        await event(db, tenantId, callId, { kind: 'call_back', text: `Wanted the estimate${service ? ` for ${service.name}` : ''} sent by email. It was NOT sent: it could not be made from the call (${reason}). Please send it yourself and call them back.`, data: { failed: 'send_estimate', code } }, { needs_action: true })
-        return { ok: false as const, why }
+        const text = `Wanted the estimate${service ? ` for ${service.name}` : ''} sent by email. It was NOT sent: it could not be made from the call (${reason}). Please send it yourself and call them back.`
+        await event(db, tenantId, callId, { kind: 'call_back', text, data: { failed: 'send_estimate', code } }, { needs_action: true })
+        const passed = await pass({ kind: 'estimate_not_sent', text, about: service?.name ?? null })
+        return { ok: false as const, why, ...(passed && { promise: passed.promise }) }
       }
       if (!service) return notSent('failed', 'the service is not available', 'INVALID_SERVICE')
       if (!contact.name || (!contact.email && !contact.phone)) return notSent('no_contact', 'there are no contact details for this caller', 'no_contact')
@@ -165,18 +177,26 @@ export function callActions({ db, business, session, kind }: CallActionsInput): 
       }
     },
 
-    async requestPerson(reason, urgent) {
-      await event(db, tenantId, callId, { kind: urgent ? 'urgent' : 'call_back', text: oneLine(reason, 500) }, { needs_action: true })
-      // urgent: the business is told at once, not when the call ends
-      if (urgent && kind === 'customer') await alertUrgent(db, { tenantId, callId, businessName: business.name, reason: oneLine(reason, 500) })
+    async requestPerson(reason, urgent, more) {
+      const said = oneLine(reason, 500)
+      await event(db, tenantId, callId, { kind: urgent ? 'urgent' : 'call_back', text: said }, { needs_action: true })
+      // the business is told at once (urgent or not), and the caller is told when to expect the call
+      return pass({ kind: urgent ? 'urgent' : 'call_back', text: said, about: more?.about, urgency: urgent ? 'urgent' : more?.when })
     },
 
-    async note(what: TeamNote, text) {
+    async takeMessage(message, more) {
+      const said = oneLine(message, 600)
+      await event(db, tenantId, callId, { kind: 'message', text: said }, { needs_action: true })
+      return pass({ kind: 'message', text: said, about: more?.about, urgency: more?.when })
+    },
+
+    async note(what: TeamNote, text, more) {
       const said = oneLine(text, 600)
       if (what === 'question') {
         await keepQuestion(db, tenantId, callId, said)
-        await event(db, tenantId, callId, { kind: 'question', text: said })
-        return
+        await event(db, tenantId, callId, { kind: 'question', text: said }, more?.needsAnswer ? { needs_action: true } : {})
+        // only a question the caller NEEDS answered is passed on: the rest are the business's to answer once, for next time
+        return more?.needsAnswer ? pass({ kind: 'question', text: said }) : undefined
       }
       if (what === 'change_request' && session.quoteId && session.quoteToken && kind === 'customer') {
         // the estimate page's own "ask a question": the business is emailed and told by its existing path
@@ -189,6 +209,7 @@ export function callActions({ db, business, session, kind }: CallActionsInput): 
         }).catch(() => undefined)
       }
       await event(db, tenantId, callId, { kind: what, text: said }, { needs_action: true })
+      return what === 'complaint' ? pass({ kind: 'complaint', text: said }) : undefined
     },
 
     async contactCorrected(contact, field) {

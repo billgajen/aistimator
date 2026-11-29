@@ -41,6 +41,7 @@ const actions = (lookedUp: LookedUp, asked: string[] = []): ToolActions => ({
   book: async () => ({ ok: false, why: 'failed' }),
   sendEstimate: async () => ({ ok: false, why: 'failed' }),
   requestPerson: async () => undefined,
+  takeMessage: async () => undefined,
   note: async () => undefined,
   contactCorrected: async () => undefined,
   lookUp: async (question) => (asked.push(question), lookedUp),

@@ -332,7 +332,9 @@ describe('T-217 the website says nothing of a thing a new business cannot use', 
   })
 
   it('Home, Features, the plan cards and the trade pages all ask the one helper', () => {
-    expect(code('apps/web/src/app/page.tsx')).toContain('{launchSections(sitePlans()).length > 0 && (')
+    // T-219: once the assistant is launched she has her own section after the hero, so this one is not drawn as well
+    expect(code('apps/web/src/app/page.tsx')).toContain('{!murph && launchSections(sitePlans()).length > 0 && (')
+    expect(code('apps/web/src/app/page.tsx')).toContain("const murph = launched('assistant')")
     expect(code('apps/web/src/app/features/page.tsx')).toContain('{launchSections(sitePlans()).map((section, i) => {')
     expect(code('apps/web/src/components/marketing/TradeLanding.tsx')).toContain('{tradeLines().length > 0 && (')
     const claims = code('apps/web/src/lib/marketing/plan-claims.ts')

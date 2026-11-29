@@ -15,6 +15,161 @@
 
 ## Issues & Resolutions
 
+### 2026-11-29: T-219 — Murph's proper handover, the website and Murph's own page (AD-111)
+
+**Built 29 Nov 2026. Not deployed yet.**
+
+**The owner's decisions (29 Nov 2026, recorded in `Docs/00-v1-scope.md`).** Murph is the customer teammate:
+never "receptionist" or "admin" anywhere a business or a customer reads. Her line: "Murph doesn't just take
+messages. She takes care of them." Her jobs: prices the job, answers questions, books and changes appointments,
+passes it on properly; later, keeps customers updated on their job. Home's hero stays on the instant quote;
+Murph is the second big story.
+
+#### AD-111: one handover a call, kept on the call; the promise follows the business's hours; one email; a demo that makes nothing
+**Decision.**
+1. **A handover is what she passes on when she cannot finish something herself**, and there is ONE a call: a call
+   back, a message (a new tool, `take_message`), an urgent problem, a complaint, a question the caller needs
+   answered (`note_for_team` with `needsAnswer`), an estimate that could not be sent, and the "Request a
+   call-back" form. A second thing on the same call is added to it. `passOn` (`lib/assistant/handover-store.ts`)
+   is the one way any of them is made.
+2. **It is kept ON the call** (migration 57: `assistant_calls.handover_json`, `handover_nudge_at`,
+   `handover_nudged_at`), not in a table of its own. It has no status of its own either: it is the call's
+   (New, Called back, Done), so there is one status to keep and one list to read. A call that passed something
+   on is New until the business says otherwise, whatever else she did on it (`call-status.ts`).
+3. **What the caller is told is a promise worked out from the business's own hours** (`promiseOf`,
+   `working-hours.ts`): "as soon as they can" for urgent; "today" while at least an hour of the working day is
+   left; otherwise "within one working day". The hours are the saved availability, else 9 to 5 on weekdays in
+   the business's time zone. The tool gives her the sentence and she says exactly that; the business's email
+   quotes it; the caller gets it in writing.
+4. **One email and one push a handover, at once, whatever the urgency.** When the business was emailed what she
+   passed on, the after-call notes are NOT emailed as well (that email links to the notes and transcript), and
+   its phones are not told a second time. When that email did not go, the notes email is sent as before. A
+   second thing on the same call tells nobody again, unless it turns the handover urgent. **One exception:**
+   an estimate that could not be sent and then DID go later in the same call. After the call the handover is
+   put right (`afterLaterSend`: it becomes the call back she promised, "Call Dana back about …", never "Send
+   Dana the estimate" for one the customer already has), and the notes ARE emailed as well, so the business's
+   inbox does not end on an instruction that is no longer true.
+5. **The caller gets one short confirmation** (the promise, what was passed on, the business's address to reply
+   to), in the business's own dress. Never her notes, never the transcript, never a price. No email address, no
+   confirmation, and the call says so.
+6. **One reminder, through the queue.** At creation the web app asks the worker for a job that comes back four
+   WORKING hours later (`/assistant/nudge`; the queue holds a job twelve hours at most, so a job that returns
+   early is told how long is left and waits again). The web app decides everything
+   (`/api/internal/assistant/nudge`): due, still New, and ONCE (a write claims `handover_nudged_at`). The daily
+   job is the net under it and the only sender where there is no worker. Never a second reminder.
+7. **Words for a business start with what to do** (`actionLine`): "Call Megan back about the start date, today".
+   The same line is the email's subject, the push, the Calls tab's row and the call's next step.
+8. **The site's demo call makes nothing.** It is the example business's call, of its own kind (`demo`): her
+   tools answer as on a real call and do nothing (`demoActions`: no database, no email, nobody told), each
+   thing she "does" says so on screen, no name, email or phone number is asked for or kept, and it is never
+   counted on a business's minutes. Two minutes (the page's limit, the session's and the engine's own token),
+   the strict bot check, three a day for one visitor and a cap for the site, counted in the database (the
+   strike store is switched off in production). Past either, the page shows a sample call.
+9. **Everything of hers on the site is behind `launched('assistant')`.** With the flag off the site is, character
+   for character, the copy taken before this ticket (`t219-site-before.json`).
+
+**Rejected.** A handover table (a second status to keep in step with the call's). An email at the end of the
+call for anything not urgent (a caller whose page dies leaves the call open until the daily job, and "today"
+would be broken). Two emails a call (the handover and the notes). A reminder from the daily job alone (it runs
+once a day; "four working hours" needs a job that comes back). A recorded audio sample (calls are transcribed,
+not recorded, and so is the sample). Giving the demo real tools on the example business (a visitor could then
+make requests, bookings and emails). A business phone number in the caller's confirmation (a business keeps
+none with us: the email is its reply address).
+
+**What was built.**
+- **A. Handover.** As AD-111. `take_message`: she takes the message, is told to say its key point back once,
+  then says what happens next. `request_person` and `take_message` take `about` (the subject in a few words)
+  and `when` (`when_convenient` only if the caller says there is no hurry). The Calls tab shows the urgency and
+  the line on the row, what was passed on first (the most urgent at the top), and opened: what they want, what
+  else came up, what she already did, what she told them, and whether they have it in writing; three statuses.
+  The urgent alert of T-214 and the call-back form's own email are gone: both are handovers.
+- **B. Home** (flag on): the tag above the headline, "Murph" in the menu between Features and Pricing, her
+  section straight after the hero (four cards, the live demo beside a sample of what a business is sent, then
+  "Then they pick a time. No phone tag." with the time picker), "By voice, with Murph" in "Add it anywhere",
+  her three questions, the mission line in the closing band. The T-217 launch section is not drawn as well
+  once she is launched. Minutes per plan were already on the cards and the table (T-217).
+- **C. `/murph`** (flag on; not found otherwise): the hero with the demo, what she does, how she learns a
+  business, her rules, how customers reach her, minutes on each plan, what is coming (each marked "Coming
+  soon"), with its own title, description and sharing tags.
+- **D. The demo.** As AD-111. `POST /api/public/assistant/demo`; `DEMO_CALL_LIMITS` in `guard-config.ts`;
+  `ASSISTANT_DEMO_DAILY_CAP` and `ASSISTANT_DEMO_PER_VISITOR` can set the day's two numbers.
+- **E. Copy rules**, each a unit test (`murph-t219.test.ts`): neither ruled-out word; never a phone line; "job
+  updates" only as coming, only on `/murph`; no film references.
+- **F. The start screen** on the quote link page: the logo 96 px and the name 48 px from 1024 px (80 and 36
+  from 640), the block in the middle of the screen from 640 px, and a tint of the business's own colour (a
+  tenth, fading out by the middle) behind its name. The cards are as T-218 had them. A frame and a phone are
+  as they were, and a business with only the form has none of it.
+
+**Found on the way, and fixed.**
+- **A demo session was refused by every route after the start** (a visitor's session was taken to be a
+  customer's only). The first run of the demo check found it: the call started and her first tool was told
+  "This call has ended."
+- **An unset demo limit was read as 0** (`Number('')`), which would have switched the live demo off everywhere.
+  A unit test found it.
+- **"Boiler" in her instructions** (my example of a subject) broke the rule that her instructions name no trade.
+  The example is now "their estimate".
+- **Found by the full run: an estimate that failed and then went left "send them the estimate" as the next
+  step.** `verify-t214` has that case (a question added to the form mid-call, then taken away, and she is
+  asked again). The handover made at the failure was never looked at again. Now it is, when the call ends
+  (decision 4's exception). Unit test and two checks in `verify-t214`.
+- **Found by the full run: seven older checks in `verify-t214` were pinned to what this ticket replaced** (eight
+  tools, the "Urgent" and "Call-back wanted" emails, the fixed not-sent sentence, the notes email as the only
+  email). That script runs at the full level only, so the quick level could not show it. Brought up to date.
+- **Found by the full run: `verify-t213` failed by the clock, and this ticket did not touch the calendar.** It
+  books the soonest windows and expects them changeable. With "From tomorrow" and a 24-hour cut-off, a run
+  after about 8 am Eastern on a day before a working day books a time under 24 hours away, which is rightly
+  not changeable. Every earlier run was on a Saturday or early on Sunday. From section F on its two
+  businesses now ask for two days' notice; the defaults are still proved in B, C and E.
+- **Found by the full run: a press before the page was awake** in `verify-t219on` (section D pressed "Talk to
+  Murph" on the server's markup; section C already waited). It waits now.
+
+**Tests.** `handover-t219.test.ts` (33): the rules, the hours, her tools, the store against a made-up database
+(each of the six cases: one handover, one business email and push, one confirmation, one reminder set), the
+reminder once only, the emails. `murph-t219.test.ts` (18): the copy rules, the launch flag, the demo, the
+migration, the start screen. `assistant-jobs-t219.test.ts` (worker, 4). `verify-t219` (31 checks, flag off):
+a call that ends in a message, the Calls tab, the reminder through the worker's job and never a second, the
+urgent problem and the form, and the site unchanged. `verify-t219on` (61 checks, flag on, real Cloudflare test
+keys): Home, `/murph`, the demo call in a browser (nothing real made), the limits and the sample, the start
+screen at 390, 1280 and 1920 px. Thirteen older tests updated to the new tool, senders and lists.
+
+**Checks run.** `pnpm check:quick` once: stopped at lint (one type annotation in my new test file).
+`pnpm check:failed`: 36 of 36 (33 scripts, 2,783 checks) in 4 min 45 s. `pnpm check:full`: 61 of 65
+(57 scripts, 4,730 checks) in 59 min 4 s; the four that failed are in the list above (`t219on` a press too
+early in my script, `t214` older checks and one real gap, `t213` the clock) and `t198`, below. After the fixes:
+`t219on` 61/61, `t213` 184/184 and `t214` 248/248 at the full level with the real model, `t219` 31/31, and
+`pnpm check:quick` once more over the final code: 41 of 41 (33 scripts, 2,783 checks) in 5 min 38 s.
+
+**Not passed with the real model: `t198` (the help assistant's 33 questions).** In the full run it was 67 of
+68: one question got no answer in time. Run again twice, the model's service refused most of its questions
+with "busy" (HTTP 429; the log line is `[Ask] no answer (ModelStatus429)`), 24 then 7 of 33 answered. That is
+the model service's limit for the key on this machine after an hour of real-model checks, not this ticket: no
+code of the help assistant changed (only the guide's page 16 text), and with the stand-in it passes at the
+quick level. It should be run once more with the real model when the limit has cleared.
+
+**Constraints.**
+- Anything she cannot finish goes through `passOn`. Do not send a business an email about a call from anywhere else.
+- A handover's status is the call's. Do not add a second one.
+- The reminder is claimed by a write before it is sent. Any new sender must ask `remindIfStillNew`.
+- Her instructions and her tools' descriptions name no trade (an example subject is "their estimate").
+- The numbers of a call's limits, the demo's included, are in `guard-config.ts`.
+- A page or a sentence about her on the site is drawn only under `launched('assistant')`, and its words are in
+  `lib/marketing/murph-copy.ts`. If a site page is changed on purpose with the flag off, take the copy again
+  (`npx tsx scripts/hardcore-test/t219-site-before.mts --write`) and say so in the ticket.
+- The demo's tools must stay the do-nothing kind: `demoActions` takes no database.
+
+**Not proven.**
+- **A real demo call**, with the real voice engine, from the site: she has only been heard on a business's call.
+  The checks stand in for the engine. What she says in the demo (its greeting, the thirty-second warning) has
+  not been heard.
+- **She says the key point of a message back once.** She is told to; no real call has taken a message yet.
+- **The queue's wait on Cloudflare** (a job that comes back after hours): the job's rules are unit-tested and
+  the worker-to-web path was run locally with no wait.
+- **The reminder across a real weekend**, and in a business's own saved hours (unit-tested, not lived).
+- **"Books and changes visits".** She books; a customer changes or cancels from their own confirmation. She
+  cannot move a booking on a call. The card's words are the owner's; the longer text on `/murph` says how it
+  works.
+- **The site's pages in a real browser on production**: they are drawn only once `ASSISTANT_OPEN` is "all".
+
 ### 2026-11-29: T-218b — Fix: calls from the quote link and the website form never started (the bot check never ran) (AD-110)
 
 **Deployed 29 Nov 2026: the web only, twice** (commits 6550171, then 14db1d6). No migration, no worker.

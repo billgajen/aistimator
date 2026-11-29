@@ -50,7 +50,7 @@ import { defaultAvailability } from '../../apps/web/src/lib/calendar/availabilit
 import { CONNECTED_NOTE } from '../../apps/web/src/lib/assistant/config'
 import { CHECK_NOTE } from '../../apps/web/src/lib/assistant/referee'
 import { systemNote } from '../../apps/web/src/lib/assistant/instructions'
-import { NOT_SENT_WORDS, PHOTOS_LATER_WORDS, SENT_WORDS } from '../../apps/web/src/lib/assistant/tools'
+import { NOT_SENT_SORRY, PHOTOS_LATER_WORDS, SENT_WORDS } from '../../apps/web/src/lib/assistant/tools'
 
 const { app, cfg, sb, check, section, rows, patch } = h
 const OPEN_A = 'tnt_t214assistantopen00000a'
@@ -340,7 +340,7 @@ try {
     check("a customer's page is sent what it needs to connect and draw the screen: never her instructions, the typical prices, what a call costs us, or a count of other visitors", typeof sent.token === 'string' && sent.instruction === '' && JSON.stringify(sent.typical) === '[]' && !('prices' in sent) && !('minutePrice' in sent) && !('tuning' in sent) && (sent.guard as Json)?.deviceCallsToday === null, Object.keys(sent))
     check('the notice names the business twice', sent.notice === assistantNotice(a.name), sent.notice)
     const told = tokens[0]
-    check('the engine was locked, by our server, to her instructions, the voice the business chose and her eight tools', tokens.length === 1 && told!.voice === String(sent.voice) && told!.tools.length === 8 && told!.tools.includes('note_for_team') && told!.instruction.length > 2000, { voice: told?.voice, tools: told?.tools })
+    check('the engine was locked, by our server, to her instructions, the voice the business chose and her nine tools (T-219: taking a message is one)', tokens.length === 1 && told!.voice === String(sent.voice) && told!.tools.length === 9 && told!.tools.includes('note_for_team') && told!.tools.includes('take_message') && told!.instruction.length > 2000, { voice: told?.voice, tools: told?.tools })
     const text = told!.instruction
     check('she knows the estimate the caller is looking at: its service, its total in words and each line', /Exterior wall painting/.test(text) && /eight hundred and sixty-seven dollars/i.test(text) && /Exterior walls/.test(text) && /Trim and sills/.test(text), text.slice(text.indexOf('ESTIMATE'), text.indexOf('ESTIMATE') + 600))
     check("she is never given the caller's name, email or phone: there is nowhere in her instructions for them", !/Dana|Reyes|dana\.reyes|201-3434/.test(text))
@@ -483,9 +483,10 @@ try {
     mails.length = 0
     pushes.length = 0
     const urgent = await tool(call, 'request_person', { reason: 'Water is coming through the ceiling.', urgent: true })
-    const alert = await waitFor(() => mailsTo(b.email, 'assistant-urgent')[0], 15_000)
-    check('URGENT: the business is emailed at once, while the call is still going', urgent.json?.ok === true && !!alert && /Urgent/.test(alert.Subject) && alert.HtmlBody.includes('Water is coming through the ceiling.') && (await callRow(call.callId)).status === 'live', alert?.Subject)
-    check('…and its phone is told at once', !!(await waitFor(() => pushes.find((p) => /Urgent/.test(p.body)), 15_000)), pushes.map((p) => p.body))
+    // T-219: what she passes on is a handover. Its email's subject and the phone's line are the thing to do.
+    const alert = await waitFor(() => mailsTo(b.email, 'assistant-handover')[0], 15_000)
+    check('URGENT: the business is emailed at once, while the call is still going', urgent.json?.ok === true && !!alert && /^Call Sam back now/.test(alert.Subject) && alert.HtmlBody.includes('Urgent') && alert.HtmlBody.includes('Water is coming through the ceiling.') && (await callRow(call.callId)).status === 'live', alert?.Subject)
+    check('…and its phone is told at once', !!(await waitFor(() => pushes.find((p) => /^Call Sam back now/.test(p.body)), 15_000)), pushes.map((p) => p.body))
     check('…with the customer\'s phone number to call, and a button to the call', /\(555\) 201-3434/.test(alert?.HtmlBody ?? '') && (alert?.HtmlBody ?? '').includes(`/app/assistant?call=${call.callId}`))
 
     const asked = await tool(call, 'note_for_team', { kind: 'question', text: 'Do you work on Sundays?' })
@@ -607,8 +608,8 @@ try {
     const back = await http('POST', `${app}/api/public/assistant/call-back`, { body: { quoteId: qB.id, token: qB.token, reason: 'I would like to talk through the estimate.', when: 'After 4 pm' } })
     const form = ((await callsOf(b.tenantId)) as Json[]).find((r) => r.kind === 'call_back_form')
     check('"Request a call-back" works: kept with the business\'s calls, using no minutes', back.status === 200 && (await callsOf(b.tenantId)).length === callsBefore + 1 && !!form && form.needs_action === true && form.status === 'ended', form)
-    const backMail = await waitFor(() => mailsTo(b.email, 'assistant-call-back')[0] ?? mails.find((m) => m.To === b.email && /Call-back wanted/.test(m.Subject)), 15_000)
-    check('…and the business is emailed who, their number, what they need and when suits', !!backMail && /Sam Okafor/.test(backMail.Subject) && backMail.HtmlBody.includes('I would like to talk through the estimate.') && backMail.HtmlBody.includes('After 4 pm') && /\(555\) 201-3434/.test(backMail.HtmlBody), backMail?.Subject)
+    const backMail = await waitFor(() => mailsTo(b.email, 'assistant-handover').find((m) => m.HtmlBody.includes('I would like to talk through the estimate.')), 15_000)
+    check('…and the business is emailed who, their number, what they need and when suits', !!backMail && /^Call Sam back/.test(backMail.Subject) && backMail.HtmlBody.includes('Sam Okafor') && backMail.HtmlBody.includes('I would like to talk through the estimate.') && backMail.HtmlBody.includes('After 4 pm') && /\(555\) 201-3434/.test(backMail.HtmlBody), backMail?.Subject)
     const beforeEnd = (await used(b)).usedSeconds
     await end(call, 'finished', [...TALK, said('caller', 'Thanks.', 12)])
     await waitFor(async () => (await callRow(call.callId)).notes_sent_at, 60_000)
@@ -799,7 +800,7 @@ try {
     pushes.length = 0
     const notSent = await tool(failing, 'send_estimate')
     await patch('widget_configs', `id=eq.${form.id}`, { config_json: form.config_json })
-    check('1. an estimate that cannot be made: she says it was NOT sent and that someone will call back, never that the team will send it', notSent.json?.ok === true && notSent.json.response?.status === 'NOT SENT' && notSent.json.response.tellTheCaller === NOT_SENT_WORDS && notSent.json.card?.title === 'Not sent' && !/will send|on its way|emailed/i.test(JSON.stringify([notSent.json.response.tellTheCaller, notSent.json.card])), { response: notSent.json?.response, card: notSent.json?.card })
+    check('1. an estimate that cannot be made: she says it was NOT sent and that someone will call back, never that the team will send it', notSent.json?.ok === true && notSent.json.response?.status === 'NOT SENT' && notSent.json.response.tellTheCaller === `${NOT_SENT_SORRY} ${String(((await callRow(failing.callId)).handover_json as Json | null)?.promise)}` && /will call you back (today|within one working day)\.$/.test(String(notSent.json.response.tellTheCaller)) && notSent.json.card?.title === 'Not sent' && !/will send|on its way|emailed/i.test(JSON.stringify([notSent.json.response.tellTheCaller, notSent.json.card])), { response: notSent.json?.response, card: notSent.json?.card })
     const failedRow = await callRow(failing.callId)
     const failedEvent = ((failedRow.events_json ?? []) as Array<{ kind: string; text: string; data?: Json }>).find((e) => e.kind === 'call_back')
     check('…no request was made, and the business is told what failed and why, as something it must act on', (await quotesOf(a.tenantId)).length === quotesBefore && !!failedEvent && /It was NOT sent/.test(failedEvent.text) && /Gate code/.test(failedEvent.text) && failedEvent.data?.failed === 'send_estimate' && failedEvent.data.code === 'VALIDATION_ERROR' && failedRow.needs_action === true && failedRow.made_quote_id === null, failedEvent)
@@ -807,7 +808,13 @@ try {
     check('…the call does not remember it as sent: asked again once the form is as it was, it goes', retried.json?.response?.status === 'sent' && (await quotesOf(a.tenantId)).length === quotesBefore + 1, retried.json?.response)
     await end(failing)
     const failedMail = await waitFor(() => notesMail(a, failing.callId), 60_000)
-    check('…the notes email says it was not sent, and the phone is told there is something to do', !!failedMail && /It was NOT sent/.test(failedMail.HtmlBody) && !!(await waitFor(() => pushes.find((p) => /Call-back wanted: Dana Reyes/.test(p.body)), 15_000)), { subject: failedMail?.Subject, saysNotSent: /It was NOT sent/.test(failedMail?.HtmlBody ?? ''), pushes: pushes.map((p) => p.body) })
+    // T-219: it was passed on as it failed (one email with the thing to do, the phone told once). And because it
+    // DID go when asked again, the call no longer says to send it: what is left is the call back she promised,
+    // and the notes are emailed as well, so the business's inbox does not end on "send them the estimate".
+    const toldAtOnce = mailsTo(a.email, 'assistant-handover').filter((m) => m.HtmlBody.includes(`call=${failing.callId}`))
+    check('…as it failed, the business was emailed once that it was not sent, as the thing to do, and its phone was told once', toldAtOnce.length === 1 && /^Send Dana the estimate .*and call them back, today$/.test(toldAtOnce[0]!.Subject) && /It was NOT sent/.test(toldAtOnce[0]!.HtmlBody) && pushes.filter((p) => /^Send Dana the estimate/.test(p.body)).length === 1 && !pushes.some((p) => /Call-back wanted/.test(p.body)), { subjects: toldAtOnce.map((m) => m.Subject), pushes: pushes.map((p) => p.body) })
+    const putRight = (await callRow(failing.callId)).handover_json as Json | null
+    check('…and since it went when asked again, the call says to call them back, not to send it; the notes say so too', putRight?.kind === 'call_back' && /^Call Dana back/.test(String(putRight.action)) && !/Send Dana/.test(String(putRight.nextStep)) && !!failedMail && failedMail.HtmlBody.includes(String(putRight.action)), { action: putRight?.action, notes: failedMail?.Subject })
 
     // ---- 2. "No prices" is the business's own setting: the engine is closed to her, and the call says so itself ----
     await save(b, { prices: 'off' })

@@ -78,6 +78,23 @@ export type GuardConfig = { [K in keyof typeof VOICE_GUARD]: (typeof VOICE_GUARD
  * for one tester; a business's customers together need room, and what really caps a business's
  * calls is its minutes. A visitor over a limit, or blocked, is shown the form, never a dead button.
  */
+/**
+ * T-219: the website's demo call. Short, and counted in the database (not in the strike store, which
+ * a deployment may leave switched off): a few a day for one visitor, and a cap for the whole site,
+ * past which visitors are shown a sample call. A deployment can set the two daily numbers
+ * (ASSISTANT_DEMO_PER_VISITOR, ASSISTANT_DEMO_DAILY_CAP).
+ */
+export const DEMO_CALL_LIMITS = {
+  /** A demo call ends itself after this long */
+  callSeconds: 120,
+  /** …and she is told time is short at this point */
+  wrapUpSeconds: 90,
+  /** One visitor (by the hash of their address) may make this many demo calls in a day */
+  callsPerVisitorADay: 3,
+  /** The whole site may make this many in a day */
+  callsOnTheSiteADay: 150,
+} as const
+
 export const CALL_GUARD: GuardConfig = {
   ...VOICE_GUARD,
   callsPerDevicePerDay: 6,

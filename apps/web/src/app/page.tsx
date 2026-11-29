@@ -3,6 +3,9 @@ import type { Metadata } from 'next'
 import { DEMO_BUSINESS_NAME, DEMO_LOGO_PATH, DEMO_PRIMARY_COLOR, DEMO_SLUG, freeOfferLabel, FREE_ALLOWANCE, shortDate } from '@qolumns/shared'
 import { sitePlans, upcomingFaq } from '@/lib/marketing/plan-claims'
 import { LAUNCH_HEADING, launchSections, launched } from '@/lib/marketing/launch'
+import { MURPH_FAQ, MURPH_HOME, MURPH_PATH, MURPH_SECTION_ID } from '@/lib/marketing/murph-copy'
+import { CallScreenPicture, MurphCards, SampleCall, SampleNotes } from '@/components/marketing/murph/MurphParts'
+import { MurphDemo } from '@/components/marketing/murph/MurphDemo'
 import { PickTimePicture, StartScreenPicture } from '@/components/marketing/screens/LaunchScreens'
 import { PlanCards } from '@/components/marketing/PlanCards'
 import { Faq } from '@/components/marketing/Faq'
@@ -81,12 +84,24 @@ export default function HomePage() {
     { customer: hvac.customerName, service: hvac.serviceName, total: hvac.total, status: 'viewed' as const, when: 'yesterday' },
   ]
   const appQuote = { customer: demo.customerName, service: demo.serviceName, total: demo.total, lines: appQuoteLines(), receivedOn: shortDate(new Date().toISOString(), { locale: 'en-US' }) ?? '' }
-  const faq = [...FAQ.slice(0, HOME_FAQ_UPCOMING_AFTER), ...upcomingFaq(), ...FAQ.slice(HOME_FAQ_UPCOMING_AFTER)]
+  // T-219: the assistant's part of this page (the tag, her section, her tile, her questions, the mission line) is
+  // drawn only once she is open to every business. Until then the page is, character for character, what it was.
+  const murph = launched('assistant')
+  const murphExample = { businessName: DEMO_BUSINESS_NAME, customerName: demo.customerName, serviceName: demo.serviceName, question: demo.question, answer: demo.answer, total: demo.total }
+  const faq = [...FAQ.slice(0, HOME_FAQ_UPCOMING_AFTER), ...upcomingFaq(), ...FAQ.slice(HOME_FAQ_UPCOMING_AFTER), ...(murph ? MURPH_FAQ : [])]
 
   // the hero's words and its demo: the same in production and on a hero-test preview
   const heroBody = (
     <>
       <div className="max-w-3xl">
+        {murph && (
+          <p className="mb-5">
+            <a href={`#${MURPH_SECTION_ID}`} className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-border bg-white px-4 py-2 text-sm font-semibold text-text-primary shadow-warm transition-colors hover:border-primary" data-testid="murph-tag">
+              {MURPH_HOME.tag}
+              <svg viewBox="0 0 12 12" className="h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            </a>
+          </p>
+        )}
         <h1 className="font-display text-display-sm font-extrabold text-text-primary sm:text-display-md lg:text-display-lg">{HERO.headline}</h1>
         <p className="mt-4 max-w-2xl text-base text-text-secondary sm:text-lg">{HERO.subline}</p>
         <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center" data-testid="hero-actions">
@@ -139,6 +154,54 @@ export default function HomePage() {
         <HeroPhoto />
         <div className={`${WRAP} hero-inner pb-16 pt-8 sm:pt-14`}>{heroBody}</div>
       </section>
+
+      {/* 1b. T-219: Murph, the second big story (the hero stays on the instant quote). Straight after the hero: who
+          she is, the four things she does as outcomes, a live call with her as the example business beside a sample
+          of what a business is sent, and then the time a customer picks. Only once she is open to every business. */}
+      {murph && (
+        <section id={MURPH_SECTION_ID} className="scroll-mt-20 border-y border-border bg-mint py-16 sm:py-20" data-testid="murph">
+          <div className={WRAP}>
+            <h2 className={H2}>{MURPH_HOME.heading}</h2>
+            <p className="mt-3 max-w-2xl text-lg text-text-secondary">{MURPH_HOME.line}</p>
+            <div className="mt-10">
+              <MurphCards />
+            </div>
+            <div className="mt-12 grid items-start gap-8 lg:grid-cols-2 lg:gap-12">
+              <div className="rounded-3xl border border-border bg-white p-6 shadow-warm-lg sm:p-8" data-testid="murph-demo-card">
+                <h3 className="font-display text-2xl font-bold text-text-primary">{MURPH_HOME.demo.heading}</h3>
+                <p className="mt-2 text-text-secondary">{MURPH_HOME.demo.line}</p>
+                <div className="mt-6">
+                  <MurphDemo businessName={DEMO_BUSINESS_NAME} turnstileSiteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? null} sample={<SampleCall example={murphExample} heading={MURPH_HOME.demo.sample} line={MURPH_HOME.demo.sampleLine} />} />
+                </div>
+              </div>
+              <div>
+                <h3 className="font-display text-2xl font-bold text-text-primary">{MURPH_HOME.notes.heading}</h3>
+                <p className="mt-2 text-text-secondary">{MURPH_HOME.notes.line}</p>
+                <div className="mt-6">
+                  <SampleNotes example={murphExample} label={MURPH_HOME.notes.label} />
+                </div>
+              </div>
+            </div>
+            {launched('calendar') && (
+              <div className="mt-16 grid items-center gap-10 lg:grid-cols-2 lg:gap-20" data-testid="murph-pick-time">
+                <div>
+                  <h3 className={H2}>{MURPH_HOME.pickTime.heading}</h3>
+                  <p className="mt-3 max-w-xl text-lg text-text-secondary">{MURPH_HOME.pickTime.line}</p>
+                </div>
+                <div>
+                  <PickTimePicture />
+                  <p className="sr-only">{MURPH_HOME.pickTime.screen}</p>
+                </div>
+              </div>
+            )}
+            <p className="mt-10">
+              <Link href={MURPH_PATH} className={QUIET_LINK} data-testid="murph-more">
+                {MURPH_HOME.more}
+              </Link>
+            </p>
+          </div>
+        </section>
+      )}
 
       {/* 2. What homeowners want: the second thing a visitor sees. T-168: three columns side by side again
           (the large figure, the short line under it, then its source); one column on a phone */}
@@ -229,6 +292,7 @@ export default function HomePage() {
             form={form}
             chat={{ serviceName: demo.serviceName, customerName: demo.customerName, link: `${appOrigin.replace(/^https?:\/\//, '')}/q/…` }}
             appRows={appRows.slice(0, 2)}
+            voice={murph ? { ...MURPH_HOME.tile, picture: <CallScreenPicture businessName={DEMO_BUSINESS_NAME} /> } : null}
           />
         </div>
       </section>
@@ -236,7 +300,9 @@ export default function HomePage() {
       {/* 6b. T-217: the AI Assistant and the calendar. Drawn only once each is open to every business
           (lib/marketing/launch.ts): until then there is no section here, and no "coming soon". On paper, between
           a grey section and a mint one; words on one side, the real start screen (or time picker) on the other. */}
-      {launchSections(sitePlans()).length > 0 && (
+      {/* T-219: once the assistant is launched she has her own section after the hero (with the time picker under
+          it), so this one is not drawn as well; with only the calendar launched it is as it was. */}
+      {!murph && launchSections(sitePlans()).length > 0 && (
         <section className={`${WRAP} py-16 sm:py-20`} data-testid="launch">
           <div className="grid items-center gap-10 lg:grid-cols-2 lg:gap-20">
             <div>
@@ -295,6 +361,7 @@ export default function HomePage() {
         <ScenePhoto photo={CLOSING_PHOTO} testId="closing-photo" />
         <div className={`${WRAP} hero-inner pb-16 md:py-24`}>
           <h2 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">{FINAL_CTA}</h2>
+          {murph && <p className="mt-4 max-w-2xl text-lg font-semibold text-white" data-testid="closing-mission">{MURPH_HOME.mission}</p>}
           <div className="mt-8 flex flex-col items-start gap-2">
             <Link href="/signup" className={MAIN_CTA} data-testid="closing-signup" data-cta="main">
               {freeOfferLabel()}

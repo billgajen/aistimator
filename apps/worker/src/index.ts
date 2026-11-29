@@ -22,11 +22,11 @@ import { authorizeJobRequest } from './auth'
 import { PRODUCT_NAME, errorNameOf } from '@qolumns/shared'
 import { aiStandInOn } from './ai/client'
 import { helpCleanup, isSupportJob, matchFeatures, runSupportJob, supportDaily, type SupportJob } from './support'
-import { REREAD_RETRY_SECONDS, afterFailure, isAssistantJob, rereadDelay, runAssistantJob, type AssistantRereadJob } from './assistant-jobs'
+import { REREAD_RETRY_SECONDS, afterFailure, afterNudge, isAssistantJob, isNudgeJob, nudgeDelay, rereadDelay, runAssistantJob, runNudgeJob, type AssistantNudgeJob, type AssistantRereadJob } from './assistant-jobs'
 
 export interface Env {
   // Queue binding (production only — see wrangler.toml). T-197: it also carries the support inbox's jobs.
-  QUOTE_JOBS?: Queue<QuoteJobMessage | SupportJob | AssistantRereadJob>
+  QUOTE_JOBS?: Queue<QuoteJobMessage | SupportJob | AssistantRereadJob | AssistantNudgeJob>
 
   // Shared secret the web app sends as a Bearer token to /process, /trigger, /stats
   CLOUDFLARE_WORKER_TOKEN?: string
@@ -246,6 +246,27 @@ export default {
       return jsonResponse({ success: true, queued: false }, 202)
     }
 
+    // T-219: the one reminder about something the assistant passed on. The web app asks for a job that comes
+    // back after `delaySeconds` (four working hours, in the business's own hours):
+    //   mode "queue"  it waits on the queue (twelve hours at most at a time), then asks the web app
+    //   otherwise     the web app is asked now, and the answer says what it said (local development)
+    if (url.pathname === '/assistant/nudge' && request.method === 'POST') {
+      const body = (await request.json().catch(() => null)) as { tenantId?: unknown; callId?: unknown; delaySeconds?: unknown; mode?: string } | null
+      const job = { kind: 'assistant_nudge', tenantId: body?.tenantId, callId: body?.callId }
+      if (!isNudgeJob(job)) return jsonResponse({ error: 'Invalid job' }, 400)
+      if (body?.mode === 'queue' && env.QUOTE_JOBS) {
+        try {
+          await env.QUOTE_JOBS.send(job, { delaySeconds: nudgeDelay(body.delaySeconds) })
+          return jsonResponse({ success: true, queued: 1 }, 202)
+        } catch (error) {
+          console.error(`[Worker] A reminder could not be queued (${errorNameOf(error)})`)
+          return jsonResponse({ error: 'Could not queue' }, 503)
+        }
+      }
+      const result = await runNudgeJob(env, job)
+      return jsonResponse({ success: result.ok, queued: 0, ...(result.ok && { sent: result.sent, waitSeconds: result.waitSeconds }) }, 200)
+    }
+
     // T-217: the websites the assistant reads again this month, one job a business. The web app's daily job
     // sends the day's list:
     //   mode "queue"  each goes on the queue, spread out (one every few seconds), like a quote in production
@@ -452,7 +473,7 @@ export default {
   },
 
   // Queue consumer handler
-  async queue(batch: MessageBatch<QuoteJobMessage | SupportJob | AssistantRereadJob>, env: Env): Promise<void> {
+  async queue(batch: MessageBatch<QuoteJobMessage | SupportJob | AssistantRereadJob | AssistantNudgeJob>, env: Env): Promise<void> {
     // Initialize services
     const rateLimiter: RateLimiter | null = createRateLimiter(
       env.UPSTASH_REDIS_URL,
@@ -475,6 +496,13 @@ export default {
     for (const message of batch.messages) {
       // T-217: reading one business's website again. The web app does the reading; a job that fails is put back
       // for later a few times, and one whose site is no longer there is finished. No part in the quote rules below.
+      // T-219: a reminder about something the assistant passed on: it asks the web app, and waits again if it came back early
+      if (isNudgeJob(message.body)) {
+        const next = afterNudge(await runNudgeJob(env, message.body), message.attempts)
+        if (next.then === 'done') message.ack()
+        else message.retry({ delaySeconds: next.seconds })
+        continue
+      }
       if (isAssistantJob(message.body)) {
         const result = await runAssistantJob(env, message.body)
         if (result.ok || afterFailure(result.status, message.attempts) === 'done') message.ack()

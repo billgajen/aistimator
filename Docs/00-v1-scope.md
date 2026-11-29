@@ -139,6 +139,24 @@ Ship a compact SaaS that a business can:
   showing the start screen's counts on the Analytics page; a deposit or payment for a visit; a visit booked by
   phone number or text message.
 
+### Murph is the customer teammate; a proper handover; the site (the owner's decisions, 29 Nov 2026; T-219, AD-111)
+- **Murph is the customer teammate.** Never "receptionist" or "admin" anywhere a business or a customer reads.
+  Her line: "Murph doesn't just take messages. She takes care of them."
+- **Her jobs:** prices the job, answers questions, books and changes appointments, passes it on properly. Later:
+  keeps customers updated on their job (not built; said only as coming, and only on `/murph`).
+- **A proper handover.** Whatever she cannot finish is passed to the business at once: who, what they want in
+  one line, how urgent (urgent, today, when convenient), what she already did, the next step. The customer is
+  told what happens next, by the business's working hours, and gets it in writing. One email and one push a
+  handover; one reminder after four working hours if it is still New; never a second.
+- **The site.** Home's hero stays on the instant quote; Murph is the second big story. Everything of hers on
+  the site, and her own page `/murph`, is shown only when `ASSISTANT_OPEN` is "all".
+- **She is never said to answer a phone line.** Customers talk to her on the quote link, the website form and
+  estimate pages. Phone numbers are "coming", on `/murph` only.
+- **The demo** on the site talks as Example Home Services and makes nothing real: two minutes, the bot check, a
+  visitor's and a site's limit for the day, a sample call past them.
+- **v2 backlog (not built):** job updates to customers; a phone number for her; her moving a booking on a call;
+  a business's own phone number in what a caller is sent; an audio sample.
+
 ### A call needs a passed bot check, and the check must really run (T-218b, AD-110)
 - A call from the quote link or the website form does not start without a passed bot check where the check is
   set up (T-215). T-218b fixed a fault that kept the check from ever running there, so every such call was

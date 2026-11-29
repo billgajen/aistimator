@@ -1,7 +1,8 @@
 /**
  * T-214: what happens after a call, and the one thing that happens during one. Server only.
  *
- *   during   something urgent: the business is emailed and its phones are told AT ONCE
+ *   during   T-219: whatever she passes on (a call back, a message, something urgent, a complaint): the
+ *            business is emailed and its phones are told AT ONCE (handover-store.ts), not from here
  *   after    within a minute: the notes are written; the business is emailed them with three
  *            buttons; its phones are told only when it has something to do; a caller who hung up
  *            mid-way is kept as an unfinished request; and, once a month, the business is told
@@ -22,7 +23,9 @@ import { notifyPhonesOfCall } from '@/lib/push'
 import { hashLeadToken } from '@/lib/request-leads'
 import { businessTimeZone } from '@/lib/won'
 import { OUTCOME_WORDS, outcomeOf, type CallRow } from './calls'
-import { callNotesSubject, generateCallNotesEmailHtml, generateMinutesEmailHtml, generateNewFactsEmailHtml, generateUrgentCallEmailHtml } from './email-templates'
+import { callNotesSubject, generateCallNotesEmailHtml, generateMinutesEmailHtml, generateNewFactsEmailHtml } from './email-templates'
+import { handoverOf } from './handover'
+import { refreshHandover } from './handover-store'
 import { learnFrom, markTried, readWebsite, websitesDue, type SourceRow } from './knowledge-store'
 import { writeNotes, type CallNotesDoc } from './notes'
 import { keepQuestion } from './questions'
@@ -34,28 +37,6 @@ type Db = SupabaseClient<any, any, any>
 
 const appUrl = () => process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
 export const callUrl = (callId: string) => `${appUrl()}/app/assistant?call=${encodeURIComponent(callId)}`
-
-/** Something urgent, said on a call that is still going: the business is told now */
-export async function alertUrgent(db: Db, input: { tenantId: string; callId: string; businessName: string; reason: string }): Promise<void> {
-  try {
-    const { data } = await db.from('assistant_calls').select('contact_json').eq('id', input.callId).eq('tenant_id', input.tenantId).maybeSingle()
-    const contact = (data as { contact_json?: { name?: string; phone?: string | null } | null } | null)?.contact_json ?? null
-    const who = contact?.name?.trim() || 'A caller'
-    const to = isPostmarkConfigured() ? await resolveBusinessEmail(db, input.tenantId) : null
-    if (to) {
-      await sendEmail({
-        from: { kind: 'business' },
-        to,
-        subject: `Urgent: ${who} needs a call back now`,
-        htmlBody: generateUrgentCallEmailHtml({ businessName: input.businessName, who, phone: contact?.phone ?? null, reason: input.reason, callUrl: callUrl(input.callId) }),
-        tag: 'assistant-urgent',
-      })
-    }
-    await notifyPhonesOfCall(input.tenantId, `Urgent: ${who} needs a call back now`, { callId: input.callId }, db as never)
-  } catch (error) {
-    console.error('[Assistant] urgent alert failed:', error instanceof Error ? error.name : 'unknown error')
-  }
-}
 
 /** "Tuesday, December 1, 10:42 am · 3 min 20 s" in the business's own zone */
 export function whenLine(startedAt: string, seconds: number, timeZone: string, locale: string): string {
@@ -70,7 +51,7 @@ export function isUnfinished(call: Pick<CallRow, 'kind' | 'quote_id' | 'made_quo
   if (!call.contact_json?.name || (!call.contact_json.email && !call.contact_json.phone)) return false
   // a goodbye is a finished call; so is one where something was booked or passed on
   if (call.end_reason === 'finished') return false
-  if ((call.events_json ?? []).some((e) => ['estimate_sent', 'visit_booked', 'call_back_booked', 'call_back', 'urgent'].includes(e.kind))) return false
+  if ((call.events_json ?? []).some((e) => ['estimate_sent', 'visit_booked', 'call_back_booked', 'call_back', 'urgent', 'message'].includes(e.kind))) return false
   return (call.transcript_json ?? []).some((line) => line.who === 'caller')
 }
 
@@ -160,7 +141,8 @@ async function sendNotesEmail(db: Db, call: CallRow, notes: CallNotesDoc, ctx: N
  */
 export async function afterCall(db: Db, call: CallRow): Promise<{ notes: CallNotesDoc | null; emailed: boolean }> {
   try {
-    if (call.status !== 'ended' || call.kind === 'call_back_form') return { notes: null, emailed: false }
+    // the form's own request, and the website's demo call (T-219: nothing of a demo reaches anybody), have no notes to send
+    if (call.status !== 'ended' || call.kind === 'call_back_form' || call.kind === 'demo') return { notes: null, emailed: false }
     // only one finisher: the first to mark the notes as on their way
     const { data: mine } = await db.from('assistant_calls').update({ notes_sent_at: new Date().toISOString() }).eq('id', call.id).eq('tenant_id', call.tenant_id).is('notes_sent_at', null).select('id')
     if (!mine || mine.length === 0) return { notes: null, emailed: false }
@@ -171,7 +153,13 @@ export async function afterCall(db: Db, call: CallRow): Promise<{ notes: CallNot
     const transcript = call.transcript_json ?? []
     const events = call.events_json ?? []
     const { outcome, needsAction } = outcomeOf(events, transcript)
-    const notes = await writeNotes({ business: tenant?.name || 'the business', transcript, events, contact: call.contact_json, currency: tenant?.currency || region.currency, locale: region.locale })
+    const written = await writeNotes({ business: tenant?.name || 'the business', transcript, events, contact: call.contact_json, currency: tenant?.currency || region.currency, locale: region.locale })
+    // T-219: a call that passed something on has ONE next step, the handover's own, in the same words everywhere
+    // (read once more from the whole call: what she did after passing it on, and an estimate that went after all)
+    const before = handoverOf(call.handover_json)
+    const fresh = before ? await refreshHandover(db, call.tenant_id, call.id, events, { currency: tenant?.currency || region.currency, locale: region.locale }).catch(() => null) : null
+    const handover = fresh?.handover ?? before
+    const notes = handover ? { ...written, nextStep: `${handover.action}.` } : written
     await db.from('assistant_calls').update({ notes_json: notes, outcome, needs_action: needsAction }).eq('id', call.id).eq('tenant_id', call.tenant_id)
 
     // A question she could not answer, which she did not record herself as the call went, is still kept
@@ -187,15 +175,21 @@ export async function afterCall(db: Db, call: CallRow): Promise<{ notes: CallNot
     // a call where nobody spoke is kept, and nobody is emailed about it
     let emailed = false
     const quoteId = call.made_quote_id ?? call.quote_id
-    if (outcome !== 'no_answer' && tenant?.is_demo !== true) {
-      const sent = await sendNotesEmail(db, call, notes, { tenant, outcome, needsAction })
+    // T-219: ONE email a handover. When the business was already emailed what she passed on (with its link to
+    // these notes and the transcript), the notes are not emailed as well; when that email did not go, they are.
+    // The one exception: what it was emailed has since been put right (an estimate that could not be sent went
+    // later in the same call). Then the notes go too, so its inbox does not end on "send them the estimate".
+    const toldAlready = handover?.businessEmail?.state === 'sent' && fresh?.putRight !== true
+    if ((outcome !== 'no_answer' || handover) && tenant?.is_demo !== true) {
+      const sent = toldAlready ? null : await sendNotesEmail(db, call, notes, { tenant, outcome, needsAction })
       if (sent) {
         emailed = sent.success
         // T-217: what became of it is kept on the call. An email the service refused is NOT sent, and says so.
         await db.from('assistant_calls').update({ notes_email_json: emailOutcome(sent) }).eq('id', call.id).eq('tenant_id', call.tenant_id)
       }
       // the phones only when the business has something to do
-      if (needsAction && !isTest) await notifyPhonesOfCall(call.tenant_id, `${OUTCOME_WORDS[outcome] ?? 'Call'}: ${notes.who} called ${ASSISTANT_NAME}. ${notes.nextStep}`, { callId: call.id, quoteId }, db as never)
+      // …and its phones were told as she passed it on: not a second time for the same thing
+      if (needsAction && !isTest && handover?.pushed !== true) await notifyPhonesOfCall(call.tenant_id, `${OUTCOME_WORDS[outcome] ?? 'Call'}: ${notes.who} called ${ASSISTANT_NAME}. ${notes.nextStep}`, { callId: call.id, quoteId }, db as never)
     }
     if (call.kind === 'customer') await warnAboutMinutes(db, call.tenant_id, tenant?.name || '').catch(() => undefined)
     return { notes, emailed }

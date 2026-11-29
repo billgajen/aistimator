@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ASSISTANT_NAME, assistantNotice, formatMoney } from '@qolumns/shared'
 import { useTurnstile } from '@/components/embed/useTurnstile'
 import { CALL_ROUTES, VoiceCall, deviceId, type CallStart } from '@/lib/assistant/call-client'
+import { DEMO_WORDS } from '@/lib/assistant/demo-words'
 import { CHECK_ASK_MESSAGE, CHECK_NOT_RUN_MESSAGE, HUMAN_CHECK_MESSAGE } from '@/lib/assistant/human-check'
 import type { CallResults } from '@/lib/assistant/results'
 import type { CallCard } from '@/lib/assistant/tools'
@@ -38,6 +39,8 @@ export type CallPlace =
   | { type: 'estimate'; quoteId: string; token: string; knownPhone?: string | null }
   | { type: 'business'; tenantKey: string; placedOn: 'quote_link' | 'widget'; needs: 'email' | 'phone' | 'both' }
   | { type: 'owner' }
+  /** T-219: the website's demo call with the example business: no details are asked for, and nothing she does is real */
+  | { type: 'demo' }
 
 interface Props {
   place: CallPlace
@@ -51,6 +54,8 @@ interface Props {
   onEnded?: () => void
   /** T-217: the visitor has already chosen to talk to her (the start screen): open at her details form, not at her button */
   opened?: boolean
+  /** T-219: a demo call could not start (a limit, the engine, the microphone): the site shows a sample call instead */
+  onUnavailable?: () => void
 }
 
 type Stage = 'idle' | 'details' | 'connecting' | 'live' | 'ended' | 'unavailable' | 'sent'
@@ -65,15 +70,18 @@ const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.fl
 
 const MIC_HELP = 'Your browser will ask to use your microphone. Choose "Allow" so she can hear you.'
 const MIC_REFUSED = 'The microphone is switched off for this page, so the call could not start. You can allow it in your browser’s address bar and try again, or ask for a call back.'
+const MIC_REFUSED_DEMO = 'The microphone is switched off for this page, so the demo could not start. You can allow it in your browser’s address bar and try again.'
 const NOT_NOW = "Calls aren't available right now."
 
-export function AssistantCall({ place, businessName, logoUrl, engine, available, turnstileSiteKey, onEnded, opened = false }: Props) {
+export function AssistantCall({ place, businessName, logoUrl, engine, available, turnstileSiteKey, onEnded, opened = false, onUnavailable }: Props) {
   const [stage, setStage] = useState<Stage>(opened && place.type === 'business' && available ? 'details' : 'idle')
   const [results, setResults] = useState<CallResults | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [fields, setFields] = useState<Record<string, string>>({})
   const [contact, setContact] = useState({ name: '', email: '', phone: '' })
   const [picking, setPicking] = useState<string | null>(null)
+  /** T-219: what the customer was promised when their call-back request was passed on */
+  const [promise, setPromise] = useState<string | null>(null)
   /** The press has been made and the bot check's token is being taken: the details form is still on screen */
   const [starting, setStarting] = useState(false)
   const call = useRef<VoiceCall | null>(null)
@@ -82,7 +90,12 @@ export function AssistantCall({ place, businessName, logoUrl, engine, available,
   const heading = useRef<HTMLHeadingElement>(null)
   /** Cloudflare has put its box on screen for the visitor to tick */
   const [asked, setAsked] = useState(false)
-  const { containerRef: turnstileRef, getToken, warm, whyNoToken } = useTurnstile(place.type === 'business' ? (turnstileSiteKey ?? undefined) : undefined, setAsked)
+  /** A call from a visitor we do not know passes the bot check first: the quote link, the website form, and the site's demo */
+  const checked = place.type === 'business' || place.type === 'demo'
+  const demo = place.type === 'demo'
+  const { containerRef: turnstileRef, getToken, warm, whyNoToken } = useTurnstile(checked ? (turnstileSiteKey ?? undefined) : undefined, setAsked)
+  const unavailable = useRef(onUnavailable)
+  unavailable.current = onUnavailable
   const ended = useRef(onEnded)
   ended.current = onEnded
 
@@ -150,7 +163,7 @@ export function AssistantCall({ place, businessName, logoUrl, engine, available,
     // …and the bot check's token is taken BEFORE the details form is left (T-218b). It is usually there already
     // (it was started when the form opened); one more try is made when the check could not load or timed out.
     let turnstileToken: string | null = null
-    if (place.type === 'business') {
+    if (place.type === 'business' || place.type === 'demo') {
       setStarting(true)
       turnstileToken = await getToken(2)
       setStarting(false)
@@ -161,8 +174,10 @@ export function AssistantCall({ place, businessName, logoUrl, engine, available,
     if (press.current !== mine) return
     if (!ready) {
       // the microphone was refused, or this browser has no audio: never a dead end
-      setMessage(/microphone/.test(next.results.endedBecause ?? '') ? MIC_REFUSED : 'The call could not start in this browser. You can ask for a call back instead.')
+      const mic = /microphone/.test(next.results.endedBecause ?? '')
+      setMessage(place.type === 'demo' ? (mic ? MIC_REFUSED_DEMO : 'The demo could not start in this browser.') : mic ? MIC_REFUSED : 'The call could not start in this browser. You can ask for a call back instead.')
       setStage('unavailable')
+      if (place.type === 'demo') unavailable.current?.()
       return
     }
     try {
@@ -171,8 +186,10 @@ export function AssistantCall({ place, businessName, logoUrl, engine, available,
           ? { quoteId: place.quoteId, token: place.token }
           : place.type === 'business'
             ? { tenantKey: place.tenantKey, placedOn: place.placedOn, contact, turnstileToken, ...(turnstileToken ? {} : { checkNote: whyNoToken() }) }
-            : { ownerTest: true }
-      const response = await fetch('/api/public/assistant/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, deviceId: deviceId(), sdp: ready.sdp }) })
+            : place.type === 'demo'
+              ? { turnstileToken, ...(turnstileToken ? {} : { checkNote: whyNoToken() }) }
+              : { ownerTest: true }
+      const response = await fetch(place.type === 'demo' ? '/api/public/assistant/demo' : '/api/public/assistant/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, deviceId: deviceId(), sdp: ready.sdp }) })
       const json = (await response.json().catch(() => null)) as (CallStart & { error?: { code?: string; message?: string }; fields?: Record<string, string>; callBack?: boolean }) | null
       if (!response.ok || !json?.session) {
         next.end('the call could not be started')
@@ -185,8 +202,10 @@ export function AssistantCall({ place, businessName, logoUrl, engine, available,
         // Only Cloudflare's own "no" is told to the visitor as a failed human check: from its server, or in this
         // browser. A check that could not run is nobody's failure: a plain line, and the call-back form.
         const saidNo = code === 'HUMAN_CHECK' || (code === 'HUMAN_CHECK_NOT_RUN' && whyNoToken() === 'challenge-failed')
-        setMessage(saidNo ? HUMAN_CHECK_MESSAGE : code === 'HUMAN_CHECK_NOT_RUN' ? CHECK_NOT_RUN_MESSAGE : code === 'NO_TEST_MINUTES' ? (json?.error?.message ?? NOT_NOW) : NOT_NOW)
+        // T-219: the demo says its own words (a busy day, a visitor's limit), and the site then shows a sample call
+        setMessage(saidNo ? HUMAN_CHECK_MESSAGE : place.type === 'demo' ? (json?.error?.message ?? DEMO_WORDS.notNow) : code === 'HUMAN_CHECK_NOT_RUN' ? CHECK_NOT_RUN_MESSAGE : code === 'NO_TEST_MINUTES' ? (json?.error?.message ?? NOT_NOW) : NOT_NOW)
         setStage('unavailable')
+        if (place.type === 'demo') unavailable.current?.()
         return
       }
       next.connect({ ...json, typical: json.typical ?? [], instruction: '' })
@@ -194,13 +213,14 @@ export function AssistantCall({ place, businessName, logoUrl, engine, available,
       next.end('the call could not be started')
       setMessage('We couldn’t reach the server. Check your connection and try again.')
       setStage('unavailable')
+      if (place.type === 'demo') unavailable.current?.()
     }
   }, [engine, place, contact, getToken, whyNoToken])
 
   const cards = results?.cards ?? []
   const shown: CallCard[] = cards.slice(-3).map((c) => c.card)
   const done = cards.map((c) => c.card).filter((c): c is Extract<CallCard, { type: 'done' }> => c.type === 'done')
-  const canAskBack = place.type !== 'owner'
+  const canAskBack = place.type !== 'owner' && place.type !== 'demo'
   const box = 'rounded-2xl border border-border bg-white p-5 sm:p-6'
 
   const stageView = () => {
@@ -209,9 +229,18 @@ export function AssistantCall({ place, businessName, logoUrl, engine, available,
     return (
       <div data-testid="assistant" data-stage="idle">
         {available ? (
-          <button type="button" className={`${main} w-full sm:w-auto`} onClick={() => (place.type === 'business' ? setStage('details') : void start())} data-testid="talk-to-assistant">
+          <button
+            type="button"
+            className={`${main} w-full sm:w-auto`}
+            disabled={starting}
+            onClick={() => (place.type === 'business' ? setStage('details') : void start())}
+            // the demo has no details form to open first: its bot check starts as the visitor reaches for the button
+            onPointerEnter={demo ? warm : undefined}
+            onFocus={demo ? warm : undefined}
+            data-testid="talk-to-assistant"
+          >
             <PhoneMark />
-            Talk to {ASSISTANT_NAME}
+            {starting ? 'Starting…' : `Talk to ${ASSISTANT_NAME}`}
           </button>
         ) : place.type === 'owner' ? (
           <p className="rounded-xl bg-surface px-4 py-3 text-sm text-text-secondary" data-testid="no-test-minutes">You have used this month&rsquo;s test minutes. They start again next month.</p>
@@ -220,7 +249,8 @@ export function AssistantCall({ place, businessName, logoUrl, engine, available,
             Request a call-back
           </button>
         )}
-        {available && <p className="mt-2 text-xs text-text-muted" data-testid="assistant-notice">{assistantNotice(businessName)}</p>}
+        {available && <p className="mt-2 text-xs text-text-muted" data-testid="assistant-notice">{demo ? DEMO_WORDS.notice : assistantNotice(businessName)}</p>}
+        {demo && asked && <p role="status" className="mt-3 rounded-xl bg-surface px-4 py-3 text-sm font-semibold text-text-primary" data-testid="human-check-ask">{starting ? CHECK_ASK_MESSAGE.starting : CHECK_ASK_MESSAGE.before}</p>}
       </div>
     )
   }
@@ -275,14 +305,15 @@ export function AssistantCall({ place, businessName, logoUrl, engine, available,
         {stage === 'sent' ? (
           <div role="status">
             <h2 ref={heading} tabIndex={-1} className="font-display text-lg font-bold text-text-primary focus:outline-none">Thanks. {businessName} will call you back</h2>
-            <p className="mt-1 text-sm text-text-secondary">They have your details and what you told them.</p>
+            {/* T-219: what happens next, specifically: the promise the business was given to keep */}
+            <p className="mt-1 text-sm text-text-secondary" data-testid="call-back-promise">{promise ?? 'They have your details and what you told them.'}</p>
           </div>
         ) : (
           <>
             <h2 ref={heading} tabIndex={-1} className="font-display text-lg font-bold text-text-primary focus:outline-none">{canAskBack ? 'Request a call-back' : 'The call could not start'}</h2>
             <p className="mt-1 text-sm text-text-secondary" data-testid="assistant-message">{message ?? (canAskBack ? `${businessName} will call you back.` : NOT_NOW)}</p>
             {canAskBack ? (
-              <CallBackForm place={place} businessName={businessName} contact={contact} turnstileToken={getToken} onSent={() => setStage('sent')} onBack={available ? () => setStage('idle') : undefined} />
+              <CallBackForm place={place} businessName={businessName} contact={contact} turnstileToken={getToken} onSent={(told) => { setPromise(told ?? null); setStage('sent') }} onBack={available ? () => setStage('idle') : undefined} />
             ) : (
               <button type="button" className={`${quiet} mt-4`} onClick={() => setStage('idle')}>Back</button>
             )}
@@ -364,7 +395,7 @@ export function AssistantCall({ place, businessName, logoUrl, engine, available,
         <div className="mt-5" role="status" data-testid="call-ended">
           <p className="text-base font-semibold text-text-primary">The call has ended</p>
           <p className="mt-1 text-sm text-text-secondary">
-            {place.type === 'owner' ? 'Your notes of this call are on this page, and in your email.' : `${businessName} has the notes of your call and will follow up.`}
+            {place.type === 'owner' ? 'Your notes of this call are on this page, and in your email.' : place.type === 'demo' ? DEMO_WORDS.ended : `${businessName} has the notes of your call and will follow up.`}
           </p>
           {done.length > 0 && (
             <ul className="mt-4 space-y-2">
@@ -389,7 +420,7 @@ export function AssistantCall({ place, businessName, logoUrl, engine, available,
   return (
     <>
       {stageView()}
-      {place.type === 'business' && <div ref={turnstileRef} className="flex justify-center empty:hidden [&:not(:empty)]:mt-3" data-testid="human-check" />}
+      {checked && <div ref={turnstileRef} className="flex justify-center empty:hidden [&:not(:empty)]:mt-3" data-testid="human-check" />}
     </>
   )
 }
@@ -462,7 +493,7 @@ function Card({ card, locale, picking, onPick }: { card: CallCard; locale: strin
 }
 
 /** "Request a call-back": what a customer is offered when a call cannot start */
-function CallBackForm({ place, businessName, contact, turnstileToken, onSent, onBack }: { place: CallPlace; businessName: string; contact: { name: string; email: string; phone: string }; turnstileToken: () => Promise<string | null>; onSent: () => void; onBack?: () => void }) {
+function CallBackForm({ place, businessName, contact, turnstileToken, onSent, onBack }: { place: CallPlace; businessName: string; contact: { name: string; email: string; phone: string }; turnstileToken: () => Promise<string | null>; onSent: (promise?: string) => void; onBack?: () => void }) {
   const known = place.type === 'estimate'
   const [name, setName] = useState(contact.name)
   const [phone, setPhone] = useState(place.type === 'estimate' ? (place.knownPhone ?? '') : contact.phone)
@@ -480,8 +511,8 @@ function CallBackForm({ place, businessName, contact, turnstileToken, onSent, on
     try {
       const where = place.type === 'estimate' ? { quoteId: place.quoteId, token: place.token } : place.type === 'business' ? { tenantKey: place.tenantKey, placedOn: place.placedOn, contact: { name, email, phone }, turnstileToken: await turnstileToken() } : {}
       const response = await fetch('/api/public/assistant/call-back', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...where, phone, reason, when }) })
-      const json = (await response.json().catch(() => null)) as { error?: { message?: string }; fields?: Record<string, string> } | null
-      if (response.ok) return onSent()
+      const json = (await response.json().catch(() => null)) as { promise?: string; error?: { message?: string }; fields?: Record<string, string> } | null
+      if (response.ok) return onSent(json?.promise)
       setFields(json?.fields ?? {})
       setError(json?.error?.message ?? 'We couldn’t send that just now. Please try again.')
     } catch {

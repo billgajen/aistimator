@@ -174,8 +174,8 @@ describe('T-188: three small things on the site', () => {
     expect(css).toContain('.add-it-next-first { grid-column: 2 / span 2; }')
     const add = code('components/marketing/home/AddItAnywhere.tsx')
     expect(add.match(/add-it-next-first/g)).toHaveLength(1)
-    // one <Title> draws all five, and the mark has a line of its own in it
-    expect(add.match(/<Title /g)).toHaveLength(5)
+    // one <Title> draws all five (and, T-219, the sixth: by voice, once the assistant is launched), and the mark has a line of its own in it
+    expect(add.match(/<Title /g)).toHaveLength(6)
     expect(add).toMatch(/<h3 className="font-display text-lg font-bold text-text-primary">\{title\}<\/h3>\s*\{soon \? \(\s*<p className="mt-1\.5 leading-none">\s*<Soon of=\{soon\} \/>/)
   })
 

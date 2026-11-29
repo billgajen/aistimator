@@ -237,6 +237,52 @@ export const SERVERS = {
     worker: { EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8804/push' },
     devOnly: true,
   },
+  // T-219: a proper handover, with the assistant open for ONE business (so the site's launch flag is OFF: the
+  // script checks that the site says nothing of her and is character for character what it was). The web app
+  // and the worker share one local secret: the worker's reminder job asks the web app with it. The stand-in is
+  // t218b-kit's (port 8804): the Live token, the helper models, Postmark, Expo and Upstash.
+  t219: {
+    web: {
+      ...STANDARD_WEB,
+      ASSISTANT_OPEN: 'tnt_t219handover00000000a',
+      CALENDAR_OPEN: 'tnt_t219handover00000000a',
+      ASSISTANT_AI_BASE_URL: 'http://127.0.0.1:8804/ai',
+      AI_VOICE_ENGINE: 'gemini',
+      POSTMARK_API_TOKEN: 'local-postmark-t219',
+      POSTMARK_FROM_EMAIL: 'quotes@example.test',
+      POSTMARK_API_BASE_URL: 'http://127.0.0.1:8804/postmark',
+      EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8804/push',
+      UPSTASH_REDIS_REST_URL: 'http://127.0.0.1:8804/upstash',
+      UPSTASH_REDIS_REST_TOKEN: 'local-upstash-t219',
+      CLOUDFLARE_WORKER_TOKEN: 'local-worker-t219',
+    },
+    worker: { EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8804/push', CLOUDFLARE_WORKER_TOKEN: 'local-worker-t219' },
+    devOnly: true,
+  },
+  // T-219, the other half: the assistant and the calendar open to EVERY business (the launch flag ON), so the
+  // site shows her, her page is there and the demo call can start. The demo is behind the bot check, so this set
+  // has Cloudflare's published always-pass TEST keys and no stand-in for Cloudflare (it needs the internet, like
+  // t218b). The site's daily cap for demo calls is set low so the script can reach it.
+  t219on: {
+    web: {
+      ...STANDARD_WEB,
+      ASSISTANT_OPEN: 'all',
+      CALENDAR_OPEN: 'all',
+      ASSISTANT_AI_BASE_URL: 'http://127.0.0.1:8804/ai',
+      AI_VOICE_ENGINE: 'gemini',
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
+      TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA',
+      ASSISTANT_DEMO_DAILY_CAP: '6',
+      POSTMARK_API_TOKEN: 'local-postmark-t219',
+      POSTMARK_FROM_EMAIL: 'quotes@example.test',
+      POSTMARK_API_BASE_URL: 'http://127.0.0.1:8804/postmark',
+      EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8804/push',
+      UPSTASH_REDIS_REST_URL: 'http://127.0.0.1:8804/upstash',
+      UPSTASH_REDIS_REST_TOKEN: 'local-upstash-t219',
+    },
+    worker: { EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8804/push' },
+    devOnly: true,
+  },
 }
 
 /**
@@ -360,6 +406,14 @@ export const SCRIPTS = [
   // T-218b: Cloudflare asks for a tick (its always-ask test key): the box is under the card and on screen, the
   // page says what to do in words, nothing is asked of the server while it waits, and "Not now" gives up
   { id: 't218bask', server: 't218bask', model: 'none', browser: true, minutes: 10 },
+  // T-219: a proper handover from end to end (a call that ends in a message: one handover, one business email and
+  // push, one confirmation to the caller, one reminder through the worker's job and never a second), and the site
+  // with the launch flag off: nothing of the assistant, and five pages character for character what they were.
+  { id: 't219', server: 't219', model: 'none', browser: false, minutes: 15 },
+  // T-219: the launch flag on: Home's tag, section, tile, questions and mission line, the menu item, /murph, the
+  // demo call (nothing real is made; two minutes; the day's limits; a sample when they are reached), and the start
+  // screen at 390, 1280 and 1920 px. Real Cloudflare (test keys): it needs the internet.
+  { id: 't219on', server: 't219on', model: 'none', browser: true, minutes: 20 },
 ]
 
 /** Lint, typecheck and unit tests: every level runs these first */

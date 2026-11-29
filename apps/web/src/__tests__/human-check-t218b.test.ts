@@ -55,7 +55,7 @@ describe('T-218b the bot check’s element stays on the page across every stage 
     // one element in the whole file, in the last return, after the stages
     expect(source.match(/ref=\{turnstileRef\}/g)?.length).toBe(1)
     const last = source.slice(to, source.indexOf('function PhoneMark()'))
-    expect(last).toMatch(/return \(\s+<>\s+\{stageView\(\)\}\s+\{place\.type === 'business' && <div ref=\{turnstileRef\}[^>]*data-testid="human-check" \/>\}\s+<\/>\s+\)/)
+    expect(last).toMatch(/return \(\s+<>\s+\{stageView\(\)\}\s+\{checked && <div ref=\{turnstileRef\}[^>]*data-testid="human-check" \/>\}\s+<\/>\s+\)/)
     // nothing above the stages returns a screen of its own
     const head = source.slice(source.indexOf('export function AssistantCall('), from)
     expect(head).not.toMatch(/\n {2}(if \(.*\) )?return \(/)
@@ -65,7 +65,7 @@ describe('T-218b the bot check’s element stays on the page across every stage 
     const source = read(CALL)
     expect(source).toMatch(/useEffect\(\(\) => \{\s+if \(stage === 'details'\) warm\(\)\s+\}, \[stage, warm\]\)/)
     const start = source.slice(source.indexOf('const start = useCallback(async () => {'), source.indexOf('const cards = results?.cards ?? []'))
-    const order = ['const preparing = next.prepare()', 'turnstileToken = await getToken(2)', "setStage('connecting')", 'const ready = await preparing', "fetch('/api/public/assistant/start'"].map((mark) => start.indexOf(mark))
+    const order = ['const preparing = next.prepare()', 'turnstileToken = await getToken(2)', "setStage('connecting')", 'const ready = await preparing', "fetch(place.type === 'demo' ? '/api/public/assistant/demo' : '/api/public/assistant/start'"].map((mark) => start.indexOf(mark))
     expect(order.every((at) => at > 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     // one place leaves the details form for the call, and it is after the token
@@ -77,7 +77,9 @@ describe('T-218b the bot check’s element stays on the page across every stage 
 
   it('when Cloudflare asks for a tick the page says what to do, in words, before Start and while a press waits', () => {
     const source = read(CALL)
-    expect(source).toContain("useTurnstile(place.type === 'business' ? (turnstileSiteKey ?? undefined) : undefined, setAsked)")
+    // T-219: a call from a visitor we do not know: the quote link, the website form, and the site's demo
+    expect(source).toContain("const checked = place.type === 'business' || place.type === 'demo'")
+    expect(source).toContain('useTurnstile(checked ? (turnstileSiteKey ?? undefined) : undefined, setAsked)')
     expect(source).toContain('{asked && <p role="status"')
     expect(source).toContain('{starting ? CHECK_ASK_MESSAGE.starting : CHECK_ASK_MESSAGE.before}')
     expect(source).toMatch(/if \(asked\) turnstileRef\.current\?\.scrollIntoView\(/)
@@ -90,7 +92,7 @@ describe('T-218b the bot check’s element stays on the page across every stage 
   it('only Cloudflare’s own no is told as a failed human check; a check that could not run is a plain line', () => {
     const source = read(CALL)
     expect(source).toContain("const saidNo = code === 'HUMAN_CHECK' || (code === 'HUMAN_CHECK_NOT_RUN' && whyNoToken() === 'challenge-failed')")
-    expect(source).toContain("setMessage(saidNo ? HUMAN_CHECK_MESSAGE : code === 'HUMAN_CHECK_NOT_RUN' ? CHECK_NOT_RUN_MESSAGE :")
+    expect(source).toContain("setMessage(saidNo ? HUMAN_CHECK_MESSAGE : place.type === 'demo' ? (json?.error?.message ?? DEMO_WORDS.notNow) : code === 'HUMAN_CHECK_NOT_RUN' ? CHECK_NOT_RUN_MESSAGE :")
     expect(HUMAN_CHECK_MESSAGE).toMatch(/could not confirm you are a person/)
     expect(CHECK_NOT_RUN_MESSAGE).not.toMatch(/person|human|robot|bot\b/i)
     expect(CHECK_NOT_RUN_MESSAGE).toMatch(/call back/)

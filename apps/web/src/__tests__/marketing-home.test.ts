@@ -52,6 +52,10 @@ const MARKETING_FILES = [
   'components/marketing/home/WhatItNotices.tsx',
   'components/marketing/screens/ProductScreens.tsx',
   '../../../packages/shared/src/plans.ts',
+  // T-219: the assistant's words on the site, her own page and its pictures
+  'lib/marketing/murph-copy.ts',
+  'app/murph/page.tsx',
+  'components/marketing/murph/MurphParts.tsx',
 ]
 
 describe('T-154: no grades, seals or engine words on the marketing site', () => {
@@ -230,7 +234,8 @@ describe('T-154: phone menu, buttons, metadata', () => {
       ['Try it as a customer', '/demo'],
       ['Log in', '/login'],
     ])
-    expect(code('components/marketing/SiteNav.tsx')).toContain('<MobileMenu />')
+    // T-219: the menu is handed the links the server decided (her page is one only once she is launched)
+    expect(code('components/marketing/SiteNav.tsx')).toContain('<MobileMenu links={links} />')
   })
 
   it('every primary button leads to signup or the demo', () => {

@@ -64,6 +64,8 @@ export interface CallStart {
   notice: string
   limits: {
     callSeconds: number; wrapUpSeconds: number; silenceAskSeconds: number; silenceEndSeconds: number
+    /** T-219: what she is told when time is short, where the call is shorter than the usual one (the website's demo) */
+    wrapUpNote?: string
     closingStartSeconds: number; closingLineSeconds: number
     refereeTimeoutMs: number; refereeQuietMs: number; refereeEveryMs: number; refereeContextTurns: number
   }
@@ -380,7 +382,7 @@ export class VoiceCall {
       if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message))
     }
     this.transport = {
-      note: (kind) => send({ realtimeInput: { text: systemNote(NOTE_TEXT[kind]) } }),
+      note: (kind) => send({ realtimeInput: { text: systemNote(kind === 'wrap_up' ? (start.limits.wrapUpNote ?? NOTE_TEXT.wrap_up) : NOTE_TEXT[kind]) } }),
       ask: (note) => send({ realtimeInput: { text: systemNote(note) } }),
       // A turn that is not complete is added to her memory and starts no answer (probed 28 Nov 2026)
       remember: (text) => send({ clientContent: { turns: [{ role: 'user', parts: [{ text: systemNote(text) }] }], turnComplete: false } }),
@@ -589,8 +591,11 @@ export class VoiceCall {
     this.ticker = setInterval(() => this.tick(), 250)
     // She opens the call: an engine that waits to be spoken to is told the call has connected
     if (tellHer) this.transport?.note('connected')
-    this.timers.push(setTimeout(() => this.transport?.note('wrap_up'), WRAP_UP_SECONDS * 1000))
-    this.timers.push(setTimeout(() => this.finish(`the ${CALL_LIMIT_SECONDS / 60}-minute limit`, 'time_limit'), CALL_LIMIT_SECONDS * 1000))
+    // T-219: the limits are the server's (the website's demo call is two minutes); the usual ones when it says nothing
+    const callSeconds = this.start?.limits.callSeconds ?? CALL_LIMIT_SECONDS
+    const wrapUpSeconds = this.start?.limits.wrapUpSeconds ?? WRAP_UP_SECONDS
+    this.timers.push(setTimeout(() => this.transport?.note('wrap_up'), wrapUpSeconds * 1000))
+    this.timers.push(setTimeout(() => this.finish(`the ${callSeconds / 60}-minute limit`, 'time_limit'), callSeconds * 1000))
     this.onChange()
   }
 

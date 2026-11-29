@@ -43,6 +43,8 @@ export interface OpenCall {
   guard: GuardStatus
   humanCheck: string
   now?: Date
+  /** T-219: a shorter call than the usual one (the website's demo): its seconds, when she is told time is short, and what she is told then */
+  shorter?: { callSeconds: number; wrapUpSeconds: number; wrapUpNote: string }
 }
 
 export type OpenCallResult = { ok: true; payload: Record<string, unknown>; model: string } | { ok: false; status: number; code: string; message: string }
@@ -82,7 +84,8 @@ export async function openCall(input: OpenCall): Promise<OpenCallResult> {
     if (!apiKey || route.provider !== 'gemini') return notSetUp
     model = route.model
     const live = { model, voice, instruction, tools: toolDeclarations({ lookUp }), language: business.speechLanguage }
-    const minted = await mintLiveToken(apiKey, live, { now })
+    // a shorter call has a shorter token: the engine itself stops soon after the page's own limit
+    const minted = await mintLiveToken(apiKey, live, { now, ...(input.shorter && { lifeSeconds: input.shorter.callSeconds + 45 }) })
     if (!minted.ok) {
       console.error(`[Assistant] The Live API did not give a token (status ${minted.status})`)
       return { ok: false, status: 502, code: 'NO_TOKEN', message: 'The call could not be started. Try again in a moment.' }
@@ -117,7 +120,8 @@ export async function openCall(input: OpenCall): Promise<OpenCallResult> {
       deviceId: input.visitor.deviceId,
       ipHash: input.visitor.ipHash,
       notes: NO_NOTES,
-      exp: nowSeconds + SESSION_LIFE_SECONDS,
+      // …and a shorter session: her tools stop answering soon after it too
+      exp: nowSeconds + (input.shorter ? input.shorter.callSeconds + 45 : SESSION_LIFE_SECONDS),
     },
     input.secret
   )
@@ -138,7 +142,7 @@ export async function openCall(input: OpenCall): Promise<OpenCallResult> {
       voice,
       contact,
       notice: callNotice(business.name),
-      limits: CALL_LIMITS,
+      limits: input.shorter ? { ...CALL_LIMITS, ...input.shorter } : CALL_LIMITS,
       guard: input.guard,
       humanCheck: input.humanCheck,
       area: areaRule(business, input.setup.basedIn).kind,

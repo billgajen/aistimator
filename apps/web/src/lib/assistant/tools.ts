@@ -34,8 +34,15 @@
  * back as a short answer with its source, or as "not found" (the question is then kept for the
  * business to answer). It is offered only when the business has given her something to read. A
  * price never comes back from it: prices are the pricing engine's.
+ *
+ * T-219: A PROPER HANDOVER. Whatever she cannot finish herself is passed on: request_person (a
+ * call back, or an urgent problem), take_message (a message: she reads its key point back once and
+ * says it will reach the business), a complaint, a question the caller needs answered, and an
+ * estimate that could not be sent. Each makes or adds to the call's one handover
+ * (lib/assistant/handover-store.ts) and comes back with WHAT HAPPENS NEXT, worked out from the
+ * business's own hours ("Someone from Harlow will call you back today"), which is what she says.
  */
-import { ASSISTANT_CALL_BACK_LINE, formatMoney } from '@qolumns/shared'
+import { ASSISTANT_CALL_BACK_LINE, HANDOVER, formatMoney } from '@qolumns/shared'
 import type { WidgetField } from '@qolumns/shared'
 import { checkContact } from '../contact-rules'
 import type { WorkerPreview } from '@/lib/pricing-preview'
@@ -46,7 +53,7 @@ import type { CallContact, CallNotes, CallSession } from './session'
 import { isTestSlot, parseCivilDate, testSlots } from './slots'
 import { typicalPrice } from './typical'
 
-export const TOOL_NAMES = ['get_estimate', 'get_free_times', 'book_time', 'send_estimate', 'update_contact', 'request_person', 'note_for_team', 'look_up', 'end_call'] as const
+export const TOOL_NAMES = ['get_estimate', 'get_free_times', 'book_time', 'send_estimate', 'update_contact', 'request_person', 'take_message', 'note_for_team', 'look_up', 'end_call'] as const
 export type ToolName = (typeof TOOL_NAMES)[number]
 
 interface ToolSpec {
@@ -63,6 +70,8 @@ export const BOOKABLE = ['visit', 'call_back'] as const
 export type Bookable = (typeof BOOKABLE)[number]
 /** What she can record for the team */
 export const TEAM_NOTES = ['question', 'complaint', 'change_request', 'preferred_time'] as const
+/** T-219: how soon, as she may pass it on. Urgent is its own switch (request_person's `urgent`). */
+export const PASS_ON_WHEN = ['today', 'when_convenient'] as const
 export type TeamNote = (typeof TEAM_NOTES)[number]
 
 /** T-214: what the call screen shows as she works: an estimate, the free times to tap, a confirmation */
@@ -81,14 +90,24 @@ export interface ToolActions {
   /** Book one of them. `taken` = it went a moment ago. */
   book(kind: Bookable, slotId: string, contact: CallContact): Promise<{ ok: true; when: string } | { ok: false; why: 'taken' | 'unknown' | 'no_calendar' | 'failed' }>
   /** Make a real request from the estimate just given, through the pipeline the form uses */
-  sendEstimate(estimate: NonNullable<CallNotes['last']>, contact: CallContact): Promise<{ ok: true; how: 'sent' | 'shown' | 'held'; photosWanted?: boolean } | { ok: false; why: 'no_contact' | 'failed' }>
-  /** A person is to call back; urgent alerts the business at once */
-  requestPerson(reason: string, urgent: boolean): Promise<void>
-  note(kind: TeamNote, text: string): Promise<void>
+  sendEstimate(estimate: NonNullable<CallNotes['last']>, contact: CallContact): Promise<{ ok: true; how: 'sent' | 'shown' | 'held'; photosWanted?: boolean } | { ok: false; why: 'no_contact' | 'failed'; promise?: string }>
+  /** A person is to call back; urgent alerts the business at once. T-219: it is passed on properly, and what the caller is promised comes back. */
+  requestPerson(reason: string, urgent: boolean, more?: PassOnMore): Promise<Passed>
+  /** T-219: a message for the business, passed on properly */
+  takeMessage(message: string, more?: PassOnMore): Promise<Passed>
+  note(kind: TeamNote, text: string, more?: { needsAnswer?: boolean }): Promise<Passed>
   contactCorrected(contact: CallContact, field: string): Promise<void>
   /** T-216: look a question up in the business's own stored text. Whatever it finds is recorded on the call. */
   lookUp(question: string): Promise<LookedUp>
 }
+
+/** T-219: what she adds when she passes something on: its subject in a few words, and whether the caller is in no hurry */
+export interface PassOnMore {
+  about?: string | null
+  when?: 'today' | 'when_convenient' | null
+}
+/** T-219: what came of passing something on: the promise the caller is told (absent when nothing was passed on) */
+export type Passed = { promise?: string } | void
 
 /** T-216: what a look-up came back with. `recorded`: the question was kept for the business to answer. */
 export type LookedUp = { found: true; answer: string; source: string } | { found: false; why: 'not_found' | 'price' | 'not_ours'; recorded: boolean }
@@ -115,8 +134,9 @@ export const TOOLS: readonly ToolSpec[] = [
   { name: 'book_time', description: 'Book a visit or a call back at one of the free times.', parameters: { type: 'object', properties: { slot: { ...text, description: 'The free time\'s id.' }, kind: { type: 'string', enum: [...BOOKABLE], description: 'visit (the default) or call_back.' } }, required: ['slot'] } },
   { name: 'send_estimate', description: 'Email the caller the estimate just given.', parameters: { type: 'object', properties: {} } },
   { name: 'update_contact', description: 'Correct a detail the caller says is wrong.', parameters: { type: 'object', properties: { field: { type: 'string', enum: ['name', 'email', 'phone'] }, value: { ...text, description: 'The corrected value.' } }, required: ['field', 'value'] } },
-  { name: 'request_person', description: 'Pass the caller to a person, or alert the team to an urgent problem.', parameters: { type: 'object', properties: { reason: { ...text, description: 'What the caller needs.' }, urgent: { type: 'boolean' } }, required: ['reason'] } },
-  { name: 'note_for_team', description: 'Record something for the team: a question you could not answer, a complaint, a change the caller wants to their estimate, or when they would like a visit or a call.', parameters: { type: 'object', properties: { kind: { type: 'string', enum: [...TEAM_NOTES] }, text: { ...text, description: 'What to record, in a sentence.' } }, required: ['kind', 'text'] } },
+  { name: 'request_person', description: 'Pass the caller to a person for a call back, or alert the team to an urgent problem.', parameters: { type: 'object', properties: { reason: { ...text, description: 'What the caller needs, in one sentence.' }, urgent: { type: 'boolean' }, about: { ...text, description: 'Its subject in a few words, such as "their estimate".' }, when: { type: 'string', enum: [...PASS_ON_WHEN], description: 'when_convenient only if the caller says there is no hurry. Otherwise leave it out.' } }, required: ['reason'] } },
+  { name: 'take_message', description: 'Take a message for the team and pass it on.', parameters: { type: 'object', properties: { message: { ...text, description: 'The message, in the caller\'s own meaning, in one or two sentences.' }, about: { ...text, description: 'Its subject in a few words, such as "their estimate".' }, when: { type: 'string', enum: [...PASS_ON_WHEN], description: 'when_convenient only if the caller says there is no hurry. Otherwise leave it out.' } }, required: ['message'] } },
+  { name: 'note_for_team', description: 'Record something for the team: a question you could not answer, a complaint, a change the caller wants to their estimate, or when they would like a visit or a call.', parameters: { type: 'object', properties: { kind: { type: 'string', enum: [...TEAM_NOTES] }, text: { ...text, description: 'What to record, in a sentence.' }, needsAnswer: { type: 'boolean', description: 'For a question only: true when the caller needs us to come back to them with the answer.' } }, required: ['kind', 'text'] } },
   { name: 'look_up', description: 'Look up a fact about us in our own documents and website: a policy, a guarantee, our hours, how we work. Never for a price or for when we can come.', parameters: { type: 'object', properties: { question: { ...text, description: "The caller's question, in a sentence." } }, required: ['question'] } },
   { name: 'end_call', description: 'End the call, after your goodbye.', parameters: { type: 'object', properties: { reason: { type: 'string', enum: [...END_REASONS], description: 'Why.' } }, required: ['reason'] } },
 ]
@@ -416,6 +436,7 @@ export const PHOTOS_LATER_WORDS = 'We may ask you for a photo or two before we c
 
 /** T-215: what she says when the estimate could not be sent: that it was not, and that a person will call */
 export const NOT_SENT_WORDS = "I'm sorry, I couldn't send that from this call. I'll ask someone to call you back with it."
+export const NOT_SENT_SORRY = "I'm sorry, I couldn't send that from this call."
 
 async function sendEstimate({ session }: ToolCall, args: unknown, deps: ToolDeps): Promise<ToolOutcome> {
   if (!only(args, [])) return refuse('INVALID_ARGUMENT', 'send_estimate takes no arguments. The email address is on file.')
@@ -428,11 +449,13 @@ async function sendEstimate({ session }: ToolCall, args: unknown, deps: ToolDeps
     if (!sent.ok) {
       // T-215: it was NOT sent, and she must never say or imply that it was. A person calls back, and the
       // business has been told what failed (actions.ts). `estimateSent` stays false: nothing went.
+      // T-219: it has been passed on properly, and she says when someone will call
+      const next = sent.promise ? `${NOT_SENT_SORRY} ${sent.promise}` : NOT_SENT_WORDS
       return {
         ok: true,
         change: { notes: { ...session.notes, callBack: true } },
-        card: { type: 'done', title: 'Not sent', text: 'We could not send it from this call. Someone will call you back with it.' },
-        result: { status: 'NOT SENT', tellTheCaller: NOT_SENT_WORDS, doNot: 'Do not say that it was sent, is on its way, or will be emailed.' },
+        card: { type: 'done', title: 'Not sent', text: sent.promise ? `We could not send it from this call. ${sent.promise}` : 'We could not send it from this call. Someone will call you back with it.' },
+        result: { status: 'NOT SENT', tellTheCaller: next, doNot: 'Do not say that it was sent, is on its way, or will be emailed.' },
       }
     }
     // the service asks for photos, and a call has none: she says so, so that being asked for one later is no surprise
@@ -465,37 +488,75 @@ async function updateContact({ business: b, session }: ToolCall, args: unknown, 
   }
 }
 
+/** T-219: the two things she may add when she passes something on, checked: null when either is not what the tool takes */
+function passOnMore(given: Record<string, unknown>): PassOnMore | null {
+  if (given.when !== undefined && given.when !== null && given.when !== '' && !(PASS_ON_WHEN as readonly unknown[]).includes(given.when)) return null
+  if (given.about !== undefined && given.about !== null && typeof given.about !== 'string') return null
+  return { about: typeof given.about === 'string' ? given.about.trim().slice(0, HANDOVER.aboutLimit) || null : null, when: given.when === 'when_convenient' || given.when === 'today' ? given.when : null }
+}
+
 async function requestPerson({ session }: ToolCall, args: unknown, deps: ToolDeps): Promise<ToolOutcome> {
-  const given = only(args, ['reason', 'urgent'])
-  if (!given) return refuse('INVALID_ARGUMENT', 'request_person takes reason and urgent only.')
+  const given = only(args, ['reason', 'urgent', 'about', 'when'])
+  if (!given) return refuse('INVALID_ARGUMENT', 'request_person takes reason, urgent, about and when only.')
   const reason = shortText(given.reason, 500)
   if (!reason) return refuse('INVALID_ARGUMENT', 'request_person needs the reason, in a sentence.')
   if (given.urgent !== undefined && typeof given.urgent !== 'boolean') return refuse('INVALID_ARGUMENT', 'urgent must be true or false.')
+  const more = passOnMore(given)
+  if (!more) return refuse('INVALID_ARGUMENT', `when must be one of: ${PASS_ON_WHEN.join(', ')}; about is a few words.`)
   const urgent = given.urgent === true
   if (deps.actions) {
-    await deps.actions.requestPerson(reason, urgent)
-    const tell = urgent ? "I've alerted the team, and I'll ask someone to call you back as soon as they can." : ASSISTANT_CALL_BACK_LINE
-    return { ok: true, change: { notes: { ...session.notes, callBack: true } }, card: { type: 'done', title: urgent ? 'The team has been alerted' : 'Call back asked for', text: 'Someone will call you back.' }, result: { status: 'passed on', tellTheCaller: tell } }
+    const passed = await deps.actions.requestPerson(reason, urgent, more)
+    // T-219: what happens next, specifically: the promise made from the business's own hours
+    const promise = passed?.promise
+    const tell = urgent ? (promise ? `I've alerted the team. ${promise}` : "I've alerted the team, and I'll ask someone to call you back as soon as they can.") : (promise ?? ASSISTANT_CALL_BACK_LINE)
+    return { ok: true, change: { notes: { ...session.notes, callBack: true } }, card: { type: 'done', title: urgent ? 'The team has been alerted' : 'Passed to the team', text: promise ?? 'Someone will call you back.' }, result: { status: 'passed on', tellTheCaller: tell } }
   }
   // Nobody is told: this is the test. The page shows what would have been.
   // A web call cannot be put through to anyone: someone calls back
   return { ok: true, result: { status: 'passed on', tellTheCaller: urgent ? "I've alerted the team, and I'll ask someone to call you back as soon as they can." : "I'll ask someone to call you back." }, wouldDo: `would pass to a person${urgent ? ' (URGENT)' : ''}: ${reason}` }
 }
 
+/** T-219: what she does with a message once it is taken: its key point said back once, then what happens next */
+export const MESSAGE_READ_BACK = 'Say the key point of the message back to the caller once, in one short sentence, then say exactly what tellTheCaller says. Do not read the whole message back.'
+
+async function takeMessage({ session }: ToolCall, args: unknown, deps: ToolDeps): Promise<ToolOutcome> {
+  const given = only(args, ['message', 'about', 'when'])
+  if (!given) return refuse('INVALID_ARGUMENT', 'take_message takes message, about and when only.')
+  const message = shortText(given.message, HANDOVER.messageLimit)
+  if (!message) return refuse('INVALID_ARGUMENT', 'take_message needs the message, in one or two sentences.')
+  const more = passOnMore(given)
+  if (!more) return refuse('INVALID_ARGUMENT', `when must be one of: ${PASS_ON_WHEN.join(', ')}; about is a few words.`)
+  if (deps.actions) {
+    const passed = await deps.actions.takeMessage(message, more)
+    const promise = passed?.promise
+    return {
+      ok: true,
+      change: { notes: { ...session.notes, message: true } },
+      card: { type: 'done', title: 'Message passed on', text: promise ?? 'Your message has been passed to the team.' },
+      result: { status: 'message passed on', whatToDo: MESSAGE_READ_BACK, tellTheCaller: promise ? `I've passed that on. ${promise}` : "I've passed that on to the team." },
+    }
+  }
+  // Nobody is told: this is the test. The page shows what would have been.
+  return { ok: true, change: { notes: { ...session.notes, message: true } }, result: { status: 'message passed on', whatToDo: MESSAGE_READ_BACK, tellTheCaller: "I've passed that on to the team." }, wouldDo: `would pass on a message: ${message}` }
+}
+
 async function noteForTeam(args: unknown, deps: ToolDeps): Promise<ToolOutcome> {
-  const given = only(args, ['kind', 'text'])
+  const given = only(args, ['kind', 'text', 'needsAnswer'])
   const kind = given?.kind
   if (!given || !(TEAM_NOTES as readonly unknown[]).includes(kind)) return refuse('INVALID_ARGUMENT', `note_for_team needs a kind: ${TEAM_NOTES.join(', ')}.`)
   const said = shortText(given.text, 600)
   if (!said) return refuse('INVALID_ARGUMENT', 'note_for_team needs what to record, in a sentence.')
-  if (deps.actions) await deps.actions.note(kind as TeamNote, said)
+  if (given.needsAnswer !== undefined && typeof given.needsAnswer !== 'boolean') return refuse('INVALID_ARGUMENT', 'needsAnswer must be true or false.')
+  const passed = deps.actions ? await deps.actions.note(kind as TeamNote, said, { needsAnswer: given.needsAnswer === true }) : undefined
   const tell: Record<TeamNote, string> = {
     question: "I'll get the team to confirm that.",
     complaint: "I've passed that on to the team.",
     change_request: "I've passed that to the team, and they'll update your estimate.",
     preferred_time: "I've noted that, and the team will confirm it.",
   }
-  return { ok: true, result: { status: 'recorded', tellTheCaller: tell[kind as TeamNote] }, ...(deps.actions ? {} : { wouldDo: `would record for the team (${String(kind)}): ${said}` }) }
+  // T-219: a complaint, and a question the caller needs answered, are passed on properly: she says what happens next
+  const said2 = passed?.promise ? `${tell[kind as TeamNote]} ${passed.promise}` : tell[kind as TeamNote]
+  return { ok: true, result: { status: 'recorded', tellTheCaller: said2 }, ...(deps.actions ? {} : { wouldDo: `would record for the team (${String(kind)}): ${said}` }) }
 }
 
 /** T-216: what she is told when our own material does not answer a question */
@@ -538,6 +599,7 @@ export function notesForHer(notes: CallNotes): Record<string, unknown> | null {
   if (notes.visit) out.visitNoted = notes.visit
   if (notes.estimateSent) out.estimateEmailed = true
   if (notes.callBack) out.callBackAskedFor = true
+  if (notes.message) out.messagePassedOn = true
   if (notes.contactChanged.length > 0) out.detailsCorrected = notes.contactChanged
   return Object.keys(out).length > 0 ? out : null
 }
@@ -561,6 +623,8 @@ export async function runTool(call: ToolCall, name: unknown, args: unknown, deps
       return updateContact(call, args, deps)
     case 'request_person':
       return requestPerson(call, args, deps)
+    case 'take_message':
+      return takeMessage(call, args, deps)
     case 'note_for_team':
       return noteForTeam(args, deps)
     case 'look_up':

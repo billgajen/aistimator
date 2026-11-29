@@ -39,6 +39,7 @@ export function AddItAnywhere({
   form,
   chat,
   appRows,
+  voice,
 }: {
   shown: { qr: { title: string; text: string }; page: { title: string; text: string }; site: { title: string; text: string } }
   screenLabels: { van: string; sign: string; page: string; site: string }
@@ -48,6 +49,8 @@ export function AddItAnywhere({
   chat: { serviceName: string; customerName: string; link: string }
   /** The app picture: the rows of its quotes list */
   appRows: AppListRow[]
+  /** T-219: "By voice", with its picture; absent until the assistant is open to every business */
+  voice?: { title: string; text: string; screen: string; picture: React.ReactNode } | null
 }) {
   return (
     <div className="add-it mt-10" data-testid="add-it">
@@ -115,8 +118,19 @@ export function AddItAnywhere({
         </div>
       </div>
 
+      {/* T-219: by voice, with the assistant: live, and drawn only once she is open to every business. It leads the
+          second row, which then holds three and needs no centring. */}
+      {voice && (
+        <div className="add-it-item add-it-next" data-testid="add-it-item" data-way="voice">
+          <Title title={voice.title} text={voice.text} />
+          <div className="add-it-picture" role="img" aria-label={voice.screen} {...({ inert: '' } as object)} data-testid="add-it-voice">
+            {voice.picture}
+          </div>
+        </div>
+      )}
+
       {/* 4. A price asked for in the business's own WhatsApp chat (not live: plan-claims) */}
-      <div className="add-it-item add-it-next add-it-next-first" data-testid="add-it-item" data-upcoming="whatsapp">
+      <div className={voice ? 'add-it-item add-it-next' : 'add-it-item add-it-next add-it-next-first'} data-testid="add-it-item" data-upcoming="whatsapp">
         <Title title={UPCOMING.whatsapp.name} text={UPCOMING.whatsapp.lines[0]} soon="whatsapp" />
         <div className="add-it-picture" role="img" aria-label={UPCOMING.whatsapp.screen} {...({ inert: '' } as object)} data-testid="add-it-chat">
           <AppPhone className="h-full">

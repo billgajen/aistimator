@@ -7,7 +7,7 @@ import { TimePicker } from '@/components/calendar/TimePicker'
 import { CALENDAR } from '@/lib/calendar/availability'
 import { checkContact, contactRequirementOf } from '@/lib/contact-rules'
 import { ASK_ANSWER, ASK_WORDS, START_LINE, START_WORDS, type StartChoice, type StartPick, type StartScreen as StartData } from '@/lib/start-screen'
-import { START_LAYOUT, startLayout } from './start-layout'
+import { START_LAYOUT, START_PRESENCE, startLayout } from './start-layout'
 import { RequiredMark, StepHeadingLevel, StepTitle } from './StepTitle'
 
 /**
@@ -114,11 +114,11 @@ function StartTop({ business, hosted }: { business: Business; hosted: boolean })
     <div className="text-center" data-testid="start-top">
       {business.logoUrl && (
         // eslint-disable-next-line @next/next/no-img-element -- signed R2 URL
-        <img src={business.logoUrl} alt="" className="mx-auto mb-4 h-14 max-w-[200px] object-contain" data-testid="start-logo" />
+        <img src={business.logoUrl} alt="" className={hosted ? START_PRESENCE.logoHosted : START_PRESENCE.logo} data-testid="start-logo" />
       )}
-      <Tag className="font-display text-2xl font-extrabold leading-tight text-text-primary sm:text-3xl" data-testid="start-heading">{business.name}</Tag>
+      <Tag className={hosted ? START_PRESENCE.nameHosted : START_PRESENCE.name} data-testid="start-heading">{business.name}</Tag>
       {business.tagline && <p className="mt-1 text-sm text-text-muted">{business.tagline}</p>}
-      <p id="start-line" className="mt-3 text-lg text-text-secondary" data-testid="start-line">{START_LINE}</p>
+      <p id="start-line" className={hosted ? START_PRESENCE.lineHosted : START_PRESENCE.line} data-testid="start-line">{START_LINE}</p>
     </div>
   )
 }

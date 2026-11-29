@@ -367,6 +367,17 @@ function quoteSection(call: CallSetup): string[] {
   ]
 }
 
+/**
+ * T-219: passing something on properly. What a tool gives her to say about what happens next is a
+ * promise made from the business's own hours, so she says exactly that and never a time of her own.
+ */
+const passingOn: readonly string[] = [
+  '- When a tool tells you what happens next ("Someone from us will call you back today"), say exactly that: it is what we have promised. Never give a time of your own, and never promise sooner.',
+  '- A caller who wants to leave a message: take it, then call take_message. Say its key point back once, in one short sentence, then say what the tool gives you. Do not read the whole message back, and do not ask them to repeat it.',
+  '- With request_person and take_message, give "about" (its subject in a few words, such as "their estimate"). If the caller says there is no hurry, set "when" to when_convenient; otherwise leave it out.',
+  '- A question about us that you could not answer, and that the caller NEEDS answered: record it with note_for_team (kind question) and needsAnswer set to true, then say what the tool gives you.',
+]
+
 const urgentLines = (call: CallSetup) => (call.urgent ? [`- For us, urgent means: ${call.urgent.replace(/\s+/g, ' ')} Treat anything like that as urgent.`] : [])
 
 /**
@@ -415,6 +426,7 @@ export function buildInstruction(b: VoiceBusiness, call: CallSetup): string {
     ...visitsAndPeople(b),
     ...urgentLines(call),
     '- To pass something to a person, or for an urgent problem (urgent set to true), call request_person with the reason.',
+    ...passingOn,
     '',
     ...endings,
     '- You may also call end_call (reason "finished") after your goodbye. Your goodbye comes before it, and nothing after it is heard.',
@@ -439,12 +451,13 @@ export function buildVoiceInstruction(b: VoiceBusiness, call: CallSetup): string
     '',
     'THE BACKEND',
     'You cannot work out a price, see free times, book, send or change anything yourself. A backend does that for you.',
-    'Backend tools: an estimate for one service from the caller\'s answers; free times for a visit; booking a visit; emailing the estimate; passing the caller to a person or alerting the team; correcting one of the caller\'s details.',
+    'Backend tools: an estimate for one service from the caller\'s answers; free times for a visit; booking a visit; emailing the estimate; passing the caller to a person or alerting the team; taking a message for the team; correcting one of the caller\'s details.',
     'Delegate to the backend when:',
     '- the caller wants an estimate for their job and you have asked that service\'s needed questions and have clear answers;',
     '- the caller asks for free times, or to book or move a visit;',
     '- the caller agrees to have the estimate emailed, or asks for it to be sent;',
     '- the caller asks for a person, or has an urgent problem;',
+    '- the caller wants to leave a message for the team: take it first, then have the backend pass it on. Say its key point back once, in one short sentence, then say what the backend gives you about what happens next;',
     '- the caller says a name, email address or phone number we hold is wrong, or says their name is something else.',
     ...(looksUp(call) ? ['- the caller asks something about us that nothing below answers (a policy, a guarantee, our hours, how we work): the backend can look it up in our documents.'] : []),
     'Do not delegate when:',
@@ -500,6 +513,9 @@ export function buildBackendInstruction(b: VoiceBusiness, call: CallSetup): stri
     '- get_free_times, then book_time with the chosen time\'s id. Offer two or three times, not the whole list. The caller\'s details are on file: never ask for them and never repeat them.',
     '- send_estimate when the caller wants the estimate emailed: then say exactly what it answers. If it answers that the estimate was NOT sent, say that plainly and that someone will call them back.',
     '- request_person when the caller asks for a person (say someone will call them back; never "connect" or "right away"), with urgent true for an urgent problem.',
+    '- take_message when the caller wants to leave a message: the message in their own meaning, in one or two sentences.',
+    '- request_person and take_message take "about" (the subject in a few words) and "when": set when to when_convenient only if the caller says there is no hurry.',
+    '- note_for_team with needsAnswer true for a question we could not answer that the caller needs answered.',
     '- update_contact when the caller says a detail we hold is wrong: then say thanks, without repeating it.',
     '- note_for_team to record a question we could not answer (kind question), a complaint (complaint), a change wanted to their estimate (change_request) or when they would like a visit or call (preferred_time).',
     '- We book visits and call backs only (get_free_times and book_time take a kind), never the job itself.',

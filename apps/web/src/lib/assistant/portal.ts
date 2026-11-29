@@ -8,7 +8,7 @@
 import { unstable_noStore as noStore } from 'next/cache'
 import { NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { ASSISTANT, ASSISTANT_CALL_STATUS_WORDS, ASSISTANT_KNOWLEDGE, ASSISTANT_PACES, ASSISTANT_PACE_WORDS, ASSISTANT_PRICE_MODES, ASSISTANT_PRICE_WORDS, resolveVoiceEngine, type AssistantCallStatus, type AssistantPace, type AssistantPriceMode } from '@qolumns/shared'
+import { ASSISTANT, ASSISTANT_CALL_STATUS_WORDS, ASSISTANT_KNOWLEDGE, HANDOVER_KIND_WORDS, HANDOVER_URGENCY_WORDS, type HandoverKind, type HandoverUrgency, ASSISTANT_PACES, ASSISTANT_PACE_WORDS, ASSISTANT_PRICE_MODES, ASSISTANT_PRICE_WORDS, resolveVoiceEngine, type AssistantCallStatus, type AssistantPace, type AssistantPriceMode } from '@qolumns/shared'
 import { calendarOpen } from '@/lib/calendar-open'
 import { loadCalendar } from '@/lib/calendar/store'
 import { requireTenant } from '@/lib/auth-tenant'
@@ -16,6 +16,7 @@ import { emailProblem } from '@/lib/postmark'
 import { createAdminClient } from '@/lib/supabase/server'
 import { CALL_COLUMNS_FOR_BUSINESS, OUTCOME_WORDS, abandonedCalls, endCall, type CallRow, type CallSetupRecord } from './calls'
 import { countNew, newFirst, statusOf } from './call-status'
+import { handoverOf } from './handover'
 import { knowledgeView } from './knowledge-portal'
 import { afterCall } from './notify'
 import { checkSetup } from './setup-rules'
@@ -51,9 +52,59 @@ export interface PortalCall {
   /** T-216: what the business has made of the call (its own record's status until the business sets one) */
   status: AssistantCallStatus
   statusWord: string
+  /** T-219: what she passed to the business from this call; null when nothing was */
+  handover: PortalHandover | null
 }
 
-export function portalCall(row: Pick<CallRow, 'id' | 'kind' | 'started_at' | 'seconds' | 'contact_json' | 'outcome' | 'needs_action' | 'made_quote_id' | 'quote_id' | 'status'> & Partial<Pick<CallRow, 'booking_id' | 'events_json' | 'business_status'>>): PortalCall {
+/** T-219: a handover as the business reads it */
+export interface PortalHandover {
+  kind: HandoverKind
+  kindWord: string
+  urgency: HandoverUrgency
+  urgencyWord: string
+  /** "Call Megan back about the boiler, today" */
+  action: string
+  wants: string
+  /** Anything else passed on in the same call */
+  also: string[]
+  did: string[]
+  nextStep: string
+  /** What she told the caller happens next */
+  promise: string
+  /** What became of the caller's confirmation email, in words */
+  confirmation: string
+  test: boolean
+}
+
+const CONFIRMATION_WORDS = {
+  sent: 'They were emailed a confirmation saying the same.',
+  no_address: 'They gave no email address, so they have no confirmation in writing.',
+  test: 'Your own test call: nobody was emailed.',
+  not_sent: 'Their confirmation email could not be sent.',
+} as const
+
+export function portalHandover(value: unknown): PortalHandover | null {
+  const h = handoverOf(value)
+  if (!h) return null
+  const mail = h.customerEmail as { state?: string; why?: string } | null | undefined
+  const confirmation = h.test ? CONFIRMATION_WORDS.test : mail?.state === 'sent' ? CONFIRMATION_WORDS.sent : mail?.state === 'none' && mail.why === 'no_address' ? CONFIRMATION_WORDS.no_address : CONFIRMATION_WORDS.not_sent
+  return {
+    kind: h.kind,
+    kindWord: HANDOVER_KIND_WORDS[h.kind],
+    urgency: h.urgency,
+    urgencyWord: HANDOVER_URGENCY_WORDS[h.urgency],
+    action: h.action,
+    wants: h.wants,
+    also: (h.items ?? []).filter((item) => item.text !== h.wants).map((item) => `${HANDOVER_KIND_WORDS[item.kind]}: ${item.text}`),
+    did: h.did ?? [],
+    nextStep: h.nextStep,
+    promise: h.promise,
+    confirmation,
+    test: h.test === true,
+  }
+}
+
+export function portalCall(row: Pick<CallRow, 'id' | 'kind' | 'started_at' | 'seconds' | 'contact_json' | 'outcome' | 'needs_action' | 'made_quote_id' | 'quote_id' | 'status'> & Partial<Pick<CallRow, 'booking_id' | 'events_json' | 'business_status' | 'handover_json'>>): PortalCall {
   const status = statusOf(row)
   const outcome = row.kind === 'call_back_form' ? 'call_back' : (row.outcome ?? (row.status === 'live' ? 'live' : 'talked'))
   return {
@@ -69,6 +120,7 @@ export function portalCall(row: Pick<CallRow, 'id' | 'kind' | 'started_at' | 'se
     live: row.status === 'live',
     status,
     statusWord: ASSISTANT_CALL_STATUS_WORDS[status],
+    handover: portalHandover(row.handover_json),
   }
 }
 
@@ -91,8 +143,8 @@ export async function recentCalls(db: Db, tenantId: string, limit = 60): Promise
 export async function newCallsCount(db: Db, tenantId: string): Promise<number> {
   // read fresh, always: asked from a GET route, which would otherwise be handed an earlier answer
   noStore()
-  const { data } = await db.from('assistant_calls').select('status, business_status, booking_id, events_json').eq('tenant_id', tenantId).order('started_at', { ascending: false }).limit(200)
-  return countNew((data ?? []) as Array<{ status: string; business_status: string | null; booking_id: string | null; events_json: CallRow['events_json'] }>)
+  const { data } = await db.from('assistant_calls').select('status, business_status, booking_id, events_json, handover_json').eq('tenant_id', tenantId).order('started_at', { ascending: false }).limit(200)
+  return countNew((data ?? []) as Array<{ status: string; business_status: string | null; booking_id: string | null; events_json: CallRow['events_json']; handover_json: unknown }>)
 }
 
 export interface SettingsInput {

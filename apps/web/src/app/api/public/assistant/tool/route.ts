@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { callActions } from '@/lib/assistant/actions'
 import { loadVoiceBusiness } from '@/lib/assistant/business'
 import { addEvent } from '@/lib/assistant/calls'
+import { demoActions, demoCard } from '@/lib/assistant/demo'
 import { isStrike, strikeOnce } from '@/lib/assistant/guard'
 import { CALL_GUARD } from '@/lib/assistant/guard-config'
 import { guardStore } from '@/lib/assistant/guard-store'
@@ -47,10 +48,12 @@ export async function POST(request: NextRequest) {
     if (!business) return fail(404, 'NO_BUSINESS', 'There is no such business.')
     const switches = switchesOf(settings.data as never)
     const kind = kindOf(session) === 'owner_test' ? 'owner_test' : 'customer'
+    // T-219: the website's demo call: her tools answer as on a real call and do nothing (lib/assistant/demo.ts)
+    const demo = kindOf(session) === 'demo'
     const outcome = await runTool({ business, session }, body.name, body.args, {
       price: previewPriceNow,
-      actions: callActions({ db, business, session, kind }),
-      allow: { estimates: switches.prices === 'full', bookings: switches.bookings, lookUp: switches.questions },
+      actions: demo ? demoActions(business) : callActions({ db, business, session, kind }),
+      allow: demo ? { estimates: true, bookings: true, lookUp: false } : { estimates: switches.prices === 'full', bookings: switches.bookings, lookUp: switches.questions },
     })
     if (!outcome.ok) return NextResponse.json({ ok: false, response: toolResponse(outcome, session.notes), code: outcome.code, ms: Date.now() - started })
 
@@ -61,7 +64,7 @@ export async function POST(request: NextRequest) {
     }
     // An off-topic or abusive ending is a strike for the device and the address the call started from: one a call
     if (outcome.end && isStrike(outcome.end)) await strikeOnce(guardStore(), session.callId, { deviceId: session.deviceId, ipHash: session.ipHash }, nowSeconds, CALL_GUARD)
-    return NextResponse.json({ ok: true, response: toolResponse(outcome, next.notes), ...(outcome.change && { session: signSession(next, secret) }), card: outcome.card, contact: outcome.contact, end: outcome.end, ms: Date.now() - started })
+    return NextResponse.json({ ok: true, response: toolResponse(outcome, next.notes), ...(outcome.change && { session: signSession(next, secret) }), card: demo ? demoCard(outcome.card) : outcome.card, contact: demo ? undefined : outcome.contact, end: outcome.end, ms: Date.now() - started })
   } catch (error) {
     console.error('[Assistant] A tool call failed:', error instanceof Error ? error.name : 'unknown error')
     return fail(500, 'INTERNAL_ERROR', 'That could not be done.')

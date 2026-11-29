@@ -429,7 +429,8 @@ describe('T-187: Home', () => {
   it('"Add it anywhere": five ways, three live and two on the way; three to a row, never five across', () => {
     const add = code(`${WEB}/components/marketing/home/AddItAnywhere.tsx`)
     expect(Object.keys(ADD_IT.shown)).toEqual(['qr', 'page', 'site'])
-    expect(add.match(/data-testid="add-it-item"/g)).toHaveLength(5)
+    // T-219: a sixth in the file, "by voice", which is drawn only once the assistant is launched
+    expect(add.match(/data-testid="add-it-item"/g)).toHaveLength(6)
     expect(add).toContain('title={UPCOMING.whatsapp.name}')
     expect(add).toContain('title={UPCOMING.app.name}')
     expect([UPCOMING.whatsapp.name, UPCOMING.app.name]).toEqual(['WhatsApp, on your own business number', 'The on-site app'])
@@ -471,7 +472,8 @@ describe('T-187: Home', () => {
   })
 
   it('the questions: centred, the two about what is not live placed after the first, and nothing missing', () => {
-    expect(home).toContain('const faq = [...FAQ.slice(0, HOME_FAQ_UPCOMING_AFTER), ...upcomingFaq(), ...FAQ.slice(HOME_FAQ_UPCOMING_AFTER)]')
+    // T-219: her three questions come last, and only once she is launched
+    expect(home).toContain('const faq = [...FAQ.slice(0, HOME_FAQ_UPCOMING_AFTER), ...upcomingFaq(), ...FAQ.slice(HOME_FAQ_UPCOMING_AFTER), ...(murph ? MURPH_FAQ : [])]')
     expect(HOME_FAQ_UPCOMING_AFTER).toBe(1)
     expect(FAQ[0]!.q).toBe('Do I need a website?')
     expect(upcomingFaq().map((f) => f.q)).toEqual(['Can my customers get a quote in WhatsApp?', 'Is there an app?'])

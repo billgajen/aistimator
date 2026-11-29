@@ -2,7 +2,9 @@ import Link from 'next/link'
 import { MetaPixel } from './MetaPixel'
 import { FirstVisit } from './FirstVisit'
 import { MobileMenu } from './MobileMenu'
-import { NAV_LINKS, HEADER_SHORT_CTA } from '@/lib/marketing/nav'
+import { HEADER_SHORT_CTA, navLinks } from '@/lib/marketing/nav'
+import { launched } from '@/lib/marketing/launch'
+import { MURPH_HOME, MURPH_PATH } from '@/lib/marketing/murph-copy'
 import { Wordmark } from '@/components/brand/Wordmark'
 
 /**
@@ -10,6 +12,8 @@ import { Wordmark } from '@/components/brand/Wordmark'
  * T-154: a working menu on small screens (MobileMenu).
  */
 export function SiteNav() {
+  // T-219: her page is in the menu only once she is open to every business; until then the menu is as it was
+  const links = navLinks(launched('assistant') ? { href: MURPH_PATH, label: MURPH_HOME.menu } : null)
   return (
     <>
     {/* T-165: the first thing Tab reaches on every marketing page. It lands on
@@ -33,7 +37,7 @@ export function SiteNav() {
         </Link>
 
         <div className="hidden items-center gap-6 md:flex">
-          {NAV_LINKS.filter((l) => l.href !== '/login').map((l) => (
+          {links.filter((l) => l.href !== '/login').map((l) => (
             <Link key={l.href} href={l.href} className="inline-flex min-h-[44px] items-center text-sm font-medium text-text-secondary transition-colors hover:text-text-primary">
               {l.label}
             </Link>
@@ -56,7 +60,7 @@ export function SiteNav() {
           >
             {HEADER_SHORT_CTA}
           </Link>
-          <MobileMenu />
+          <MobileMenu links={links} />
         </div>
       </div>
     </nav>

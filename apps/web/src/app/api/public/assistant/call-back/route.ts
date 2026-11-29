@@ -3,13 +3,9 @@ import { ASSISTANT } from '@qolumns/shared'
 import { assistantOpen } from '@/lib/assistant-open'
 import { createCall, endCall } from '@/lib/assistant/calls'
 import { resolveContext } from '@/lib/assistant/context'
-import { generateCallBackEmailHtml } from '@/lib/assistant/email-templates'
-import { callUrl } from '@/lib/assistant/notify'
+import { passOn } from '@/lib/assistant/handover-store'
 import { readBody } from '@/lib/assistant/route-session'
 import { loadAssistant } from '@/lib/assistant/settings'
-import { resolveBusinessEmail } from '@/lib/business-email'
-import { isPostmarkConfigured, sendEmail } from '@/lib/postmark'
-import { notifyPhonesOfCall } from '@/lib/push'
 import { checkRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
 import { createAdminClient } from '@/lib/supabase/server'
 import { HUMAN_CHECK_FAILED_MESSAGE, verifyTurnstileToken } from '@/lib/turnstile'
@@ -24,8 +20,9 @@ const short = (value: unknown, max: number): string => (typeof value === 'string
  *
  * "Request a call-back": what a customer is offered when a call cannot start (the business's
  * minutes are used, the visitor is over a limit, the engine is down, the microphone was refused).
- * It is never a dead button. The request is kept with the business's calls (it used no minutes),
- * and the business is emailed and its phones told. Only for a business the assistant is open for
+ * It is never a dead button. The request is kept with the business's calls (it used no minutes).
+ * T-219: it is a handover like any other (handover-store.ts): the business is emailed and its
+ * phones told once, the customer gets the same promise in writing, and the answer carries it. Only for a business the assistant is open for
  * and switched on; for any other the route is not there.
  */
 export async function POST(request: NextRequest) {
@@ -58,11 +55,8 @@ export async function POST(request: NextRequest) {
       .eq('id', callId)
       .eq('tenant_id', ctx.tenantId)
     await endCall(db, ctx.tenantId, callId, { reason: 'form' })
-    const who = contact.name || 'A customer'
-    const to = isPostmarkConfigured() ? await resolveBusinessEmail(db, ctx.tenantId) : null
-    if (to) await sendEmail({ from: { kind: 'business' }, to, subject: `Call-back wanted: ${who}`, htmlBody: generateCallBackEmailHtml({ who, phone: contact.phone, email: contact.email, reason, when, callUrl: callUrl(callId) }), tag: 'assistant-call-back' })
-    await notifyPhonesOfCall(ctx.tenantId, `Call-back wanted: ${who}`, { callId, quoteId: ctx.quoteId }, db)
-    return NextResponse.json({ ok: true })
+    const passed = await passOn(db, { tenantId: ctx.tenantId, callId, add: { kind: 'call_back', text: [reason || 'Asked for a call back.', when ? `Best time: ${when}.` : ''].filter(Boolean).join(' ') } })
+    return NextResponse.json({ ok: true, ...(passed && { promise: passed.promise }) })
   } catch (error) {
     console.error('[Assistant] call-back failed:', error instanceof Error ? error.name : 'unknown error')
     return fail(500, 'INTERNAL_ERROR', 'We could not send that just now. Please try again.')

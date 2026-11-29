@@ -207,8 +207,10 @@ describe('every sender says who the email is for', () => {
     'apps/web/src/lib/calendar/notify.ts': ['customer', 'business', 'business'], // T-213: a booking's confirmation, change, cancellation and reminder; a customer moved or cancelled one
     // T-214: the assistant, all to the business: something urgent on a call, most of the minutes used, a call's notes;
     // T-216: and something new to confirm after its website was read again
-    'apps/web/src/lib/assistant/notify.ts': ['business', 'business', 'business', 'business'],
-    'apps/web/src/app/api/public/assistant/call-back/route.ts': ['business'], // T-214: a customer asked for a call back
+    'apps/web/src/lib/assistant/notify.ts': ['business', 'business', 'business'],
+    // T-219: what she passes on (a call back, a message, something urgent, the call-back form): the business is
+    // told, the caller gets the same promise in writing, and the business gets one reminder
+    'apps/web/src/lib/assistant/handover-store.ts': ['business', 'customer', 'business'],
     'apps/web/src/lib/ops-alert.ts': ['business'], // T-189: the owner's alert (the product's own name as sender; the worker's copy is apps/worker/src/ops-alert.ts)
     // worker: customer quote, business "new quote", review request, customer estimate
     'apps/worker/src/email/index.ts': ['customer', 'business', 'business', 'customer'],

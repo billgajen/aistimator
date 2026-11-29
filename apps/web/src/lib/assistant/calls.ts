@@ -19,7 +19,7 @@ import { hasWords, spokenText } from './turn-rules'
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the admin client is not typed with the schema
 type Db = SupabaseClient<any, any, any>
 
-export type PlacedOn = 'estimate' | 'quote_link' | 'widget' | 'portal'
+export type PlacedOn = 'estimate' | 'quote_link' | 'widget' | 'portal' | 'site'
 
 /** What one of her tools did, kept on the call for the notes and for the business */
 export type CallEventKind =
@@ -28,6 +28,7 @@ export type CallEventKind =
   | 'visit_booked'
   | 'call_back_booked'
   | 'call_back' // a person is to call back
+  | 'message' // T-219: a message she took for the business
   | 'urgent'
   | 'question' // something she could not answer
   | 'complaint'
@@ -53,7 +54,7 @@ export interface TranscriptLine {
 export interface CallRow {
   id: string
   tenant_id: string
-  kind: AssistantCallKind | 'call_back_form'
+  kind: AssistantCallKind | 'call_back_form' | 'demo'
   placed_on: PlacedOn
   quote_id: string | null
   made_quote_id: string | null
@@ -79,11 +80,15 @@ export interface CallRow {
   created_at: string
   /** T-216 (migration 55): the status the business gave the call; null until it gives one */
   business_status?: string | null
+  /** T-219 (migration 57): what she passed to the business from this call; null when nothing was */
+  handover_json?: unknown
+  handover_nudge_at?: string | null
+  handover_nudged_at?: string | null
 }
 
 /** What a signed-in business may read of a call: everything but what it cost us */
 export const CALL_COLUMNS_FOR_BUSINESS =
-  'id, tenant_id, kind, placed_on, quote_id, made_quote_id, booking_id, status, voice, started_at, ended_at, seconds, billed_seconds, end_reason, outcome, needs_action, contact_json, transcript_json, events_json, notes_json, created_at, business_status'
+  'id, tenant_id, kind, placed_on, quote_id, made_quote_id, booking_id, status, voice, started_at, ended_at, seconds, billed_seconds, end_reason, outcome, needs_action, contact_json, transcript_json, events_json, notes_json, created_at, business_status, handover_json'
 
 /**
  * T-215: how the business had her set when a call started. Kept on the call (beside what it cost
@@ -130,7 +135,7 @@ export function callSeconds(elapsed: number, claimed: unknown, allowance = 15): 
 
 export async function createCall(
   db: Db,
-  call: { tenantId: string; kind: AssistantCallKind | 'call_back_form'; placedOn: PlacedOn; quoteId?: string | null; engine?: string | null; model?: string | null; voice?: string | null; contact?: CallContact | null; setup?: CallSetupRecord | null }
+  call: { tenantId: string; kind: AssistantCallKind | 'call_back_form' | 'demo'; placedOn: PlacedOn; quoteId?: string | null; engine?: string | null; model?: string | null; voice?: string | null; contact?: CallContact | null; setup?: CallSetupRecord | null }
 ): Promise<string> {
   const { data, error } = await db
     .from('assistant_calls')
@@ -228,6 +233,7 @@ export function outcomeOf(events: readonly CallEvent[], transcript: readonly Tra
   if (has('urgent')) return { outcome: 'urgent', needsAction: true }
   if (has('complaint')) return { outcome: 'complaint', needsAction: true }
   if (has('call_back') || has('call_back_booked')) return { outcome: 'call_back', needsAction: true }
+  if (has('message')) return { outcome: 'message', needsAction: true }
   if (has('visit_booked')) return { outcome: 'visit_booked', needsAction: true }
   if (has('estimate_sent')) return { outcome: 'estimate_sent', needsAction: events.some((e) => e.kind === 'estimate_sent' && e.data?.waitsForApproval === true) }
   if (has('change_request')) return { outcome: 'change_request', needsAction: true }
@@ -240,6 +246,7 @@ export const OUTCOME_WORDS: Record<string, string> = {
   urgent: 'Urgent',
   complaint: 'Complaint',
   call_back: 'Call-back wanted',
+  message: 'Message taken',
   visit_booked: 'Visit booked',
   estimate_sent: 'Estimate sent',
   change_request: 'Change asked for',
@@ -262,12 +269,12 @@ export async function emptyOldCalls(db: Db, now: Date = new Date(), keepDays: nu
     .from('assistant_calls')
     .select('id')
     .lt('started_at', before)
-    .or('transcript_json.not.is.null,notes_json.not.is.null,contact_json.not.is.null')
+    .or('transcript_json.not.is.null,notes_json.not.is.null,contact_json.not.is.null,handover_json.not.is.null')
     .limit(1000)
   if (readError) throw new Error(`assistant retention: ${readError.message}`)
   const ids = ((old ?? []) as Array<{ id: string }>).map((row) => row.id)
   if (ids.length === 0) return 0
-  const { error } = await db.from('assistant_calls').update({ transcript_json: null, notes_json: null, contact_json: null, events_json: [] }).in('id', ids).lt('started_at', before)
+  const { error } = await db.from('assistant_calls').update({ transcript_json: null, notes_json: null, contact_json: null, events_json: [], handover_json: null }).in('id', ids).lt('started_at', before)
   if (error) throw new Error(`assistant retention: ${error.message}`)
   return ids.length
 }

@@ -11,7 +11,8 @@ import { ASSISTANT_NAME } from '../../packages/shared/src/assistant'
 import { defaultAvailability } from '../../apps/web/src/lib/calendar/availability'
 
 const { app, cfg, sb, rows, patch } = h
-export const OPEN = 'tnt_t218bhumancheck00000a'
+const DEFAULT_OPEN = 'tnt_t218bhumancheck00000a'
+export const OPEN = DEFAULT_OPEN
 export const PORT = 8804
 export const CLOUDFLARE = 'challenges.cloudflare.com'
 const admin = { apikey: cfg.serviceKey, Authorization: `Bearer ${cfg.serviceKey}` }
@@ -22,6 +23,10 @@ const pcm = (ms: number) => Buffer.from(Int16Array.from({ length: (24_000 * ms) 
 // ---------------------------------------------------------------------------
 // Stand-ins (never Cloudflare): the Live token and helper models, email, phones, the strike store, an outside page
 // ---------------------------------------------------------------------------
+/** T-219: what the stand-in was asked to send (the email service and the phones), for the scripts that count them */
+export interface Mail { From: string; To: string; Subject: string; HtmlBody: string; Tag?: string; ReplyTo?: string }
+export const mails: Mail[] = []
+export const pushes: Array<{ to: string; body: string }> = []
 const redis = new Map<string, string>()
 const redisCommand = ([name, key, ...rest]: unknown[]): unknown => {
   const k = String(key)
@@ -53,7 +58,10 @@ const standIn = nodeHttp.createServer((req, res) => {
       res.end(JSON.stringify(json))
     }
     const model = (text: string) => send(200, { candidates: [{ content: { parts: [{ text }] } }], usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 10 } })
-    if (url.startsWith('/postmark/email')) return send(200, { ErrorCode: 0, Message: 'OK', MessageID: `m-${shortId()}` })
+    if (url.startsWith('/postmark/email')) {
+      mails.push(body as Mail)
+      return send(200, { ErrorCode: 0, Message: 'OK', MessageID: `m-${shortId()}` })
+    }
     if (url.startsWith('/outside')) {
       // a business's own page, on another origin than the app, with the form in a frame
       const src = new URL(url, 'http://x').searchParams.get('src') ?? ''
@@ -61,7 +69,10 @@ const standIn = nodeHttp.createServer((req, res) => {
       return res.end(`<!doctype html><html><body><h1>A business's own page</h1><iframe id="form" src="${src.replace(/"/g, '')}" allow="microphone" style="display:block;width:100%;max-width:640px;height:1400px;border:0"></iframe></body></html>`)
     }
     if (url.endsWith('/getReceipts')) return send(200, { data: {} })
-    if (url.startsWith('/push') && url.endsWith('/send')) return send(200, { data: (body as unknown[]).map(() => ({ status: 'ok', id: `t-${shortId()}` })) })
+    if (url.startsWith('/push') && url.endsWith('/send')) {
+      pushes.push(...(body as Array<{ to: string; body: string }>))
+      return send(200, { data: (body as unknown[]).map(() => ({ status: 'ok', id: `t-${shortId()}` })) })
+    }
     if (url.startsWith('/ai/auth_tokens')) return send(200, { name: `auth_tokens/stand-in-${shortId()}` })
     if (url.startsWith('/ai/call_notes')) return model(JSON.stringify({ wanted: 'To ask a question.', jobDetails: [], promised: [], couldNotAnswer: [], complaints: [], nextStep: 'Nothing to do.' }))
     if (url.startsWith('/ai/')) return model('on_topic')
@@ -81,7 +92,7 @@ export function done(): never {
 // ---------------------------------------------------------------------------
 // The business: her, visits, and one quote sent (so "Already have a quote?" is offered)
 // ---------------------------------------------------------------------------
-export async function openBusiness() {
+export async function openBusiness(OPEN: string = DEFAULT_OPEN) {
   await http('DELETE', `${cfg.supabaseUrl}/rest/v1/tenants?id=eq.${OPEN}`, { headers: admin })
   const id = shortId()
   const email = `owner+t218b-${id}@hardcore.test`
@@ -103,9 +114,9 @@ export async function openBusiness() {
   const slug = String((await rows('tenants', `id=eq.${OPEN}&select=slug`))[0]?.slug)
   h.expectOk('availability', await http('PUT', `${app}/api/calendar/availability`, { headers: cookie, body: { availability: { ...defaultAvailability(), notice: '2d' }, timeZone: 'America/New_York' } }))
   h.expectOk('her setup', await http('PUT', `${app}/api/assistant`, { headers: cookie, body: { setupDone: true } }))
-  return { cookie, tenantId: OPEN, email, name, service, key, slug }
+  return { cookie, tenantId: OPEN, userId: user.id as string, email, name, service, key, slug }
 }
-export const callsOf = () => rows('assistant_calls', `tenant_id=eq.${OPEN}&select=id,status,placed_on&order=created_at.asc`)
+export const callsOf = (tenantId: string = DEFAULT_OPEN) => rows('assistant_calls', `tenant_id=eq.${tenantId}&select=id,status,placed_on&order=created_at.asc`)
 
 /** What the web app wrote to its log about refusing a call (the runner says where its log is) */
 export const refusalLines = (): string[] | null => {
@@ -162,13 +173,15 @@ export async function openPage(browser: Browser, pageErrors: string[], width: nu
   })
   if (options.blockCloudflare) await ctx.route(`**://${CLOUDFLARE}/**`, (route) => route.abort())
   // the engine's socket: it says the call is set up, and she says one line
-  let socket: { closed: boolean } | null = null
+  // T-219: a script can also speak as the engine (`send`: a tool call of hers) and read what the page sent it (`got`)
+  let socket: { closed: boolean; send: (message: Json) => void; got: Json[] } | null = null
   await p.routeWebSocket(/generativelanguage\.googleapis\.com/, (ws) => {
-    const state = { closed: false }
+    const state = { closed: false, send: (message: Json) => ws.send(JSON.stringify(message)), got: [] as Json[] }
     socket = state
     ws.onClose(() => { state.closed = true })
     ws.onMessage((message) => {
       const got = JSON.parse(String(message)) as Json
+      state.got.push(got)
       if ('setup' in got) {
         ws.send(JSON.stringify({ setupComplete: {} }))
         setTimeout(() => {

@@ -88,18 +88,19 @@ export function lockedSetup(setup: LiveSetup) {
   }
 }
 
-export function tokenRequest(setup: LiveSetup, now: Date) {
+export function tokenRequest(setup: LiveSetup, now: Date, lifeSeconds: number = TOKEN_LIFE_SECONDS) {
   const at = (seconds: number) => new Date(now.getTime() + seconds * 1000).toISOString()
   // No fieldMask: the setup then comes from the token alone
-  return { uses: 1, newSessionExpireTime: at(TOKEN_START_SECONDS), expireTime: at(TOKEN_LIFE_SECONDS), bidiGenerateContentSetup: lockedSetup(setup) }
+  // T-219: `lifeSeconds` is how long the engine will go on with this token: shorter for the website's demo call
+  return { uses: 1, newSessionExpireTime: at(Math.min(TOKEN_START_SECONDS, lifeSeconds)), expireTime: at(lifeSeconds), bidiGenerateContentSetup: lockedSetup(setup) }
 }
 
 export type MintResult = { ok: true; token: string } | { ok: false; status: number }
 
 /** Ask Google for the token. The key goes in a header to Google and nowhere else. */
-export async function mintLiveToken(apiKey: string, setup: LiveSetup, { now = new Date(), fetchImpl = fetch }: { now?: Date; fetchImpl?: typeof fetch } = {}): Promise<MintResult> {
+export async function mintLiveToken(apiKey: string, setup: LiveSetup, { now = new Date(), fetchImpl = fetch, lifeSeconds }: { now?: Date; fetchImpl?: typeof fetch; lifeSeconds?: number } = {}): Promise<MintResult> {
   try {
-    const response = await fetchImpl(liveTokenUrl(), { method: 'POST', headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' }, body: JSON.stringify(tokenRequest(setup, now)), signal: AbortSignal.timeout(15_000) })
+    const response = await fetchImpl(liveTokenUrl(), { method: 'POST', headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' }, body: JSON.stringify(tokenRequest(setup, now, lifeSeconds)), signal: AbortSignal.timeout(15_000) })
     const json = (await response.json().catch(() => null)) as { name?: unknown } | null
     if (!response.ok || typeof json?.name !== 'string' || !json.name) return { ok: false, status: response.status }
     return { ok: true, token: json.name }

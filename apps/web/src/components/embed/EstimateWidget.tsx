@@ -9,6 +9,7 @@ import { assessImageQuality } from '@/lib/image-quality'
 import { brandStyleVars } from '@/lib/color'
 import { useTurnstile } from '@/components/embed/useTurnstile'
 import { AskLink, StartArea, viewOf, type StartView } from '@/components/embed/StartScreen'
+import { START_PRESENCE } from '@/components/embed/start-layout'
 import { offersAsk, opensOnStart, type StartPick, type StartScreen as StartData } from '@/lib/start-screen'
 import { checkContact, contactRequirementOf, descriptionRequired, usableContact } from '@/lib/contact-rules'
 import { useUnfinishedLead } from '@/components/embed/useUnfinishedLead'
@@ -841,7 +842,7 @@ export function EstimateWidget({ tenantKey, hosted = false, ownTest = false, dem
       // T-171: on a phone the form runs edge to edge on white, with no floating card and no empty paper
       // under it; from 640 px it is the card on paper it was
       // T-218: while the choices are on show the quote link page is a column, so they can sit in its upper middle
-      className={`${hosted ? 'min-h-screen' : 'min-h-full'} bg-white font-body sm:bg-background sm:px-6 sm:py-10${showChoices && hosted ? ' flex flex-col' : ''}`}
+      className={`${hosted ? 'min-h-screen' : 'min-h-full'} bg-white font-body sm:bg-background sm:px-6 sm:py-10${showChoices && hosted ? START_PRESENCE.page : ''}`}
       style={brandStyleVars(widgetData?.branding?.primaryColor)}
       data-testid="request-form"
     >
@@ -854,9 +855,11 @@ export function EstimateWidget({ tenantKey, hosted = false, ownTest = false, dem
         </p>
       )}
       {/* T-218: the choices sit in the upper middle of the quote link page (two parts of the free height above, three below) */}
-      {showChoices && hosted && <div className="flex-[2]" aria-hidden="true" />}
+      {/* T-219: a soft tint of the business's own colour behind its name, and the block in the middle of a wide screen */}
+      {showChoices && hosted && <div className={START_PRESENCE.tint} aria-hidden="true" data-testid="start-tint" />}
+      {showChoices && hosted && <div className={START_PRESENCE.above} aria-hidden="true" />}
       {/* T-218: the choices are large and stand on the page itself; everything else is in the card, as it was */}
-      <div className={showChoices ? 'w-full pb-2' : 'bg-white pb-2 sm:mx-auto sm:max-w-xl sm:overflow-hidden sm:rounded-3xl sm:border sm:border-border sm:shadow-warm-lg'} data-testid="form-card">
+      <div className={showChoices ? `w-full pb-2 ${START_PRESENCE.over}` : 'bg-white pb-2 sm:mx-auto sm:max-w-xl sm:overflow-hidden sm:rounded-3xl sm:border sm:border-border sm:shadow-warm-lg'} data-testid="form-card">
       {/* T-217: a business with more than one thing to offer opens on its choices. For a business with only the
           form and no quote sent yet, `flows` is null and what follows is the form, exactly as it was. */}
       {flows && view !== 'form' && widgetData && step !== 'loading' && step !== 'error' ? (
@@ -1040,7 +1043,7 @@ export function EstimateWidget({ tenantKey, hosted = false, ownTest = false, dem
       {askOffered && view === 'form' && step !== 'loading' && step !== 'error' && step !== 'success' && step !== 'submitting' && (
         <AskLink onAsk={() => choose('ask')} className="mx-auto max-w-xl sm:pt-2" />
       )}
-      {showChoices && hosted && <div className="flex-[3]" aria-hidden="true" />}
+      {showChoices && hosted && <div className={START_PRESENCE.below} aria-hidden="true" />}
       {widgetData?.branding?.showPoweredBy !== false && (
         // T-171: readable: 12 px in text-muted, which is 4.5:1 on white and on paper (it was 10 px)
         <div className="mx-auto flex max-w-xl items-center justify-center gap-3 px-4 py-4 sm:mt-4 sm:py-0" data-testid="powered-by">

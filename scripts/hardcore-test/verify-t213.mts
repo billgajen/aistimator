@@ -342,6 +342,14 @@ const first = await quoteFor(shopA, 'Hana Brightwell')
 // ---------------------------------------------------------------------------
 section('F. Accepting with a time: the booking and the acceptance together')
 let firstBooking: Record<string, unknown> = {}
+// T-219: from here on both businesses ask for two days' notice. With the default ("From tomorrow") the soonest
+// windows are tomorrow morning's, and a run made after about 8 am Eastern on a day before a working day picks one
+// that starts in under 24 hours: inside the cut-off, so rightly NOT changeable, and every "changeable" check below
+// failed by the clock (first met on Sunday 29 Nov 2026, 2 pm Eastern; the runs before it were on a Saturday or
+// early on that Sunday). The defaults themselves, "From tomorrow" included, are proved in B, C and E above.
+const AHEAD = { notice: '2d' }
+h.expectOk('a: two days of notice', await saveAvailability(a, AHEAD))
+h.expectOk('b: two days of notice', await saveAvailability(b, AHEAD))
 {
   // the business's phone, to read the notification
   await sb.insert('push_devices', { token: `ExponentPushToken[t213${shortId()}]`, tenant_id: a.tenantId, user_id: a.userId, platform: 'ios' })
@@ -587,12 +595,12 @@ section('K. The reminder: once')
   const twoAtOnce = await Promise.all([cron(), cron()])
   check('nor do two runs at the same moment', twoAtOnce.every((r) => r.json?.bookingReminders?.sent === 0) && mailsTo('soren.appleyard@example.com', 'booking-reminder').length === 1)
   // reminders switched off: nothing, and the booking is left unmarked for when they are back on
-  await saveAvailability(a, { remindCustomers: false })
+  await saveAvailability(a, { ...AHEAD, remindCustomers: false })
   await patch('bookings', `quote_id=eq.${far.id}`, { window_start: new Date(soon.getTime() + 3 * 3_600_000).toISOString(), window_end: new Date(soon.getTime() + 5 * 3_600_000).toISOString(), busy_until: new Date(soon.getTime() + 5 * 3_600_000).toISOString() })
   const off = await cron()
   await sleep(1000)
   check('with "Remind customers the day before" off, none is sent', off.json?.bookingReminders?.sent === 0 && mailsTo('tamsin.greaves@example.com', 'booking-reminder').length === 0 && (await rows('bookings', `quote_id=eq.${far.id}&select=reminder_sent_at`))[0]?.reminder_sent_at === null, off.json?.bookingReminders)
-  await saveAvailability(a)
+  await saveAvailability(a, AHEAD)
   await http('DELETE', `${cfg.supabaseUrl}/rest/v1/bookings?quote_id=in.(${q.id},${far.id})`, { headers: admin })
 }
 

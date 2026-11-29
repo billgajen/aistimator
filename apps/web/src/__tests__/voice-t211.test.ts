@@ -42,7 +42,7 @@ const ROUTES = [SESSION_ROUTE, TOOL_ROUTE, GUARD_ROUTE, REFEREE_ROUTE]
 const START = `${VOICE_DIR}/start.ts`
 /** T-214: the modules of the engine that write a row (a real call is kept; the test page passes none of them) */
 // T-216: knowledge-store.ts keeps what a business gives her to read (its sources, their text, its facts)
-const WRITERS = ['calls.ts', 'knowledge-store.ts', 'notify.ts', 'questions.ts', 'settings.ts']
+const WRITERS = ['calls.ts', 'handover-store.ts', 'knowledge-store.ts', 'notify.ts', 'questions.ts', 'settings.ts']
 /** T-216: the tools every call is given; look_up is added only for a business that has given her something to read */
 const ALWAYS = TOOL_NAMES.filter((name) => name !== 'look_up')
 const PAGE = 'apps/web/src/app/admin/voice-test/page.tsx'
@@ -313,7 +313,7 @@ describe('T-211 A1: a call does not start without a passed check', () => {
 
 describe('T-211 her tools: the business and the caller are the session\'s', () => {
   it('get_business_info is gone, and so (T-212) is the typical-price tool: there are nine (T-214 added note_for_team, T-216 look_up)', () => {
-    expect([...TOOL_NAMES]).toEqual(['get_estimate', 'get_free_times', 'book_time', 'send_estimate', 'update_contact', 'request_person', 'note_for_team', 'look_up', 'end_call'])
+    expect([...TOOL_NAMES]).toEqual(['get_estimate', 'get_free_times', 'book_time', 'send_estimate', 'update_contact', 'request_person', 'take_message', 'note_for_team', 'look_up', 'end_call'])
     expect(TOOLS.map((t) => t.name)).toEqual([...TOOL_NAMES])
     for (const file of [...VOICE_FILES, ...ROUTES, COMPONENT]) expect(code(file), file).not.toMatch(/get_business_info|not_on_list|get_typical_price/)
   })
@@ -330,7 +330,7 @@ describe('T-211 her tools: the business and the caller are the session\'s', () =
     expect(gemini.find((d) => d.name === 'end_call')!.parameters).toEqual({ type: 'OBJECT', properties: { reason: { type: 'STRING', enum: ['finished', 'off_topic', 'abusive', 'silent'], description: expect.any(String) } }, required: ['reason'] })
     expect(open.find((d) => d.name === 'end_call')).toMatchObject({ type: 'function', parameters: { type: 'object', properties: { reason: { type: 'string', enum: ['finished', 'off_topic', 'abusive', 'silent'] } } } })
     const props = (name: string) => Object.keys(TOOLS.find((t) => t.name === name)!.parameters.properties)
-    expect(TOOL_NAMES.map(props)).toEqual([['serviceId', 'answers'], ['kind', 'fromDate'], ['slot', 'kind'], [], ['field', 'value'], ['reason', 'urgent'], ['kind', 'text'], ['question'], ['reason']])
+    expect(TOOL_NAMES.map(props)).toEqual([['serviceId', 'answers'], ['kind', 'fromDate'], ['slot', 'kind'], [], ['field', 'value'], ['reason', 'urgent', 'about', 'when'], ['message', 'about', 'when'], ['kind', 'text', 'needsAnswer'], ['question'], ['reason']])
   })
 
   it('no tool takes a business or a caller: an argument naming one is turned away, on every tool', async () => {

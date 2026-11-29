@@ -144,9 +144,12 @@ describe('T-170: "Add it anywhere"', () => {
 
   it('three columns with pictures of one size, three to a row, never five across; stacked on a phone', () => {
     // T-187: five ways (three live, two still to come), on the same grid of three columns in two rows
-    expect((add.match(/data-testid="add-it-item"/g) ?? []).length).toBe(5)
-    expect((add.match(/className="add-it-picture/g) ?? []).length).toBe(5)
-    expect((add.match(/add-it-item add-it-next/g) ?? []).length).toBe(2)
+    // T-219: and a sixth, "by voice", drawn only once the assistant is open to every business (it leads the second row)
+    expect((add.match(/data-testid="add-it-item"/g) ?? []).length).toBe(6)
+    expect((add.match(/className="add-it-picture/g) ?? []).length).toBe(6)
+    expect(add).toMatch(/\{voice && \(\s*<div className="add-it-item add-it-next" data-testid="add-it-item" data-way="voice">/)
+    // the second row: by voice (when launched), the WhatsApp tile (written twice: centred under the first row only when it leads the row) and the app
+    expect((add.match(/add-it-item add-it-next/g) ?? []).length).toBe(4)
     expect(layout).toContain('.add-it-picture { width: 100%; max-width: 20rem; aspect-ratio: 5 / 8; margin-inline: auto; }')
     // T-188: six half-columns, two to a picture: three in the first row, and the second row's two centred
     expect(layout).toMatch(/\.add-it \{ grid-template-columns: repeat\(6, minmax\(0, 1fr\)\); grid-template-rows: auto auto auto auto;/)

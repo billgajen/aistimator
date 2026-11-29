@@ -36,6 +36,8 @@ export interface CallNotes {
   last?: { serviceId: string; answers: Array<{ fieldId: string; value: string | number | boolean | string[] }> } | null
   /** T-214: a call-back has been asked for in this call */
   callBack?: boolean
+  /** T-219: a message has been taken and passed on in this call */
+  message?: boolean
 }
 
 export const NO_NOTES: CallNotes = { estimates: [], visit: null, estimateSent: false, contactChanged: [] }
@@ -47,9 +49,11 @@ export const NO_NOTES: CallNotes = { estimates: [], visit: null, estimateSent: f
  *   owner_test   the owner trying the assistant from the portal: only that signed-in user's requests
  *   admin_test   the platform's own test page (T-210): only that admin's requests, and every tool
  *                only says what it WOULD do
+ *   demo         T-219: the website's demo call with the example business: every tool answers as on a
+ *                real call and DOES NOTHING (lib/assistant/demo.ts); nobody is told of anything
  * A session with no kind is an admin test (the test page's sessions before T-214).
  */
-export type SessionKind = 'customer' | 'owner_test' | 'admin_test'
+export type SessionKind = 'customer' | 'owner_test' | 'admin_test' | 'demo'
 
 export interface CallSession {
   v: 2
@@ -103,8 +107,9 @@ export function readSession(signed: unknown, secret: string, input: { adminId: s
   if (session?.v !== 2 || typeof session.tenantId !== 'string' || !session.tenantId || typeof session.callId !== 'string' || typeof session.adminId !== 'string' || typeof session.exp !== 'number') return null
   if (typeof session.contact?.name !== 'string' || typeof session.notes !== 'object' || session.notes === null) return null
   if (session.exp <= input.nowSeconds || session.adminId !== input.adminId) return null
-  // a customer's session is never a signed-in user's, and the other way round
-  if ((kindOf(session) === 'customer') !== (session.adminId === '')) return null
+  // a visitor's session (a customer's call, or the website's demo call) is never a signed-in user's, and the other way round
+  const visitor = kindOf(session) === 'customer' || kindOf(session) === 'demo'
+  if (visitor !== (session.adminId === '')) return null
   return session
 }
 

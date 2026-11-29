@@ -111,6 +111,8 @@ What you have made of the call: "New", "Called back", "Estimate sent", "Booked" 
 
 A call starts as "New". It starts as "Estimate sent" when she emailed the customer an estimate on that call, and as "Booked" when she booked a visit or a call back.
 
+A call where she passed something on to you is "New" until you change it, whatever else she did on it. Its statuses are "New", "Called back" and "Done".
+
 - To change it in the list, choose a status in the box beside the call.
 - To change it on the call, press the call, then press a status under "Status".
 
@@ -209,16 +211,64 @@ A question about a price or about when you can come is never listed here: those 
 
 You can "Edit" or "Delete" an answer later, and add a question of your own with "Add a question and its answer yourself". A question you have not answered stays in the list, and she goes on telling callers that you will confirm.
 
+## What happens when she cannot finish something herself?
+<!-- id: assistant-handover; page: /app/assistant; section: Calls -->
+
+She passes it on to you properly, at once. This happens when a customer wants a call back, leaves a message, has an urgent problem, makes a complaint, asks a question she cannot answer and needs the answer, or when an estimate could not be sent from the call.
+
+You get one email and one notification on your phone, straight away. They start with what to do, for example "Call Megan back about the start date, today". The email then says:
+
+- who it was, with their phone number and email address
+- what they want, in one line
+- how urgent it is: "Urgent", "Today" or "When convenient"
+- what she already did on the call (a price she gave, an estimate she sent, a visit she booked)
+- what she told the customer would happen
+
+Press "Open the call: notes and transcript" in the email to read the whole call.
+
+On the "Calls" tab the call shows how urgent it is and the same line. What she passed on is listed first, the most urgent at the top. When you have dealt with it, mark the call "Called back" or "Done".
+
+One call makes one of these. If the customer raises a second thing on the same call, it is added to the first and you are not emailed twice, unless it turns urgent.
+
+## What is the customer told when she passes something on?
+<!-- id: assistant-handover-promise; page: /app/assistant; section: Calls -->
+
+She tells them what happens next, and they get a short email saying the same.
+
+- "Someone from your business will call you back as soon as they can" for something urgent.
+- "…today" when it is passed on while at least an hour of your working day is left.
+- "…within one working day" at any other time, and when the customer said there is no hurry.
+
+Your working day is the hours you saved under "Availability" on the "Calendar" page. If you have not saved any, it is taken as 9 am to 5 pm, Monday to Friday, in your time zone.
+
+The customer's email has what was passed on, the same promise, and your email address to reply to. It has no price and no transcript. A customer who gave no email address gets no email: the call says so.
+
+## Can a customer leave a message?
+<!-- id: assistant-message; page: /app/assistant; section: Calls -->
+
+Yes. She takes the message, says its main point back to the customer once, and tells them it will reach you and when to expect an answer. You get it at once, as described above.
+
+## Will I be reminded about something she passed on?
+<!-- id: assistant-handover-reminder; page: /app/assistant; section: Calls -->
+
+Once. If the call is still "New" four working hours after she passed it on, you get one more email and one more notification, starting "Still waiting:". You are never reminded a second time.
+
+Working hours are counted as above. Something passed on at 4 pm on a Friday is reminded about at 12 noon on Monday, with 9 to 5 hours.
+
+To stop the reminder, mark the call "Called back" or "Done" when you have dealt with it.
+
 ## What do I get after a call?
 <!-- id: assistant-after-a-call; page: /app/assistant -->
 
 An email with her notes, within about a minute of the call ending.
 
+If she passed something on during the call, you already have that email, and the notes are not emailed as well. They are on the call: press "Open the call: notes and transcript" in the email, or press the call on the "Calls" tab.
+
 The notes say who called, what they wanted, the details of the job, any prices she gave, what she booked or sent, what she promised, what she answered from your website or documents (with where each answer came from), what she could not answer, any complaint, and the next step for you. The transcript is underneath. The email has buttons to open the request or estimate, to call the customer back, and to answer her questions.
 
 Every call is also listed on the "Calls" tab of the "{{assistant.menu}}" page, with the date, the caller, the length, what came of it and its status. Press a call to read its notes and transcript.
 
-Your customer is sent nothing about the call itself. They get the usual email for an estimate or a booking, when she made one.
+Your customer gets the usual email for an estimate or a booking, when she made one, and a short confirmation when she passed something on to you. They are never sent her notes or the transcript.
 
 ## Why did I not get her notes by email?
 <!-- id: assistant-email-refused; page: /app/assistant -->

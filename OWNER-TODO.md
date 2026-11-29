@@ -4867,6 +4867,68 @@ Each of these exists on the web and in the routes today; the app shows none of t
 - The start screen's counts on the Analytics page (they are being kept from today).
 - A deposit for a visit.
 
+## T-219 — Murph's proper handover, the website and Murph's own page
+
+**Built 29 Nov 2026. Not deployed yet.**
+
+### What changes for a business today (her switch is still a list, so the site shows nothing new)
+
+- **When Murph cannot finish something, you get it properly and at once.** A call back, a message, a complaint,
+  something urgent, a question the caller needs answered, an estimate that would not send: one email and one
+  notification, starting with what to do ("Call Megan back about the start date, today"), then who, what they
+  want, how urgent, what she already did, and what she told them.
+- **The customer is told when to expect you**, by your working hours, and gets a short email saying the same.
+- **One reminder** if the call is still "New" four working hours later. Never a second.
+- **You no longer get her notes by email for a call where she passed something on**: you already have that
+  call's email, and it links to the notes and transcript. Say if you would rather have both.
+
+### For you to try
+
+- [ ] **Leave her a message.** From your quote link, "Talk to Murph", then say "Can you pass a message to the
+  team?" and give one. Listen for her saying the main point back once, and when someone will be in touch.
+  Then look at: your email (one, starting with what to do), your phone, the "Calls" tab (the call shows
+  "Today" and the same line), and the inbox of the address you gave on the form (a short confirmation).
+- [ ] **Mark it "Called back"** on the Calls tab. Leave a second one "New" over four working hours and you
+  should get one "Still waiting:" email.
+- [ ] **Your working hours.** The promise ("today" or "within one working day") follows the hours you saved
+  under Availability. No business had saved Availability on production when I last looked: until you do, it
+  is taken as 9 to 5, Monday to Friday, in your time zone.
+
+### When you launch her to everyone (set `ASSISTANT_OPEN` to `all` in Vercel, and redeploy)
+
+That one change turns on, together: the tag above Home's headline, "Murph" in the menu, her section after the
+hero with the live demo, her tile, her three questions, the mission line, and the page `/murph`. Until then
+none of it is on any page (checked: five pages are character for character what they were).
+
+- [ ] **Look at Home and `/murph` first** (the screenshots are in the report; they are from this Mac).
+- [ ] **Try the demo call yourself** as soon as it is on. It has never been made with the real voice engine:
+  only her tools and the page were checked. Ask for a price, a visit and to leave a message. Each thing she
+  "does" should say on screen that nothing happened.
+- [ ] **The demo costs us by the minute.** It is two minutes at most, three a day for one visitor, 150 a day
+  for the whole site, then a sample call is shown. To change the day's numbers set `ASSISTANT_DEMO_DAILY_CAP`
+  and `ASSISTANT_DEMO_PER_VISITOR` in Vercel (0 for the first shows only the sample).
+- [ ] **`CALENDAR_OPEN` to `all` too**, or "Then they pick a time. No phone tag." is not drawn.
+
+### Decide
+
+- **"Books and changes visits"** is your wording for her third job. She books. A customer changes or cancels
+  from their own confirmation; she cannot move a booking on a call. Say if you want the card to read "Books
+  visits" until she can.
+- **A phone number for your business in the customer's confirmation.** A business keeps no phone number with
+  us, so that email gives your email address only.
+
+### Not proven
+
+- A real demo call, and what she says in it.
+- That she says a message's main point back once (she is told to; no real call has taken a message).
+- The reminder's wait on Cloudflare's queue over real hours, and across a real weekend.
+
+### Later (not built)
+
+- Job updates to customers, and a phone number for her (both only "Coming soon", on `/murph`).
+- Her moving a booking on a call. A sample call with sound. The on-site app's list of what was passed on.
+
+
 ## T-218b — Calls from the quote link and the website form now start
 
 Deployed 29 Nov 2026 (web `estimator-726w9cjzk`). The fault: the bot check's element was inside the details

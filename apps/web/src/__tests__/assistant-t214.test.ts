@@ -179,7 +179,7 @@ describe('T-214 minutes', () => {
     // what is summed is what each call was counted as when it ended, by kind
     expect(settings).toMatch(/select\('billed_seconds'\)[\s\S]{0,120}\.eq\('kind', kind\)/)
     // the 90 days empty a call, they never delete it: a free account's count would otherwise come back
-    expect(code('apps/web/src/lib/assistant/calls.ts')).toContain(".update({ transcript_json: null, notes_json: null, contact_json: null, events_json: [] }).in('id', ids)")
+    expect(code('apps/web/src/lib/assistant/calls.ts')).toContain(".update({ transcript_json: null, notes_json: null, contact_json: null, events_json: [], handover_json: null }).in('id', ids)")
     expect(ASSISTANT.keepDays).toBe(90)
   })
 
@@ -398,7 +398,8 @@ describe('T-214 the notes of a call', () => {
     expect(JSON.stringify(cleaned)).not.toContain('AAAA')
     const notify = code('apps/web/src/lib/assistant/notify.ts')
     // T-216: a fourth, also to the business: something new to confirm after a monthly re-read of its website
-    expect(notify.match(/from: \{ kind: 'business' \}/g)).toHaveLength(4)
+    // T-219: three again: the urgent alert is now a handover's email, sent by handover-store.ts as she passes it on
+    expect(notify.match(/from: \{ kind: 'business' \}/g)).toHaveLength(3)
     expect(notify).not.toMatch(/kind: 'customer', businessName/)
     // audio is never kept: no column holds it
     const columns = read('supabase/migrations/00000000000053_t214_assistant.sql').replace(/--.*$/gm, '').replace(/COMMENT ON[^;]*;/g, '')
@@ -441,6 +442,7 @@ describe('T-214 a call never changes a business it is not pinned to', () => {
       book: async () => (done.push('book'), { ok: false, why: 'failed' }),
       sendEstimate: async () => (done.push('sendEstimate'), { ok: false, why: 'failed' }),
       requestPerson: async () => void done.push('requestPerson'),
+      takeMessage: async () => void done.push('takeMessage'),
       note: async () => void done.push('note'),
       contactCorrected: async () => void done.push('contactCorrected'),
       lookUp: async () => (done.push('lookUp'), { found: false, why: 'not_found', recorded: false }),
@@ -468,7 +470,8 @@ describe('T-214 a call never changes a business it is not pinned to', () => {
   it('what a tool does is done for the SESSION\'s business: the route and the actions read it from nowhere else', () => {
     const route = code('apps/web/src/app/api/public/assistant/tool/route.ts')
     expect(route).toContain('loadVoiceBusiness(db, session.tenantId)')
-    expect(route).toContain('actions: callActions({ db, business, session, kind })')
+    // T-219: the website's demo call is the one call whose tools do nothing (lib/assistant/demo.ts); every other is real
+    expect(route).toContain('actions: demo ? demoActions(business) : callActions({ db, business, session, kind }),')
     expect(route).not.toMatch(/body\.(tenantId|tenant_id|businessId|callId|quoteId)/)
     const actions = code('apps/web/src/lib/assistant/actions.ts')
     expect(actions).toContain('const tenantId = session.tenantId')

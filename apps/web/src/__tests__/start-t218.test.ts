@@ -11,7 +11,7 @@ import { join, resolve } from 'path'
 import { describe, expect, it } from 'vitest'
 import { ASSISTANT_MENU_LABEL, ASSISTANT_NAME, QUOTE_TURN_COPY, assistantNotice, assistantPlanLine } from '@qolumns/shared'
 import { NAV_ICON_HIGHLIGHTED, NAV_ICON_REST, NAV_ICON_SELECTED, NAV_ITEM_HIGHLIGHTED, NAV_ITEM_REST, NAV_ITEM_SELECTED, NAV_ITEM_TOKENS, navIconClass, navItemClass } from '@/components/dashboard/nav-style'
-import { START_LAYOUT, startLayout } from '@/components/embed/start-layout'
+import { START_LAYOUT, START_PRESENCE, startLayout } from '@/components/embed/start-layout'
 import { contrastRatio } from '@/lib/color'
 import { ASK_WORDS, START_CHOICES, START_LINE, START_WORDS, hasStartScreen, isStartChoice, isStartPick, offersAsk, opensOnStart, startAnswer, startChoices } from '@/lib/start-screen'
 
@@ -212,9 +212,11 @@ describe('T-218 the start screen is large, bold choices', () => {
     expect(screen).toContain("<button type=\"button\" onClick={() => onChoose(choice)} className={`h-full ${START_LAYOUT.card} ${first ? START_LAYOUT.cardFirst : START_LAYOUT.cardOther}`}")
     const widget = read('apps/web/src/components/embed/EstimateWidget.tsx')
     // two parts of the free height above, three below; only on the quote link page (a frame is as tall as its content)
-    expect(widget).toContain('{showChoices && hosted && <div className="flex-[2]" aria-hidden="true" />}')
-    expect(widget).toContain('{showChoices && hosted && <div className="flex-[3]" aria-hidden="true" />}')
+    // T-219: upper-middle on a phone still; from 640 px the block is in the middle of the screen (START_PRESENCE)
+    expect(widget).toContain('{showChoices && hosted && <div className={START_PRESENCE.above} aria-hidden="true" />}')
+    expect(widget).toContain('{showChoices && hosted && <div className={START_PRESENCE.below} aria-hidden="true" />}')
+    expect([START_PRESENCE.above, START_PRESENCE.below]).toEqual(['flex-[2] sm:flex-1', 'flex-[3] sm:flex-1'])
     // the choices stand on the page itself, not in the form's small card
-    expect(widget).toContain("className={showChoices ? 'w-full pb-2' : 'bg-white pb-2 sm:mx-auto sm:max-w-xl sm:overflow-hidden sm:rounded-3xl sm:border sm:border-border sm:shadow-warm-lg'}")
+    expect(widget).toContain("className={showChoices ? `w-full pb-2 ${START_PRESENCE.over}` : 'bg-white pb-2 sm:mx-auto sm:max-w-xl sm:overflow-hidden sm:rounded-3xl sm:border sm:border-border sm:shadow-warm-lg'}")
   })
 })

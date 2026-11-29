@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
-import { ASSISTANT_CALL_STATUSES, ASSISTANT_CALL_STATUS_WORDS, ASSISTANT_NAME, type AssistantCallStatus } from '@qolumns/shared'
+import { ASSISTANT_CALL_STATUSES, ASSISTANT_CALL_STATUS_WORDS, ASSISTANT_NAME, HANDOVER_STATUSES, type AssistantCallStatus, type HandoverUrgency } from '@qolumns/shared'
 import type { PortalCall } from '@/lib/assistant/portal'
 import type { CallNotesDoc } from '@/lib/assistant/notes'
 import { NeedsYouDot } from '@/components/quotes/NeedsYouDot'
@@ -14,6 +14,11 @@ import { card, h2, lengthOf, main, quiet, type PageState } from './parts'
  * Estimate sent, Booked, Done. It starts as the call's own (Estimate sent or Booked when she did
  * that; otherwise New) and the business changes it in one tap, on the call or in the list.
  * New calls come first, and the list can be narrowed to one status. Opening a call changes nothing.
+ *
+ * T-219: a call where she PASSED SOMETHING ON says so on its row: how urgent it is, and what to do
+ * in one line ("Call Megan back about the boiler, today"). Opened, it shows the handover first:
+ * what they want, what she already did, and what she told them would happen. Its status is one of
+ * three (New, Called back, Done), and it stays New until the business says otherwise.
  */
 
 interface CallDetail extends PortalCall {
@@ -37,13 +42,24 @@ const STATUS_TONE: Record<AssistantCallStatus, string> = {
   done: 'border border-border bg-surface text-text-muted',
 }
 
+/** T-219: how urgent a handover is. Urgent is the one alarm on the page; the others are quiet. */
+const URGENCY_TONE: Record<HandoverUrgency, string> = {
+  urgent: 'border border-danger-line bg-danger-light text-danger',
+  today: 'bg-mist text-text-primary',
+  when_convenient: 'border border-border bg-surface text-text-muted',
+}
+
+/** The statuses a call can be given: three for something that was passed on (and whatever it already is), all five otherwise */
+const statusesFor = (call: Pick<PortalCall, 'handover' | 'status'>): readonly AssistantCallStatus[] =>
+  call.handover ? ASSISTANT_CALL_STATUSES.filter((status) => (HANDOVER_STATUSES as readonly string[]).includes(status) || status === call.status) : ASSISTANT_CALL_STATUSES
+
 /** One tap: the statuses as a row of choices, the current one marked */
 function StatusChoices({ call, onChange, busy }: { call: PortalCall; onChange: (status: AssistantCallStatus) => void; busy: boolean }) {
   return (
     <fieldset disabled={busy} data-testid="status-choices">
       <legend className="text-xs font-semibold uppercase tracking-[0.14em] text-text-muted">Status</legend>
       <div className="mt-1.5 flex flex-wrap gap-2">
-        {ASSISTANT_CALL_STATUSES.map((status) => (
+        {statusesFor(call).map((status) => (
           <button
             key={status}
             type="button"
@@ -137,7 +153,15 @@ export function AssistantCalls({ state }: { state: PageState }) {
                       <span className="figure order-2 text-xs text-text-muted sm:order-1"><span className="inline-block">{new Date(c.startedAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span> <span className="inline-block sm:hidden">· {c.kind === 'call_back_form' ? 'the form' : lengthOf(c.seconds)}</span></span>
                       <span className="order-1 min-w-0 sm:order-2">
                         <span className="block truncate text-sm font-semibold text-text-primary">{c.caller}</span>
-                        <span className="block truncate text-xs text-text-secondary" data-testid="call-outcome">{c.outcomeWord}</span>
+                        {c.handover && !c.live ? (
+                          /* what was passed on: how urgent, and what to do, in one line */
+                          <span className="mt-0.5 flex min-w-0 items-center gap-2" data-testid="call-handover" data-urgency={c.handover.urgency}>
+                            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${URGENCY_TONE[c.handover.urgency]}`}>{c.handover.urgencyWord}</span>
+                            <span className="min-w-0 truncate text-xs font-semibold text-text-primary">{c.handover.action}</span>
+                          </span>
+                        ) : (
+                          <span className="block truncate text-xs text-text-secondary" data-testid="call-outcome">{c.outcomeWord}</span>
+                        )}
                       </span>
                       <span className="figure order-3 hidden text-right text-xs text-text-muted sm:block">{c.kind === 'call_back_form' ? 'the form' : lengthOf(c.seconds)}</span>
                     </button>
@@ -149,7 +173,7 @@ export function AssistantCalls({ state }: { state: PageState }) {
                       <span className="relative inline-flex min-h-[44px] shrink-0 items-center">
                         <label htmlFor={`st-${c.id}`} className="sr-only">Status of the call from {c.caller}</label>
                         <select id={`st-${c.id}`} value={c.status} disabled={busy} onChange={(e) => setStatus(c, e.target.value as AssistantCallStatus)} className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0" data-testid="call-status" data-status={c.status}>
-                          {ASSISTANT_CALL_STATUSES.map((status) => <option key={status} value={status}>{ASSISTANT_CALL_STATUS_WORDS[status]}</option>)}
+                          {statusesFor(c).map((status) => <option key={status} value={status}>{ASSISTANT_CALL_STATUS_WORDS[status]}</option>)}
                         </select>
                         <span aria-hidden="true" className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2 ${STATUS_TONE[c.status]}`}>
                           {c.status === 'new' && <NeedsYouDot />}
@@ -187,13 +211,32 @@ function CallNotes({ detail, busy, onStatus }: { detail: CallDetail; busy: boole
       {detail.setup && detail.setup.length > 0 && <p className="mt-1 text-xs text-text-muted" data-testid="call-setup">Her settings on this call: {detail.setup.join(' · ')}</p>}
       {/* T-217: an email the email service refused is never shown as sent: the call says what happened */}
       {detail.notesEmail && <p role="note" className="mt-3 rounded-xl border border-danger-line bg-danger-light px-4 py-3 text-sm text-danger" data-testid="notes-email-problem">{detail.notesEmail.words}</p>}
+      {/* T-219: what she passed on comes first: what to do, what they want, what she did, what she told them */}
+      {detail.handover && (
+        <div className="mt-3 rounded-xl border border-border bg-white px-4 py-3" data-testid="handover" data-urgency={detail.handover.urgency}>
+          <p className="flex flex-wrap items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-text-muted">
+            Passed to you
+            <span className={`rounded-full px-2 py-0.5 text-[11px] normal-case tracking-normal ${URGENCY_TONE[detail.handover.urgency]}`}>{detail.handover.urgencyWord}</span>
+            <span className="normal-case tracking-normal text-text-secondary">{detail.handover.kindWord}</span>
+          </p>
+          <p className="mt-1.5 text-base font-semibold text-text-primary" data-testid="handover-action">{detail.handover.action}</p>
+          <p className="mt-1 text-sm text-text-primary" data-testid="handover-wants"><span className="font-semibold">They want:</span> {detail.handover.wants}</p>
+          {part('Also from this call', detail.handover.also)}
+          {part(`What ${ASSISTANT_NAME} already did`, detail.handover.did)}
+          <p className="mt-3 rounded-lg bg-mint px-3 py-2 text-sm text-text-primary" data-testid="handover-promise"><span className="font-semibold">She told them:</span> {detail.handover.promise}</p>
+          <p className="mt-2 text-xs text-text-muted" data-testid="handover-confirmation">{detail.handover.confirmation}</p>
+        </div>
+      )}
       {!detail.live && <div className="mt-3"><StatusChoices call={detail} busy={busy} onChange={onStatus} /></div>}
       {notes ? (
         <>
-          <div className="mt-3 rounded-xl bg-mint px-4 py-3">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-text-secondary">Next step</p>
-            <p className="text-sm font-semibold text-text-primary">{notes.nextStep}</p>
-          </div>
+          {/* the handover's own line is the next step when there is one: it is not said twice */}
+          {!detail.handover && (
+            <div className="mt-3 rounded-xl bg-mint px-4 py-3">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-text-secondary">Next step</p>
+              <p className="text-sm font-semibold text-text-primary">{notes.nextStep}</p>
+            </div>
+          )}
           <p className="mt-3 text-sm text-text-primary"><span className="font-semibold">They wanted:</span> {notes.wanted}</p>
           {part('The job', notes.jobDetails)}
           {part('Prices given', notes.prices)}

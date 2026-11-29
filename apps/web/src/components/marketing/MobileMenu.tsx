@@ -22,7 +22,7 @@ let focusButtonOnMount = false
  * button. Closes on a link, the X or Escape, and gives focus back to the
  * menu button.
  */
-export function MobileMenu({ defaultOpen = false }: { defaultOpen?: boolean }) {
+export function MobileMenu({ defaultOpen = false, links = NAV_LINKS }: { defaultOpen?: boolean; /** T-219: the links as the server decided them (her page is one only once she is launched) */ links?: ReadonlyArray<{ href: string; label: string }> }) {
   const [open, setOpen] = useState(defaultOpen)
   const pathname = usePathname()
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -127,7 +127,7 @@ export function MobileMenu({ defaultOpen = false }: { defaultOpen?: boolean }) {
             </button>
           </div>
           <ul className="px-4 py-2">
-            {NAV_LINKS.map((l) => (
+            {links.map((l) => (
               <li key={l.href}>
                 <Link href={l.href} onClick={() => onLink(l.href)} className="flex min-h-[48px] items-center border-b border-border/60 text-base font-semibold text-text-primary">
                   {l.label}

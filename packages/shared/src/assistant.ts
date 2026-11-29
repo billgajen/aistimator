@@ -116,6 +116,47 @@ export const ASSISTANT_SETUP_STEP_WORDS: Record<AssistantSetupStep, string> = {
 /** What a call was: a customer's, the owner trying her, or the platform's own test page */
 export type AssistantCallKind = 'customer' | 'owner_test' | 'admin_test'
 
+/**
+ * T-219: a HANDOVER is what she passes to the business when she cannot finish something herself:
+ * a call back, a message, an urgent problem, a complaint, a question the caller needs answered,
+ * an estimate that could not be sent. Every number and word of it that a business or a customer
+ * meets is here.
+ */
+export const HANDOVER_KINDS = ['call_back', 'message', 'urgent', 'complaint', 'question', 'estimate_not_sent'] as const
+export type HandoverKind = (typeof HANDOVER_KINDS)[number]
+export const HANDOVER_URGENCIES = ['urgent', 'today', 'when_convenient'] as const
+export type HandoverUrgency = (typeof HANDOVER_URGENCIES)[number]
+export const HANDOVER_URGENCY_WORDS: Record<HandoverUrgency, string> = { urgent: 'Urgent', today: 'Today', when_convenient: 'When convenient' }
+export const HANDOVER_KIND_WORDS: Record<HandoverKind, string> = {
+  call_back: 'Call back wanted',
+  message: 'Message',
+  urgent: 'Urgent',
+  complaint: 'Complaint',
+  question: 'Question to answer',
+  estimate_not_sent: 'Estimate not sent',
+}
+/** A handover's status is the call's own status, in three words */
+export const HANDOVER_STATUSES = ['new', 'called_back', 'done'] as const
+export type HandoverStatus = (typeof HANDOVER_STATUSES)[number]
+
+export const HANDOVER = {
+  /** A handover still New after this many WORKING hours brings the business one reminder, and never a second */
+  nudgeAfterWorkingHours: 4,
+  /** "Today" is promised only when at least this many working minutes are left in the day */
+  todayNeedsMinutesLeft: 60,
+  /** A business that has not saved its availability is taken to work these hours, in its own time zone */
+  defaultHours: { start: 9 * 60, end: 17 * 60, weekdays: [1, 2, 3, 4, 5] as readonly number[] },
+  /** The most a message, its one line and its subject may be */
+  messageLimit: 600,
+  wantsLimit: 240,
+  aboutLimit: 60,
+} as const
+
+/** T-219: what she is: said this way wherever a business or a customer reads about her */
+export const ASSISTANT_ROLE = 'customer teammate'
+/** T-219: her line (the owner's words, 29 Nov 2026) */
+export const ASSISTANT_LINE = `${ASSISTANT_NAME} doesn't just take messages. She takes care of them.`
+
 /** What she may do with prices */
 export const ASSISTANT_PRICE_MODES = ['off', 'typical', 'full'] as const
 export type AssistantPriceMode = (typeof ASSISTANT_PRICE_MODES)[number]

@@ -487,7 +487,7 @@ describe('T-212 B2: typical prices are worked out as the call opens, and are the
   })
 
   it('it needs no tool, and it writes nothing: its one way out is the price it is handed', () => {
-    expect(TOOL_NAMES).toEqual(['get_estimate', 'get_free_times', 'book_time', 'send_estimate', 'update_contact', 'request_person', 'note_for_team', 'look_up', 'end_call'])
+    expect(TOOL_NAMES).toEqual(['get_estimate', 'get_free_times', 'book_time', 'send_estimate', 'update_contact', 'request_person', 'take_message', 'note_for_team', 'look_up', 'end_call'])
     const route = code(START)
     // T-214: none are worked out for a business that gives no prices on a call
     expect(route).toContain("const typical = input.setup.prices === 'off' ? { given: [], missing: [] } : await typicalPrices(business, { price: previewPriceNow })")
@@ -561,7 +561,7 @@ describe('T-212 B: the second engine is told when to hand work to its backend', 
 
   it('the voice model has the list of what the backend does and exactly when to delegate (round two gave it none)', () => {
     expect(voice).toContain('You cannot work out a price, see free times, book, send or change anything yourself. A backend does that for you.')
-    expect(voice).toContain("Backend tools: an estimate for one service from the caller's answers; free times for a visit; booking a visit; emailing the estimate; passing the caller to a person or alerting the team; correcting one of the caller's details.")
+    expect(voice).toContain("Backend tools: an estimate for one service from the caller's answers; free times for a visit; booking a visit; emailing the estimate; passing the caller to a person or alerting the team; taking a message for the team; correcting one of the caller's details.")
     expect(voice).toContain('Delegate to the backend when:')
     expect(voice).toContain('Do not delegate when:')
     expect(voice).toContain('Delegate to the backend before giving any answer that depends on backend work. Do not guess the result while waiting.')
