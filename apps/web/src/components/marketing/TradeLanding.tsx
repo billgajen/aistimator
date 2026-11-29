@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { tradeLines } from '@/lib/marketing/launch'
 import { DEMO_BUSINESS_NAME, DEMO_LOGO_PATH, DEMO_PRIMARY_COLOR, freeOfferLabel } from '@qolumns/shared'
 import type { TradePage, TradeScreen } from '@/lib/marketing/trades'
 import { SiteNav } from './SiteNav'
@@ -115,6 +116,13 @@ export function TradeLanding({ trade }: { trade: TradePage }) {
             </div>
           ))}
         </div>
+        {/* T-217: one line each for the AI Assistant and the calendar, only once each is open to every business
+            (lib/marketing/launch.ts). Until then nothing is drawn here. */}
+        {tradeLines().length > 0 && (
+          <ul className={`${WRAP} mt-8 space-y-1 text-center text-text-secondary`} data-testid="trade-launch-lines">
+            {tradeLines().map((line) => <li key={line}>{line}</li>)}
+          </ul>
+        )}
       </section>
 
       {/* The closing band: one yellow button */}

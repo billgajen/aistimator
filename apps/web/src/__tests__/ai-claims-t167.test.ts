@@ -24,6 +24,8 @@ import * as siteCopy from '@/lib/marketing/site-copy'
 import * as whoCopy from '@/lib/marketing/who-its-for'
 import * as pricingCopy from '@/lib/marketing/pricing-copy'
 import * as tradesCopy from '@/lib/marketing/trades'
+import * as launchCopy from '@/lib/marketing/launch'
+import { offeredPlans } from '@qolumns/shared'
 import { TRADES } from '@/lib/marketing/trades'
 import { SCREEN_WORDS } from '@/lib/marketing/screen-words'
 import { EXAMPLE_TRADES, marketingExample } from '@/lib/marketing/examples'
@@ -66,7 +68,8 @@ function strings(value: unknown, into: string[] = []): string[] {
   return into
 }
 // T-187: Pricing's words (the compare table's rows about what the product does) are a copy file too
-const COPY = { 'home-copy.ts': homeCopy, 'features-copy.ts': featuresCopy, 'site-copy.ts': siteCopy, 'pricing-copy.ts': pricingCopy, 'trades.ts': tradesCopy, 'who-its-for.ts': whoCopy }
+// T-217: and the words of the two things the site says only once each is open to every business (launch.ts)
+const COPY = { 'home-copy.ts': homeCopy, 'features-copy.ts': featuresCopy, 'site-copy.ts': siteCopy, 'pricing-copy.ts': pricingCopy, 'trades.ts': tradesCopy, 'who-its-for.ts': whoCopy, 'launch.ts': { sections: launchCopy.launchSections(offeredPlans(), { ASSISTANT_OPEN: 'all', CALENDAR_OPEN: 'all' }), trade: launchCopy.tradeLines({ ASSISTANT_OPEN: 'all', CALENDAR_OPEN: 'all' }), heading: launchCopy.LAUNCH_HEADING } }
 
 /**
  * Sentences that match the claim words and are not claims about the product's

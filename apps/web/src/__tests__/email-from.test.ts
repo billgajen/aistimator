@@ -202,7 +202,9 @@ describe('every sender says who the email is for', () => {
     'apps/web/src/lib/failed-quote.ts': ['business'], // T-178: a request could not be priced (the worker's copy, apps/worker/src/failed-quote.ts, is also 'business')
     'apps/web/src/lib/request-updated.ts': ['business'], // T-179: a customer added a service to their quote, or took one off
     'apps/web/src/lib/support-mailer.ts': ['business'], // T-197: our reply on a report, "fixed", "shipped" (the product's own name as sender)
-    'apps/web/src/lib/calendar/notify.ts': ['customer', 'business'], // T-213: a booking's confirmation, change, cancellation and reminder; a customer moved or cancelled one
+    // T-217: and the business is told of a visit a customer booked, moved or cancelled with no quote behind it
+    'apps/web/src/lib/ask-quote.ts': ['customer'], // T-217: "Ask about my quote": the links to a customer's own quotes
+    'apps/web/src/lib/calendar/notify.ts': ['customer', 'business', 'business'], // T-213: a booking's confirmation, change, cancellation and reminder; a customer moved or cancelled one
     // T-214: the assistant, all to the business: something urgent on a call, most of the minutes used, a call's notes;
     // T-216: and something new to confirm after its website was read again
     'apps/web/src/lib/assistant/notify.ts': ['business', 'business', 'business', 'business'],

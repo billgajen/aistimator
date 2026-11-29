@@ -89,7 +89,7 @@ export function customerQuoteEmail(data: CustomerEmailData): string {
     : ''
 
   const content = `
-    ${businessLogoBlock(data.brand?.logoUrl, data.businessName)}
+    ${businessLogoBlock(data.brand, data.businessName)}
     <h1 style="margin: 0 0 8px; font-size: 24px; font-weight: 700; color: ${textColourOnCardForEmail(primaryColor)};">
       ${escapeHtml(data.businessName)}
     </h1>

@@ -107,6 +107,25 @@ export const RATE_LIMITS = {
     { seconds: HOUR, perIp: 200, perKey: 200 },
     { seconds: DAY, perIp: 600, perKey: 600 },
   ],
+  // T-217: a visitor reading a business's free times for a visit (a read; the key is the business)
+  visit_times: [{ seconds: MINUTE, perIp: 30, perKey: 300 }],
+  // T-217: booking a visit without an estimate (each emails the customer and the business; the key is the business)
+  visit_book: [
+    { seconds: MINUTE, perIp: 3, perKey: 20 },
+    { seconds: HOUR, perIp: 10, perKey: 120 },
+  ],
+  // T-217: what a customer does from their booking's own link: read it, move it, cancel it (the key is the booking)
+  visit_actions: [
+    { seconds: MINUTE, perIp: 20, perKey: 12 },
+    { seconds: HOUR, perIp: 120, perKey: 40 },
+  ],
+  // T-217: "Ask about my quote". Each may send one email. By address and by business here; one email address is
+  // also asked for at most a few times an hour (`ask_quote_address`, the key is the address, hashed).
+  ask_quote: [
+    { seconds: MINUTE, perIp: 3, perKey: 20 },
+    { seconds: HOUR, perIp: 10, perKey: 200 },
+  ],
+  ask_quote_address: [{ seconds: HOUR, perIp: 1000, perKey: 3 }],
   // The sign-up relay to Meta: a person signs up once
   marketing: [{ seconds: MINUTE, perIp: 5, perKey: 1000 }],
   // Sign-up: the key is the email address (so one address cannot be sent email after email)

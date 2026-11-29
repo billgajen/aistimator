@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { CALL_COLUMNS_FOR_BUSINESS, OUTCOME_WORDS, type CallRow } from '@/lib/assistant/calls'
 import { whenLine } from '@/lib/assistant/notify'
+import { emailProblem } from '@/lib/postmark'
 import { isCallStatus } from '@/lib/assistant/call-status'
 import { assistantFor, assistantNotFound, portalCall, setupWords } from '@/lib/assistant/portal'
 import { businessTimeZone } from '@/lib/won'
@@ -21,7 +22,7 @@ export async function GET(_request: Request, { params }: { params: { id: string 
   const { data } = await mine.db.from('assistant_calls').select(CALL_COLUMNS_FOR_BUSINESS).eq('id', params.id).eq('tenant_id', mine.tenantId).maybeSingle()
   const row = data as unknown as CallRow | null
   if (!row) return assistantNotFound()
-  const { data: kept } = await mine.db.from('assistant_calls').select('cost_json').eq('id', params.id).eq('tenant_id', mine.tenantId).maybeSingle()
+  const { data: kept } = await mine.db.from('assistant_calls').select('cost_json, notes_email_json').eq('id', params.id).eq('tenant_id', mine.tenantId).maybeSingle()
   const setup = setupWords((kept as { cost_json?: { setup?: Record<string, unknown> } | null } | null)?.cost_json?.setup)
   const { data: tenant } = await mine.db.from('tenants').select('region, time_zone').eq('id', mine.tenantId).maybeSingle()
   const region = getRegion((tenant as { region?: string } | null)?.region)
@@ -35,6 +36,8 @@ export async function GET(_request: Request, { params }: { params: { id: string 
     transcript: row.transcript_json ?? [],
     placedOn: row.placed_on,
     setup,
+    // T-217: when the email with these notes did not go, the call says so, and what puts it right
+    notesEmail: emailProblem((kept as { notes_email_json?: unknown } | null)?.notes_email_json, 'Her notes of this call'),
   })
 }
 

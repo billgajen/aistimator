@@ -10,7 +10,9 @@ import { AppPhone, AppQuoteScreen, ChatScreen, RoomScanCard } from '@/components
 import { appQuoteLines, marketingExample, twoServiceExample } from '@/lib/marketing/examples'
 import { MAIN_CTA, QUIET_BUTTON, QUIET_LINK } from '@/lib/marketing/cta'
 import { HERO_DEMO, NOTICES } from '@/lib/marketing/home-copy'
-import { UPCOMING, roomScanPlanLine, type NotLiveYet } from '@/lib/marketing/plan-claims'
+import { UPCOMING, roomScanPlanLine, sitePlans, type NotLiveYet } from '@/lib/marketing/plan-claims'
+import { launchSections, launched } from '@/lib/marketing/launch'
+import { PickTimePicture, StartScreenPicture } from '@/components/marketing/screens/LaunchScreens'
 import { FEATURES_META, FEATURES_HERO, FEATURE_SECTIONS, FEATURES_PRICE_EXAMPLE, FEATURES_UPCOMING_HEADING, FEATURES_CLOSING, type FeatureId } from '@/lib/marketing/features-copy'
 
 export const metadata: Metadata = {
@@ -168,6 +170,17 @@ export default function FeaturesPage() {
           {pictures[section.id]}
         </Section>
       ))}
+
+      {/* T-217: the AI Assistant and the calendar: here only once each is open to every business (lib/marketing/launch.ts).
+          Until then this draws nothing at all: no section, no mark, no "coming soon". */}
+      {launchSections(sitePlans()).map((section, i) => {
+        const index = FEATURE_SECTIONS.length + i
+        return (
+          <Section key={section.id} id={section.id} index={index} ground={LIVE_GROUNDS[index % LIVE_GROUNDS.length]!} title={section.title} lines={section.lines} screen={section.screen}>
+            {section.id === 'assistant' ? <StartScreenPicture businessName={DEMO_BUSINESS_NAME} choices={['estimate', 'talk', ...(launched('calendar') ? (['visit'] as const) : [])]} /> : <PickTimePicture />}
+          </Section>
+        )
+      })}
 
       {/* What is on the way: marked from the flags in plan-claims; never shown as live */}
       <div data-testid="features-upcoming">

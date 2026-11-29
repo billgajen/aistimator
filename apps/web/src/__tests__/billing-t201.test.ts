@@ -547,10 +547,10 @@ describe('T-201 (34): customer emails carry the logo, and "Powered by" follows t
     expect(businessLogoUrl(undefined, 'ast_0123456789abcdef')).toBeNull()
   })
 
-  it('the logo block: a fixed height, the business\'s name when pictures are blocked, nothing when there is no logo', () => {
+  it('the logo block: 56 px tall (T-217), the business\'s name when pictures are blocked, nothing when there is no logo', () => {
     const block = businessLogoBlock(LOGO, 'Harlow & Sons <Painting>')
     expect(block).toContain(`src="${LOGO}"`)
-    expect(block).toContain('height="48"')
+    expect(block).toContain('height="56"')
     expect(block).toContain('alt="Harlow &amp; Sons &lt;Painting&gt;"')
     expect(block).toContain('data-role="business-logo"')
     expect(businessLogoBlock(null, 'Harlow')).toBe('')

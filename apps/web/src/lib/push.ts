@@ -163,6 +163,24 @@ export async function notifyPhonesOfCall(tenantId: string, body: string, options
   )
 }
 
+/**
+ * T-217: one line to a business's phones about something that has no quote behind it (a visit a
+ * customer booked from the quote link, moved or cancelled). On the "Accepted estimates" switch,
+ * like every booking. Never throws.
+ */
+export async function notifyPhonesOfBooking(tenantId: string, body: string, bookingId: string, supabase: Admin = createAdminClient()): Promise<PushResult> {
+  return sendBusinessLine(
+    {
+      store: pushStore(supabase),
+      fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(PUSH_TIMEOUT_MS) }),
+      baseUrl: pushBaseUrl(),
+      accessToken: process.env.EXPO_ACCESS_TOKEN || undefined,
+      log: (line) => console.log(line),
+    },
+    { tenantId, pref: 'accepted', body, quoteId: null, label: `booking ${bookingId}` }
+  )
+}
+
 /** A user's switches: those of any phone of theirs (they are kept the same on all), on when they have none */
 export async function userPushPrefs(supabase: Admin, userId: string): Promise<{ prefs: PushPrefs; devices: number }> {
   const { data } = await supabase.from('push_devices').select(PUSH_DEVICE_COLUMNS).eq('user_id', userId).order('updated_at', { ascending: false }).limit(20)

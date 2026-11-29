@@ -133,8 +133,11 @@ export function BookingsAgenda() {
                             ) : (
                               <p className="text-sm font-semibold text-text-primary">{b.customerName ?? 'Customer'}</p>
                             )}
-                            {b.serviceName && <p className="text-sm text-text-primary">{b.serviceName}</p>}
+                            {b.serviceName && <p className="text-sm text-text-primary">{b.serviceName}{b.source === 'customer' && <span className="text-text-secondary"> · booked from your quote link</span>}</p>}
                             {b.address && <p className="text-sm text-text-secondary">{b.address}</p>}
+                            {/* T-217: a booking with no quote carries what it is about, and how to reach them, on itself */}
+                            {!b.quoteId && b.note && <p className="text-sm text-text-secondary" data-testid="agenda-about">{b.note}</p>}
+                            {!b.quoteId && b.phone && <p className="figure text-sm text-text-secondary">{b.phone}</p>}
                           </>
                         )}
                       </div>
@@ -173,7 +176,7 @@ export function BookingsAgenda() {
 }
 
 /** Moving or cancelling one booking, opened in place under its line */
-export function BookingAction({ booking, what, onClose, onDone }: { booking: Pick<PortalBooking, 'id' | 'kind' | 'customerName'>; what: 'move' | 'cancel'; onClose: () => void; onDone: (message: string) => void }) {
+export function BookingAction({ booking, what, onClose, onDone }: { booking: Pick<PortalBooking, 'id' | 'kind' | 'customerName'> & Partial<Pick<PortalBooking, 'quoteId'>>; what: 'move' | 'cancel'; onClose: () => void; onDone: (message: string) => void }) {
   const [times, setTimes] = useState<QuoteTimesResponse | null>(null)
   const [picked, setPicked] = useState<CalendarWindow | null>(null)
   const [busy, setBusy] = useState(false)
@@ -234,7 +237,7 @@ export function BookingAction({ booking, what, onClose, onDone }: { booking: Pic
       ) : (
         <>
           <p className="text-sm text-text-primary">
-            {booking.kind === 'block' ? 'Remove this blocked time? Customers can be offered it again.' : `Cancel this booking? ${who} is emailed, the time is free again, and their quote stays accepted.`}
+            {booking.kind === 'block' ? 'Remove this blocked time? Customers can be offered it again.' : booking.quoteId === null ? `Cancel this booking? ${who} is emailed, and the time is free again.` : `Cancel this booking? ${who} is emailed, the time is free again, and their quote stays accepted.`}
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className={quiet} disabled={busy} onClick={onClose}>{booking.kind === 'block' ? 'Keep it blocked' : 'Keep booking'}</button>

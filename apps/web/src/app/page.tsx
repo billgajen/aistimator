@@ -1,7 +1,9 @@
 import Link from 'next/link'
 import type { Metadata } from 'next'
 import { DEMO_BUSINESS_NAME, DEMO_LOGO_PATH, DEMO_PRIMARY_COLOR, DEMO_SLUG, freeOfferLabel, FREE_ALLOWANCE, shortDate } from '@qolumns/shared'
-import { upcomingFaq } from '@/lib/marketing/plan-claims'
+import { sitePlans, upcomingFaq } from '@/lib/marketing/plan-claims'
+import { LAUNCH_HEADING, launchSections, launched } from '@/lib/marketing/launch'
+import { PickTimePicture, StartScreenPicture } from '@/components/marketing/screens/LaunchScreens'
 import { PlanCards } from '@/components/marketing/PlanCards'
 import { Faq } from '@/components/marketing/Faq'
 import { AppSection } from '@/components/marketing/home/AppSection'
@@ -230,6 +232,33 @@ export default function HomePage() {
           />
         </div>
       </section>
+
+      {/* 6b. T-217: the AI Assistant and the calendar. Drawn only once each is open to every business
+          (lib/marketing/launch.ts): until then there is no section here, and no "coming soon". On paper, between
+          a grey section and a mint one; words on one side, the real start screen (or time picker) on the other. */}
+      {launchSections(sitePlans()).length > 0 && (
+        <section className={`${WRAP} py-16 sm:py-20`} data-testid="launch">
+          <div className="grid items-center gap-10 lg:grid-cols-2 lg:gap-20">
+            <div>
+              <h2 className="font-display text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl">{LAUNCH_HEADING}</h2>
+              <div className="mt-6 space-y-8">
+                {launchSections(sitePlans()).map((section) => (
+                  <div key={section.id} data-testid="launch-feature" data-feature={section.id}>
+                    <h3 className="font-display text-xl font-bold text-text-primary">{section.title}</h3>
+                    <ul className="mt-2 space-y-1.5 text-text-secondary">
+                      {section.lines.map((line) => <li key={line}>{line}</li>)}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div>
+              {launched('assistant') ? <StartScreenPicture businessName={DEMO_BUSINESS_NAME} choices={['estimate', 'talk', ...(launched('calendar') ? (['visit'] as const) : [])]} /> : <PickTimePicture />}
+              <p className="sr-only">{launchSections(sitePlans())[0]!.screen}</p>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* 7. The on-site app (T-187): not live; every word about it comes from plan-claims with its mark */}
       <section className="bg-mint py-16 sm:py-20" data-testid="app">

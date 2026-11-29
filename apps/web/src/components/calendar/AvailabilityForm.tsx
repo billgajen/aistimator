@@ -263,7 +263,29 @@ export function AvailabilityForm() {
                 <span className="block text-xs text-text-muted">One email, with the time and how to reach you.</span>
               </span>
             </label>
+            {/* T-217: a visit booked from the quote link or the website form, with no estimate first */}
+            <label className="flex min-h-[44px] cursor-pointer items-start gap-2.5 py-2 text-sm text-text-primary">
+              <input type="checkbox" checked={value.visitsBookable} onChange={(e) => set({ visitsBookable: e.target.checked })} className="mt-0.5 h-[18px] w-[18px] shrink-0 accent-[var(--color-primary)]" data-testid="visits-bookable" />
+              <span>
+                <span className="font-semibold">Customers can book a visit without an estimate</span>
+                <span className="block text-xs text-text-muted">Your quote link and your website form then offer &quot;Book a visit&quot; beside the estimate. They pick from your free times.</span>
+              </span>
+            </label>
           </div>
+          {value.visitsBookable && (
+            <fieldset className="mt-3">
+              <legend className={label}>Visit length</legend>
+              <div className="flex flex-wrap gap-2" data-testid="visit-length">
+                {CALENDAR.visitLengths.map((minutes) => (
+                  <label key={minutes} className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border border-field bg-white px-4 text-sm text-text-primary has-[:checked]:border-primary has-[:checked]:bg-mint">
+                    <input type="radio" name="av-visit" checked={value.visitMinutes === minutes} onChange={() => set({ visitMinutes: minutes })} className="h-4 w-4 accent-[var(--color-primary)]" />
+                    {minutes} minutes
+                  </label>
+                ))}
+              </div>
+              {errors.visitMinutes ? <p className="mt-1 text-xs text-danger">{errors.visitMinutes}</p> : <p className={help}>How long you keep free for a visit, after you arrive.</p>}
+            </fieldset>
+          )}
           <div className="mt-3 max-w-sm">
             <label htmlFor="av-cutoff" className={label}>A customer may change or cancel up to</label>
             <select id="av-cutoff" value={value.cutoffHours} onChange={(e) => set({ cutoffHours: Number(e.target.value) })} className={`${field} w-full`}>

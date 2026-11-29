@@ -44,11 +44,11 @@ function SwitchedOn({ businessName, onGo }: { businessName: string; onGo: () => 
         </li>
         <li className="p-4 sm:p-5">
           <p className="text-sm font-semibold text-text-primary">On your quote link</p>
-          <p className="text-sm text-text-secondary">A visitor can talk to her instead of filling in the form.</p>
+          <p className="text-sm text-text-secondary">It now opens with a choice: get an instant estimate, or &ldquo;Talk to {ASSISTANT_NAME}&rdquo;.</p>
         </li>
         <li className="p-4 sm:p-5">
           <p className="text-sm font-semibold text-text-primary">On the form on your own website</p>
-          <p className="text-sm text-text-secondary">The same button, wherever you have added your form.</p>
+          <p className="text-sm text-text-secondary">The same choice, wherever you have added your form.</p>
         </li>
       </ul>
       <p className="mt-4 text-sm text-text-secondary">After each call her notes arrive by email, and the call is listed under &ldquo;Calls&rdquo;. She stays on until you switch her off in &ldquo;Settings&rdquo;.</p>
@@ -198,6 +198,7 @@ export function AssistantHome({ businessName }: { businessName: string }) {
             <section className={card} aria-labelledby="knows-title" id="knows" data-testid="what-she-knows">
               <h2 id="knows-title" className={h2}>What she knows</h2>
               <p className="mt-1 text-sm text-text-secondary">Beyond your services and your price list. She uses a fact only once you have confirmed it, and looks the rest up while she is on a call. Your website is read again once a month; anything new waits here for you to confirm.</p>
+              {page.knowledgeEmail && k.counts.waiting > 0 && <p role="note" className="mt-4 rounded-xl border border-danger-line bg-danger-light px-4 py-3 text-sm text-danger" data-testid="knowledge-email-problem">{page.knowledgeEmail.words}</p>}
               <div className="mt-5"><KnowsSources state={state} /></div>
               {k.lookUp.leftOut > 0 && <p className="mt-4 rounded-xl bg-mist px-4 py-3 text-sm text-text-primary" data-testid="lookup-over">You have given her more than she can search in one go: {k.lookUp.leftOut} of your pages or documents are left out of her look-ups. Remove what matters least to bring the rest back in.</p>}
               <div className="mt-6 border-t border-border pt-5">

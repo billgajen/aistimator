@@ -16,12 +16,13 @@ import { APP_DOMAIN, PRODUCT_NAME, getRegion, type TenantBranding } from '@qolum
 import { businessReplyTo, resolveBusinessEmail } from '@/lib/business-email'
 import { customerEmailBrand } from '@/lib/customer-email-brand'
 import { isPostmarkConfigured, sendEmail, type EmailAttachment } from '@/lib/postmark'
-import { notifyPhones } from '@/lib/push'
+import { notifyPhones, notifyPhonesOfBooking } from '@/lib/push'
 import { generateQuoteToken, getTokenExpiry } from '@/lib/tokens'
 import { CALENDAR } from './availability'
-import { bookingEmailSubject, generateBookingChangedEmailHtml, generateBookingEmailHtml, type BookingEmailKind, type BookingEmailTime } from './email-templates'
+import { bookingEmailSubject, generateBookingChangedEmailHtml, generateBookingEmailHtml, generateVisitBookedEmailHtml, type BookingEmailKind, type BookingEmailTime } from './email-templates'
 import { INVITE_CONTENT_TYPE, INVITE_FILE_NAME, inviteFile, type CalendarEvent } from './ics'
 import type { BookingRow } from './store'
+import { bookingUrl, hasOwnLink } from './visits'
 import { aboutLabel, dayLabel, windowDate, windowLabel, zoneLabel } from './words'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the admin client is not typed with the schema
@@ -135,10 +136,10 @@ export function inviteAttachment(booking: BookingRow, facts: BookingFacts, audie
   return { name: INVITE_FILE_NAME, content: inviteFile(bookingEvent(booking, facts, audience, timeZone), PRODUCT_NAME), contentType: INVITE_CONTENT_TYPE }
 }
 
-/** "You can change or cancel this time up to 24 hours before." */
-export function changeNote(cutoffHours: number): string {
+/** "You can change or cancel this time up to 24 hours before." T-217: a booking with no quote is changed from its own link, in this email. */
+export function changeNote(cutoffHours: number, from: 'quote_page' | 'link' = 'quote_page'): string {
   const until = cutoffHours % 24 === 0 && cutoffHours >= 24 ? `${cutoffHours / 24 === 1 ? '24 hours' : `${cutoffHours / 24} days`}` : `${cutoffHours} hours`
-  return `You can change or cancel this time from your quote page up to ${until} before.`
+  return from === 'link' ? `You can change or cancel this time with the button below, up to ${until} before.` : `You can change or cancel this time from your quote page up to ${until} before.`
 }
 
 /**
@@ -188,8 +189,10 @@ export async function tellCustomer(db: Db, input: TellInput): Promise<boolean> {
       previous: input.previous ? emailTime(input.previous, input.timeZone, facts.locale) : null,
       address: facts.address,
       by: input.by,
-      changeNote: stillChangeable ? changeNote(input.cutoffHours) : null,
+      // T-217: a booking with no quote has its own page, opened by its own link
+      changeNote: stillChangeable ? changeNote(input.cutoffHours, hasOwnLink(booking) ? 'link' : 'quote_page') : null,
       quoteViewUrl: booking.quote_id ? await quoteLink(db, booking.quote_id, input.token) : null,
+      bookingUrl: hasOwnLink(booking) ? bookingUrl(booking.id) : null,
       primaryColor: facts.branding?.primaryColor,
       brand: await customerEmailBrand(db, facts.tenantId, facts.branding),
       invite: input.kind !== 'reminder',
@@ -210,10 +213,57 @@ export async function tellCustomer(db: Db, input: TellInput): Promise<boolean> {
   }
 }
 
-/** The business's email and push when a CUSTOMER moved or cancelled a booking. Never throws. */
-export async function tellBusiness(db: Db, input: { kind: 'moved' | 'cancelled'; booking: BookingRow; timeZone: string; previous?: Slot | null; facts?: BookingFacts | null }): Promise<void> {
+/**
+ * T-217: the business's email and push about a VISIT WITH NO QUOTE that a customer booked, moved or
+ * cancelled from the quote link. "Like an accepted booking": an email with the invite, and the
+ * phones on the "Accepted estimates" switch. Never throws.
+ */
+async function tellBusinessOfVisit(db: Db, input: { kind: 'booked' | 'moved' | 'cancelled'; booking: BookingRow; timeZone: string; previous?: Slot | null }): Promise<void> {
   const { booking } = input
-  if (!booking.quote_id) return
+  let facts: BookingFacts | null = null
+  try {
+    facts = await bookingFactsWithoutQuote(db, booking)
+    if (!facts || facts.isDemo) return
+    const to = isPostmarkConfigured() ? await resolveBusinessEmail(db, facts.tenantId) : null
+    if (to) {
+      const dashboardUrl = `${process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'}/app/calendar`
+      const time = emailTime(booking, input.timeZone, facts.locale, booking.time_needed)
+      await sendEmail({
+        from: { kind: 'business' },
+        to,
+        subject: input.kind === 'booked' ? `Visit booked: ${facts.customerName}, ${time.day}` : input.kind === 'moved' ? `Visit moved: ${facts.customerName}, now ${time.day}` : `Visit cancelled: ${facts.customerName}, ${time.day}`,
+        htmlBody:
+          input.kind === 'booked'
+            ? generateVisitBookedEmailHtml({ customerName: facts.customerName, about: booking.note, time, address: facts.address, phone: facts.phone, email: facts.customerEmail, dashboardUrl })
+            : generateBookingChangedEmailHtml({ kind: input.kind, customerName: facts.customerName, serviceName: facts.serviceName, time, previous: input.previous ? emailTime(input.previous, input.timeZone, facts.locale) : null, address: facts.address, phone: facts.phone, dashboardUrl, hasQuote: false }),
+        tag: `visit-${input.kind}-business`,
+        attachments: [inviteAttachment(booking, facts, 'business', input.timeZone)],
+      })
+    }
+  } catch (error) {
+    console.error('[Calendar] business email failed:', error instanceof Error ? error.name : 'unknown error')
+  }
+  try {
+    if (!facts || facts.isDemo) return
+    const time = emailTime(booking, input.timeZone, facts.locale)
+    const name = facts.customerName === 'there' ? 'A customer' : facts.customerName
+    const sentence = input.kind === 'booked' ? `${name} booked a visit: ${time.day}, ${time.window}` : input.kind === 'moved' ? `${name} moved their visit to ${time.day}, ${time.window}` : `${name} cancelled their visit for ${time.day}`
+    await notifyPhonesOfBooking(booking.tenant_id, sentence, booking.id, db as never)
+  } catch {
+    // a notification is a courtesy
+  }
+}
+
+/** The business's email and push when a CUSTOMER moved or cancelled a booking (T-217: or booked a visit with no quote). Never throws. */
+export async function tellBusiness(db: Db, input: { kind: 'booked' | 'moved' | 'cancelled'; booking: BookingRow; timeZone: string; previous?: Slot | null; facts?: BookingFacts | null }): Promise<void> {
+  const { booking } = input
+  if (!booking.quote_id) {
+    // only a booking the customer holds a link to: never blocked time
+    if (hasOwnLink(booking)) await tellBusinessOfVisit(db, input)
+    return
+  }
+  // a booking with a quote is "booked" by accepting: the accept route's own email and push say so
+  if (input.kind === 'booked') return
   let facts: BookingFacts | null = null
   try {
     facts = input.facts ?? (await bookingFacts(db, booking.tenant_id, booking.quote_id))

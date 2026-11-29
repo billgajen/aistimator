@@ -3,6 +3,7 @@ import { checkPublicRateLimit, getClientIp, rateLimitedResponse } from '@/lib/ra
 import { getRegion, DEMO_LOGO_PATH } from '@qolumns/shared'
 import { generateDownloadUrl, isR2Configured } from '@/lib/r2'
 import { hasCustomBranding } from '@/lib/plan-features'
+import { startFor } from '@/lib/start-screen-server'
 import { NextResponse } from 'next/server'
 import type { TenantBranding } from '@qolumns/shared'
 
@@ -194,6 +195,10 @@ export async function GET(request: Request) {
 
     const whiteLabel = await hasCustomBranding(supabase, tenantId)
 
+    // T-217: the start screen, only for a business with more than one thing to offer. For every other
+    // business the key is ABSENT and this answer is, key for key, what it always was.
+    const start = await startFor(supabase, tenantId, tenant as { is_demo?: boolean | null })
+
     // T-133: customer-facing regional copy (ZIP code vs Postcode) and locale
     const region = getRegion(tenant.region)
     return NextResponse.json({
@@ -226,6 +231,7 @@ export async function GET(request: Request) {
         maxPhotos: 8,
         maxDocs: 3,
       },
+      ...(start && { start }),
     })
   } catch (error) {
     console.error('Widget config error:', error)

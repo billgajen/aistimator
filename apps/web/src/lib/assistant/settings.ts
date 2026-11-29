@@ -53,6 +53,8 @@ export interface AssistantSettingsRow {
   setup_done_at?: string | null
   notes_text?: string | null
   knowledge_told_at?: string | null
+  /** T-217 (migration 56): what became of the last "something to confirm" email */
+  knowledge_email_json?: unknown
 }
 
 export interface AssistantState {

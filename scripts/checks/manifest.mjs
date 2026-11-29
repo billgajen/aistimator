@@ -140,8 +140,34 @@ export const SERVERS = {
       EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8802/push',
       UPSTASH_REDIS_REST_URL: 'http://127.0.0.1:8802/upstash',
       UPSTASH_REDIS_REST_TOKEN: 'local-upstash-t216',
+      // T-217: the monthly re-read is now a job of the worker's, which asks the web app with the secret the two share
+      CLOUDFLARE_WORKER_TOKEN: 'local-worker-t216',
     },
-    worker: { EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8802/push' },
+    worker: { EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8802/push', CLOUDFLARE_WORKER_TOKEN: 'local-worker-t216' },
+    devOnly: true,
+  },
+  // T-217: the start screen, a visit booked without an estimate, "Ask about my quote" and the small fixes. The
+  // assistant and the calendar are open for ONE business (so the website's launch sections, which need "all",
+  // must stay hidden); the script's stand-in (port 8803) is Postmark (which can refuse an address), Expo, the
+  // helper models, a made-up website and Upstash. No model is asked for anything.
+  t217: {
+    web: {
+      ...STANDARD_WEB,
+      ASSISTANT_OPEN: 'tnt_t217startopen0000000a',
+      CALENDAR_OPEN: 'tnt_t217startopen0000000a',
+      ASSISTANT_AI_BASE_URL: 'http://127.0.0.1:8803/ai',
+      KNOWLEDGE_SITE_BASE_URL: 'http://127.0.0.1:8803/site',
+      AI_VOICE_ENGINE: 'gemini',
+      POSTMARK_API_TOKEN: 'local-postmark-t217',
+      POSTMARK_FROM_EMAIL: 'quotes@example.test',
+      POSTMARK_API_BASE_URL: 'http://127.0.0.1:8803/postmark',
+      EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8803/push',
+      UPSTASH_REDIS_REST_URL: 'http://127.0.0.1:8803/upstash',
+      UPSTASH_REDIS_REST_TOKEN: 'local-upstash-t217',
+      // the secret the web app and the worker share, the same on both: the worker's re-read job asks the web app with it
+      CLOUDFLARE_WORKER_TOKEN: 'local-worker-t217',
+    },
+    worker: { EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8803/push', CLOUDFLARE_WORKER_TOKEN: 'local-worker-t217' },
     devOnly: true,
   },
 }
@@ -251,6 +277,11 @@ export const SCRIPTS = [
   // the PDF is never used, a document that gives her orders is ignored, another business never sees or looks up
   // these documents, a removed document takes its facts, and the page in a browser at 390 and 1280 px.
   { id: 't216', server: 't216', model: 'none', browser: true, minutes: 20 },
+  // T-217: the start screen (four choices for a business with everything; a business with only the form gets
+  // the page it always got, character for character), a visit booked from the quote link with its invite and
+  // its own change/cancel link, "Ask about my quote" (one answer, links only by email), a refused email
+  // recorded, shown and retried, the monthly re-read through the worker, and the website silent before launch.
+  { id: 't217', server: 't217', model: 'none', browser: true, minutes: 25 },
 ]
 
 /** Lint, typecheck and unit tests: every level runs these first */

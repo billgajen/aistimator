@@ -9,11 +9,12 @@
  * set. A row about what the product reads or works out is written through
  * `says`, like every claim on the site.
  */
-import { FREE_ALLOWANCE, freeStartPlan } from '@qolumns/shared'
+import { ASSISTANT, ASSISTANT_NAME, FREE_ALLOWANCE, freeStartPlan } from '@qolumns/shared'
 import type { PlanDefinition } from '@qolumns/shared'
 import { says } from './ai-claims'
 import { BILLED_IN_ADVANCE, COMING_SOON, PLAN_APP, PLAN_CHANNEL_LINES, PLAN_FEATURE_LINES, PLAN_HOSTED_PAGES, sitePlans, type PlanLine } from './plan-claims'
 import { PRICING_AI_FAQ } from './site-copy'
+import { LAUNCH_COPY, launched } from './launch'
 
 const FREE_QUOTES = FREE_ALLOWANCE.US!.quotes
 /** T-199: the plan the free start works like ("Pro"), from the plan definitions */
@@ -77,7 +78,7 @@ const has = (plan: PlanDefinition, line: PlanLine): boolean => {
  * shown plan includes is left out. (Since T-193 the room scan is on Pro, so
  * it is a "Coming soon" row.)
  */
-export function compareGroups(plans: PlanDefinition[] = sitePlans()): CompareGroup[] {
+export function compareGroups(plans: PlanDefinition[] = sitePlans(), env: Record<string, string | undefined> = process.env): CompareGroup[] {
   const every = plans.map(() => true as CompareCell)
   const row = (line: PlanLine): CompareRow => ({ label: line.label, cells: plans.map((plan) => (has(plan, line) ? (line.live ? true : COMING_SOON) : false)) })
   const channelLines = Object.values(PLAN_CHANNEL_LINES).filter((line) => line.shown !== false)
@@ -105,6 +106,10 @@ export function compareGroups(plans: PlanDefinition[] = sitePlans()): CompareGro
         { label: 'The same form on your website', cells: plans.map((plan) => plan.channels.includes('widget')) },
         row(PLAN_HOSTED_PAGES),
         ...[...channelLines.filter((line) => line !== PLAN_CHANNEL_LINES.mobile_app), PLAN_APP, PLAN_CHANNEL_LINES.mobile_app].filter((line) => line.live && line !== PLAN_CHANNEL_LINES.widget && offered(line)).map(row),
+        // T-217: the assistant's minutes and the calendar: rows only once each is open to every business
+        // (lib/marketing/launch.ts). Before that they are not in the table at all, not even as "Coming soon".
+        ...(launched('assistant', env) ? [{ label: says(['assistant-call'], `Minutes a month of ${ASSISTANT_NAME}, your AI assistant, answering your customers' calls on the web`), cells: plans.map((plan) => String(plan.assistantMinutes ?? ASSISTANT.otherPlanMinutes) as CompareCell) }] : []),
+        ...(launched('calendar', env) ? [{ label: LAUNCH_COPY.calendar.planLine, cells: every }] : []),
       ],
     },
     { id: 'ai', title: COMPARE.groups.ai, rows: AI_ROWS.map((label) => ({ label, cells: every })) },

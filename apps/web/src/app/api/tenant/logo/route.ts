@@ -1,7 +1,7 @@
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
 import { uploadToR2, generateDownloadUrl, isR2Configured } from '@/lib/r2'
-import type { TenantBranding } from '@qolumns/shared'
+import { imageSize, type TenantBranding } from '@qolumns/shared'
 
 const MAX_LOGO_BYTES = 2 * 1024 * 1024 // 2MB, as promised in the dashboard UI
 const ALLOWED_TYPES: Record<string, string> = {
@@ -107,7 +107,8 @@ export async function POST(request: Request) {
     const branding = (tenant?.branding_json || {}) as Partial<TenantBranding>
     const { error: updateError } = await admin
       .from('tenants')
-      .update({ branding_json: { ...branding, logoAssetId: asset.id } })
+      // T-217: the logo's own size is kept with it, so an email never draws it larger than it is
+      .update({ branding_json: { ...branding, logoAssetId: asset.id, logoSize: imageSize(new Uint8Array(buffer)) } })
       .eq('id', auth.tenantId)
 
     if (updateError) {
@@ -152,7 +153,7 @@ export async function DELETE() {
     const branding = (tenant?.branding_json || {}) as Partial<TenantBranding>
     const { error } = await admin
       .from('tenants')
-      .update({ branding_json: { ...branding, logoAssetId: null } })
+      .update({ branding_json: { ...branding, logoAssetId: null, logoSize: null } })
       .eq('id', auth.tenantId)
 
     if (error) {

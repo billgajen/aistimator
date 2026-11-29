@@ -8,6 +8,8 @@ import { useSearchParams } from 'next/navigation'
 import { assessImageQuality } from '@/lib/image-quality'
 import { brandStyleVars } from '@/lib/color'
 import { useTurnstile } from '@/components/embed/useTurnstile'
+import { StartArea, type StartView } from '@/components/embed/StartScreen'
+import { opensOnStart, type StartChoice, type StartScreen as StartData } from '@/lib/start-screen'
 import { checkContact, contactRequirementOf, descriptionRequired, usableContact } from '@/lib/contact-rules'
 import { useUnfinishedLead } from '@/components/embed/useUnfinishedLead'
 import { TRY_IT_COPY, limitLine } from '@/lib/try-it-copy'
@@ -123,6 +125,8 @@ export interface WidgetData {
     maxPhotos: number
     maxDocs: number
   }
+  /** T-217: the start screen. Present only for a business with more than one thing to offer. */
+  start?: StartData
 }
 
 interface QuoteResponse {
@@ -513,6 +517,9 @@ export function EstimateWidget({ tenantKey, hosted = false, ownTest = false, dem
   const [widgetData, setWidgetData] = useState<WidgetData | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [quoteResult, setQuoteResult] = useState<QuoteResponse | null>(null)
+  // T-217: what the card shows: the form (as ever), or the start screen and what it leads to. It is 'form'
+  // from first to last for a business with no start screen.
+  const [view, setView] = useState<StartView>('form')
 
   // Form state
   const [selectedService, setSelectedService] = useState<string>(serviceId || '')
@@ -581,6 +588,8 @@ export function EstimateWidget({ tenantKey, hosted = false, ownTest = false, dem
   }, [sendHeight])
 
   // Load widget config
+  const isDemo = Boolean(demo)
+  const openedOnce = useRef(false)
   const loadWidgetConfig = useCallback(async () => {
     setStep('loading')
     try {
@@ -594,6 +603,10 @@ export function EstimateWidget({ tenantKey, hosted = false, ownTest = false, dem
       }
 
       setWidgetData(data)
+      // T-217: a business with more than one thing to offer opens on its choices. Once: if the settings are
+      // read a second time (they can be), a visitor who has already picked is not sent back to the choices.
+      if (!openedOnce.current && opensOnStart(data.start, { serviceId, mode: displayMode, demo: isDemo, ownTest })) setView('start')
+      openedOnce.current = true
 
       // Skip service selection if only one service or service pre-selected
       if (serviceId) {
@@ -609,11 +622,55 @@ export function EstimateWidget({ tenantKey, hosted = false, ownTest = false, dem
       setError('Failed to connect to server')
       setStep('error')
     }
-  }, [tenantKey, serviceId])
+  }, [tenantKey, serviceId, displayMode, isDemo, ownTest])
 
   useEffect(() => {
     loadWidgetConfig()
   }, [loadWidgetConfig])
+
+  // ---- T-217: the start screen ----
+  // Whether this page has one at all (never for a business with only the form, the demo, a business trying its own
+  // form, or an address that names a service or the conversation).
+  const start = widgetData?.start && opensOnStart(widgetData.start, { serviceId, mode: displayMode, demo: isDemo, ownTest }) ? widgetData.start : null
+  // Leaving the choices is one step in the browser's history, so the browser's own Back (and a phone's back
+  // gesture) returns to them instead of leaving the page. What was typed in the form stays: the form is only
+  // put out of sight, never made again.
+  const chose = useRef(false)
+  const choose = useCallback(
+    (choice: StartChoice) => {
+      const next: StartView = choice === 'estimate' ? 'form' : choice
+      setView(next)
+      try {
+        window.history.pushState({ startView: next }, '')
+        chose.current = true
+      } catch {
+        // a page that cannot keep history still works: its own Back button does
+      }
+      // which choice was picked: the form's existing count, nothing about the visitor
+      void fetch('/api/public/widget/analytics', { method: 'POST', headers: { 'Content-Type': 'application/json' }, keepalive: true, body: JSON.stringify({ tenantKey, event: 'start_choice', mode: 'form', metadata: { choice, place: hosted ? 'quote_link' : 'widget' } }) }).catch(() => undefined)
+    },
+    [tenantKey, hosted]
+  )
+  const backToStart = useCallback(() => {
+    if (chose.current) {
+      chose.current = false
+      window.history.back()
+    } else setView('start')
+  }, [])
+  useEffect(() => {
+    if (!start) return
+    const onPop = (event: PopStateEvent) => {
+      const to = (event.state as { startView?: StartView } | null)?.startView
+      chose.current = Boolean(to)
+      setView(to ?? 'start')
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  }, [start])
+  // the frame is sized again when what the card shows changes
+  useEffect(() => {
+    sendHeight()
+  }, [view, sendHeight])
 
   async function handleSubmit() {
     setCanResend(false)
@@ -788,6 +845,28 @@ export function EstimateWidget({ tenantKey, hosted = false, ownTest = false, dem
         </p>
       )}
       <div className="bg-white pb-2 sm:mx-auto sm:max-w-xl sm:overflow-hidden sm:rounded-3xl sm:border sm:border-border sm:shadow-warm-lg" data-testid="form-card">
+      {/* T-217: a business with more than one thing to offer opens on its choices. For every other business
+          `start` is null and what follows is the form, exactly as it was. */}
+      {start && view !== 'form' && widgetData && step !== 'loading' && step !== 'error' ? (
+        <StartArea
+          view={view}
+          start={start}
+          business={{ tenantKey, name: widgetData.tenantName, logoUrl: widgetData.branding?.logoUrl, tagline: widgetData.branding?.tagline, contactRequirement: widgetData.contactRequirement, phoneExample: widgetData.region?.phoneExample, services: widgetData.services.map((s) => ({ id: s.id, name: s.name })) }}
+          hosted={hosted}
+          turnstileSiteKey={TURNSTILE_SITE_KEY}
+          honeypot={honeypot}
+          getToken={getTurnstileToken}
+          onChoose={choose}
+          onBack={backToStart}
+        />
+      ) : (
+      <>
+      {start && step !== 'loading' && step !== 'error' && step !== 'success' && step !== 'submitting' && (
+        <button type="button" onClick={backToStart} className="ml-3 mt-3 inline-flex min-h-[44px] items-center gap-1 px-1 text-sm font-semibold text-text-secondary underline underline-offset-2 sm:ml-5" data-testid="form-back-to-start">
+          <svg viewBox="0 0 12 12" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden="true"><path d="M7.5 3 4.5 6l3 3" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          All options
+        </button>
+      )}
       {/* Widget letterhead — shown in both form and conversational modes. T-171: on the quote link page it is
           the page's h1 (the page had none); inside a business's own page it stays an h2. */}
       {widgetData && step !== 'loading' && step !== 'error' && step !== 'success' && (
@@ -922,6 +1001,9 @@ export function EstimateWidget({ tenantKey, hosted = false, ownTest = false, dem
       {displayMode !== 'conversational' && step === 'submitting' && <SubmittingState />}
       {step === 'success' && quoteResult && (
         <SuccessState quoteUrl={quoteResult.quoteViewUrl} quoteId={quoteResult.quoteId} locale={widgetData?.region?.locale} businessName={widgetData?.tenantName || 'The business'} hasEmail={!demo && (displayMode === 'conversational' || Boolean(customerEmail.trim()))} hosted={hosted} shownBelow={Boolean(demo)} />
+      )}
+
+      </>
       )}
 
       {/* Honeypot — off-screen, never shown to humans */}

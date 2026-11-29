@@ -24,6 +24,8 @@ interface CallDetail extends PortalCall {
   transcript: Array<{ who: 'caller' | 'her'; text: string }>
   /** T-215: how she was set when this call started, in words */
   setup?: string[]
+  /** T-217: the email with these notes did not go */
+  notesEmail?: { state: 'refused' | 'failed'; words: string } | null
 }
 
 /** New needs the business (the strong yellow, with its mark); the others are settled, each in its own quiet tone */
@@ -183,6 +185,8 @@ function CallNotes({ detail, busy, onStatus }: { detail: CallDetail; busy: boole
       <p className="text-xs text-text-muted">{detail.when}{detail.contact?.phone ? ` · ${detail.contact.phone}` : ''}{detail.contact?.email ? ` · ${detail.contact.email}` : ''}</p>
       {/* T-215: how she was set when this call started: why she did or did not give a price is answered here */}
       {detail.setup && detail.setup.length > 0 && <p className="mt-1 text-xs text-text-muted" data-testid="call-setup">Her settings on this call: {detail.setup.join(' · ')}</p>}
+      {/* T-217: an email the email service refused is never shown as sent: the call says what happened */}
+      {detail.notesEmail && <p role="note" className="mt-3 rounded-xl border border-danger-line bg-danger-light px-4 py-3 text-sm text-danger" data-testid="notes-email-problem">{detail.notesEmail.words}</p>}
       {!detail.live && <div className="mt-3"><StatusChoices call={detail} busy={busy} onChange={onStatus} /></div>}
       {notes ? (
         <>

@@ -30,8 +30,25 @@ import type { CustomerQuoteState } from './quote-turn'
 /** Where the web app serves a business's logo for its emails */
 export const BUSINESS_LOGO_PATH = '/api/public/logo'
 
-/** The shown height in px. The width follows the picture's own shape. */
-export const BUSINESS_LOGO_EMAIL_HEIGHT = 48
+/**
+ * T-217: the logo is shown this tall at most, and this wide at most. Its shape is always kept,
+ * and it is never drawn larger than the picture itself (a small logo stays small and sharp).
+ */
+export const BUSINESS_LOGO_EMAIL_HEIGHT = 56
+export const BUSINESS_LOGO_EMAIL_MAX_WIDTH = 240
+
+/**
+ * The size a logo is drawn at in an email. Pure.
+ *   - its own size known: scaled DOWN to fit 56 px tall and 240 px wide, shape kept, never up;
+ *   - not known (a logo set before sizes were kept): 56 px tall, the width left to the picture.
+ */
+export function logoEmailSize(natural: { width?: unknown; height?: unknown } | null | undefined): { height: number; width: number | null } {
+  const width = typeof natural?.width === 'number' && natural.width > 0 ? natural.width : null
+  const height = typeof natural?.height === 'number' && natural.height > 0 ? natural.height : null
+  if (width === null || height === null) return { height: BUSINESS_LOGO_EMAIL_HEIGHT, width: null }
+  const scale = Math.min(1, BUSINESS_LOGO_EMAIL_HEIGHT / height, BUSINESS_LOGO_EMAIL_MAX_WIDTH / width)
+  return { height: Math.max(1, Math.round(height * scale)), width: Math.max(1, Math.round(width * scale)) }
+}
 
 const escapeHtml = (text: string): string =>
   text.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch] ?? ch)
@@ -47,11 +64,29 @@ export function businessLogoUrl(appUrl: string | null | undefined, logoAssetId: 
  * The logo, for the top of the card. Empty when there is none, so the card
  * starts with the business's name as it always has. With pictures blocked the
  * alt text is the business's name.
+ *
+ * T-217: 56 px tall (it was 48), never larger than the picture itself, and on
+ * its own white plate. Our emails are light (email-shell.ts), but some programs
+ * darken an email anyway: they change background COLOURS and leave pictures
+ * alone, so a dark logo with a clear background would vanish into a darkened
+ * card. The plate is white twice over, as a colour and as a picture (a
+ * gradient of one colour), and the second is left alone. On a light card the
+ * plate cannot be seen. Give it the brand (`CustomerEmailBrand`) so it knows
+ * the logo's own size; an address alone still works, at 56 px tall.
  */
-export function businessLogoBlock(logoUrl: string | null | undefined, businessName: string): string {
+export function businessLogoBlock(logo: string | Pick<CustomerEmailBrand, 'logoUrl' | 'logoSize'> | null | undefined, businessName: string): string {
+  const logoUrl = typeof logo === 'string' ? logo : logo?.logoUrl
   if (!logoUrl) return ''
-  const height = BUSINESS_LOGO_EMAIL_HEIGHT
-  return `<div data-role="business-logo" style="margin: 0 0 20px;"><img src="${escapeHtml(logoUrl)}" height="${height}" alt="${escapeHtml(businessName)}" style="display: block; height: ${height}px; width: auto; max-width: 100%; border: 0; outline: none; text-decoration: none; color: ${EMAIL_COLOR.ink}; font-size: 16px; font-weight: 700;"></div>`
+  const size = logoEmailSize(typeof logo === 'string' ? null : logo?.logoSize)
+  const width = size.width === null ? 'auto' : `${size.width}px`
+  return `<table role="presentation" data-role="business-logo" cellpadding="0" cellspacing="0" style="margin: 0 0 12px -8px; border-collapse: separate;"><tr><td style="padding: 8px; background-color: #FFFFFF; background-image: linear-gradient(#FFFFFF, #FFFFFF); border-radius: 8px;"><img src="${escapeHtml(logoUrl)}" height="${size.height}"${size.width === null ? '' : ` width="${size.width}"`} alt="${escapeHtml(businessName)}" style="display: block; height: ${size.height}px; width: ${width}; max-width: 100%; border: 0; outline: none; text-decoration: none; color: ${EMAIL_COLOR.ink}; font-size: 16px; font-weight: 700;"></td></tr></table>`
+}
+
+/** The logo's own size as it is kept with the business's branding, or null when none is kept (or it does not read) */
+export function logoSizeOf(branding: unknown): { width: number; height: number } | null {
+  const size = (branding as { logoSize?: { width?: unknown; height?: unknown } | null } | null | undefined)?.logoSize
+  const ok = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0 && n <= 30_000
+  return size && ok(size.width) && ok(size.height) ? { width: size.width, height: size.height } : null
 }
 
 /** The line under the card. `show` is the access rule's answer (true unless the plan removes the badge). */
@@ -70,6 +105,8 @@ export function poweredByRow(show: boolean | null | undefined): string {
 export interface CustomerEmailBrand {
   /** the logo's address (`businessLogoUrl`), or null */
   logoUrl?: string | null
+  /** T-217: the logo's own size in pixels, when it is known (kept with the logo when it is uploaded) */
+  logoSize?: { width: number; height: number } | null
   /** false when the business's plan removes the badge; anything else shows it */
   showPoweredBy?: boolean
 }

@@ -32,6 +32,7 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { spawn } from 'node:child_process'
 import { ROOT, loadEnv, makeSupabase, sessionCookieHeader, http, expectOk, pollQuote, uploadAssets, shortId, saveJson, runStamp } from './lib.mjs'
+import { toTheForm } from './to-the-form.mts'
 import { runCheckerCases, isSettingsFlag } from './t172-checker-cases.mts'
 import { garageDoorsPackUS } from '../../apps/web/src/lib/vertical-packs/garage-doors-us'
 import { servicePayload } from '../../apps/web/src/lib/onboarding-service'
@@ -302,6 +303,7 @@ if (!process.env.PLAYWRIGHT_DIR) {
     const ctx = await contextFor(390)
     const p = await ctx.newPage()
     await p.goto(`${cfg.appUrl}/quote/${a.slug}`, { waitUntil: 'networkidle' })
+    await toTheForm(p) // T-217: past the start screen, when the business has one
     await p.getByLabel('Your name').waitFor({ timeout: 30_000 })
     await p.getByLabel('Your name').fill('Wanda Pemberton')
     await p.getByLabel('Email').fill('wanda.pemberton@example.com')
@@ -472,6 +474,7 @@ if (!process.env.PLAYWRIGHT_DIR) {
       const p = await ctx.newPage()
       const open = async (b: Biz, waitFor: string) => {
         await p.goto(`${cfg.appUrl}/quote/${b.slug}`, { waitUntil: 'networkidle' })
+        await toTheForm(p) // T-217: past the start screen, when the business has one
         await p.getByRole(waitFor === 'Your name' ? 'textbox' : 'button', { name: waitFor, exact: waitFor !== 'Your name' }).first().waitFor({ timeout: 30_000 })
         return bar(p)
       }

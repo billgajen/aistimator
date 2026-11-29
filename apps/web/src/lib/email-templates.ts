@@ -50,7 +50,7 @@ export function generateRevisedQuoteEmailHtml(data: {
 
   // The status beside the price is always 'confirmed': an updated quote is one the business
   // edited and sent itself, and that is its review (T-146).
-  const content = `${businessLogoBlock(data.brand?.logoUrl, data.businessName)}
+  const content = `${businessLogoBlock(data.brand, data.businessName)}
               <h1 style="margin: 0 0 8px; font-size: 24px; font-weight: 700; color: ${textColourOnCardForEmail(primaryColor)};">
                 ${escapeHtml(data.businessName)}
               </h1>
@@ -403,7 +403,7 @@ export function generateQuoteReminderEmailHtml(data: {
 }): string {
   const primaryColor = brandColourForEmail(data.primaryColor)
 
-  const content = `${businessLogoBlock(data.brand?.logoUrl, data.businessName)}
+  const content = `${businessLogoBlock(data.brand, data.businessName)}
               <h1 style="margin: 0 0 8px; font-size: 20px; font-weight: 700; color: #1B2823;">
                 Your quote is still ready, ${escapeHtml(data.customerName)}
               </h1>

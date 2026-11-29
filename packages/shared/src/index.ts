@@ -126,3 +126,4 @@ export type TenantId = string & { readonly __brand: 'TenantId' }
 export type ServiceId = string & { readonly __brand: 'ServiceId' }
 export type QuoteId = string & { readonly __brand: 'QuoteId' }
 export type AssetId = string & { readonly __brand: 'AssetId' }
+export * from './image-size'

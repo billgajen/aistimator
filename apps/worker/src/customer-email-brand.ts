@@ -14,7 +14,7 @@
  * app's emails.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { NO_ACCESS, businessAccess, businessLogoUrl, canUse, freeQuotesUsed } from '@qolumns/shared'
+import { NO_ACCESS, businessAccess, businessLogoUrl, canUse, freeQuotesUsed, logoSizeOf } from '@qolumns/shared'
 import type { BusinessAccess, CustomerEmailBrand, UsageRow } from '@qolumns/shared'
 
 type Db = Pick<SupabaseClient, 'from'>
@@ -41,6 +41,8 @@ export async function customerEmailBrand(db: Db, appUrl: string | null | undefin
   const logoAssetId = (branding as { logoAssetId?: unknown } | null | undefined)?.logoAssetId
   return {
     logoUrl: businessLogoUrl(appUrl, logoAssetId),
+    // T-217: the logo's own size, kept with the branding when the logo is uploaded (the logo is then never drawn larger than it is)
+    ...(logoSizeOf(branding) && { logoSize: logoSizeOf(branding)! }),
     showPoweredBy: !canUse(await loadAccess(db, tenantId), 'no_badge'),
   }
 }

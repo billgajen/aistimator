@@ -88,7 +88,7 @@ If you have given her more text than she can search in one go, the page says how
 
 Under "What she knows" on the "Settings" tab.
 
-- Your website: press "Read again" after you change it. The page shows when it was last read. She also reads it again by herself every {{assistant.rereadDays}} days.
+- Your website: press "Read again" after you change it. The page shows when it was last read. She also reads it again by herself every {{assistant.rereadDays}} days, on a day of her own choosing in that time.
 - A document: press "Remove" beside it, then add the new one. Removing a document removes its file, its text and the facts that came only from it.
 - Your notes and your facts: change them whenever you like.
 
@@ -137,7 +137,7 @@ The first time, the last step of her setup switches her on. After that, use the 
 
 Once on, she stays on until you switch her off. Switching her off does not undo her setup or what you have taught her.
 
-While she is on and you have minutes left, a customer sees "Talk to {{assistant}}" under the price on their estimate, and on your quote link and your website form. Switched off, customers do not see her at all.
+While she is on and you have minutes left, a customer sees "Talk to {{assistant}}" under the price on their estimate, and as one of the choices on the first screen of your quote link and your website form. Switched off, customers do not see her at all.
 
 ## How many minutes do I get, and what happens when they run out?
 <!-- id: assistant-minutes; page: /app/assistant -->
@@ -219,6 +219,18 @@ The notes say who called, what they wanted, the details of the job, any prices s
 Every call is also listed on the "Calls" tab of the "{{assistant.menu}}" page, with the date, the caller, the length, what came of it and its status. Press a call to read its notes and transcript.
 
 Your customer is sent nothing about the call itself. They get the usual email for an estimate or a booking, when she made one.
+
+## Why did I not get her notes by email?
+<!-- id: assistant-email-refused; page: /app/assistant -->
+
+Most likely the email service refused your notification address. That happens when an earlier email to it bounced or was marked as spam, and the address is then held as inactive.
+
+When it happens the call says so: open the call on the "Calls" tab and a line above the notes says they could not be emailed, and why. The notes themselves are never lost; they are on the call. The same line appears on the "Settings" tab when the email about something new to confirm was refused.
+
+1. Open "Settings" in the menu and check the address under "Notifications". Change it if it is wrong.
+2. If the address is right, write to us from the "Help" panel and we will have it made active again.
+
+We try a refused email once more with the next day's run, and not a third time.
 
 ## Where do I find an estimate she sent?
 <!-- id: assistant-estimates-in-quotes; page: /app/quotes -->

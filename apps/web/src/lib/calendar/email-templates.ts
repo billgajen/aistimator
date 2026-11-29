@@ -102,6 +102,8 @@ export function generateBookingEmailHtml(data: {
   /** "You can change or cancel this time up to 24 hours before." Left out once it is too late. */
   changeNote?: string | null
   quoteViewUrl?: string | null
+  /** T-217: a booking with no quote (a visit booked from the quote link): its own page, where it is changed or cancelled */
+  bookingUrl?: string | null
   primaryColor?: string
   brand?: CustomerEmailBrand
   /** An invite is attached to this email */
@@ -113,7 +115,10 @@ export function generateBookingEmailHtml(data: {
     data.kind === 'cancelled'
       ? data.by === 'business'
         ? `${data.businessName} has cancelled this time. They will be in touch to arrange another.`
-        : `You cancelled this time. Your accepted quote stands, and ${data.businessName} will be in touch to arrange another.`
+        : data.bookingUrl || !data.quoteViewUrl
+          ? // T-217: a visit with no quote behind it: there is nothing that "stands"
+            `You cancelled this time. To arrange another, reply to this email or book again with ${data.businessName}.`
+          : `You cancelled this time. Your accepted quote stands, and ${data.businessName} will be in touch to arrange another.`
       : data.kind === 'moved' && data.by === 'business'
         ? `${data.businessName} has moved your booking. The time below replaces the one you had.`
         : words.lead(data.businessName)
@@ -127,7 +132,7 @@ export function generateBookingEmailHtml(data: {
           : data.kind === 'booked'
             ? 'The calendar file attached adds it to your calendar.'
             : ''
-  const content = `${businessLogoBlock(data.brand?.logoUrl, data.businessName)}
+  const content = `${businessLogoBlock(data.brand, data.businessName)}
               <h1 style="margin: 0 0 8px; font-size: 20px; font-weight: 700; color: ${EMAIL_COLOR.ink};">
                 ${escapeHtml(words.heading(data.businessName))}
               </h1>
@@ -145,6 +150,7 @@ export function generateBookingEmailHtml(data: {
               ${invite ? `<p style="margin: 0 0 8px; color: ${EMAIL_COLOR.textSecondary}; font-size: 14px; line-height: 1.5;">${escapeHtml(invite)}</p>` : ''}
               ${data.changeNote && data.kind !== 'cancelled' ? `<p style="margin: 0 0 8px; color: ${EMAIL_COLOR.textSecondary}; font-size: 14px; line-height: 1.5;">${escapeHtml(data.changeNote)}</p>` : ''}
               ${data.quoteViewUrl ? button(data.quoteViewUrl, data.kind === 'cancelled' ? 'View your quote' : 'View your booking', colour) : ''}
+              ${!data.quoteViewUrl && data.bookingUrl && data.kind !== 'cancelled' ? button(data.bookingUrl, data.changeNote ? 'Change or cancel' : 'View your booking', colour) : ''}
               <p style="margin: 24px 0 0; color: ${EMAIL_COLOR.muted}; font-size: 14px; line-height: 1.5;">
                 Reply to this email to reach ${escapeHtml(data.businessName)}.
               </p>`
@@ -161,10 +167,12 @@ export function generateBookingChangedEmailHtml(data: {
   address?: string | null
   phone?: string | null
   dashboardUrl: string
+  /** T-217: false for a visit with no quote behind it (nothing is "still accepted") */
+  hasQuote?: boolean
 }): string {
   const colour: string = EMAIL_COLOR.juniper
   const moved = data.kind === 'moved'
-  const details = [data.address ? row('Job address', data.address) : '', data.phone ? row('Phone', data.phone) : ''].join('')
+  const details = [data.address ? row(data.hasQuote === false ? 'Address' : 'Job address', data.address) : '', data.phone ? row('Phone', data.phone) : ''].join('')
   const content = `<div style="margin: 0 0 24px; padding: 8px 16px; display: inline-block; background-color: ${moved ? EMAIL_COLOR.mist : EMAIL_COLOR.surface}; border-radius: 6px;">
                 <span style="font-weight: 600; font-size: 14px; color: ${EMAIL_COLOR.ink};">${moved ? 'Booking moved' : 'Booking cancelled'}</span>
               </div>
@@ -178,8 +186,33 @@ export function generateBookingChangedEmailHtml(data: {
               ${data.previous ? `<p style="margin: -8px 0 24px; color: ${EMAIL_COLOR.muted}; font-size: 14px; line-height: 1.5;">It was ${escapeHtml(data.previous.day)}, arriving ${escapeHtml(data.previous.window)}.</p>` : ''}
               ${details ? `<table role="presentation" style="width: 100%; margin: 0 0 24px; padding: 16px; background-color: ${EMAIL_COLOR.surface}; border-radius: 8px;">${details}</table>` : ''}
               <p style="margin: 0 0 8px; color: ${EMAIL_COLOR.textSecondary}; font-size: 14px; line-height: 1.6;">
-                ${moved ? 'Your calendar shows the new time. The calendar file attached updates your own calendar.' : 'The time is free again, and their quote is still accepted. The calendar file attached removes it from your own calendar.'}
+                ${moved ? 'Your calendar shows the new time. The calendar file attached updates your own calendar.' : data.hasQuote === false ? 'The time is free again. The calendar file attached removes it from your own calendar.' : 'The time is free again, and their quote is still accepted. The calendar file attached removes it from your own calendar.'}
               </p>
               ${button(data.dashboardUrl, 'View in dashboard', colour)}`
   return emailShell({ title: moved ? 'Booking moved' : 'Booking cancelled', content, above: productLogoRow() })
+}
+
+/**
+ * T-217: to the business: a customer booked a visit from its quote link or website form, with no
+ * estimate first. Everything the business needs to turn up: when, where, who, and what it is about.
+ */
+export function generateVisitBookedEmailHtml(data: { customerName: string; about: string | null; time: BookingEmailTime; address: string | null; phone: string | null; email: string | null; dashboardUrl: string }): string {
+  const colour: string = EMAIL_COLOR.juniper
+  const details = [data.address ? row('Address', data.address) : '', data.phone ? row('Phone', data.phone) : '', data.email ? row('Email', data.email) : '', data.about ? row('About', data.about) : ''].join('')
+  const content = `<div style="margin: 0 0 24px; padding: 8px 16px; display: inline-block; background-color: ${EMAIL_COLOR.successLight}; border-radius: 6px;">
+                <span style="font-weight: 600; font-size: 14px; color: ${EMAIL_COLOR.success};">Visit booked</span>
+              </div>
+              <h1 style="margin: 0 0 8px; font-size: 20px; font-weight: 700; color: ${EMAIL_COLOR.ink};">
+                ${escapeHtml(data.customerName)} booked a visit
+              </h1>
+              <p style="margin: 0 0 24px; color: ${EMAIL_COLOR.muted}; font-size: 14px;">
+                From your quote link or your website form, without an estimate first.
+              </p>
+              ${timePanel(data.time)}
+              ${details ? `<table role="presentation" style="width: 100%; margin: 0 0 24px; padding: 16px; background-color: ${EMAIL_COLOR.surface}; border-radius: 8px;">${details}</table>` : ''}
+              <p style="margin: 0 0 8px; color: ${EMAIL_COLOR.textSecondary}; font-size: 14px; line-height: 1.6;">
+                It is in your calendar, and the calendar file attached adds it to your own. They can change or cancel it from their confirmation email, up to your cut-off.
+              </p>
+              ${button(data.dashboardUrl, 'View in calendar', colour)}`
+  return emailShell({ title: 'Visit booked', content, above: productLogoRow() })
 }

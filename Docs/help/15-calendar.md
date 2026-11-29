@@ -97,12 +97,26 @@ After accepting, their estimate page shows the booked time with "Add to my calen
 
 You can switch the picker off: untick "Customers pick a time when they accept" in "Availability".
 
+## Can a customer book a visit without an estimate?
+<!-- id: calendar-visit-without-estimate; page: /app/calendar/availability -->
+
+Yes. Once your availability is saved, the first screen of your quote link and your website form offers "Book a visit" beside the estimate.
+
+The customer says what the visit is about (a service and a short note), gives their name, email, phone and the address, then picks an arrival time from your free times. They get a confirmation email with a calendar file and a link to change or cancel. You get an email and a phone notification, as for an accepted estimate, and the visit is listed in "Bookings" as "Visit", marked "booked from your quote link".
+
+Two settings, under "Customers" on the "Availability" tab:
+
+- "Customers can book a visit without an estimate": ticked to begin with. Untick it and "Book a visit" is no longer offered.
+- "Visit length": 30, 45 or 60 minutes. It is how long you keep free for a visit after you arrive. It starts at 60 minutes.
+
+A visit takes its time out of the same calendar as every other booking, so it can never overlap one.
+
 ## Where do I see my bookings?
 <!-- id: calendar-see-bookings; page: /app/calendar -->
 
 Open "Calendar". "Bookings" lists what is coming up, grouped by day with the soonest first.
 
-Each line shows the arrival window, the time the job needs, the customer, the service and the job address. The customer's name opens the quote.
+Each line shows the arrival window, the time the job needs, the customer, the service and the job address. The customer's name opens the quote. A visit a customer booked without an estimate has no quote: its line shows what the visit is about and the customer's phone number instead.
 
 You also see a booking in these places:
 
@@ -138,6 +152,8 @@ Yes, from their estimate page, until the cut-off you set.
 - "Cancel this time" frees the time. Their quote stays accepted, and you arrange a new time with them.
 
 You get an email and a phone notification for either. After the cut-off, their page tells them to contact you instead.
+
+A customer who booked a visit without an estimate has no estimate page. They use the "Change or cancel" button in their confirmation email, which opens a page for that one booking. The same cut-off applies.
 
 To set the cut-off, open "Calendar", choose "Availability" and set "A customer may change or cancel up to". It starts at 24 hours before.
 

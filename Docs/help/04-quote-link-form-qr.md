@@ -214,10 +214,37 @@ Pressing "Download PNG" or "Download SVG" ticks "Share your quote link" on "Home
 
 If you change your link, the page shows a code for the new link. A code you already printed still works, because the old link sends people to the new one.
 
+## Why does my quote link open with a list of choices?
+<!-- id: link-start-screen; page: /app/quote-link -->
+
+Because your business now offers a customer more than one thing. With only the estimate to offer, your quote link and your website form open straight on the form, as they always did.
+
+The first screen shows your name, your logo and up to four large choices:
+
+- "Get an instant estimate": always there, always first, in your colour. It opens the form.
+- "Talk to {{assistant}}": when she is open for your business, set up, switched on and has minutes left.
+- "Book a visit": when your calendar is open, your availability is saved and "Customers can book a visit without an estimate" is ticked.
+- "Ask about my quote": once you have sent at least one quote.
+
+A customer who goes back from any choice returns to this screen, and what they typed in the form is kept.
+
+The choices are not shown on a link to one service, or when you try your own form from the dashboard: both go straight to the form.
+
+## What does "Ask about my quote" do?
+<!-- id: link-ask-about-quote; page: /app/quote-link -->
+
+It emails a customer the links to the quotes you have already sent them. Nothing about a quote is ever shown on the screen.
+
+1. The customer presses "Ask about my quote" on the first screen of your quote link or website form.
+2. They type their email address and press "Email me my quote".
+3. If that is the address your quotes were sent to, they get one email with a link to each of their quotes, newest first, five at most.
+
+The screen says the same thing whoever asks: that if there are quotes for that address, the links have been emailed. So nobody can use it to find out whether a person is your customer. An address can be asked for three times an hour.
+
 ## What does my customer do on the form?
 <!-- id: link-customer-steps; page: /app/quote-link -->
 
-They go through a few short steps. The form leaves out a step your setup does not need.
+They go through a few short steps. The form leaves out a step your setup does not need. If your link opens with a list of choices, these steps start when the customer presses "Get an instant estimate".
 
 1. "What do you need?": they pick one of your services. This step is skipped if you have one service.
 2. "Where should we send your estimate?": they give "Your name", "Email" and "Phone". Which of email and phone they must give is set in Settings, under "Customer contact details".

@@ -42,6 +42,8 @@ interface Props {
   turnstileSiteKey?: string | null
   /** The call has ended (the owner's page reads its minutes again) */
   onEnded?: () => void
+  /** T-217: the visitor has already chosen to talk to her (the start screen): open at her details form, not at her button */
+  opened?: boolean
 }
 
 type Stage = 'idle' | 'details' | 'connecting' | 'live' | 'ended' | 'unavailable' | 'sent'
@@ -58,8 +60,8 @@ const MIC_HELP = 'Your browser will ask to use your microphone. Choose "Allow" s
 const MIC_REFUSED = 'The microphone is switched off for this page, so the call could not start. You can allow it in your browser’s address bar and try again, or ask for a call back.'
 const NOT_NOW = "Calls aren't available right now."
 
-export function AssistantCall({ place, businessName, logoUrl, engine, available, turnstileSiteKey, onEnded }: Props) {
-  const [stage, setStage] = useState<Stage>('idle')
+export function AssistantCall({ place, businessName, logoUrl, engine, available, turnstileSiteKey, onEnded, opened = false }: Props) {
+  const [stage, setStage] = useState<Stage>(opened && place.type === 'business' && available ? 'details' : 'idle')
   const [results, setResults] = useState<CallResults | null>(null)
   const [message, setMessage] = useState<string | null>(null)
   const [fields, setFields] = useState<Record<string, string>>({})

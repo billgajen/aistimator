@@ -50,6 +50,11 @@ export const CALENDAR = {
   soonest: 3,
   daysOffLimit: 60,
   noteLimit: 120,
+  /** T-217: a visit booked without an estimate is given this long (minutes), as the business chooses */
+  visitLengths: [30, 45, 60],
+  defaultVisitMinutes: 60,
+  /** The most a customer may write about what the visit is for */
+  visitNoteLimit: 400,
 } as const
 
 export type WindowKind = (typeof CALENDAR.windows)[number]['key']
@@ -83,6 +88,10 @@ export interface Availability {
   remindCustomers: boolean
   /** A customer may change or cancel up to this many hours before */
   cutoffHours: number
+  /** T-217: customers can book a visit without an estimate first (from the quote link and the website form) */
+  visitsBookable: boolean
+  /** T-217: how long such a visit is given, in minutes */
+  visitMinutes: number
 }
 
 export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const
@@ -100,10 +109,12 @@ export function defaultAvailability(): Availability {
     customersPick: true,
     remindCustomers: true,
     cutoffHours: CALENDAR.defaultCutoff,
+    visitsBookable: true,
+    visitMinutes: CALENDAR.defaultVisitMinutes,
   }
 }
 
-export type AvailabilityErrors = Partial<Record<'week' | 'window' | 'notice' | 'horizonWeeks' | 'gapMinutes' | 'maxPerDay' | 'daysOff' | 'cutoffHours', string>>
+export type AvailabilityErrors = Partial<Record<'week' | 'window' | 'notice' | 'horizonWeeks' | 'gapMinutes' | 'maxPerDay' | 'daysOff' | 'cutoffHours' | 'visitMinutes', string>>
 
 const minutesOf = (value: unknown): number | null => (typeof value === 'number' && Number.isInteger(value) ? value : parseClock(value))
 
@@ -146,6 +157,9 @@ export function checkAvailability(input: unknown): { ok: true; value: Availabili
   }
   const cutoffHours = (CALENDAR.cutoffs as readonly number[]).includes(raw.cutoffHours as number) ? (raw.cutoffHours as number) : null
   if (cutoffHours === null) errors.cutoffHours = 'Choose how late a customer may change or cancel.'
+  // T-217: left out (a page from before it), the visit length is the default; sent, it is one of the three
+  const visitMinutes = raw.visitMinutes === undefined || raw.visitMinutes === null ? CALENDAR.defaultVisitMinutes : (CALENDAR.visitLengths as readonly number[]).includes(raw.visitMinutes as number) ? (raw.visitMinutes as number) : null
+  if (visitMinutes === null) errors.visitMinutes = 'Choose how long a visit is.'
 
   const daysOff: DayOff[] = []
   const rawDays = Array.isArray(raw.daysOff) ? raw.daysOff : []
@@ -178,6 +192,8 @@ export function checkAvailability(input: unknown): { ok: true; value: Availabili
       customersPick: raw.customersPick !== false,
       remindCustomers: raw.remindCustomers !== false,
       cutoffHours: cutoffHours!,
+      visitsBookable: raw.visitsBookable !== false,
+      visitMinutes: visitMinutes!,
     },
   }
 }
@@ -198,6 +214,9 @@ export interface CalendarSettingsRow {
   /** Null until the business has saved its availability once */
   saved_at: string | null
   feed_secret_hash?: string | null
+  /** T-217 (migration 56) */
+  visits_bookable?: boolean | null
+  visit_minutes?: number | null
 }
 
 /** Read a stored row. A row that does not read (it never should) is the defaults, so nothing breaks. */
@@ -214,6 +233,8 @@ export function availabilityFromRow(row: CalendarSettingsRow | null | undefined)
     customersPick: row.customers_pick,
     remindCustomers: row.remind_customers,
     cutoffHours: row.cutoff_hours,
+    visitsBookable: row.visits_bookable !== false,
+    visitMinutes: row.visit_minutes ?? undefined,
   })
   return check.ok ? check.value : defaultAvailability()
 }
@@ -230,5 +251,7 @@ export function availabilityToRow(value: Availability): Omit<CalendarSettingsRow
     customers_pick: value.customersPick,
     remind_customers: value.remindCustomers,
     cutoff_hours: value.cutoffHours,
+    visits_bookable: value.visitsBookable,
+    visit_minutes: value.visitMinutes,
   }
 }

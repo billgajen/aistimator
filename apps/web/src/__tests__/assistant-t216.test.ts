@@ -689,11 +689,11 @@ describe('T-216 the rest', () => {
   it('the website is read again once a month by the daily job; what is new waits, and the business gets one email', () => {
     expect(ASSISTANT_KNOWLEDGE.rereadDays).toBe(30)
     const notify = code('apps/web/src/lib/assistant/notify.ts')
-    expect(notify).toContain('for (const source of await websitesDue(db, now, undefined, most))')
-    expect(notify).toContain('if (!read.changed) continue')
-    expect(notify).toContain('if (!learned.ok || learned.added === 0 || tenant?.is_demo === true) continue')
+    // T-217: one site at a time (`rereadWebsite`), handed to the worker's queue by the daily job (assistant-t217.test.ts)
+    expect(notify).toContain('if (!read.changed) return out')
+    expect(notify).toContain('if (!learned.ok || learned.added === 0 || tenant?.is_demo === true) return out')
     expect(notify.match(/tag: 'assistant-new-facts'/g)).toHaveLength(1)
-    expect(code('apps/web/src/app/api/cron/lifecycle/route.ts')).toContain('assistant.websites = await refreshWebsites(supabase)')
+    expect(code('apps/web/src/app/api/cron/lifecycle/route.ts')).toContain('assistant.websites = await rereadDueWebsites(supabase)')
   })
 
   it('her name is still typed in one place, and no new module names a model', () => {

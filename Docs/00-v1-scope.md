@@ -110,9 +110,33 @@ Ship a compact SaaS that a business can:
   - Each call has a status the business keeps: New, Called back, Estimate sent, Booked, Done.
   - Not in this scope: reading more than one website, sites drawn only by scripts, spreadsheets and pictures as
     documents, a search index, and a business choosing which pages are read.
-- Not in this scope: the button on the quote link and the website form, and public site copy about her (a later
-  ticket, "the start screen"; the call component and the routes already take a call from them); the calls list and call notifications in
-  the on-site app (its next build); a phone number.
+- Not in this scope: the calls list and call notifications in the on-site app (its next build); a phone number.
+  (The button on the quote link and the website form, and the site's copy about her, came with T-217, below.)
+
+### The start screen, a visit without an estimate, and the launch rule (the owner's decisions, 29 Nov 2026; T-217, AD-108)
+- **Launch is when Meta approves WhatsApp.** At launch nothing on the site says "coming soon". Until then the
+  calendar and the assistant stay open only for test businesses, and the public site says nothing of either: a
+  section, a plan line, a compare row or a trade page's line about them is shown only when its switch
+  (`CALENDAR_OPEN`, `ASSISTANT_OPEN`) is "all". One helper decides (`lib/marketing/launch.ts`).
+- **The quote link and the website form open with a start screen of large choices, only when the business has
+  more than one thing to offer.** "Get an instant estimate" is always first and the most prominent. A business
+  with only the form goes straight to the form, exactly as before (the page and its settings answer are
+  unchanged for it).
+  - Talk to the assistant: open for the business, switched on (so set up), with minutes left.
+  - Book a visit: the calendar open, availability saved, and the business allows it.
+  - Ask about my quote: the business has sent at least one quote. The customer gives an email address; matching
+    quotes' links are emailed; the screen never shows anything of a quote and answers the same whether or not
+    anything matched. Rate limited by visitor, by business and by the address asked for.
+- **A visit can be booked without an estimate** (on by default once availability is saved; 30, 45 or 60 minutes,
+  60 by default): what it is about, name, email, phone, address, then a time. A confirmation email with an
+  invite; the business is told like an accepted booking. Change and cancel from the email's own link, with the
+  same cut-off and the same overlap protection as every booking.
+- **Small fixes:** the business's logo in customer emails is 56 px tall in its own shape and never enlarged; an
+  email the email service refuses is recorded as not sent, shown to the business, and tried once more; the
+  monthly website re-read is one queue job a business (up to 2,000 a day).
+- Not in this scope: the on-site app (its next build shows bookings, calls, the new service and settings fields);
+  showing the start screen's counts on the Analytics page; a deposit or payment for a visit; a visit booked by
+  phone number or text message.
 
 ### Support (T-197, the owner's decision, 21 Nov 2026)
 - **One place for a business to get help**, in the dashboard: a Help item on every page that opens a panel to

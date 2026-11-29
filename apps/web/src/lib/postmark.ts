@@ -46,11 +46,65 @@ export interface EmailAttachment {
   contentType: string
 }
 
-interface PostmarkResponse {
+export interface PostmarkResponse {
   success: boolean
   messageId?: string
   error?: string
+  /**
+   * T-217: the email service REFUSED the address: it has it marked inactive (an earlier hard
+   * bounce, a spam complaint, or the address switched off by hand), or it is not an address it
+   * will send to. Nothing was sent, and sending again changes nothing until the address is put
+   * right. Other failures (the service down, a time-out) leave this unset.
+   */
+  refused?: 'inactive' | 'invalid'
 }
+
+/**
+ * T-217: what the email service's own answer says about the address. Its code 406 is "inactive
+ * recipient" (it will not send there until the address is reactivated); 300 is an address it cannot
+ * send to at all. Anything else is not about the address. Pure.
+ */
+export function refusalOf(errorCode: unknown): PostmarkResponse['refused'] | undefined {
+  return errorCode === 406 ? 'inactive' : errorCode === 300 ? 'invalid' : undefined
+}
+
+/**
+ * T-217: what became of an email we owed a business, as it is kept beside the thing it was about
+ * (a call's notes, "something to confirm"). A refused email is never "sent".
+ */
+export interface EmailOutcome {
+  state: 'sent' | 'refused' | 'failed'
+  why?: 'inactive' | 'invalid'
+  at: string
+  /** When it was tried once more (a refused email is tried again once, later) */
+  retried_at?: string
+}
+
+export function emailOutcome(result: PostmarkResponse, now: Date = new Date(), before?: EmailOutcome | null): EmailOutcome {
+  const base = result.success ? { state: 'sent' as const } : result.refused ? { state: 'refused' as const, why: result.refused } : { state: 'failed' as const }
+  return { ...base, at: before?.at ?? now.toISOString(), ...(before && { retried_at: now.toISOString() }) }
+}
+
+/**
+ * What a business is shown of an email to it that did not go: null when it went (or nothing was
+ * kept). The words say what happened and what puts it right; a second refusal says so.
+ */
+export function emailProblem(outcome: unknown, what: string): { state: 'refused' | 'failed'; words: string } | null {
+  const o = outcome as EmailOutcome | null
+  if (!o || typeof o !== 'object' || (o.state !== 'refused' && o.state !== 'failed')) return null
+  if (o.state === 'failed') return { state: 'failed', words: `${what} could not be emailed to you: the email service did not answer. It is all on this page.` }
+  const again = o.retried_at ? ' We tried once more and it was refused again: it will not be tried a third time.' : ''
+  return { state: 'refused', words: `${what} could not be emailed to you. ${REFUSED_WORDS[o.why ?? 'inactive']}${again}` }
+}
+
+/** Is this email owed one more try? Refused, and not tried again yet. Pure. */
+export const retryDue = (outcome: unknown): outcome is EmailOutcome => typeof outcome === 'object' && outcome !== null && (outcome as EmailOutcome).state === 'refused' && !(outcome as EmailOutcome).retried_at
+
+/** What a business is told when an email to it was refused: what happened, and what puts it right */
+export const REFUSED_WORDS = {
+  inactive: 'The email service has your address marked as inactive, so it would not send to it. This happens after an email to it bounced or was marked as spam. Check the address in Settings (or set another "Notification email" there). We try once more the next day.',
+  invalid: 'The email service would not send to your address. Check it in Settings, or set another "Notification email" there. We try once more the next day.',
+} as const
 
 /**
  * Check if Postmark is configured
@@ -97,13 +151,15 @@ export async function sendEmail(message: EmailMessage): Promise<PostmarkResponse
     })
 
     if (!response.ok) {
-      const errorData = (await response.json().catch(() => ({}))) as { Message?: string }
+      const errorData = (await response.json().catch(() => ({}))) as { Message?: string; ErrorCode?: number }
       // T-157: the provider's message can name the recipient; no addresses in logs
       const errorMessage = redactEmails(errorData.Message || `HTTP ${response.status}`)
-      console.error('[Postmark] API error:', errorMessage)
+      const refused = refusalOf(errorData.ErrorCode)
+      console.error(`[Postmark] API error${refused ? ` (the address was refused: ${refused})` : ''}:`, errorMessage)
       return {
         success: false,
         error: errorMessage,
+        ...(refused && { refused }),
       }
     }
 
@@ -170,7 +226,7 @@ export function generateCustomerEmailHtml(data: {
     ? `<p style="margin: 0 0 24px; color: #626C66; font-size: 14px;">This quote is valid until <strong>${escapeHtml(data.validUntil)}</strong>.</p>`
     : ''
 
-  const content = `${businessLogoBlock(data.brand?.logoUrl, data.businessName)}
+  const content = `${businessLogoBlock(data.brand, data.businessName)}
               <h1 style="margin: 0 0 8px; font-size: 24px; font-weight: 700; color: ${textColourOnCardForEmail(primaryColor)};">
                 ${escapeHtml(data.businessName)}
               </h1>

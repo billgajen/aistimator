@@ -28,6 +28,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { createHash, randomBytes } from 'node:crypto'
 import { ROOT, loadEnv, makeSupabase, sessionCookieHeader, http, expectOk, pollQuote, shortId, saveJson, runStamp } from './lib.mjs'
+import { toTheForm } from './to-the-form.mts'
 import { waterHeaterPackUS } from '../../apps/web/src/lib/vertical-packs/water-heater-us'
 import { paintingPackUS } from '../../apps/web/src/lib/vertical-packs/painting-us'
 import { garageDoorsPackUS } from '../../apps/web/src/lib/vertical-packs/garage-doors-us'
@@ -207,6 +208,7 @@ if (!process.env.PLAYWRIGHT_DIR) {
     // (Starter); the row is taken away again after the quote page's check.
     await sb.insert('subscriptions', { tenant_id: a.tenantId, plan_id: 'plan_us_starter', status: 'active' })
     await p.goto(`${cfg.appUrl}/quote/${a.slug}`, { waitUntil: 'networkidle' })
+    await toTheForm(p) // T-217: past the start screen, when the business has one
     await p.getByRole('button', { name: 'Water Heater Replacement', exact: true }).waitFor({ timeout: 30_000 })
     let f = await formState(p)
     check(`${width} form: the quote link page has a real h1, the business's name`, f.heading === 'H1' && f.h1s === 1 && f.headingText.includes(a.name), { tag: f.heading, text: f.headingText })
@@ -387,6 +389,7 @@ if (!process.env.PLAYWRIGHT_DIR) {
     const popups: string[] = []
     ctx.on('page', (np) => { if (np !== p) popups.push(np.url()) })
     await p.goto(`${cfg.appUrl}/quote/${a.slug}`, { waitUntil: 'networkidle' })
+    await toTheForm(p) // T-217: past the start screen, when the business has one
     await p.getByRole('button', { name: 'Interior Painting', exact: true }).waitFor({ timeout: 30_000 })
     let f = await formState(p)
     if (width < 640) check(`${width} form: edge to edge, with a real h1 and nothing sideways`, f.heading === 'H1' && f.card.left === 0 && f.card.right === width && f.card.radius === '0px' && f.sideways <= 0, f.card)
@@ -480,6 +483,7 @@ if (!process.env.PLAYWRIGHT_DIR) {
       await p.goto(`${HOST}/`)
       if (mode === 'floating') await p.locator('#qolumns-floating-launcher').click({ timeout: 20_000 })
       const frame = p.frameLocator(mode === 'iframe' ? '#plain' : mode === 'inline' ? '#qolumns-widget iframe' : '#qolumns-floating-overlay iframe')
+      await toTheForm(frame) // T-217: the website form opens on the same start screen, in every placement
       // the page may be shown before it answers a tap: tap again until the next step is there
       await frame.getByRole('button', { name: 'Interior Painting', exact: true }).waitFor({ timeout: 40_000 })
       for (let attempt = 0; attempt < 6 && (await frame.getByText('Where should we send your estimate?').count()) === 0; attempt++) {

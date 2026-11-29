@@ -134,7 +134,7 @@ Upload it on the "Branding" tab. It is saved as soon as it has uploaded.
 2. Under "Logo", press "Click to upload your logo" and choose the file. It must be a PNG, JPG or WebP of 2MB or less.
 3. Look at "Preview" on the right to see it on a quote.
 
-Your logo shows on your request form, on the quote page and on the PDF, beside your business name. Emails to your customers carry it too, above your business name, with your colour.
+Your logo shows on your request form, on the quote page and on the PDF, beside your business name. Emails to your customers carry it too, above your business name, with your colour. In an email it is shown 56 pixels tall in its own shape, and never larger than the file you uploaded, so a small logo is not stretched.
 
 To change it press "Replace". To take it off press "Remove".
 

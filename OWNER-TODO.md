@@ -4797,3 +4797,63 @@ production and the web is live. The worker was not changed. `ASSISTANT_OPEN` is 
 - The exact cost of a look-up when the provider serves part of it from its cache (today we record the upper
   figure).
 
+## T-217 — Start screen, book a visit, website pages, small fixes
+
+### For you to try (your test business has everything on)
+
+- [ ] **Open your own quote link in a private window.** It should open on four choices: "Get an instant
+  estimate", "Talk to Oumn", "Book a visit", "Ask about my quote". Press each, and press Back from each.
+- [ ] **Book a visit** with an email address you can read. Expect a confirmation email with a calendar file and
+  a "Change or cancel" button, an email to you with the same file, and the visit in "Calendar", marked "booked
+  from your quote link". Then change it, then cancel it, from the customer's email.
+- [ ] **"Ask about my quote"** with an address one of your test quotes was sent to, then with an address that
+  has none. The screen must say the same thing both times; only the first address gets an email.
+- [ ] **Look at one customer email on your phone with dark mode on** (Gmail and Apple Mail if you can). The logo
+  should sit on a white plate, 56 px tall. This is the one thing about the logo I could only see in a browser.
+- [ ] **Your website form**, if you have it on a page: the same start screen should show inside it.
+
+### On launch day
+
+- [ ] **Set `CALENDAR_OPEN=all` and `ASSISTANT_OPEN=all` in Vercel, then redeploy.** That one change opens both
+  for every business AND brings in the site's sections, plan lines, compare rows and trade page lines. Until
+  then the site says nothing of either.
+- [ ] **The other "Coming soon" marks are separate flags** in `apps/web/src/lib/marketing/plan-claims.ts`
+  (WhatsApp, the phone app, on-site quotes, the room scan, a business's own address on the plan cards). For "no
+  coming soon at launch", each needs its flag set or its line removed. Tell me which, and I will do it in one
+  ticket.
+
+### Not proven
+
+- **The re-read as a queue job on production.** Locally the worker runs each job at once. The queue's own waits
+  and retries only run on Cloudflare, and the first production re-read is due 30 days after a business first
+  reads its website.
+- **A real refusal from the email service.** The check's stand-in answers as Postmark's documentation says.
+- **The logo's white plate in real mail programs that darken an email.**
+- **The site with both switches "all" on production** (seen on a local server).
+
+### What the next app build needs (nothing in the app was changed by this ticket)
+
+Each of these exists on the web and in the routes today; the app shows none of them.
+
+- **Bookings.** The list the web's "Calendar" shows (`GET /api/calendar/bookings`), with Move and Cancel. A
+  booking can now have NO quote (a visit a customer booked): the row then shows what it is about, the address
+  and the customer's phone, and there is no quote to open.
+- **A notification about a booking with no quote.** The phone is already sent one (on the "Accepted estimates"
+  switch) when a customer books, moves or cancels a visit. It carries no quote, so today a tap on it opens
+  nothing useful. The app needs a Bookings screen for it to open.
+- **Calls.** The list and one call's notes and transcript (`GET /api/assistant/calls`, `/api/assistant/calls/{id}`),
+  the notification of a call (already sent), and the line "her notes could not be emailed" when that happened.
+- **Call status.** New, Called back, Estimate sent, Booked, Done: shown on a call and changed from it.
+- **The assistant's setup status.** Whether she is set up, on or off, the minutes left, and how many things
+  wait to be confirmed, with a link to the web for the setup itself.
+- **Service fields.** "Time needed" and "Typical job" on a service. The app has no screen that shows or edits a
+  service today, so this is a new screen (or a read-only line on a quote), not a fix.
+- **Settings fields.** "Based in" and the time zone. The app sends the phone's time zone once, at first sign-in,
+  and shows neither field.
+- **Availability** (only if the app is to edit it): working hours, the booking settings, and the two new ones,
+  "Customers can book a visit without an estimate" and "Visit length".
+
+### Later (not built)
+
+- The start screen's counts on the Analytics page (they are being kept from today).
+- A deposit for a visit.

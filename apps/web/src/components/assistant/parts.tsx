@@ -43,6 +43,8 @@ export interface Page {
   website: string | null
   /** The calendar is open for the business, and it has saved its hours */
   calendar: { open: boolean; saved: boolean }
+  /** T-217: the "something to confirm" email did not go: what happened, and what puts it right */
+  knowledgeEmail?: { state: 'refused' | 'failed'; words: string } | null
   newCalls: number
 }
 

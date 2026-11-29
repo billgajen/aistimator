@@ -14,7 +14,7 @@ import { checkWhatsAppTokens } from '@/lib/whatsapp-renewal'
 import { dueReminders } from '@/lib/quote-reminders'
 import { sendBookingReminders } from '@/lib/calendar/reminders'
 import { abandonedCalls, emptyOldCalls, endCall } from '@/lib/assistant/calls'
-import { afterCall, refreshWebsites } from '@/lib/assistant/notify'
+import { afterCall, rereadDueWebsites, retryRefusedEmails } from '@/lib/assistant/notify'
 
 /**
  * GET /api/cron/lifecycle — Vercel Cron (daily, see vercel.json)
@@ -221,7 +221,7 @@ export async function GET(request: Request) {
   // Only where the assistant is open at all (ASSISTANT_OPEN): unset, nothing is asked and the answer
   // below is exactly what it was. A call whose page was closed without a goodbye is ended at its last
   // sign of life and finished (notes, email); transcripts and notes older than 90 days are emptied.
-  let assistant: { ended: number; emptied: number; websites?: { read: number; changed: number; told: number } } | null = null
+  let assistant: { ended: number; emptied: number; websites?: { due: number; queued: number; read: number; changed: number; told: number }; emails?: { tried: number; sent: number } } | null = null
   if (process.env.ASSISTANT_OPEN) {
     assistant = { ended: 0, emptied: 0 }
     try {
@@ -233,8 +233,11 @@ export async function GET(request: Request) {
         }
       }
       assistant.emptied = await emptyOldCalls(supabase)
-      // T-216: a business's website is read again once a month; what is new waits for the business to confirm it
-      assistant.websites = await refreshWebsites(supabase)
+      // T-216, T-217: a business's website is read again once a month. The sites that are due are handed to the
+      // worker's queue, one job a business; what is new waits for the business to confirm it.
+      assistant.websites = await rereadDueWebsites(supabase)
+      // T-217: an email the email service refused is tried once more
+      assistant.emails = await retryRefusedEmails(supabase)
     } catch (assistantError) {
       console.error('[Lifecycle] Assistant pass failed:', assistantError instanceof Error ? assistantError.name : 'unknown error')
     }

@@ -15,7 +15,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'fs'
 import { join } from 'path'
-import { FREE_ALLOWANCE, QUOTE_TURN_COPY, assistantPlanLine, offeredPlans, operatorLine } from '@qolumns/shared'
+import { FREE_ALLOWANCE, QUOTE_TURN_COPY, offeredPlans, operatorLine } from '@qolumns/shared'
 import { recordedClaims } from '@/lib/marketing/ai-claims'
 import { storeLinks } from '@/lib/marketing/app-stores'
 import { HOME_EXAMPLE_TRADE, appQuoteLines, marketingExample, twoServiceExample } from '@/lib/marketing/examples'
@@ -204,8 +204,7 @@ describe('T-187: the plan cards, from the plan definitions and plan-claims', () 
       ['Every customer gets their own estimate page to open, accept and come back to', true],
       // T-199: the mobile app is on every plan
       ['The mobile app: see, approve and send your quotes from your phone', false],
-      // T-214: the assistant's minutes, "Coming soon" until she is open to every business
-      [assistantPlanLine(30), false],
+      // T-217: the assistant's minutes are a line only once she is open to every business: until then it is not shown
     ])
     expect(pro!.buildsOn).toBe('Everything in Starter, plus')
     expect(pro!.lines.map((l) => [l.label, l.live])).toEqual([
@@ -214,8 +213,6 @@ describe('T-187: the plan cards, from the plan definitions and plan-claims', () 
       ['Quotes inside WhatsApp, on your own business number', false],
       // T-199: starting a quote in the app is Pro's; the app itself is Starter's too, so it is not repeated here
       ['On-site quotes in the app: price a job while you are there', false],
-      // T-214: Pro has more minutes than Starter, so the line is Pro's own
-      [assistantPlanLine(120), false],
       // T-193 (owner's decision): the room scan is on Pro, marked "Coming soon" from its one flag
       ['Measure a room by scanning it with your phone', false],
       // T-199: its own address, "Coming soon" until it is switched on

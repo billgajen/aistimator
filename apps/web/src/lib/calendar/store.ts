@@ -26,7 +26,8 @@ import { addDays, wallClock, zonedToUtc, type CivilDate } from './zone'
 type Db = SupabaseClient<any, any, any>
 
 export type BookingKind = 'job' | 'visit' | 'call_back' | 'block'
-export type BookingSource = 'estimate' | 'assistant' | 'business'
+/** T-217: "customer" is a visit booked from the quote link or the website form, with no estimate first */
+export type BookingSource = 'estimate' | 'assistant' | 'business' | 'customer'
 
 export interface BookingRow {
   id: string

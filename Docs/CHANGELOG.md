@@ -15,6 +15,162 @@
 
 ## Issues & Resolutions
 
+### 2026-11-29: T-217 — Start screen on the quote link and widget, book a visit, website pages, small fixes (AD-108)
+
+**The owner's decisions (29 Nov 2026, recorded in `Docs/00-v1-scope.md`).** Launch is when Meta approves WhatsApp.
+At launch nothing says "coming soon". Until then the calendar and the assistant stay open only for test
+businesses. The quote link and the website form open with a start screen of large choices only when the business
+has more than one thing to offer; "Get an instant estimate" is always first and the most prominent; a business
+with only the form goes straight to the form exactly as before.
+
+#### AD-108: the start screen is an answer of the server's, absent when there is nothing to choose
+**Decision.** Five rules, each with its reason.
+1. **Whether there is a start screen is decided on the server and sent as one key, `start`, the LAST key of the
+   form's settings answer, and only when there are two or more choices.** For a business with only the form the
+   answer has the keys it always had and the page draws what it always drew. The reason: "exactly as today" is
+   then a thing a check can hold character for character (`t217-form-only.json`, taken from commit d51172e
+   before any of this was written), not a promise.
+2. **Each choice is asked of the module that owns it** (`assistantForCustomer`, `visitsFor`, a count of sent
+   quotes) by one reader (`lib/start-screen-server.ts`); the rule itself (`lib/start-screen.ts`) is pure and is
+   the only thing the page imports. Anything that cannot be read is simply not offered.
+3. **"Ask about my quote" has one answer.** The route answers the same sentence, with the same status, no sooner
+   than 1.5 seconds, whether or not anything matched; what the search found is not even kept by the route. The
+   links go only by email, to the address the quotes were sent to (matched exactly, case aside; `%` and `_` in
+   what is typed match nothing). The reason: the screen must never tell a stranger whether a person is a
+   customer of this business.
+4. **A visit is booked by the one engine every booking uses** (`bookTime`, `calendar_book`, the database's own
+   no-overlap rule), as kind `visit`, source `customer`, with no quote. Its change-or-cancel link is the booking
+   id signed with a secret only the server has (no new column): a link opens that booking and no other.
+5. **The website says something of the calendar or the assistant only when that switch is exactly "all"**
+   (`launched()` in `lib/marketing/launch.ts`), and then all of it appears together: the section on Home and
+   Features, the plan line, the compare row and the trade pages' line. A list of business ids is not everyone.
+   Before that there is no mark at all for either: the assistant's "Coming soon" plan line of T-214 is gone.
+
+**Rejected.** A start screen for every business (the owner's rule). Showing a quote, or "we found 2 quotes", on
+the screen after an email address is typed (it would tell anyone who a business's customers are). A token column
+on bookings (a signed id needs no migration and cannot leak from a database copy). A second form component for
+the widget (the website form is the same page in a frame, AD-024, so one component serves all three places).
+Reading every due website inside the daily job (it could reach one site a day).
+
+**What was built.**
+- **A. The start screen** (`components/embed/StartScreen.tsx`, drawn by `EstimateWidget` on the quote link, a
+  business's own address, and the website form in a frame). The business's name, logo and colour; up to four
+  large choices, each a button with an icon, a title and one line: "Get an instant estimate" (always, first, in
+  the business's colour), "Talk to {the assistant}" (the T-214 call component, opened at its details form),
+  "Book a visit", "Ask about my quote". One calm entrance, none under reduced motion. Leaving the choices is one
+  step of the browser's history, so Back (and a phone's back gesture) returns to them; the form is only put out
+  of sight, so what was typed stays. Not shown on a link to one service, in the conversation mode, on the demo,
+  or when a business tries its own form. Which choice is picked is one row in the form's existing table
+  (`widget_analytics`, event `start_choice`, with the choice and the place and nothing about the visitor).
+- **B. A visit without an estimate.** Two settings on Availability, under "Customers": "Customers can book a
+  visit without an estimate" (ticked once availability is saved) and "Visit length" (30, 45 or 60 minutes, 60 to
+  begin with). The customer says what it is about (a service and a short note), then name, email, phone and
+  address, then picks a time in the T-213 picker. A confirmation screen; a confirmation email with the invite and
+  a "Change or cancel" button; the business gets an email with the invite and a phone notification on the
+  "Accepted estimates" switch. The booking's own page (`/visit/{id}?token=`) changes or cancels it up to the
+  business's cut-off. Bookings lists it as "Visit · booked from your quote link" with what it is about and the
+  customer's phone.
+- **C. The website.** Home has one section ("Open when you are not"), Features has a section each, the plan cards
+  and the compare table a line each (her minutes from the plan definitions), the trade pages one line each. Her
+  name is the constant. All of it is behind `launched()`.
+- **D1. The logo in customer emails** is 56 px tall in its own shape, at most 240 px wide, and never larger than
+  the file (`logoEmailSize`). A logo's size is read from its first bytes when it is uploaded (`imageSize`: PNG,
+  JPEG, WebP) and kept in the branding; a logo uploaded before is measured once, the first time an email needs
+  it. The block has its own white plate, as a colour and as a picture, for a mail program that darkens the email.
+  Every customer email template of the web app and the worker draws it through the one block.
+- **D2. A refused email.** `sendEmail` now says when the email service REFUSED the address (its code 406, an
+  inactive address; 300, an invalid one) apart from any other failure, and never puts the address in what it
+  keeps. For the notes of a call and for "something to confirm", what became of the email is kept (`sent`,
+  `refused` with why, `failed`); a refused one is shown to the business (on the call, and beside "What she
+  knows") with what puts it right, and is tried once more by the next daily job, never a third time.
+  `knowledge_told_at` is set only when the email went.
+- **D3. The monthly website re-read** is one queue job a business. The daily job lists every website due (30
+  days after its own last reading), hands the list to the worker, and marks each handed over; the worker puts
+  each on the queue with its own wait (one every 20 seconds); a job asks the web app, with the secret the two
+  share, to read that one site (`/api/internal/assistant/reread`, not there for anyone else); a failure is tried
+  three times. **Capacity: 2,000 websites a day (the cap, `REREADS_PER_DAY`), so 60,000 businesses a month**; a
+  day's list takes about 11 hours to work through. The month's load is spread by itself, because each site is due
+  30 days after its own last reading. With no worker to ask, the daily job still reads one site itself.
+
+**Found on the way, and fixed.**
+- T-216's done screen and help entry said a customer could talk to her "on your quote link and your website
+  form". That was not true until this ticket. It is now, and both say "as one of the choices on the first screen".
+- If the form's settings were read a second time after a visitor had picked a choice, the visitor was sent back
+  to the choices. The start screen now opens once per page.
+- The booking's own page said "Your visit is cancelled" a moment before it had read the booking again, so for
+  that moment it still offered "Change time". It now reads first, then says.
+- A field's message in the visit form stayed after the field was put right; the picked time was said twice; a
+  long email address was broken in the middle of a word on the confirmation.
+
+**Screens checked at 390 and 1280 px.** The start screen on the quote link and inside a frame on a page of
+another origin; each step of the visit (about, who and where with its messages, the time, booked); "Ask about my
+quote" before and after; "Talk to her" at its details form; the booking's own page (as booked, changing, asked
+before cancelling, cancelled, a wrong link); Availability's two settings; the Bookings row; the confirmation
+email with a 640 by 240 logo (drawn 149 by 56) in a light and a dark setting; and, on a server started with both
+switches "all", Home, Features, Pricing and a trade page.
+
+**Done differently from the ticket, and why.**
+- **"Ask about my quote" makes almost every working business a business with a start screen**, since it is
+  offered as soon as one quote has been sent (the ticket's own rule). Said here because it is the largest change
+  a business will notice: after its first sent quote, its link opens on two choices.
+- **The picks are counted but not shown.** They are in the form's existing table; the Analytics page shows none
+  of that table's events today, and a new panel was not asked for.
+- **Refusals are recorded for the two emails the ticket names.** Every email now knows a refusal from a failure,
+  but only the call notes and "something to confirm" keep, show and retry it.
+- **The re-read moved to the queue, and the reading itself stayed in the web app** (the worker's job asks the web
+  app for it). The reader, its limits and its model calls are the web app's; a second copy in the worker would be
+  two things to keep the same.
+- **The site keeps its other "Coming soon" marks** (WhatsApp, the phone app, on-site quotes, the room scan, a
+  business's own address on the plan cards). Each has its own flag in `plan-claims.ts`; this ticket added none
+  and removed the assistant's. "No coming soon at launch" needs each of those flags set, or its line removed, on
+  launch day.
+
+**Tests.** `start-t217.test.ts`: 30 unit tests (one choice is no start screen; the estimate always first; never
+on the demo, an own test or a link to one service; the settings answer's key; "Ask about my quote" has one way
+out and matches exactly; what a visit needs; the one booking engine; the link's token; the two settings;
+migration 56 only adds; the launch rule before and at launch, on every page that asks it; logo sizing and the
+block; reading a picture's size; a refusal known from a failure, kept, shown, tried once; the re-read handed to
+the queue). `assistant-jobs-t217.test.ts` (worker): 4 (a job's shape, the spacing, the request, failures).
+Ten older tests that pinned what this ticket changes on purpose were updated, each with a line saying why.
+`verify-t217` (set `t217`, full level): 130 checks, the browser ones at 390 and 1280 px.
+
+**Checks (29 Nov 2026).**
+- **Quick, once:** 41 of 41 steps (33 scripts, 2,783 checks) in 5 min 9 s. Nothing failed, so `check:failed` had
+  nothing to run at that point.
+- **Full:** 58 of 60 steps (52 scripts, 4,655 checks) in 50 min 58 s. `t171` and `t172` failed, both for one
+  reason, and it is this ticket's own rule: each opens a quote link after its business has sent a quote, so the
+  link now opens on two choices and the script waited for the form's first step. The product was right and the
+  scripts' expectation was stale. Both now press "Get an instant estimate" first, through one helper
+  (`to-the-form.mts`; in `t171` also inside the frame, in all three placements of the website form).
+  `t197` (a real-model script) passed on its second try, alone, as it has before.
+- **`check:failed`:** 4 of 4 steps (the two scripts, 176 checks: `t171` 98 of 98, `t172` 78 of 78) in 3 min 27 s.
+- **The deploy script** `scripts/deploy-migration-56.sh` was run whole against a local copy of the database put
+  back to migration 55, and a second time at 56: the same After both times, no existing row changed.
+
+**Constraints.**
+- `t217-form-only.json` is the form as it was before the start screen. A ticket that changes the form's markup on
+  purpose takes the copy again (`t217-form-only.mts --write`) and says so.
+- A booking's link is signed with the server's own secret. If that secret is ever changed, the links in emails
+  already sent stop opening (the customer then contacts the business, as after the cut-off).
+- The public site must ask `launched()` for anything about the calendar or the assistant. `ai-claims-t167` holds
+  the launch copy to the capabilities list (`assistant-call` was added to it).
+- The worker and the web app must share `CLOUDFLARE_WORKER_TOKEN` for the re-read (they already do on
+  production). The check sets `t216` and `t217` set one local value on both.
+- Only `notify.ts` sends the notes email, from one place (`sendNotesEmail`), so the first send and the retry
+  cannot drift apart.
+
+**Not proven.**
+- **The queue path on production**: locally the worker runs each job at once (as it does for a quote); the
+  queue's own delays and retries run only on Cloudflare. The first production re-read is due 30 days after the
+  first business reads its website.
+- **The logo's white plate in real mail programs that darken an email** (Gmail and Outlook on a phone): seen
+  only in a browser.
+- **A real refusal from the email service**: the stand-in answers as its documentation says (422, code 406).
+- **The site with both switches "all" on production**: seen on a local server only.
+
+**Later.** The start screen's counts on the Analytics page. A visit's deposit. The on-site app: see OWNER-TODO,
+T-217, "What the next app build needs".
+
 ### 2026-11-29: T-216 — AI Assistant: guided setup, knowledge base, Calls and Settings tabs (AD-107)
 
 **Deployed 29 Nov 2026: migration 55, then the web** (commit 4f35c80). No worker: it was not changed (the two new

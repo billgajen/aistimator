@@ -12,6 +12,7 @@ import { ASSISTANT, ASSISTANT_CALL_STATUS_WORDS, ASSISTANT_KNOWLEDGE, ASSISTANT_
 import { calendarOpen } from '@/lib/calendar-open'
 import { loadCalendar } from '@/lib/calendar/store'
 import { requireTenant } from '@/lib/auth-tenant'
+import { emailProblem } from '@/lib/postmark'
 import { createAdminClient } from '@/lib/supabase/server'
 import { CALL_COLUMNS_FOR_BUSINESS, OUTCOME_WORDS, abandonedCalls, endCall, type CallRow, type CallSetupRecord } from './calls'
 import { countNew, newFirst, statusOf } from './call-status'
@@ -212,6 +213,8 @@ export async function assistantPage(db: Db, state: AssistantState) {
     notes: state.notes,
     website: ((tenant as { website_url?: string | null } | null)?.website_url ?? '').trim() || null,
     calendar: { open: Boolean(calendar), saved: Boolean(calendar?.saved) },
+    // T-217: when the "something to confirm" email did not go, the page says so beside what she knows
+    knowledgeEmail: emailProblem(state.row?.knowledge_email_json, 'That there is something new to confirm'),
     newCalls: calls.filter((c) => !c.live && c.status === 'new').length,
     enabled: state.enabled,
     switches: state.switches,

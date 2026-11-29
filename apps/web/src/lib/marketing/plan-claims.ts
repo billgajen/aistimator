@@ -15,6 +15,7 @@
 import { ADDRESS_COPY, APP_DOMAIN, ASSISTANT, addressHostFrom, appPlanLines, assistantPlanLine, offeredPlans } from '@qolumns/shared'
 import type { PlanChannel, PlanDefinition, PlanFeatureSet } from '@qolumns/shared'
 import { PRICING_DEMO_LINKS } from './site-copy'
+import { LAUNCH_COPY, launched } from './launch'
 
 export interface PlanLine {
   /**
@@ -321,23 +322,30 @@ export const PLAN_HOSTED_PAGES: PlanLine = {
  * group.
  */
 /**
- * T-214: the assistant's minutes, a line on every plan. NOT LIVE until the owner opens the assistant
- * to every business (ASSISTANT_OPEN=all): until then the line carries the "Coming soon" mark, like
- * every line that is not live. Changing `live` to true here is the one edit that day.
+ * T-214, T-217: the assistant's minutes, a line on every plan, and the calendar's. Each is on the
+ * site only once it is open to every business (lib/marketing/launch.ts: the switch is "all"). Until
+ * then the line is not shown at all: not as live, and not as "coming soon" (the owner's decision,
+ * 29 Nov 2026). The day the switch is set, both lines appear, live, with no edit here.
  */
-export const PLAN_ASSISTANT_LIVE = false
-export function planAssistantLine(plan: PlanDefinition): PlanLine {
+export function planAssistantLine(plan: PlanDefinition, env: Record<string, string | undefined> = process.env): PlanLine {
+  const live = launched('assistant', env)
   return {
     label: assistantPlanLine(plan.assistantMinutes ?? ASSISTANT.otherPlanMinutes),
-    live: PLAN_ASSISTANT_LIVE,
-    found: 'Built in T-214 and opened business by business (ASSISTANT_OPEN). Not open to every business yet.',
+    live,
+    shown: live,
+    found: 'Built in T-214 to T-217 and opened business by business (ASSISTANT_OPEN). On the site once that switch is "all".',
   }
+}
+
+export function planCalendarLine(env: Record<string, string | undefined> = process.env): PlanLine {
+  const live = launched('calendar', env)
+  return { label: LAUNCH_COPY.calendar.planLine, live, shown: live, found: 'Built in T-213 and T-217 and opened business by business (CALENDAR_OPEN). On the site once that switch is "all".' }
 }
 
 export function planLines(plan: PlanDefinition): PlanLine[] {
   // T-199: the app is on every plan (PLAN_APP); starting a quote in it is the `mobile_app` channel's own line
   const onsite = plan.channels.includes('mobile_app') ? [PLAN_CHANNEL_LINES.mobile_app] : []
-  const lines: PlanLine[] = [...plan.channels.filter((c) => c !== 'mobile_app').map((c) => PLAN_CHANNEL_LINES[c]), PLAN_HOSTED_PAGES, PLAN_APP, ...onsite, planAssistantLine(plan)]
+  const lines: PlanLine[] = [...plan.channels.filter((c) => c !== 'mobile_app').map((c) => PLAN_CHANNEL_LINES[c]), PLAN_HOSTED_PAGES, PLAN_APP, ...onsite, planAssistantLine(plan), planCalendarLine()]
   for (const key of ['custom_branding', 'calibration_insights', 'lidar_scanning', 'own_address', 'multiple_users', 'priority_support'] as const) {
     const line = PLAN_FEATURE_LINES[key]
     if (plan.features[key] && line) lines.push(line)

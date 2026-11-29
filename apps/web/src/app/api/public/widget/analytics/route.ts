@@ -1,17 +1,20 @@
 import { createAdminClient } from '@/lib/supabase/server'
 import { checkPublicRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
 import { NextResponse } from 'next/server'
+import { isStartChoice } from '@/lib/start-screen'
 
 /**
  * POST /api/public/widget/analytics
  *
  * Records widget analytics events for A/B testing.
  * Events: widget_opened, widget_completed, widget_abandoned
+ * T-217: and start_choice, which of the start screen's choices a visitor picked (metadata.choice):
+ * the same table, no new tracker. Nothing about the visitor is kept with it.
  */
 
 interface AnalyticsEvent {
   tenantKey: string
-  event: 'widget_opened' | 'widget_completed' | 'widget_abandoned'
+  event: 'widget_opened' | 'widget_completed' | 'widget_abandoned' | 'start_choice'
   mode: 'form' | 'conversational'
   metadata?: Record<string, string | number | boolean>
 }
@@ -27,7 +30,7 @@ export async function POST(request: Request) {
       )
     }
 
-    const validEvents = ['widget_opened', 'widget_completed', 'widget_abandoned']
+    const validEvents = ['widget_opened', 'widget_completed', 'widget_abandoned', 'start_choice']
     if (!validEvents.includes(body.event)) {
       return NextResponse.json(
         { error: { code: 'VALIDATION_ERROR', message: 'Invalid event type' } },
@@ -41,6 +44,11 @@ export async function POST(request: Request) {
         { error: { code: 'VALIDATION_ERROR', message: 'Invalid widget mode' } },
         { status: 400 }
       )
+    }
+
+    // T-217: which choice was picked is one of the four, and nothing else is kept with it
+    if (body.event === 'start_choice' && !isStartChoice(body.metadata?.choice)) {
+      return NextResponse.json({ error: { code: 'VALIDATION_ERROR', message: 'Invalid choice' } }, { status: 400 })
     }
 
     // T-173: by address and by business, before any row is written
@@ -70,7 +78,7 @@ export async function POST(request: Request) {
         tenant_id: tenantSite.tenant_id,
         event: body.event,
         widget_mode: body.mode,
-        metadata_json: body.metadata || null,
+        metadata_json: body.event === 'start_choice' ? { choice: body.metadata!.choice, ...(typeof body.metadata?.place === 'string' && { place: body.metadata.place.slice(0, 20) }) } : body.metadata || null,
         page_url: (body.metadata?.pageUrl as string) || null,
       })
 

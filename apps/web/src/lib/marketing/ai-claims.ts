@@ -34,6 +34,8 @@ export const CAPABILITIES = [
   'photo-quality-check',
   'measurement-memory',
   'pricing-engine',
+  // T-217: the AI Assistant's call. On the site only once it is open to every business (lib/marketing/launch.ts).
+  'assistant-call',
 ] as const
 export type Capability = (typeof CAPABILITIES)[number]
 
