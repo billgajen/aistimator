@@ -111,7 +111,8 @@ describe('T-216 the guided setup', () => {
     expect(home).toContain("tabButton('calls', 'Calls'")
     expect(home).toContain("tabButton('settings', 'Settings')")
     expect(home).toContain('Teach her about your business')
-    expect(ASSISTANT_MENU_LABEL).toBe('AI Assistant')
+    // T-218: the label is built from her name (start-t218.test.ts holds its words)
+    expect(ASSISTANT_MENU_LABEL).toBe(`Assistant ${ASSISTANT_NAME}`)
     expect(QUOTE_TURN_COPY.menu.assistant).toBe(ASSISTANT_MENU_LABEL)
     // the label is typed in one place
     const typed = ['apps/web/src/components/assistant', 'apps/web/src/app/(dashboard)'].flatMap((dir) => {

@@ -6,27 +6,34 @@ import { AssistantCall } from '@/components/assistant/AssistantCall'
 import { TimePicker } from '@/components/calendar/TimePicker'
 import { CALENDAR } from '@/lib/calendar/availability'
 import { checkContact, contactRequirementOf } from '@/lib/contact-rules'
-import { ASK_ANSWER, START_WORDS, type StartChoice, type StartScreen as StartData } from '@/lib/start-screen'
+import { ASK_ANSWER, ASK_WORDS, START_LINE, START_WORDS, type StartChoice, type StartPick, type StartScreen as StartData } from '@/lib/start-screen'
+import { START_LAYOUT, startLayout } from './start-layout'
 import { RequiredMark, StepHeadingLevel, StepTitle } from './StepTitle'
 
 /**
- * T-217: the start screen of the quote link and the website form, and the three things it leads to
- * besides the form itself. ONE component for the quote link, a business's own address and the
- * form inside a business's page (it sizes to its frame like the form does).
+ * T-217, T-218: the start screen of the quote link and the website form, and the three things it
+ * leads to besides the form itself. ONE component for the quote link, a business's own address and
+ * the form inside a business's page (it sizes to its frame like the form does).
  *
- *   - Large choices, each a card with a mark, a short title and one line. "Get an instant
- *     estimate" is always first and is the one in the business's colour.
- *   - The business's name, logo and colour at the top, as the form has them.
- *   - Phone first (one column, rows 64 px and more), the browser's own buttons and fields (so a
- *     keyboard and a screen reader work as they are), one short entrance on arrival and nothing
- *     else that moves (the global reduced-motion rule stills that too).
- *   - Each thing it leads to has "Back" to the choices; the form keeps what was typed in it.
+ *   - The business's logo and name at the top, then one line in its voice, then LARGE choices:
+ *     cards that fill the width, each at least 96 px tall with a 40 px mark, a bold 20 px title
+ *     and one line. "Get an instant estimate" is always first and is the one filled in the
+ *     business's colour; the others are outlined. From 640 px they sit in a centred column no
+ *     wider than 560 px (start-layout.ts holds the classes, lib/start-screen.ts the rule).
+ *   - Under the choices, when the business has sent a quote, the small link "Already have a
+ *     quote?" (it never counts as a choice and never makes a screen by itself).
+ *   - The browser's own buttons and fields (so a keyboard and a screen reader work as they are),
+ *     one short entrance on arrival and nothing else that moves (the global reduced-motion rule
+ *     stills that too).
+ *   - Each thing it leads to has "Back"; the form keeps what was typed in it.
  *
- * It is shown only to a business with more than one thing to offer (lib/start-screen.ts). A
- * business with only the form never renders any of this.
+ * A business with only the form, and no quote sent yet, never renders any of this.
  */
 
 export type StartView = 'start' | 'form' | 'talk' | 'visit' | 'ask'
+
+/** A sub-view's own word in the address history: a choice other than the estimate, or the link */
+export const viewOf = (pick: StartPick): StartView => (pick === 'estimate' ? 'form' : pick)
 
 interface Business {
   tenantKey: string
@@ -66,15 +73,9 @@ function Mark({ choice }: { choice: StartChoice }) {
         <path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" />
       </>
     ),
-    ask: (
-      <>
-        <rect x="3.5" y="5.5" width="17" height="13" rx="2" />
-        <path d="m4 7 8 6 8-6" />
-      </>
-    ),
   }
   return (
-    <svg viewBox="0 0 24 24" className="h-7 w-7 shrink-0" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className={START_LAYOUT.mark} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {paths[choice]}
     </svg>
   )
@@ -106,35 +107,57 @@ function BackLink({ onBack }: { onBack: () => void }) {
   )
 }
 
-/** The choices themselves (also drawn, as they are, on the public site: components/marketing/screens/LaunchScreens.tsx) */
-export function Choices({ start, onChoose }: { start: StartData; onChoose: (choice: StartChoice) => void }) {
+/** The top of the start screen: the business's logo, its name (the page's heading on the quote link), and one line in its voice */
+function StartTop({ business, hosted }: { business: Business; hosted: boolean }) {
+  const Tag = hosted ? 'h1' : 'h2'
   return (
-    <div className="p-4 sm:p-6">
-      <StepTitle className="mb-4">How can we help?</StepTitle>
-      {/* one calm entrance, once, on arrival (stilled by the global reduced-motion rule) */}
-      <ul className="animate-fade-in-up space-y-3" data-testid="start-choices">
-        {start.choices.map((choice) => {
-          const first = choice === 'estimate'
-          return (
-            <li key={choice}>
-              <button
-                type="button"
-                onClick={() => onChoose(choice)}
-                className={`flex w-full min-h-[64px] items-center gap-4 rounded-2xl border px-4 py-4 text-left transition active:scale-[0.995] focus:outline-none focus:ring-2 ${first ? 'border-primary bg-primary text-on-primary hover:bg-primary-hover' : 'border-field bg-white text-text-primary hover:bg-surface'}`}
-                data-testid="start-choice"
-                data-choice={choice}
-              >
-                <span className={first ? '' : 'text-primary'}><Mark choice={choice} /></span>
-                <span className="min-w-0">
-                  <span className={`block font-display font-bold ${first ? 'text-lg' : 'text-base'}`}>{START_WORDS[choice].title(ASSISTANT_NAME)}</span>
-                  <span className={`block text-sm ${first ? 'opacity-90' : 'text-text-secondary'}`}>{START_WORDS[choice].line}</span>
-                </span>
-              </button>
-            </li>
-          )
-        })}
-      </ul>
+    <div className="text-center" data-testid="start-top">
+      {business.logoUrl && (
+        // eslint-disable-next-line @next/next/no-img-element -- signed R2 URL
+        <img src={business.logoUrl} alt="" className="mx-auto mb-4 h-14 max-w-[200px] object-contain" data-testid="start-logo" />
+      )}
+      <Tag className="font-display text-2xl font-extrabold leading-tight text-text-primary sm:text-3xl" data-testid="start-heading">{business.name}</Tag>
+      {business.tagline && <p className="mt-1 text-sm text-text-muted">{business.tagline}</p>}
+      <p id="start-line" className="mt-3 text-lg text-text-secondary" data-testid="start-line">{START_LINE}</p>
     </div>
+  )
+}
+
+/** The choices themselves (also drawn, as they are, on the public site: components/marketing/screens/LaunchScreens.tsx) */
+export function Choices({ start, onChoose }: { start: Pick<StartData, 'choices'>; onChoose: (choice: StartChoice) => void }) {
+  return (
+    // one calm entrance, once, on arrival (stilled by the global reduced-motion rule)
+    <ul className={`animate-fade-in-up ${startLayout(start.choices.length).list}`} data-testid="start-choices" aria-labelledby="start-line">
+      {start.choices.map((choice) => {
+        const first = choice === 'estimate'
+        return (
+          <li key={choice}>
+            <button type="button" onClick={() => onChoose(choice)} className={`h-full ${START_LAYOUT.card} ${first ? START_LAYOUT.cardFirst : START_LAYOUT.cardOther}`} data-testid="start-choice" data-choice={choice}>
+              <span className={first ? '' : 'text-primary'}><Mark choice={choice} /></span>
+              <span className="min-w-0 flex-1">
+                <span className={START_LAYOUT.title} data-testid="start-choice-title">{START_WORDS[choice].title(ASSISTANT_NAME)}</span>
+                <span className={`${START_LAYOUT.line} ${first ? 'opacity-90' : 'text-text-secondary'}`}>{START_WORDS[choice].line}</span>
+              </span>
+              <svg viewBox="0 0 12 12" className={`h-4 w-4 shrink-0 ${first ? 'opacity-80' : 'text-text-muted'}`} fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden="true"><path d="M4.5 3 7.5 6l-3 3" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            </button>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/**
+ * T-218: "Already have a quote?", a small link under the choices and under the form. It opens the
+ * same email flow "Ask about my quote" always had. It is never a choice.
+ */
+export function AskLink({ onAsk, className = '' }: { onAsk: () => void; className?: string }) {
+  return (
+    <p className={`text-center ${className}`}>
+      <button type="button" onClick={onAsk} className="inline-flex min-h-[44px] items-center px-2 text-sm font-semibold text-text-secondary underline underline-offset-2 hover:text-text-primary" data-testid="ask-link">
+        {ASK_WORDS.link}
+      </button>
+    </p>
   )
 }
 
@@ -166,7 +189,7 @@ function AskQuote({ business, onBack, getToken, honeypot }: { business: Business
   return (
     <div className="p-4 sm:p-6" data-testid="ask-quote">
       <BackLink onBack={onBack} />
-      <StepTitle className="mb-2">Ask about my quote</StepTitle>
+      <StepTitle className="mb-2">{ASK_WORDS.title}</StepTitle>
       {answer ? (
         <>
           <p ref={done} tabIndex={-1} role="status" className="rounded-xl bg-mint px-4 py-3 text-sm text-text-primary focus:outline-none" data-testid="ask-answer">{answer}</p>
@@ -403,16 +426,25 @@ export interface StartAreaProps {
   turnstileSiteKey?: string | null
   honeypot: string
   getToken: () => Promise<string | null>
-  onChoose: (choice: StartChoice) => void
+  onChoose: (pick: StartPick) => void
   onBack: () => void
 }
 
-/** What is drawn in the form's card in place of the form: the choices, or the one that was picked */
+/** What is drawn in place of the form: the choices (large, on the page itself), or the one that was picked (in the form's card) */
 export function StartArea({ view, start, business, hosted, turnstileSiteKey, honeypot, getToken, onChoose, onBack }: StartAreaProps) {
   return (
     <div data-testid="start-area" data-view={view}>
-      <StartHead business={business} hosted={hosted} />
-      {view === 'start' && <Choices start={start} onChoose={onChoose} />}
+      {view === 'start' ? (
+        <div className={`px-4 pb-6 pt-8 sm:px-0 sm:pb-2 sm:pt-0 ${startLayout(start.choices.length).width}`}>
+          <StartTop business={business} hosted={hosted} />
+          <div className="mt-6 sm:mt-8">
+            <Choices start={start} onChoose={onChoose} />
+          </div>
+          {start.ask && <AskLink onAsk={() => onChoose('ask')} className="mt-4" />}
+        </div>
+      ) : (
+        <StartHead business={business} hosted={hosted} />
+      )}
       {view === 'ask' && <AskQuote business={business} onBack={onBack} getToken={getToken} honeypot={honeypot} />}
       {view === 'visit' && <VisitFlow business={business} minutes={start.visit?.minutes ?? CALENDAR.defaultVisitMinutes} onBack={onBack} getToken={getToken} honeypot={honeypot} />}
       {view === 'talk' && (

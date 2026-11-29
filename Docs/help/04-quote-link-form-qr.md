@@ -217,25 +217,26 @@ If you change your link, the page shows a code for the new link. A code you alre
 ## Why does my quote link open with a list of choices?
 <!-- id: link-start-screen; page: /app/quote-link -->
 
-Because your business now offers a customer more than one thing. With only the estimate to offer, your quote link and your website form open straight on the form, as they always did.
+Because your business offers a customer more than one of these three things. With only the estimate to offer, your quote link and your website form open straight on the form, as they always did.
 
-The first screen shows your name, your logo and up to four large choices:
+The first screen shows your logo and name, the line "How can we help today?", and up to three large choices:
 
-- "Get an instant estimate": always there, always first, in your colour. It opens the form.
+- "Get an instant estimate": always there, always first, filled in your colour. It opens the form.
 - "Talk to {{assistant}}": when she is open for your business, set up, switched on and has minutes left.
 - "Book a visit": when your calendar is open, your availability is saved and "Customers can book a visit without an estimate" is ticked.
-- "Ask about my quote": once you have sent at least one quote.
+
+Two of the three are needed for the screen to show. Under the choices there is also a small link, "Already have a quote?", once you have sent at least one quote. That link alone never puts a screen in front of your form.
 
 A customer who goes back from any choice returns to this screen, and what they typed in the form is kept.
 
 The choices are not shown on a link to one service, or when you try your own form from the dashboard: both go straight to the form.
 
-## What does "Ask about my quote" do?
+## What does "Already have a quote?" do?
 <!-- id: link-ask-about-quote; page: /app/quote-link -->
 
 It emails a customer the links to the quotes you have already sent them. Nothing about a quote is ever shown on the screen.
 
-1. The customer presses "Ask about my quote" on the first screen of your quote link or website form.
+1. The customer presses the small link "Already have a quote?". It is under your form, and under the choices when your link opens with them. It appears once you have sent at least one quote.
 2. They type their email address and press "Email me my quote".
 3. If that is the address your quotes were sent to, they get one email with a link to each of their quotes, newest first, five at most.
 

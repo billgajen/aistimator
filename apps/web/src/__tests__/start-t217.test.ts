@@ -37,8 +37,9 @@ const contact = (c: { name: string; email: string; phone: string }) => checkCont
 const SECRET = { SUPABASE_SERVICE_ROLE_KEY: 'a-server-only-value' }
 
 describe('T-217 the start screen: when there is one, and what is on it', () => {
+  // T-218 changed the rule: "Ask about my quote" is no longer a choice (start-t218.test.ts holds the new rule whole)
   it('one choice is no start screen: a business with only the form goes straight to the form', () => {
-    const only = startChoices({ assistant: false, visit: false, sentQuotes: false })
+    const only = startChoices({ assistant: false, visit: false })
     expect(only).toEqual(['estimate'])
     expect(hasStartScreen(only)).toBe(false)
     expect(opensOnStart(null, {})).toBe(false)
@@ -47,13 +48,10 @@ describe('T-217 the start screen: when there is one, and what is on it', () => {
   })
 
   it('"Get an instant estimate" is always first, and each other choice is there only when it can be used', () => {
-    expect([...START_CHOICES]).toEqual(['estimate', 'talk', 'visit', 'ask'])
-    expect(startChoices({ assistant: true, visit: true, sentQuotes: true })).toEqual(['estimate', 'talk', 'visit', 'ask'])
-    expect(startChoices({ assistant: false, visit: true, sentQuotes: false })).toEqual(['estimate', 'visit'])
-    expect(startChoices({ assistant: true, visit: false, sentQuotes: false })).toEqual(['estimate', 'talk'])
-    expect(startChoices({ assistant: false, visit: false, sentQuotes: true })).toEqual(['estimate', 'ask'])
-    for (const facts of [{ assistant: true, visit: true, sentQuotes: true }, { assistant: false, visit: false, sentQuotes: true }]) expect(startChoices(facts)[0]).toBe('estimate')
-    expect(hasStartScreen(['estimate', 'ask'])).toBe(true)
+    expect([...START_CHOICES]).toEqual(['estimate', 'talk', 'visit'])
+    expect(startChoices({ assistant: true, visit: true })).toEqual(['estimate', 'talk', 'visit'])
+    expect(startChoices({ assistant: false, visit: true })).toEqual(['estimate', 'visit'])
+    expect(startChoices({ assistant: true, visit: false })).toEqual(['estimate', 'talk'])
     expect(isStartChoice('visit')).toBe(true)
     expect(isStartChoice('pay')).toBe(false)
     // her name on the choice is the one constant
@@ -62,7 +60,7 @@ describe('T-217 the start screen: when there is one, and what is on it', () => {
   })
 
   it('never on the demo, for a business trying its own form, or for a link to one service or to the conversation', () => {
-    const start = { choices: ['estimate', 'talk', 'visit', 'ask'] as const } as never
+    const start = { choices: ['estimate', 'talk', 'visit'] as const } as never
     expect(opensOnStart(start, {})).toBe(true)
     expect(opensOnStart(start, { demo: true })).toBe(false)
     expect(opensOnStart(start, { ownTest: true })).toBe(false)
@@ -75,7 +73,8 @@ describe('T-217 the start screen: when there is one, and what is on it', () => {
     expect(route).toContain('...(start && { start }),\n    })')
     const reader = code('apps/web/src/lib/start-screen-server.ts')
     expect(reader).toContain('if (tenant?.is_demo) return null')
-    expect(reader).toContain('if (!hasStartScreen(choices)) return null')
+    // what is told, and whether anything is, is the rule's own answer (T-218: `startAnswer`)
+    expect(reader).toContain('return startAnswer(')
     // each part is asked of the module that owns it
     expect(reader).toContain('assistantForCustomer(db, tenantId)')
     expect(reader).toContain('visitsFor(db, tenantId)')
@@ -87,9 +86,10 @@ describe('T-217 the start screen: when there is one, and what is on it', () => {
   it('the form is the form: for a business with no start screen the card draws exactly what it drew', () => {
     // (read as written: the form holds `image/*`, which a comment-stripper would take for the start of a comment)
     const widget = read('apps/web/src/components/embed/EstimateWidget.tsx')
-    // everything the start screen adds is behind `start`, which is null without one
+    // everything the start screen adds is behind `start` or `flows`, both null for a business with only the form and no quote sent
     expect(widget).toContain("const start = widgetData?.start && opensOnStart(widgetData.start, { serviceId, mode: displayMode, demo: isDemo, ownTest }) ? widgetData.start : null")
-    expect(widget).toContain("{start && view !== 'form' && widgetData && step !== 'loading' && step !== 'error' ? (")
+    expect(widget).toContain("const flows = start ?? (askOffered ? (widgetData?.start ?? null) : null)")
+    expect(widget).toContain("{flows && view !== 'form' && widgetData && step !== 'loading' && step !== 'error' ? (")
     expect(widget).toContain("{start && step !== 'loading' && step !== 'error' && step !== 'success' && step !== 'submitting' && (")
     expect(widget).toContain("const [view, setView] = useState<StartView>('form')")
     // the choices open once: settings read a second time never send a visitor who has picked back to them
@@ -100,7 +100,7 @@ describe('T-217 the start screen: when there is one, and what is on it', () => {
     // which choice was picked goes to the form's existing count
     expect(widget).toContain("event: 'start_choice', mode: 'form', metadata: { choice, place: hosted ? 'quote_link' : 'widget' }")
     const analytics = code('apps/web/src/app/api/public/widget/analytics/route.ts')
-    expect(analytics).toContain("body.event === 'start_choice' && !isStartChoice(body.metadata?.choice)")
+    expect(analytics).toContain("body.event === 'start_choice' && !isStartPick(body.metadata?.choice)")
   })
 })
 

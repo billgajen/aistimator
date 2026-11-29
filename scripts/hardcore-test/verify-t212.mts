@@ -250,7 +250,7 @@ async function startCall(o: Opened, live: () => Live) {
   await live().wait((m) => 'setup' in m)
   live().send({ setupComplete: {} })
   await live().wait((m) => textOf(m) === systemNote(CONNECTED_NOTE))
-  live().send(says(`Hello there! I'm Oumn, ${one.name}'s AI assistant. How can I help?`))
+  live().send(says(`Hello there! I'm Murph, ${one.name}'s AI assistant. How can I help?`))
   live().send(done)
   await live().wait(isAudio)
   await o.p.waitForTimeout(600)

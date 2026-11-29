@@ -15,6 +15,126 @@
 
 ## Issues & Resolutions
 
+### 2026-11-29: T-218 — Murph rename, "Assistant Murph" menu item, start screen redesign (AD-109)
+
+**The owner's decisions (29 Nov 2026, recorded in `Docs/00-v1-scope.md`).** The assistant's name is Murph (it was
+Oumn). Always spelled "Murph". No film references anywhere. The menu item is "Assistant Murph". The start screen
+must be large, bold choices, not a small card of rows. "Ask about my quote" alone must not put a screen in front
+of the form.
+
+#### AD-109: a start screen needs two of three; the link is not a choice; her name stays one edit
+**Decision.** Four rules, each with its reason.
+1. **Only estimate, talk and visit are choices, and two of them make a screen.** "Ask about my quote" is a small
+   link ("Already have a quote?"), under the cards when there is a screen and under the form itself. This
+   replaces AD-108's rule, under which one sent quote put a two-choice screen in front of almost every working
+   business's form. The reason is the owner's: a customer who came for a price should not be stopped by a screen
+   whose only other offer is for someone who already has one.
+2. **The page is told of the link through the same key, `start`,** now `{ choices, ask?, assistant?, visit? }`.
+   The key is absent only for a business with nothing but the form AND no quote sent: that business's page and
+   settings answer are still, character for character, what they were before T-217 (`t217-form-only.json`,
+   unchanged). A business with only the form and a sent quote gets `{ choices: ['estimate'], ask: true }`: no
+   screen, the form as before, one link under it.
+3. **The menu label is built from the name constant** (`Assistant ${ASSISTANT_NAME}`), and a test holds the whole
+   repo to the name: the earlier one may appear only in this CHANGELOG and in old ticket notes. A change of name
+   is one edit again, and a typed leftover fails the unit tests.
+4. **Classes a rule needs to test live under `src/components`.** Tailwind makes a class only when it finds it in
+   `src/app` or `src/components`; the first version of the layout kept its classes in `src/lib` and the cards
+   came out full width and 93 px tall on a desktop while every unit test passed. The layout
+   (`components/embed/start-layout.ts`) and the menu styles (`components/dashboard/nav-style.ts`) are there now,
+   and a test says why.
+
+**Rejected.** A phonetic spelling of her name in her instructions (not needed: see the call below; had it been,
+it would have gone in the instructions only, never on a screen). A new red or pink for the menu item (the
+owner named the token; no new hex). Showing the link only on the start screen (a business with only the form
+would then have no way to offer it). Adding `src/lib` to what Tailwind scans (a wider change than this ticket,
+and it would make classes from every string in every library file).
+
+**What was built.**
+- **A. The name.** `ASSISTANT_NAME` is "Murph". Everything a business or a customer reads already came from the
+  constant (pages, emails, push texts, the help guide, the site, privacy and terms), so those followed by
+  themselves. Typed leftovers were all in comments, test fixtures and two check scripts, plus one heading of the
+  private voice test's plain-text report (now built from the constant) and three docs (`00-v1-scope.md`,
+  `06-v2-strategy.md`, `OWNER-TODO.md`, which now opens with a note about the change). The worker does not
+  use the name: it was not deployed.
+- **B. The menu item.** "Assistant Murph", always on `danger-light` with ink text and a `danger` icon; the mint
+  pill of every other item when it is the page on screen; its New-calls count unchanged on both. One component
+  draws the desktop panel and the phone menu, so both follow. Recorded in `Docs/design/system.md` as the one
+  place a danger token is not a failure.
+- **C. The start screen.** The business's logo (56 px tall) and name (the page's heading), the line "How can we
+  help today?", then cards that fill the width: at least 96 px tall (the estimate 112), a 40 px mark, a bold
+  20 px title, one line, a small arrow. The estimate is filled in the business's colour with a soft shadow; the
+  others are white with a 2 px outline. From 640 px the cards are a centred column of 560 px; four choices
+  would sit two by two (there are three at most today). On the quote link page the block sits in the upper
+  middle (two parts of the free height above it, three below); inside a frame it is as tall as its content. The
+  list is named by the line above it for a screen reader; the cards are the browser's own buttons; a keyboard's
+  focus is a ring; the one entrance is stilled by the reduced-motion rule.
+- **D. The rule.** As AD-109. "Already have a quote?" opens the same email flow, with the same limits and the
+  same one answer; pressing it is still counted in the form's table (`choice: 'ask'`). Back from it returns to
+  the choices, or to the form (with what was typed) when there is no screen.
+
+**The pronunciation, from one real call on the local stack** (`scripts/hardcore-test/real-call-t218.mts`: the
+quote link's start screen, "Talk to Murph", the details form, the real voice engine, three recorded caller
+lines that make her say her name). What the engine wrote of what she said: "Hello there! I'm Murph, … AI
+assistant. How can I help you today?", "I'm Murph, the AI assistant for …", "It is Murph, spelled M-U-R-P-H."
+Three times, "Murph" each time; never "Morph", "Murphy" or "Murf". Then her SOUND (17.6 s, kept as a WAV) was
+given to a second, separate model that was told nothing of the name: it heard one syllable, rhyming with "surf",
+"turf" or "Smurf" (/mɜːrf/), said the same way each time. So no phonetic hint was added.
+
+**Stored data with the old name.** Checked locally and, read only, on production. No saved setting holds it: no
+greeting, no notes, no setup answer, no fact, no source. On production the only rows are the **4 past test
+calls**, in their transcripts and notes: a record of what was said on those calls, which is left as it is. No
+data migration.
+
+**Found on the way, and fixed.**
+- **`verify-t217` depended on the hour it was run at** (the lesson of T-216's `verify-t213`, met again in my own
+  script). It booked the first free time, which with "from tomorrow" notice is inside the 24 hour cut-off on any
+  run after 8 am New York time; this morning's runs were before that. Eight checks failed this afternoon with
+  nothing wrong in the product. Its business now asks two days' notice, so every time offered can be changed.
+- **Two least heights on one element**: the estimate card's taller one lost to the shared one. Each kind of card
+  now holds its own.
+
+**Screens checked at 390 and 1280 px.** The start screen on the quote link (with and without a logo, and with a
+keyboard's focus on the first card), inside a frame on a page of another origin, and in the website widget's
+inline and floating placements through the real loader; the form of a business with
+only the form and a sent quote, with the link under it; the link's email view and back; the visit flow reached
+from the new screen; the dashboard menu with the item highlighted and selected, with its count, on the desktop
+panel and in the phone menu. Pictures: `scripts/hardcore-test/results/t217/` and `results/t218/`.
+
+**Tests.** `start-t218.test.ts`: 14 unit tests (the name and what is built from it; the earlier name nowhere
+outside the history; no other spelling in her instructions; the label built from the constant; highlighted
+against selected, and one component for both menus; contrast from the tokens; "Ask" is not a choice and never
+makes a screen; two of three do; where the link is and is not offered; the card classes; the column and the
+grid of four; where the classes live). `start-t217.test.ts` and three older tests updated to the new rule,
+label and menu item. `verify-t217`: 147 checks (it was 130): the new rule on the server, a form-only business
+with a sent quote, the cards' sizes, the column, the upper-middle placement, the link in three places.
+
+**Checks (29 Nov 2026).**
+- **Quick, once:** 41 of 41 steps (33 scripts, 2,783 checks) in 4 min 57 s. Nothing failed, so `check:failed` had
+  nothing to run.
+- **Not `check:full`:** the ticket asks for it only when request creation, pricing, billing or a migration is
+  touched, and none was. Instead, the full-only scripts whose screens this ticket changes were run by
+  themselves (`node scripts/checks/run.mjs full --only t171,t172,t212,t214,t216`): 7 of 7 steps (5 scripts, 677
+  checks) in 7 min 58 s; and `verify-t217` on its own servers: 147 of 147.
+- **One real call** on the local stack for her name (above). No production request was made.
+
+**Constraints.**
+- A choice is one of three. A fourth card needs the owner's word: the screen's rule counts them.
+- The earlier name must not be typed anywhere but `Docs/CHANGELOG.md` and `tickets/`
+  (`start-t218.test.ts`). A test that needs to mention it builds it from two halves.
+- A class that a pure module holds must be under `src/components` or `src/app`.
+- `verify-t217`'s business asks two days' notice. A script that books "the first free time" and then changes or
+  cancels it must make sure that time is outside the cut-off at any hour.
+
+**Not proven.**
+- **Her name by a person's ear.** The second model's hearing is a stand-in for one; the WAV is kept for the
+  owner (`scripts/hardcore-test/results/t218/her-voice.wav`). It heard her say the letters too, which could
+  have helped it spell the name, though not count its syllables.
+- **The OpenAI engine** has still never made a call, so her name was heard only on Gemini's.
+- **The start screen inside a real business's website.** The check frames it on a page of another origin; the
+  loader's own inline and floating placements were looked at by hand (`look-t218.mts`: it fits both, with no
+  sideways scroll), not on a site of another company. In the floating panel, which is taller than the three
+  cards, the page's paper ground shows under the white block (as it does under any short step of the form).
+
 ### 2026-11-29: T-217 — Start screen on the quote link and widget, book a visit, website pages, small fixes (AD-108)
 
 **Deployed 29 Nov 2026: migration 56, then the worker, then the web** (commit 9677e06).

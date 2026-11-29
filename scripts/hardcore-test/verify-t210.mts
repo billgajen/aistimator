@@ -53,7 +53,7 @@ section('A. The voice test is private')
   check("a business's owner: the four routes answer 404, even for their own business and with a signed session", (await start(one, { tenantId: one.tenantId })).status === 404 && (await tool(sessionFor(one.tenantId, { adminId: one.userId }), 'get_free_times', {}, one)).status === 404 && (await http('POST', GUARD, { headers: one.cookie, body: {} })).status === 404 && (await http('POST', `${app}/api/admin/voice-test/referee`, { headers: one.cookie, body: { ticket: 'x', turn: 'hello' } })).status === 404)
   const adminPage = await fetch(`${app}/admin/voice-test`, { headers: boss.cookie })
   const html = await adminPage.text()
-  check('a platform admin gets the page', adminPage.status === 200 && html.includes('data-testid="voice-test"') && /Oumn(<!-- -->)? test call/.test(html), adminPage.status)
+  check('a platform admin gets the page', adminPage.status === 200 && html.includes('data-testid="voice-test"') && /Murph(<!-- -->)? test call/.test(html), adminPage.status)
   check('the page carries no key and no secret', !html.includes(cfg.geminiKey ?? 'no-key-set') && !html.includes(cfg.serviceKey))
   // before anything is asked of Google: what the start of a call turns away
   const badVoice = await start(boss, { tenantId: one.tenantId, voice: 'A voice that is not listed' })

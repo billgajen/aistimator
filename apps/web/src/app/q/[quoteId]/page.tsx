@@ -575,7 +575,7 @@ export default function QuotePage({ params }: QuotePageProps) {
 
           {/* ============ Body ============ */}
           <div className="px-6 sm:px-10 py-8">
-            {/* T-214: "Talk to Oumn", under the price, only when the business has switched her on (the key is absent
+            {/* T-214: "Talk to Murph", under the price, only when the business has switched her on (the key is absent
                 otherwise). With no minutes left it is "Request a call-back": never a dead button. */}
             {quote.assistant && token && (
               <div className="mb-8" data-testid="assistant-block">

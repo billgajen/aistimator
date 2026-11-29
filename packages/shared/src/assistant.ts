@@ -10,11 +10,17 @@
  */
 import { getPlan, subscriptionLive } from './plans'
 
-/** Her name. Change it here and nowhere else. */
-export const ASSISTANT_NAME = 'Oumn'
+/**
+ * Her name. Change it here and nowhere else. (T-218: Murph. Always spelled so; said as one
+ * syllable, to rhyme with "surf".)
+ */
+export const ASSISTANT_NAME = 'Murph'
 
-/** T-216: what the menu item and her page are called. One label, here and nowhere else. */
-export const ASSISTANT_MENU_LABEL = 'AI Assistant'
+/**
+ * What the menu item and her page are called. One label, here and nowhere else, and built from her
+ * name (T-218: "Assistant Murph"), so a change of name is still one edit.
+ */
+export const ASSISTANT_MENU_LABEL = `Assistant ${ASSISTANT_NAME}`
 
 export const ASSISTANT = {
   /** A business with no plan (the free start): this many minutes IN TOTAL, never renewed */
@@ -187,7 +193,7 @@ export function minutesLine(state: Pick<MinutesState, 'usedMinutes' | 'limitMinu
   return state.per === 'total' ? `${state.usedMinutes} of ${state.limitMinutes} free minutes used` : `${state.usedMinutes} of ${state.limitMinutes} minutes used this month`
 }
 
-/** A plan line for the pricing page: "30 minutes a month of Oumn, who answers your customers' calls on the web" */
+/** A plan line for the pricing page: "30 minutes a month of Murph, who answers your customers' calls on the web" */
 export function assistantPlanLine(minutes: number): string {
   return `${minutes} minutes a month of ${ASSISTANT_NAME}, who answers your customers' calls on the web`
 }

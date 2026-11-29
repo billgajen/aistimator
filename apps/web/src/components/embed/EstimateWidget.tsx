@@ -8,8 +8,8 @@ import { useSearchParams } from 'next/navigation'
 import { assessImageQuality } from '@/lib/image-quality'
 import { brandStyleVars } from '@/lib/color'
 import { useTurnstile } from '@/components/embed/useTurnstile'
-import { StartArea, type StartView } from '@/components/embed/StartScreen'
-import { opensOnStart, type StartChoice, type StartScreen as StartData } from '@/lib/start-screen'
+import { AskLink, StartArea, viewOf, type StartView } from '@/components/embed/StartScreen'
+import { offersAsk, opensOnStart, type StartPick, type StartScreen as StartData } from '@/lib/start-screen'
 import { checkContact, contactRequirementOf, descriptionRequired, usableContact } from '@/lib/contact-rules'
 import { useUnfinishedLead } from '@/components/embed/useUnfinishedLead'
 import { TRY_IT_COPY, limitLine } from '@/lib/try-it-copy'
@@ -632,13 +632,21 @@ export function EstimateWidget({ tenantKey, hosted = false, ownTest = false, dem
   // Whether this page has one at all (never for a business with only the form, the demo, a business trying its own
   // form, or an address that names a service or the conversation).
   const start = widgetData?.start && opensOnStart(widgetData.start, { serviceId, mode: displayMode, demo: isDemo, ownTest }) ? widgetData.start : null
+  // T-218: "Already have a quote?" is a small link, under the choices and under the form. It never makes a screen.
+  const askOffered = offersAsk(widgetData?.start, { serviceId, mode: displayMode, demo: isDemo, ownTest })
+  // what the views besides the form are drawn from: the screen's own answer, or (no screen) the link's
+  const flows = start ?? (askOffered ? (widgetData?.start ?? null) : null)
+  // where "Back" from one of those views leads: the choices when there is a screen, the form when there is none
+  const home: StartView = start ? 'start' : 'form'
+  // the choices are on show (and not one of the things they lead to)
+  const showChoices = Boolean(start) && view === 'start' && Boolean(widgetData) && step !== 'loading' && step !== 'error'
   // Leaving the choices is one step in the browser's history, so the browser's own Back (and a phone's back
   // gesture) returns to them instead of leaving the page. What was typed in the form stays: the form is only
   // put out of sight, never made again.
   const chose = useRef(false)
   const choose = useCallback(
-    (choice: StartChoice) => {
-      const next: StartView = choice === 'estimate' ? 'form' : choice
+    (choice: StartPick) => {
+      const next = viewOf(choice)
       setView(next)
       try {
         window.history.pushState({ startView: next }, '')
@@ -655,18 +663,18 @@ export function EstimateWidget({ tenantKey, hosted = false, ownTest = false, dem
     if (chose.current) {
       chose.current = false
       window.history.back()
-    } else setView('start')
-  }, [])
+    } else setView(home)
+  }, [home])
   useEffect(() => {
-    if (!start) return
+    if (!flows) return
     const onPop = (event: PopStateEvent) => {
       const to = (event.state as { startView?: StartView } | null)?.startView
       chose.current = Boolean(to)
-      setView(to ?? 'start')
+      setView(to ?? home)
     }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
-  }, [start])
+  }, [flows, home])
   // the frame is sized again when what the card shows changes
   useEffect(() => {
     sendHeight()
@@ -832,7 +840,8 @@ export function EstimateWidget({ tenantKey, hosted = false, ownTest = false, dem
       ref={containerRef}
       // T-171: on a phone the form runs edge to edge on white, with no floating card and no empty paper
       // under it; from 640 px it is the card on paper it was
-      className={`${hosted ? 'min-h-screen' : 'min-h-full'} bg-white font-body sm:bg-background sm:px-6 sm:py-10`}
+      // T-218: while the choices are on show the quote link page is a column, so they can sit in its upper middle
+      className={`${hosted ? 'min-h-screen' : 'min-h-full'} bg-white font-body sm:bg-background sm:px-6 sm:py-10${showChoices && hosted ? ' flex flex-col' : ''}`}
       style={brandStyleVars(widgetData?.branding?.primaryColor)}
       data-testid="request-form"
     >
@@ -844,13 +853,16 @@ export function EstimateWidget({ tenantKey, hosted = false, ownTest = false, dem
           </a>
         </p>
       )}
-      <div className="bg-white pb-2 sm:mx-auto sm:max-w-xl sm:overflow-hidden sm:rounded-3xl sm:border sm:border-border sm:shadow-warm-lg" data-testid="form-card">
-      {/* T-217: a business with more than one thing to offer opens on its choices. For every other business
-          `start` is null and what follows is the form, exactly as it was. */}
-      {start && view !== 'form' && widgetData && step !== 'loading' && step !== 'error' ? (
+      {/* T-218: the choices sit in the upper middle of the quote link page (two parts of the free height above, three below) */}
+      {showChoices && hosted && <div className="flex-[2]" aria-hidden="true" />}
+      {/* T-218: the choices are large and stand on the page itself; everything else is in the card, as it was */}
+      <div className={showChoices ? 'w-full pb-2' : 'bg-white pb-2 sm:mx-auto sm:max-w-xl sm:overflow-hidden sm:rounded-3xl sm:border sm:border-border sm:shadow-warm-lg'} data-testid="form-card">
+      {/* T-217: a business with more than one thing to offer opens on its choices. For a business with only the
+          form and no quote sent yet, `flows` is null and what follows is the form, exactly as it was. */}
+      {flows && view !== 'form' && widgetData && step !== 'loading' && step !== 'error' ? (
         <StartArea
           view={view}
-          start={start}
+          start={flows}
           business={{ tenantKey, name: widgetData.tenantName, logoUrl: widgetData.branding?.logoUrl, tagline: widgetData.branding?.tagline, contactRequirement: widgetData.contactRequirement, phoneExample: widgetData.region?.phoneExample, services: widgetData.services.map((s) => ({ id: s.id, name: s.name })) }}
           hosted={hosted}
           turnstileSiteKey={TURNSTILE_SITE_KEY}
@@ -1024,6 +1036,11 @@ export function EstimateWidget({ tenantKey, hosted = false, ownTest = false, dem
       {/* Turnstile challenge mounts here only if Cloudflare requires interaction */}
       <div ref={turnstileRef} className="flex justify-center empty:hidden px-6 pb-2" />
       </div>
+      {/* T-218: "Already have a quote?", under the form, for a business that has sent one */}
+      {askOffered && view === 'form' && step !== 'loading' && step !== 'error' && step !== 'success' && step !== 'submitting' && (
+        <AskLink onAsk={() => choose('ask')} className="mx-auto max-w-xl sm:pt-2" />
+      )}
+      {showChoices && hosted && <div className="flex-[3]" aria-hidden="true" />}
       {widgetData?.branding?.showPoweredBy !== false && (
         // T-171: readable: 12 px in text-muted, which is 4.5:1 on white and on paper (it was 10 px)
         <div className="mx-auto flex max-w-xl items-center justify-center gap-3 px-4 py-4 sm:mt-4 sm:py-0" data-testid="powered-by">

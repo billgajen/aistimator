@@ -501,7 +501,7 @@ describe('T-212 B2: typical prices are worked out as the call opens, and are the
     business: 'Harlow Works', engine: 'gemini', model: 'a-live-model', voice: 'Aoede', browser: 'A browser', seconds: 41, status: 'ended', endedBecause: 'the page ended the call (abusive), set off by referee', endReason: 'abusive',
     ending: { trigger: 'referee', reason: 'abusive', at: 38.2, disconnectedAt: 40.9, closingLineHeard: true },
     transcript: [
-      { who: 'her', at: 1, text: "Hello there, I'm Oumn." },
+      { who: 'her', at: 1, text: "Hello there, I'm Murph." },
       { who: 'caller', at: 5, text: 'What does it cost?' },
       { who: 'her', at: 6, text: 'It depends on the size, but we normally charge about one hundred and twenty dollars.' },
       { who: 'caller', at: 15, text: 'It is forty.' },
@@ -572,7 +572,7 @@ describe('T-212 B: the second engine is told when to hand work to its backend', 
   })
 
   it('the backend model is told how to use the tools, and never speaks for itself', () => {
-    expect(backend).toContain('You do not talk to the caller: you use the tools and answer with what Oumn should tell them')
+    expect(backend).toContain('You do not talk to the caller: you use the tools and answer with what Murph should tell them')
     expect(backend).toContain('Use a tool for every request that needs one.')
     // T-216: look_up is named only for a business that has given her something to read (assistant-t216.test.ts)
     for (const name of TOOL_NAMES.filter((n) => n !== 'end_call' && n !== 'look_up')) expect(backend, name).toContain(name)

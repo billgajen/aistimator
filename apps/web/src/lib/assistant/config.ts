@@ -1,7 +1,7 @@
 /**
- * T-210: the private voice test ("Oumn test call"). What is fixed about a test call, in one place.
+ * T-210: the private voice test ("Murph test call"). What is fixed about a test call, in one place.
  *
- * Oumn is a planned voice assistant for each business. This ticket is a one-day test of five things
+ * Murph is a planned voice assistant for each business. This ticket is a one-day test of five things
  * (cost, delay, how she sounds, whether the prices she says are the engine's, whether she keeps to
  * the business's information). Nothing a customer or a business sees is changed by it, and a call
  * stores nothing.

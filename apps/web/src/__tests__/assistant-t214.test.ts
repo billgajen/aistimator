@@ -103,7 +103,7 @@ describe('T-214 the opening rule', () => {
 
 describe('T-214 her name and the engine are each set in one place', () => {
   it('the name is one constant, and nothing in the app types it', () => {
-    expect(ASSISTANT_NAME).toBe('Oumn')
+    expect(ASSISTANT_NAME).toBe('Murph')
     expect(assistantNotice('Harlow Works')).toBe(`${ASSISTANT_NAME} is Harlow Works's AI assistant. Calls are transcribed so Harlow Works can follow up.`)
     const typed: string[] = []
     const walk = (dir: string) => {

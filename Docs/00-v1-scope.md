@@ -78,7 +78,7 @@ Ship a compact SaaS that a business can:
 - **The assistant is in v1, on every plan, as a web call only.** No phone line, no SMS, no WhatsApp call.
 - **Engine:** Gemini Live by default. OpenAI's stays as a second engine, chosen for the whole deployment through
   the registry (`ai-models.json`, `AI_VOICE_ENGINE`), never per business.
-- **Her name is one shared constant** (`ASSISTANT_NAME` in `packages/shared/src/assistant.ts`; today "Oumn").
+- **Her name is one shared constant** (`ASSISTANT_NAME` in `packages/shared/src/assistant.ts`; today "Murph").
   Every page, email, prompt and help entry reads it, so changing it is a one-line edit.
 - **Minutes:** Starter 30 a month, Pro 120 a month, a business with no plan 10 in total. The owner's own test
   calls from the portal have 20 minutes a month that do not count. A call is counted in steps of ten seconds,
@@ -94,7 +94,8 @@ Ship a compact SaaS that a business can:
 - **No staging before launch:** migration 53 only adds.
 - **Speaking pace (T-215):** each business chooses Normal or Slower for her on the Assistant page.
 - **Guided setup, knowledge, and the Calls and Settings tabs (the owner's decisions, 28 Nov 2026; T-216, AD-107):**
-  - The menu item is "AI Assistant" (one shared label, `ASSISTANT_MENU_LABEL`); her name stays its own constant.
+  - The menu item is one shared label (`ASSISTANT_MENU_LABEL`); her name stays its own constant. (T-216 made it
+    "AI Assistant"; since T-218 it is "Assistant Murph", built from her name.)
   - A business sets her up through a guided first setup of seven steps, like the services setup, and only its
     last step switches her on. Once on, she stays on until the business turns her off. (This replaces T-214's
     "off until turned on" page, and the earlier idea of on by default.) A business that had her on before the
@@ -137,6 +138,24 @@ Ship a compact SaaS that a business can:
 - Not in this scope: the on-site app (its next build shows bookings, calls, the new service and settings fields);
   showing the start screen's counts on the Analytics page; a deposit or payment for a visit; a visit booked by
   phone number or text message.
+
+### Murph, "Assistant Murph", and the start screen as large choices (the owner's decisions, 29 Nov 2026; T-218, AD-109)
+- **The assistant's name is Murph.** Always spelled "Murph"; said as one syllable, to rhyme with "surf". No film
+  references anywhere. It is still the one constant (`ASSISTANT_NAME`); the earlier name is kept only in the
+  CHANGELOG's history and old ticket notes, and a test holds the rest of the repo to that.
+- **The menu item is "Assistant Murph"** (`ASSISTANT_MENU_LABEL`, built from the name). It is always highlighted
+  on the `danger-light` ground; when it is the selected item it looks like every other selected item.
+- **The start screen is large, bold choices, not a small card of rows:** the business's logo and name, the line
+  "How can we help today?" (fixed for now; a business will be able to change it later), then cards that fill the
+  width (96 px and more on a phone, a 40 px mark, a bold 20 px title, one line), in a centred column no wider
+  than 560 px on a desktop, placed in the upper middle of the quote link page. "Get an instant estimate" is
+  first and is the one filled in the business's colour.
+- **The rule (this replaces T-217's):** the screen shows only when at least two of these are available: Get an
+  instant estimate, Talk to Murph, Book a visit. **"Ask about my quote" no longer counts and never puts a screen
+  in front of the form.** It is a small link, "Already have a quote?", under the cards when the screen shows and
+  under the form itself, for a business that has sent a quote. Same email flow and limits.
+- A business with only the form and no quote sent opens straight on the form, exactly as before T-217.
+- Not in this scope: a business writing its own line for the start screen; the on-site app.
 
 ### Support (T-197, the owner's decision, 21 Nov 2026)
 - **One place for a business to get help**, in the dashboard: a Help item on every page that opens a panel to

@@ -343,6 +343,13 @@ By whose turn it is (`packages/shared/src/quote-turn.ts`); the map is `apps/web/
 
 Each reads at 4.5:1 or more. Colour is never the only signal: the label says it in words.
 
+**One menu item is always marked out (T-218, the owner's decision, 29 Nov 2026).** The assistant's item in the
+dashboard menu sits on `danger-light` whenever it is not the selected item, with ink text (13:1) and its icon in
+`danger` (5.2:1). It is not a failure and nothing about it is red text: the ground is used here as a warm
+highlight, by the owner's choice, and this is the only place a danger token is used for anything but a failure
+or a destructive action. Selected, it is the mint pill like every other item. Its count keeps its own yellow
+ground. The classes are in `apps/web/src/components/dashboard/nav-style.ts`; do not mark out a second item.
+
 "Needs you" is always the strong yellow with the marker, never a pale tint (it would be taken for butter, a
 measurement note). A pill or a small tag is filled yellow. A larger surface that needs the owner (Home's "Needs
 you" tile, the unfinished-requests banner) stays white and carries the yellow behind its count, with the marker:

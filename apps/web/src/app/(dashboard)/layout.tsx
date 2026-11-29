@@ -14,6 +14,7 @@ import { clearConversation } from '@/components/help/ask-store'
 import { NeedsYouDot } from '@/components/quotes/NeedsYouDot'
 import { watchPageErrors } from '@/lib/help-context'
 import { useDashboardPulse } from '@/components/dashboard/LivePulse'
+import { navIconClass, navItemClass } from '@/components/dashboard/nav-style'
 
 /**
  * Dashboard shell — "the studio desk", panel edition.
@@ -205,6 +206,8 @@ interface NavEntry {
   icon: React.ComponentType<{ className?: string }>
   /** An optional item: shown only when the business has it. Every other item is always shown. */
   optional?: OptionalItem
+  /** T-218: always marked out with the danger-light ground, until it is the selected item */
+  highlighted?: boolean
 }
 
 const M = QUOTE_TURN_COPY.menu
@@ -221,7 +224,7 @@ const NAV_SECTIONS: Array<{ key: 'work' | 'set-up' | 'account'; label: string; i
       { key: 'unfinished', href: '/app/quotes?filter=unfinished', label: M.unfinished, icon: UnfinishedIcon },
       // The two optional items: each is shown only to a business it is open for
       { key: 'calendar', href: '/app/calendar', label: M.calendar, icon: CalendarIcon, optional: 'calendar' },
-      { key: 'assistant', href: '/app/assistant', label: M.assistant, icon: AssistantIcon, optional: 'assistant' },
+      { key: 'assistant', href: '/app/assistant', label: M.assistant, icon: AssistantIcon, optional: 'assistant', highlighted: true },
       { key: 'analytics', href: '/app/analytics', label: M.analytics, icon: AnalyticsIcon },
     ],
   },
@@ -307,13 +310,11 @@ function NavItem({ item, active, badge, onNavigate }: { item: NavEntry; active: 
       aria-current={active ? 'page' : undefined}
       data-testid="nav-item"
       data-key={item.key}
-      className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] transition-colors ${
-        active
-          ? 'bg-mint text-primary font-semibold'
-          : 'text-text-secondary font-medium hover:bg-surface hover:text-text-primary'
-      }`}
+      data-highlighted={item.highlighted ? 'true' : undefined}
+      // T-218: one answer for every item, on the desktop panel and the phone menu (components/dashboard/nav-style.ts)
+      className={navItemClass({ active, highlighted: item.highlighted })}
     >
-      <Icon className={`h-5 w-5 flex-shrink-0 ${active ? 'text-primary' : 'text-text-muted'}`} />
+      <Icon className={navIconClass({ active, highlighted: item.highlighted })} />
       <span className="min-w-0 flex-1 truncate">{item.label}</span>
       {badge > 0 && (
         <span

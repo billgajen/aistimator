@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import type { CalendarWindow, QuoteTimesResponse } from '@qolumns/shared'
 import { TimePicker } from '@/components/calendar/TimePicker'
 import { Choices } from '@/components/embed/StartScreen'
-import type { StartChoice } from '@/lib/start-screen'
+import { START_LINE, type StartChoice } from '@/lib/start-screen'
 
 /**
  * T-217: the two pictures of the launched sections, each the PRODUCT'S OWN component at its true
@@ -22,10 +22,13 @@ const frame = 'mx-auto w-full max-w-md overflow-hidden rounded-3xl border border
 export function StartScreenPicture({ businessName, choices, className = '' }: { businessName: string; choices: StartChoice[]; className?: string }) {
   return (
     <div className={`${frame} ${className}`} aria-hidden="true" data-testid="launch-picture-start" ref={still}>
-      <div className="px-4 pt-5 sm:px-6 sm:pt-6">
-        <p className="font-display text-lg font-bold leading-tight text-text-primary">{businessName}</p>
+      <div className="p-4 sm:p-6">
+        <div className="mb-5 text-center">
+          <p className="font-display text-xl font-extrabold leading-tight text-text-primary">{businessName}</p>
+          <p className="mt-1.5 text-base text-text-secondary">{START_LINE}</p>
+        </div>
+        <Choices start={{ choices }} onChoose={() => undefined} />
       </div>
-      <Choices start={{ choices }} onChoose={() => undefined} />
     </div>
   )
 }

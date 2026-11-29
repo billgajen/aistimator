@@ -1,7 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/server'
 import { checkPublicRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
 import { NextResponse } from 'next/server'
-import { isStartChoice } from '@/lib/start-screen'
+import { isStartPick } from '@/lib/start-screen'
 
 /**
  * POST /api/public/widget/analytics
@@ -47,7 +47,7 @@ export async function POST(request: Request) {
     }
 
     // T-217: which choice was picked is one of the four, and nothing else is kept with it
-    if (body.event === 'start_choice' && !isStartChoice(body.metadata?.choice)) {
+    if (body.event === 'start_choice' && !isStartPick(body.metadata?.choice)) {
       return NextResponse.json({ error: { code: 'VALIDATION_ERROR', message: 'Invalid choice' } }, { status: 400 })
     }
 

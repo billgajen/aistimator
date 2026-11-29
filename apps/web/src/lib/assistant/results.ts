@@ -292,7 +292,7 @@ export function resultsText(r: CallResults, prices: CallPrices): string {
   const out: string[] = []
   const delays = delaysOf(r.turns)
 
-  out.push('OUMN TEST CALL')
+  out.push(`${ASSISTANT_NAME.toUpperCase()} TEST CALL`)
   out.push(`Business: ${r.business}`)
   out.push(`Engine: ${ENGINE_NAMES[r.engine]}   Model: ${r.model}   Voice: ${r.voice}`)
   out.push(`Browser: ${r.browser}`)

@@ -8,8 +8,9 @@
 //   A  ONLY THE FORM: the config answer has the keys it always had and no start screen, and the
 //      page (quote link and frame, 390 and 1280 px) is, character for character, the copy taken
 //      before the start screen was built (t217-form-only.json)
-//   B  a business with everything sees FOUR choices, the estimate first; each goes when what it
-//      needs goes (her minutes, visits switched off)
+//   B  a business with everything sees its choices as large cards, the estimate first (T-218: three,
+//      "Ask about my quote" is a small link and never makes a screen by itself); each goes when
+//      what it needs goes (visits switched off, she is switched off)
 //   C  "Ask about my quote": the same answer whether or not anything was found; the links are
 //      emailed only to the address the quotes were sent to, and open the quotes; never another
 //      business's
@@ -36,7 +37,7 @@ import { ROOT, http, sessionCookieHeader, shortId } from './lib.mjs'
 import { formMarkup, keysOf, readCopy } from './t217-form-only.mts'
 import { ASSISTANT_NAME } from '../../packages/shared/src/assistant'
 import { defaultAvailability } from '../../apps/web/src/lib/calendar/availability'
-import { ASK_ANSWER, START_WORDS } from '../../apps/web/src/lib/start-screen'
+import { ASK_ANSWER, ASK_WORDS, START_LINE, START_WORDS } from '../../apps/web/src/lib/start-screen'
 
 const { app, cfg, sb, check, section, rows, patch } = h
 const OPEN_A = 'tnt_t217startopen0000000a'
@@ -197,9 +198,12 @@ const f = await h.business('form-only')
 await h.paintService(f as never)
 const keyF = await h.siteKey(f as never)
 const slugF = await slugOf(f)
+const slugB = await slugOf(b)
 
 const save = (biz: Biz, change: Json) => http('PUT', `${app}/api/assistant`, { headers: biz.cookie, body: change })
-const availability = (biz: Biz, change: Json = {}) => http('PUT', `${app}/api/calendar/availability`, { headers: biz.cookie, body: { availability: { ...defaultAvailability(), ...change }, timeZone: 'America/New_York' } })
+// Two days' notice, so every time offered is well outside the 24 hour cut-off whatever the hour this runs at
+// (with the default, "from tomorrow", a run after 8 am New York time is offered a time it can no longer change).
+const availability = (biz: Biz, change: Json = {}) => http('PUT', `${app}/api/calendar/availability`, { headers: biz.cookie, body: { availability: { ...defaultAvailability(), notice: '2d', ...change }, timeZone: 'America/New_York' } })
 const visitTimes = (key: string) => http('GET', `${app}/api/public/visits?tenantKey=${key}`)
 type Window = { start: string; end: string }
 const windowsOf = (json: Json | null | undefined): Window[] => ((json?.days ?? []) as Array<{ windows: Window[] }>).flatMap((d) => d.windows)
@@ -220,27 +224,29 @@ try {
   }
 
   // -------------------------------------------------------------------------
-  section('B. Everything on: four choices, the estimate first')
+  section('B. Two of estimate, talk and visit make a start screen; a sent quote alone does not')
   const quoteA = await h.submit(keyA, serviceA, 'Dana Reyes')
   await h.waitForQuote(quoteA.id, isSent)
   {
     const one = await config(keyA)
-    check('one sent quote, and nothing else: two choices, the estimate and "Ask about my quote"', JSON.stringify((one.start as Json | undefined)?.choices) === JSON.stringify(['estimate', 'ask']), one.start)
+    check('one sent quote, and nothing else: NO start screen (the estimate alone), only the "Already have a quote?" link is offered', JSON.stringify(one.start) === JSON.stringify({ choices: ['estimate'], ask: true }), one.start)
     check('…and every other key of the answer is as it was, the start screen last', JSON.stringify(keysOf(one)) === JSON.stringify([...copy.configKeys, 'start']))
     h.expectOk('availability', await availability(a))
     const withVisit = await config(keyA)
-    check('availability saved: "Book a visit" is offered, for 60 minutes', JSON.stringify((withVisit.start as Json).choices) === JSON.stringify(['estimate', 'visit', 'ask']) && JSON.stringify((withVisit.start as Json).visit) === JSON.stringify({ minutes: 60 }), withVisit.start)
+    check('availability saved: "Book a visit" is offered, for 60 minutes, and with the estimate that makes a screen', JSON.stringify((withVisit.start as Json).choices) === JSON.stringify(['estimate', 'visit']) && (withVisit.start as Json).ask === true && JSON.stringify((withVisit.start as Json).visit) === JSON.stringify({ minutes: 60 }), withVisit.start)
     h.expectOk('her setup', await save(a, { setupDone: true }))
     const all = await config(keyA)
-    check('she is set up and on: all four, in order, the estimate first', JSON.stringify((all.start as Json).choices) === JSON.stringify(['estimate', 'talk', 'visit', 'ask']) && JSON.stringify((all.start as Json).assistant) === JSON.stringify({ engine: 'gemini' }), all.start)
+    check('she is set up and on: all three, in order, the estimate first', JSON.stringify((all.start as Json).choices) === JSON.stringify(['estimate', 'talk', 'visit']) && JSON.stringify((all.start as Json).assistant) === JSON.stringify({ engine: 'gemini' }), all.start)
     h.expectOk('visits off', await availability(a, { visitsBookable: false }))
     const noVisit = await config(keyA)
-    check('"Customers can book a visit without an estimate" switched off: the choice goes, and its routes are not there', JSON.stringify((noVisit.start as Json).choices) === JSON.stringify(['estimate', 'talk', 'ask']) && (await visitTimes(keyA)).status === 404, noVisit.start)
+    check('"Customers can book a visit without an estimate" switched off: the choice goes, and its routes are not there', JSON.stringify((noVisit.start as Json).choices) === JSON.stringify(['estimate', 'talk']) && (await visitTimes(keyA)).status === 404, noVisit.start)
     h.expectOk('visits on, 45 minutes', await availability(a, { visitMinutes: 45 }))
     check('"Visit length" is what the customer is told: 45 minutes', ((await config(keyA)).start as { visit?: { minutes: number } }).visit?.minutes === 45 && (await visitTimes(keyA)).json?.minutes === 45 && /45 minutes/.test(String((await visitTimes(keyA)).json?.about)))
     check('a visit length that is not one of the three is refused', (await availability(a, { visitMinutes: 20 })).status === 400)
     await save(a, { enabled: false })
-    check('she is switched off: "Talk to her" goes', JSON.stringify(((await config(keyA)).start as Json).choices) === JSON.stringify(['estimate', 'visit', 'ask']))
+    check('she is switched off: "Talk to her" goes', JSON.stringify(((await config(keyA)).start as Json).choices) === JSON.stringify(['estimate', 'visit']))
+    h.expectOk('visits off as well', await availability(a, { visitsBookable: false }))
+    check('…and with visits off as well, the estimate is alone again: no screen, whatever quotes were sent', JSON.stringify((await config(keyA)).start) === JSON.stringify({ choices: ['estimate'], ask: true }))
     await save(a, { enabled: true })
     h.expectOk('60 minutes again', await availability(a))
   }
@@ -359,7 +365,7 @@ try {
     const picked = await http('POST', `${app}/api/public/widget/analytics`, { body: { tenantKey: keyA, event: 'start_choice', mode: 'form', metadata: { choice: 'visit', place: 'quote_link', email: 'someone@example.com' } } })
     const kept = (await rows('widget_analytics', `tenant_id=eq.${a.tenantId}&event=eq.start_choice&select=metadata_json&order=created_at.desc`))[0]?.metadata_json
     check('a pick is one row in the form\'s existing analytics: the choice and where, and nothing about the visitor', picked.status === 200 && (await rows('widget_analytics', `tenant_id=eq.${a.tenantId}&event=eq.start_choice&select=id`)).length === before + 1 && JSON.stringify(Object.entries((kept ?? {}) as Json).sort()) === JSON.stringify([['choice', 'visit'], ['place', 'quote_link']]), kept)
-    check('a choice that is not one of the four is refused', (await http('POST', `${app}/api/public/widget/analytics`, { body: { tenantKey: keyA, event: 'start_choice', mode: 'form', metadata: { choice: 'pay' } } })).status === 400)
+    check('a pick that is not a choice or the link is refused; the link itself is counted', (await http('POST', `${app}/api/public/widget/analytics`, { body: { tenantKey: keyA, event: 'start_choice', mode: 'form', metadata: { choice: 'pay' } } })).status === 400 && (await http('POST', `${app}/api/public/widget/analytics`, { body: { tenantKey: keyA, event: 'start_choice', mode: 'form', metadata: { choice: 'ask', place: 'quote_link' } } })).status === 200)
   }
 
   // -------------------------------------------------------------------------
@@ -476,25 +482,50 @@ try {
         check(`${width} only the form: the quote link page is, character for character, the copy taken before the start screen was built`, linkMarkup === copy.markup[`link-${width}`], { now: linkMarkup.length, before: copy.markup[`link-${width}`]?.length })
         const frameMarkup = await formMarkup(only.p as never, `${app}/embed/${keyF}`, f)
         check(`${width} only the form: and so is the form in a frame`, frameMarkup === copy.markup[`embed-${width}`], { now: frameMarkup.length, before: copy.markup[`embed-${width}`]?.length })
-        check(`${width} only the form: nothing of the start screen is drawn`, (await only.p.locator('[data-testid=start-area], [data-testid=form-back-to-start]').count()) === 0)
+        check(`${width} only the form: nothing of the start screen is drawn, and no link`, (await only.p.locator('[data-testid=start-area], [data-testid=form-back-to-start], [data-testid=ask-link]').count()) === 0)
         await only.ctx.close()
+
+        // ---- only the form, and a quote sent (T-218): straight to the form, with the small link under it ----
+        const q = await open(width, `${app}/quote/${slugB}`)
+        await q.p.locator('#contact-name').waitFor({ timeout: 30_000 }).catch(() => undefined)
+        check(`${width} a sent quote and only the form: the link opens straight on the form, no screen in front of it`, (await q.p.locator('[data-testid=start-area], [data-testid=form-back-to-start]').count()) === 0 && (await q.p.locator('[data-testid=form-heading]').count()) === 1)
+        const under = await q.p.evaluate(() => { const link = document.querySelector('[data-testid=ask-link]'); const card = document.querySelector('[data-testid=form-card]'); return link && card ? { text: link.textContent?.trim(), below: link.getBoundingClientRect().top >= card.getBoundingClientRect().bottom - 1, size: getComputedStyle(link).fontSize } : null })
+        check(`${width} a sent quote and only the form: "${ASK_WORDS.link}" is a small link under the form`, under?.text === ASK_WORDS.link && under.below === true && under.size === '14px' && (await tall(q.p, '[data-testid=ask-link]')) && (await fits(q.p)), under)
+        await shot(q.p, `form-with-link-${width}`)
+        await q.p.locator('#contact-name').fill('Omar Haddad')
+        await q.p.locator('[data-testid=ask-link]').click()
+        check(`${width} the link opens "${ASK_WORDS.title}", the same email flow`, (await view(q.p, 'ask')) && (await q.p.locator('#ask-email').count()) === 1 && (await q.p.locator('[data-testid=ask-quote]').innerText()).includes(ASK_WORDS.title))
+        await q.p.locator('[data-testid=start-back]').click()
+        await q.p.locator('#contact-name').waitFor({ timeout: 10_000 }).catch(() => undefined)
+        check(`${width} …and Back returns to the form, which still holds what was typed`, (await q.p.locator('#contact-name').inputValue().catch(() => '')) === 'Omar Haddad' && (await q.p.locator('[data-testid=start-area]').count()) === 0)
+        await q.ctx.close()
 
         // ---- everything on: the start screen ----
         const s = await open(width, `${app}/quote/${slugA}`)
         check(`${width} start: the quote link opens on the choices, under the business's name as the page's heading`, (await view(s.p, 'start')) && (await s.p.locator('h1[data-testid=start-heading]').innerText()) === a.name)
-        const titles = await s.p.locator('[data-testid=start-choice]').evaluateAll((els) => els.map((el) => [el.getAttribute('data-choice'), el.querySelector('span span')?.textContent]))
-        check(`${width} start: four large choices, "Get an instant estimate" first, her name from the one constant`, JSON.stringify(titles) === JSON.stringify([['estimate', START_WORDS.estimate.title(ASSISTANT_NAME)], ['talk', `Talk to ${ASSISTANT_NAME}`], ['visit', 'Book a visit'], ['ask', 'Ask about my quote']]), titles)
+        const titles = await s.p.locator('[data-testid=start-choice]').evaluateAll((els) => els.map((el) => [el.getAttribute('data-choice'), el.querySelector('[data-testid=start-choice-title]')?.textContent]))
+        check(`${width} start: three large choices, "Get an instant estimate" first, her name from the one constant; "Ask about my quote" is not one`, JSON.stringify(titles) === JSON.stringify([['estimate', START_WORDS.estimate.title(ASSISTANT_NAME)], ['talk', `Talk to ${ASSISTANT_NAME}`], ['visit', 'Book a visit']]), titles)
+        check(`${width} start: one line under the business's name, in its voice`, (await s.p.locator('[data-testid=start-line]').innerText()) === START_LINE)
         const colours = await s.p.locator('[data-testid=start-choice]').evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundColor))
-        check(`${width} start: the estimate is the one in the business's colour; the others are quiet`, colours[0] !== colours[1] && colours[1] === colours[2] && colours[2] === colours[3], colours)
-        check(`${width} start: each choice is at least 64 px tall, and the page fits its width`, (await tall(s.p, '[data-testid=start-choice]', 64)) && (await fits(s.p)))
-        check(`${width} start: the choices are the browser's own buttons, each with its title and one line`, (await s.p.locator('button[data-testid=start-choice]').count()) === 4 && (await s.p.locator('[data-testid=start-choice] svg[aria-hidden=true]').count()) === 4)
+        check(`${width} start: the estimate is the one filled in the business's colour; the others are outlined on white`, colours[0] !== colours[1] && colours[1] === colours[2] && colours[1] === 'rgb(255, 255, 255)', colours)
+        const cards = await s.p.locator('[data-testid=start-choice]').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); const mark = el.querySelector('svg')!.getBoundingClientRect(); const title = getComputedStyle(el.querySelector('[data-testid=start-choice-title]')!); return { height: r.height, width: r.width, left: r.left, right: r.right, mark: mark.width, title: title.fontSize, weight: Number(title.fontWeight) } }))
+        check(`${width} start: each card is at least 96 px tall, with a 40 px mark and a bold 20 px title`, cards.every((c) => c.height >= 96 && c.mark === 40 && c.title === '20px' && c.weight >= 700), cards)
+        if (width < 640) check(`${width} start: the cards fill the width (a 16 px gutter each side), and the page fits`, cards.every((c) => c.left === 16 && c.right === width - 16) && (await fits(s.p)), cards.map((c) => [c.left, c.right]))
+        else check(`${width} start: the cards are one centred column no wider than 560 px`, cards.every((c) => c.width <= 560 && c.width >= 480 && Math.abs((c.left + c.right) / 2 - width / 2) <= 1) && (await fits(s.p)), cards.map((c) => [c.left, c.width]))
+        {
+          // upper middle: not a small block at the top of an empty page, and not below the middle either
+          const block = await s.p.locator('[data-testid=start-area]').evaluate((el) => { const top = el.querySelector('[data-testid=start-top]')!.getBoundingClientRect().top; const list = el.querySelector('[data-testid=start-choices]')!.getBoundingClientRect(); return { top, middle: (top + list.bottom) / 2, screen: window.innerHeight } })
+          check(`${width} start: the block sits in the upper middle of the screen (its middle between 30% and 50% of the height)`, block.top >= 24 && block.middle >= block.screen * 0.3 && block.middle <= block.screen * 0.5, block)
+        }
+        check(`${width} start: the choices are the browser's own buttons, each with a mark, and the list is named by the line above it`, (await s.p.locator('button[data-testid=start-choice]').count()) === 3 && (await s.p.locator('[data-testid=start-choice] svg.h-10[aria-hidden=true]').count()) === 3 && (await s.p.locator('ul[data-testid=start-choices][aria-labelledby=start-line]').count()) === 1)
+        check(`${width} start: under the cards, the small link "${ASK_WORDS.link}", at least 44 px to press`, (await s.p.locator('[data-testid=start-area] [data-testid=ask-link]').innerText()) === ASK_WORDS.link && (await tall(s.p, '[data-testid=ask-link]')))
         await shot(s.p, `start-${width}`)
 
         // by keyboard: the first choice is reached and opened without a pointer
         await s.p.locator('[data-testid=start-choice]').first().focus()
         await s.p.keyboard.press('Enter')
         await s.p.locator('[data-testid=form-back-to-start]').waitFor({ timeout: 10_000 }).catch(() => undefined)
-        check(`${width} start: Enter on the first choice opens the form, with a way back to all the options`, (await s.p.locator('[data-testid=form-back-to-start]').count()) === 1 && (await s.p.locator('[data-testid=form-heading]').count()) === 1)
+        check(`${width} start: Enter on the first choice opens the form, with a way back to all the options, and the small link under it`, (await s.p.locator('[data-testid=form-back-to-start]').count()) === 1 && (await s.p.locator('[data-testid=form-heading]').count()) === 1 && (await s.p.locator('[data-testid=request-form] > p [data-testid=ask-link]').count()) === 1)
         // typed into the form, back to the choices, and into the form again: nothing is lost
         await s.p.locator('#contact-name').fill('Dana Reyes')
         await s.p.locator('[data-testid=form-back-to-start]').click()
@@ -505,8 +536,8 @@ try {
         await s.p.goBack()
         check(`${width} back: the browser's own Back returns to the start screen too, and does not leave the page`, (await view(s.p, 'start')) && s.p.url().includes(`/quote/${slugA}`))
 
-        // "Ask about my quote"
-        await s.p.locator('[data-testid=start-choice][data-choice=ask]').click()
+        // "Ask about my quote", from the small link under the cards
+        await s.p.locator('[data-testid=ask-link]').click()
         await view(s.p, 'ask')
         await s.p.locator('#ask-email').fill('nobody.at.all@example.com')
         await s.p.locator('[data-testid=ask-send]').click()
@@ -601,7 +632,7 @@ try {
         await wp.goto(`http://127.0.0.1:${PORT}/outside?src=${encodeURIComponent(`${app}/embed/${keyA}`)}`, { waitUntil: 'domcontentloaded' })
         const frame = wp.frameLocator('#form')
         await frame.locator('[data-testid=start-choices]').waitFor({ timeout: 30_000 }).catch(() => undefined)
-        check(`${width} frame: the start screen is drawn inside a frame on another page, the business's name one heading down`, (await frame.locator('[data-testid=start-choice]').count()) === 4 && (await frame.locator('h2[data-testid=start-heading]').count()) === 1)
+        check(`${width} frame: the start screen is drawn inside a frame on another page, the business's name one heading down`, (await frame.locator('[data-testid=start-choice]').count()) === 3 && (await frame.locator('h2[data-testid=start-heading]').count()) === 1 && (await frame.locator('[data-testid=ask-link]').count()) === 1)
         const heights = await waitFor(async () => {
           const got = (await wp.evaluate('window.heights')) as number[]
           return got.length > 0 ? got : null

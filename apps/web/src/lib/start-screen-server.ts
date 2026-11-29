@@ -9,13 +9,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { assistantForCustomer } from '@/lib/assistant/settings'
 import { visitsFor } from '@/lib/calendar/visits'
-import { SENT_STATUSES, hasStartScreen, startChoices, type StartScreen } from './start-screen'
+import { SENT_STATUSES, startAnswer, type StartScreen } from './start-screen'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the admin client is not typed with the schema
 type Db = SupabaseClient<any, any, any>
 
 /**
- * A business's start screen, or null when it has none (it then gets the form, as before).
+ * What a business's page is told of its start screen, or null when there is nothing to tell (no
+ * screen and no quote sent yet: it then gets the form and the answer it always got).
  * Each part is asked of the module that owns it: nothing here decides whether she is on or whether
  * a visit can be booked. Never throws.
  */
@@ -28,9 +29,11 @@ export async function startFor(db: Db, tenantId: string, tenant: { is_demo?: boo
       visitsFor(db, tenantId),
       db.from('quotes').select('id', { count: 'exact', head: true }).eq('tenant_id', tenantId).in('status', [...SENT_STATUSES]).neq('is_test', true).limit(1),
     ])
-    const choices = startChoices({ assistant: assistant?.available === true, visit: visit !== null, sentQuotes: (sent.count ?? 0) > 0 })
-    if (!hasStartScreen(choices)) return null
-    return { choices, ...(assistant?.available && { assistant: { engine: assistant.engine } }), ...(visit && { visit: { minutes: visit.minutes } }) }
+    // T-218: two of estimate, talk and visit make a screen; a sent quote alone only offers the small link
+    return startAnswer(
+      { assistant: assistant?.available === true, visit: visit !== null, sentQuotes: (sent.count ?? 0) > 0 },
+      { ...(assistant?.available && { assistant: { engine: assistant.engine } }), ...(visit && { visit: { minutes: visit.minutes } }) }
+    )
   } catch (error) {
     console.error('[Start] the start screen could not be read:', error instanceof Error ? error.name : 'unknown error')
     return null

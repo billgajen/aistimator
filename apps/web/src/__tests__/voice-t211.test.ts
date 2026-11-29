@@ -306,7 +306,7 @@ describe('T-211 A1: a call does not start without a passed check', () => {
   })
 
   it('the line under the button names the business twice', () => {
-    expect(callNotice('Harlow Works')).toBe("Oumn is Harlow Works's AI assistant. Calls are transcribed so Harlow Works can follow up.")
+    expect(callNotice('Harlow Works')).toBe("Murph is Harlow Works's AI assistant. Calls are transcribed so Harlow Works can follow up.")
     expect(code(COMPONENT)).toContain("{callNotice(business?.name ?? 'the business')}")
   })
 })
@@ -664,9 +664,9 @@ describe('T-211 F: the second engine, for comparison only', () => {
   })
 
   it('the session is created with her tools at the backend, and the browser may not change her instructions or her tools', () => {
-    const request = liveSessionRequest({ model: 'a-voice-model', backendModel: 'a-backend-model', backendReasoning: 'low', voice: 'a-voice', voiceInstruction: 'You are Oumn.', backendInstruction: 'Use the tools.', tools: functionTools(), sdp: 'v=0 offer' })
+    const request = liveSessionRequest({ model: 'a-voice-model', backendModel: 'a-backend-model', backendReasoning: 'low', voice: 'a-voice', voiceInstruction: 'You are Murph.', backendInstruction: 'Use the tools.', tools: functionTools(), sdp: 'v=0 offer' })
     expect(request.transport).toEqual({ type: 'webrtc', sdp: 'v=0 offer' })
-    expect(request.session).toMatchObject({ model: 'a-voice-model', instructions: 'You are Oumn.', audio: { output: { voice: 'a-voice' } }, store: false, delegation: { type: 'responses', responses: { model: 'a-backend-model', instructions: 'Use the tools.', tool_choice: 'auto' } } })
+    expect(request.session).toMatchObject({ model: 'a-voice-model', instructions: 'You are Murph.', audio: { output: { voice: 'a-voice' } }, store: false, delegation: { type: 'responses', responses: { model: 'a-backend-model', instructions: 'Use the tools.', tool_choice: 'auto' } } })
     expect((request.session.delegation.responses.tools as Array<{ name: string }>).map((t) => t.name)).toEqual(ALWAYS)
     // the lock: the events a browser may send do not include the two that change her instructions or her tools
     expect(request.session.client.data_channel.allowed_client_events).toEqual([...BROWSER_MAY_SEND])

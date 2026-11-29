@@ -1,5 +1,9 @@
 # Owner TODO
 
+> Since T-218 (29 Nov 2026) the assistant is called **Murph** and her menu item is "Assistant Murph". The older
+> sections below were written under her earlier name and have been updated to the new one, so they match the
+> screens you see today. The earlier name survives only in `Docs/CHANGELOG.md`.
+
 Things only the owner can do: keys, accounts, real devices, real photos, prices.
 Each item names the ticket, what is needed, and exactly where it goes.
 Code for every item is already built; these are the steps that unlock it.
@@ -4344,7 +4348,7 @@ Android needs no new build for this ticket.
 
 ---
 
-## T-210 — Oumn test call (a private voice test page)
+## T-210 — Murph test call (a private voice test page)
 
 Built 27 November 2026, deployed 28 November (web only; no worker, no migration). **The page is off until you
 switch it on.**
@@ -4391,7 +4395,7 @@ dollars at most. Starting a call is limited to 20 an hour.
 
 ---
 
-## T-211 — Oumn test call, round two
+## T-211 — Murph test call, round two
 
 Built and deployed 28 November 2026 (web only; no worker, no migration). `VOICE_TEST_ENABLED` is already on in
 production, so the new page is live for you at https://qolumns.com/admin/voice-test.
@@ -4443,7 +4447,7 @@ The copied results of each call (engine, delays, cost, the price check, what she
   happening, tell me.
 - How she sounds, a real microphone, iPhone Safari, echo without headphones: as before.
 
-## T-212 — Oumn test call, round three
+## T-212 — Murph test call, round three
 
 Built and deployed 28 November 2026 (web only; no worker, no migration). Nothing to set: `VOICE_TEST_ENABLED`
 and `OPENAI_API_KEY` are already in production. The page is at https://qolumns.com/admin/voice-test.
@@ -4557,7 +4561,7 @@ CALENDAR_OPEN=tnt_812592c3a48e37e482f56522,tnt_933df4745c2265d16be0ebb3,tnt_4cbe
 - "Time to allow" on a service (the list is in `@qolumns/shared`, `TIME_NEEDED_CHOICES`).
 - Until then the app shows a booked quote as "accepted", and approving from the app uses the services' own times.
 
-## T-214 — The assistant (Oumn) in the real app
+## T-214 — The assistant (Murph) in the real app
 
 Built and deployed 28 November 2026: migration 53 is on production and the web is live. The worker was not
 changed. There is nothing you have to do for the deploy itself.
@@ -4587,15 +4591,15 @@ ASSISTANT_OPEN=tnt_812592c3a48e37e482f56522,tnt_933df4745c2265d16be0ebb3,tnt_4cb
 
 ### 2. What to test (as one of those businesses)
 
-- [ ] **Menu:** "Oumn" is under Work, after Calendar. Sign in as any other business: it is not there.
-- [ ] **Try her first:** open Oumn → "Call your assistant" → press the button and allow the microphone. Ask what
+- [ ] **Menu:** "Murph" is under Work, after Calendar. Sign in as any other business: it is not there.
+- [ ] **Try her first:** open Murph → "Call your assistant" → press the button and allow the microphone. Ask what
   a job costs, ask for an estimate and tell her to send it, ask something she cannot know, say goodbye. This is
   the first call with a real microphone: mine used a recorded caller.
 - [ ] **What you get:** an email with her notes within a minute (who, what they wanted, prices, what she sent or
   booked, what she could not answer, the next step, the transcript, and the buttons). The call is under "Calls"
   on the page. Home's "Get set up" shows "Try your assistant" as done. The estimate she sent you is a test and
   does not count on your plan.
-- [ ] **Switch her on**, then open one of your estimates on your **phone**: "Talk to Oumn" is under the price.
+- [ ] **Switch her on**, then open one of your estimates on your **phone**: "Talk to Murph" is under the price.
   Call her. Ask her to explain a line, ask for a change (it arrives as a customer question on that estimate),
   ask to book a visit and tap a time on the screen.
 - [ ] **Check the three ways an estimate goes out:** set a service to each approval setting in turn and have her
@@ -4616,11 +4620,11 @@ ASSISTANT_OPEN=tnt_812592c3a48e37e482f56522,tnt_933df4745c2265d16be0ebb3,tnt_4cb
 
 ### 3. Open her to everyone (one step, when you are ready)
 
-- [ ] Change the value to `ASSISTANT_OPEN=all` in Vercel and deploy the web. Every business then has the Oumn
+- [ ] Change the value to `ASSISTANT_OPEN=all` in Vercel and deploy the web. Every business then has the Murph
   page; its customers see nothing until that business switches her on.
 - [ ] Tell me, and I will change one line (`PLAN_ASSISTANT_LIVE` in `plan-claims.ts`) so the minutes line on the
   pricing page loses its "Coming soon" mark. Until then the pricing page and the billing page show "30 / 120
-  minutes a month of Oumn…" as coming soon, which is true while she is closed.
+  minutes a month of Murph…" as coming soon, which is true while she is closed.
 
 ### 4. If you want OpenAI as the engine (not needed)
 
@@ -4650,7 +4654,7 @@ ASSISTANT_OPEN=tnt_812592c3a48e37e482f56522,tnt_933df4745c2265d16be0ebb3,tnt_4cb
 - **The notes email in real email clients** (Gmail, Apple Mail, Outlook; light and dark).
 - **Production itself.** No call was made on production: she is closed there.
 - **A lost notes email is not sent again.** If the email service fails at that moment, the notes are still on
-  the Oumn page.
+  the Murph page.
 - **How she behaves is a live model's.** On one of my two real calls she did not hear part of a sentence and
   asked for it again; on the other she was told "send it" with nothing to send and said a team member would
   (nothing was sent: right, and the notes listed the promise). Your calls are the real test.
@@ -4684,7 +4688,7 @@ live. The worker was not changed. `ASSISTANT_OPEN` is as you set it.
 
 ### 2. What to test (as Harbor Lane Painting, once the address is active)
 
-- [ ] **Look under the "Call Oumn" button before you call.** It now says which settings she will follow.
+- [ ] **Look under the "Call Murph" button before you call.** It now says which settings she will follow.
   Your third call on 28 Nov was made with "Prices" on "No prices" (saved three seconds before it): that is why
   she would not give a price. For a price, choose "Full estimates" first.
 - [ ] **The call that failed:** ask about interior painting, give two rooms and the ceiling height, and say
@@ -4743,7 +4747,7 @@ production and the web is live. The worker was not changed. `ASSISTANT_OPEN` is 
 
 ### 1. What you will see as Harbor Lane Painting
 
-- [ ] **The menu item is now "AI Assistant".** Her name is still Oumn everywhere else.
+- [ ] **The menu item is "Assistant Murph"** (it was "AI Assistant" until T-218, which also gave her the name Murph).
 - [ ] **If she is switched ON for that business today:** you are not taken through the setup. The page opens on
   two tabs, "Calls" and "Settings", with a line "Teach her about your business". Press "Teach her".
 - [ ] **If she is switched OFF today:** the page opens on the guided setup, step 1 of 7. Its last step switches
@@ -4767,7 +4771,7 @@ production and the web is live. The worker was not changed. `ASSISTANT_OPEN` is 
 - [ ] **Ask her something that is nowhere.** She should say you will confirm, and the question should appear
   under "Questions for you" on the "Settings" tab.
 - [ ] **Change a call's status** in the list (the small control at the right of each call) and on an open call.
-  The number beside "AI Assistant" in the menu is the count of "New" calls.
+  The number beside "Assistant Murph" in the menu is the count of "New" calls.
 
 ### 3. Things to know
 
@@ -4807,7 +4811,7 @@ Commits are on `main` locally, not pushed.
 - [ ] **Save your Availability once** ("Calendar", then "Availability", then "Save changes"). On production no
   business has saved it yet, and "Book a visit" is offered only after that.
 - [ ] **Open your own quote link in a private window.** It should open on four choices: "Get an instant
-  estimate", "Talk to Oumn", "Book a visit", "Ask about my quote". Press each, and press Back from each.
+  estimate", "Talk to Murph", "Book a visit", "Ask about my quote". Press each, and press Back from each.
 - [ ] **Book a visit** with an email address you can read. Expect a confirmation email with a calendar file and
   a "Change or cancel" button, an email to you with the same file, and the visit in "Calendar", marked "booked
   from your quote link". Then change it, then cancel it, from the customer's email.
@@ -4862,3 +4866,31 @@ Each of these exists on the web and in the routes today; the app shows none of t
 
 - The start screen's counts on the Analytics page (they are being kept from today).
 - A deposit for a visit.
+
+## T-218 — Murph, "Assistant Murph", and the start screen as large choices
+
+### For you to try
+
+- [ ] **The menu.** "Assistant Murph" is under Work, on a soft red ground. Open it: it turns into the green pill
+  like any selected item. Do the same in the phone menu.
+- [ ] **Listen to her say her name.** Make a test call ("Call Murph" on her page) and ask "What is your name?".
+  It should be one syllable, to rhyme with "surf". On my local call a second model heard exactly that, but that
+  is a model's ear and not yours. The recording of that call is at
+  `scripts/hardcore-test/results/t218/her-voice.wav` on this Mac, if you would rather hear it first.
+- [ ] **Your quote link**, in a private window. With her on and Availability saved it opens on three large
+  cards under your logo and name, with "Already have a quote?" as a small link under them. Switch her off and
+  untick visits: it opens straight on the form, with the link under the form.
+- [ ] **Your past test calls keep the old name in their transcripts** (4 calls on production). That is what was
+  said on those calls; I left them as they are. Say if you would rather they were removed.
+
+### Not proven
+
+- **Her name by a person's ear**, and on the OpenAI engine (which has still never made a call).
+- **The start screen on a real website of another company** (seen in a frame on another origin, and through
+  the real loader's inline and floating placements, on this Mac).
+
+### Later (not built)
+
+- A business writing its own line in place of "How can we help today?".
+- The on-site app: the list under T-217 stands; add to it that the app's menu or tab for her should carry the
+  same label, "Assistant Murph", from the shared constant.

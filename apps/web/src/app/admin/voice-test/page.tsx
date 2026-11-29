@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Voice test', robots: { index: false, follow: false } }
 
 /**
- * /admin/voice-test (T-210, T-211): the private "Oumn test call".
+ * /admin/voice-test (T-210, T-211): the private "Murph test call".
  *
  * A test of a planned voice assistant: what a call costs, how long she takes to answer, how she
  * sounds, whether the prices she says are the pricing engine's, and whether she keeps to the
