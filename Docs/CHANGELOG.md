@@ -17,7 +17,17 @@
 
 ### 2026-11-29: T-220 — Store badges, fixes from the first real calls, Murph changes visits, business phone, the home section, the pre-made demo (AD-112)
 
-**Built 29 Nov 2026. Not deployed yet.**
+**Deployed 29 Nov 2026**, in this order: migration 58 on production (`scripts/deploy-migration-58.sh`; Before and
+After as its Expected lines say: the two new columns, nothing readable outside the server that was not before,
+13 calls, 3 bookings and 8 businesses unchanged), then the web (`estimator-ew8bq2ebh`; to go back:
+`estimator-he3omlfoq`), then the worker (version `dbae61a1`; its only change is which model key a LOCAL worker
+prefers, and it reports `aiKey: "main"` in production; to go back: `c1311b1a`). Checked on the live site, signed
+out and read-only: her section sits after "What homeowners want"; both badges are on Home and link to the two
+store pages, which answer; `/get-app` sends an iPhone to the App Store, an Android phone to Google Play and a
+desktop to Home's app section; the demo's route answers 404 and no page has its button (the live demo is off);
+and in real Chrome the recording PLAYS (the sound's own clock ran to 17 s, unmuted, with the words and the
+estimate card on screen), the US one for a US visitor and the UK one, in pounds, for a UK visitor. Nothing was
+asked for before Play, and only the sound file after it.
 
 **The owner's decisions (29 Nov 2026, recorded in `Docs/00-v1-scope.md`).** The apps are live in both stores, so the
 app is never "coming soon". Murph is "your always-on assistant" (the wording she had since T-219 is replaced
