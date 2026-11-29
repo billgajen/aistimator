@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ASSISTANT_NAME, assistantNotice, formatMoney } from '@qolumns/shared'
 import { useTurnstile } from '@/components/embed/useTurnstile'
 import { CALL_ROUTES, VoiceCall, deviceId, type CallStart } from '@/lib/assistant/call-client'
+import { CHECK_NOT_RUN_MESSAGE, HUMAN_CHECK_MESSAGE } from '@/lib/assistant/human-check'
 import type { CallResults } from '@/lib/assistant/results'
 import type { CallCard } from '@/lib/assistant/tools'
 
@@ -22,6 +23,12 @@ import type { CallCard } from '@/lib/assistant/tools'
  * - A clear end screen.
  * - If she cannot start (no minutes, a limit, the engine, a refused microphone) there is never a
  *   dead button: a plain line and "Request a call-back".
+ *
+ * T-218b: the bot check's element is drawn ONCE, by the component's one return, beside whatever
+ * stage is on show (`stageView` draws the stages and holds no check). It used to sit inside the
+ * details form, which is gone the moment a call starts, so the check never ran and every call from
+ * the quote link and the website form was refused. The check starts when the details form opens,
+ * and its token is taken while that form is still on screen.
  *
  * Large and phone first; every control is the browser's own (keyboard and screen reader), what
  * happens is said in words as well as drawn, and nothing here is an alert().
@@ -67,9 +74,13 @@ export function AssistantCall({ place, businessName, logoUrl, engine, available,
   const [fields, setFields] = useState<Record<string, string>>({})
   const [contact, setContact] = useState({ name: '', email: '', phone: '' })
   const [picking, setPicking] = useState<string | null>(null)
+  /** The press has been made and the bot check's token is being taken: the details form is still on screen */
+  const [starting, setStarting] = useState(false)
   const call = useRef<VoiceCall | null>(null)
+  /** Which press of "Start" is under way: a press that was given up ("Not now") is not carried on with */
+  const press = useRef(0)
   const heading = useRef<HTMLHeadingElement>(null)
-  const { containerRef: turnstileRef, getToken } = useTurnstile(place.type === 'business' ? (turnstileSiteKey ?? undefined) : undefined)
+  const { containerRef: turnstileRef, getToken, warm, whyNoToken } = useTurnstile(place.type === 'business' ? (turnstileSiteKey ?? undefined) : undefined)
   const ended = useRef(onEnded)
   ended.current = onEnded
 
@@ -82,6 +93,11 @@ export function AssistantCall({ place, businessName, logoUrl, engine, available,
       leave()
     }
   }, [])
+
+  // T-218b: the bot check runs as soon as the details form opens, so its token is there when Start is pressed
+  useEffect(() => {
+    if (stage === 'details') warm()
+  }, [stage, warm])
 
   // Each new screen takes the focus at its heading, so a keyboard and a screen reader follow the call.
   // A call that starts takes the top of the screen (on a phone the button is half-way down an estimate).
@@ -106,7 +122,7 @@ export function AssistantCall({ place, businessName, logoUrl, engine, available,
   const start = useCallback(async () => {
     setMessage(null)
     setFields({})
-    setStage('connecting')
+    const mine = ++press.current
     const next = new VoiceCall(
       engine,
       () => {
@@ -122,7 +138,20 @@ export function AssistantCall({ place, businessName, logoUrl, engine, available,
       CALL_ROUTES
     )
     call.current = next
-    const ready = await next.prepare()
+    // The microphone is asked for from the press itself (a browser allows it only then)…
+    const preparing = next.prepare()
+    // …and the bot check's token is taken BEFORE the details form is left (T-218b). It is usually there already
+    // (it was started when the form opened); one more try is made when the check could not load or timed out.
+    let turnstileToken: string | null = null
+    if (place.type === 'business') {
+      setStarting(true)
+      turnstileToken = await getToken(2)
+      setStarting(false)
+      if (press.current !== mine) return // given up while it was being taken
+    }
+    setStage('connecting')
+    const ready = await preparing
+    if (press.current !== mine) return
     if (!ready) {
       // the microphone was refused, or this browser has no audio: never a dead end
       setMessage(/microphone/.test(next.results.endedBecause ?? '') ? MIC_REFUSED : 'The call could not start in this browser. You can ask for a call back instead.')
@@ -134,7 +163,7 @@ export function AssistantCall({ place, businessName, logoUrl, engine, available,
         place.type === 'estimate'
           ? { quoteId: place.quoteId, token: place.token }
           : place.type === 'business'
-            ? { tenantKey: place.tenantKey, placedOn: place.placedOn, contact, turnstileToken: await getToken() }
+            ? { tenantKey: place.tenantKey, placedOn: place.placedOn, contact, turnstileToken, ...(turnstileToken ? {} : { checkNote: whyNoToken() }) }
             : { ownerTest: true }
       const response = await fetch('/api/public/assistant/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, deviceId: deviceId(), sdp: ready.sdp }) })
       const json = (await response.json().catch(() => null)) as (CallStart & { error?: { code?: string; message?: string }; fields?: Record<string, string>; callBack?: boolean }) | null
@@ -145,7 +174,11 @@ export function AssistantCall({ place, businessName, logoUrl, engine, available,
           setStage('details')
           return
         }
-        setMessage(json?.error?.code === 'NO_TEST_MINUTES' || json?.error?.code === 'HUMAN_CHECK' ? (json.error.message ?? NOT_NOW) : NOT_NOW)
+        const code = json?.error?.code
+        // Only Cloudflare's own "no" is told to the visitor as a failed human check: from its server, or in this
+        // browser. A check that could not run is nobody's failure: a plain line, and the call-back form.
+        const saidNo = code === 'HUMAN_CHECK' || (code === 'HUMAN_CHECK_NOT_RUN' && whyNoToken() === 'challenge-failed')
+        setMessage(saidNo ? HUMAN_CHECK_MESSAGE : code === 'HUMAN_CHECK_NOT_RUN' ? CHECK_NOT_RUN_MESSAGE : code === 'NO_TEST_MINUTES' ? (json?.error?.message ?? NOT_NOW) : NOT_NOW)
         setStage('unavailable')
         return
       }
@@ -155,7 +188,7 @@ export function AssistantCall({ place, businessName, logoUrl, engine, available,
       setMessage('We couldn’t reach the server. Check your connection and try again.')
       setStage('unavailable')
     }
-  }, [engine, place, contact, getToken])
+  }, [engine, place, contact, getToken, whyNoToken])
 
   const cards = results?.cards ?? []
   const shown: CallCard[] = cards.slice(-3).map((c) => c.card)
@@ -163,6 +196,7 @@ export function AssistantCall({ place, businessName, logoUrl, engine, available,
   const canAskBack = place.type !== 'owner'
   const box = 'rounded-2xl border border-border bg-white p-5 sm:p-6'
 
+  const stageView = () => {
   // ---------- before a call ----------
   if (stage === 'idle') {
     return (
@@ -203,12 +237,23 @@ export function AssistantCall({ place, businessName, logoUrl, engine, available,
           <Field id="call-email" label="Email" type="email" required={place.needs !== 'phone'} value={contact.email} error={fields.email} autoComplete="email" onChange={(email) => setContact({ ...contact, email })} />
           <Field id="call-phone" label="Phone" type="tel" required={place.needs !== 'email'} value={contact.phone} error={fields.phone} autoComplete="tel" onChange={(phone) => setContact({ ...contact, phone })} />
         </div>
-        <div ref={turnstileRef} className="mt-4" />
         <p className="mt-4 text-xs text-text-muted" data-testid="assistant-notice">{assistantNotice(businessName)}</p>
         <p className="mt-1 text-xs text-text-muted">{MIC_HELP}</p>
         <div className="mt-4 flex flex-wrap gap-2">
-          <button type="submit" className={main}><PhoneMark />Start the call</button>
-          <button type="button" className={quiet} onClick={() => setStage('idle')}>Not now</button>
+          <button type="submit" className={main} disabled={starting} data-testid="start-call"><PhoneMark />{starting ? 'Starting…' : 'Start the call'}</button>
+          <button
+            type="button"
+            className={quiet}
+            onClick={() => {
+              // a press under way is given up: its microphone is closed and it goes no further
+              press.current += 1
+              call.current?.end('ended before it connected')
+              setStarting(false)
+              setStage('idle')
+            }}
+          >
+            Not now
+          </button>
         </div>
       </form>
     )
@@ -258,7 +303,7 @@ export function AssistantCall({ place, businessName, logoUrl, engine, available,
         <div className="mt-5" role="status" data-testid="call-connecting">
           <p className="text-base font-semibold text-text-primary">Calling {ASSISTANT_NAME}…</p>
           <p className="mt-1 text-sm text-text-secondary">{MIC_HELP}</p>
-          <button type="button" className={`${quiet} mt-4`} onClick={() => { call.current?.end('ended before it connected'); setStage('idle') }}>Cancel</button>
+          <button type="button" className={`${quiet} mt-4`} onClick={() => { press.current += 1; call.current?.end('ended before it connected'); setStage('idle') }}>Cancel</button>
         </div>
       )}
 
@@ -326,6 +371,17 @@ export function AssistantCall({ place, businessName, logoUrl, engine, available,
         </div>
       )}
     </section>
+  )
+  }
+
+  // The component's ONE return. The bot check's element is here, beside the stage and never inside one, so it
+  // is on the page from the first screen to the last: getToken() always has it, whatever the call has moved on to.
+  // (Cloudflare draws in it only when it asks the visitor for a tap; otherwise it takes no room.)
+  return (
+    <>
+      {stageView()}
+      {place.type === 'business' && <div ref={turnstileRef} className="flex justify-center empty:hidden [&:not(:empty)]:mt-3" data-testid="human-check" />}
+    </>
   )
 }
 

@@ -170,6 +170,52 @@ export const SERVERS = {
     worker: { EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8803/push', CLOUDFLARE_WORKER_TOKEN: 'local-worker-t217' },
     devOnly: true,
   },
+  // T-218b: the ONE set with the bot check really on. Every other set has no check at all, which is how a call
+  // component that never ran it passed them all. The two keys are Cloudflare's own published TEST keys (its
+  // documentation's "always passes" pair: they protect nothing and are not secrets), and there is NO stand-in
+  // for Cloudflare here: the browser loads challenges.cloudflare.com and the server asks Cloudflare's siteverify,
+  // so the script needs the internet. The script's stand-in (port 8804) is the Live token, the helper models,
+  // Postmark, Expo and Upstash.
+  t218b: {
+    web: {
+      ...STANDARD_WEB,
+      ASSISTANT_OPEN: 'tnt_t218bhumancheck00000a',
+      CALENDAR_OPEN: 'tnt_t218bhumancheck00000a',
+      ASSISTANT_AI_BASE_URL: 'http://127.0.0.1:8804/ai',
+      AI_VOICE_ENGINE: 'gemini',
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
+      TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA',
+      POSTMARK_API_TOKEN: 'local-postmark-t218b',
+      POSTMARK_FROM_EMAIL: 'quotes@example.test',
+      POSTMARK_API_BASE_URL: 'http://127.0.0.1:8804/postmark',
+      EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8804/push',
+      UPSTASH_REDIS_REST_URL: 'http://127.0.0.1:8804/upstash',
+      UPSTASH_REDIS_REST_TOKEN: 'local-upstash-t218b',
+    },
+    worker: { EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8804/push' },
+    devOnly: true,
+  },
+  // T-218b, the other half: the same, with Cloudflare's published test keys that ALWAYS FAIL, so its own "no" is
+  // met for real, in the browser (its challenge fails) and on the server (its siteverify refuses the token).
+  t218bno: {
+    web: {
+      ...STANDARD_WEB,
+      ASSISTANT_OPEN: 'tnt_t218bhumancheck00000a',
+      CALENDAR_OPEN: 'tnt_t218bhumancheck00000a',
+      ASSISTANT_AI_BASE_URL: 'http://127.0.0.1:8804/ai',
+      AI_VOICE_ENGINE: 'gemini',
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: '2x00000000000000000000AB',
+      TURNSTILE_SECRET_KEY: '2x0000000000000000000000000000000AA',
+      POSTMARK_API_TOKEN: 'local-postmark-t218b',
+      POSTMARK_FROM_EMAIL: 'quotes@example.test',
+      POSTMARK_API_BASE_URL: 'http://127.0.0.1:8804/postmark',
+      EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8804/push',
+      UPSTASH_REDIS_REST_URL: 'http://127.0.0.1:8804/upstash',
+      UPSTASH_REDIS_REST_TOKEN: 'local-upstash-t218b',
+    },
+    worker: { EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8804/push' },
+    devOnly: true,
+  },
 }
 
 /**
@@ -282,6 +328,14 @@ export const SCRIPTS = [
   // its own change/cancel link, "Ask about my quote" (one answer, links only by email), a refused email
   // recorded, shown and retried, the monthly re-read through the worker, and the website silent before launch.
   { id: 't217', server: 't217', model: 'none', browser: true, minutes: 25 },
+  // T-218b: a call from the quote link and from the website form starts, with the bot check REALLY run
+  // (Cloudflare's test keys, no stand-in for Cloudflare: it needs the internet). The check's element is the same
+  // one at every stage of a call; the call-back form, a visit and "Already have a quote?" send a token too; with
+  // Cloudflare blocked there is one silent second try and then a plain line, never "not a person".
+  { id: 't218b', server: 't218b', model: 'none', browser: true, minutes: 15 },
+  // T-218b: Cloudflare's own "no" (its always-fail test keys): not tried twice, the call refused, and the one case
+  // where a visitor reads "We could not confirm you are a person"
+  { id: 't218bno', server: 't218bno', model: 'none', browser: true, minutes: 10 },
 ]
 
 /** Lint, typecheck and unit tests: every level runs these first */

@@ -9,6 +9,8 @@
  * Pure.
  */
 import type { TurnstileVerification } from '@/lib/turnstile'
+// a relative path: the check scripts read this file too, and they know nothing of the app's own '@/' paths
+import { noTokenReasonOf } from '../turnstile-why'
 
 export type HumanCheck = 'passed' | 'not_set_up' | 'failed' | 'not_run'
 
@@ -25,3 +27,30 @@ export const mayStartCall = (check: HumanCheck): boolean => check === 'passed' |
 export const HUMAN_CHECK_TIMEOUT_MS = 3_000
 
 export const HUMAN_CHECK_MESSAGE = 'We could not confirm you are a person, so the call was not started. Please try again.'
+
+/**
+ * T-218b: what a visitor is told when the check could not be run at all (its script did not load, it
+ * gave no answer, Cloudflare could not be reached). Nobody failed anything, so nothing here says so.
+ */
+export const CHECK_NOT_RUN_MESSAGE = 'The call could not be started just now. Please try again, or ask for a call back.'
+
+/** The two refusals, told apart: the page may say "we could not confirm you are a person" only for Cloudflare's own no */
+export const refusalCodeOf = (check: HumanCheck): 'HUMAN_CHECK' | 'HUMAN_CHECK_NOT_RUN' => (check === 'failed' ? 'HUMAN_CHECK' : 'HUMAN_CHECK_NOT_RUN')
+
+/**
+ * T-218b: one line for the log when the check refuses a call, saying which of the three it was.
+ * Names only: no address, no token, nothing a visitor typed. What the page says of its own missing
+ * token is logged only as a word from the fixed list (lib/turnstile-why.ts).
+ */
+export function refusalLogLine(verification: TurnstileVerification, where: string, pageNote: unknown): string {
+  const why = !verification.ok
+    ? 'Cloudflare said no'
+    : verification.unchecked === 'no-token'
+      ? 'no token'
+      : verification.unchecked === 'no-answer'
+        ? 'Cloudflare unreachable'
+        : 'Cloudflare gave no clear answer'
+  const note = verification.unchecked === 'no-token' ? noTokenReasonOf(pageNote) : null
+  const place = /^[a-z_]{1,24}$/.test(where) ? where : 'unknown'
+  return `[Assistant] the human check refused a call: ${why} (placed on: ${place}${note ? `; the page said: ${note}` : ''})`
+}

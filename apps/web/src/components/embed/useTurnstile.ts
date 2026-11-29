@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useRef } from 'react'
+import { cloudflareSaidNo, worthAnotherTry, type NoTokenReason } from '@/lib/turnstile-why'
 
 /**
  * Invisible-by-default Cloudflare Turnstile integration for the embed widget.
@@ -16,6 +17,15 @@ import { useCallback, useRef } from 'react'
  * stalled script left the customer on "Sending…" for ever), and a token 8
  * seconds to arrive. The one exception is a challenge the person has been
  * asked to answer: while it is on screen they get 90 seconds.
+ *
+ * T-218b: THE CONTAINER MUST BE ON THE PAGE WHEN getToken() IS CALLED. Draw it outside whatever
+ * is swapped as a flow moves on (a stage, a step, a spinner): the call component kept it inside
+ * its details form, the form was gone by the time the token was asked for, and no check ever ran.
+ * Three things came of that:
+ *   - whyNoToken() says why the last getToken() gave null (a word from lib/turnstile-why.ts);
+ *   - warm() runs the check ahead of the press that needs it, so the token is already there;
+ *   - getToken(2) tries once more when the check could not load or timed out (never when
+ *     Cloudflare itself said no), and a script that failed to load is asked for again.
  */
 
 interface TurnstileApi {
@@ -37,6 +47,8 @@ export const SCRIPT_TIMEOUT_MS = 4_000
 export const TOKEN_TIMEOUT_MS = 8_000
 /** How long the person has once Cloudflare shows them a challenge to answer */
 export const CHALLENGE_TIMEOUT_MS = 90_000
+/** How long a token got ahead of time is kept. Cloudflare's own limit is 300 seconds; this is counted from before the check ran. */
+export const TOKEN_FRESH_MS = 240_000
 
 let scriptPromise: Promise<TurnstileApi | null> | null = null
 
@@ -44,22 +56,30 @@ function loadTurnstile(): Promise<TurnstileApi | null> {
   if (typeof window === 'undefined') return Promise.resolve(null)
   if (window.turnstile) return Promise.resolve(window.turnstile)
   if (!scriptPromise) {
-    scriptPromise = new Promise((resolve) => {
+    const loading = new Promise<TurnstileApi | null>((resolve) => {
       const script = document.createElement('script')
       script.src = SCRIPT_SRC
       script.async = true
+      // T-218b: a load that failed is not remembered: the next call asks for the script again
+      const failed = () => {
+        if (scriptPromise === loading) scriptPromise = null
+        script.remove()
+        resolve(window.turnstile ?? null)
+      }
       // a script that is blocked without an error, or stalls, must not hold the form
-      const timer = setTimeout(() => resolve(null), SCRIPT_TIMEOUT_MS)
+      const timer = setTimeout(failed, SCRIPT_TIMEOUT_MS)
       script.onload = () => {
         clearTimeout(timer)
-        resolve(window.turnstile ?? null)
+        if (window.turnstile) resolve(window.turnstile)
+        else failed()
       }
       script.onerror = () => {
         clearTimeout(timer)
-        resolve(null)
+        failed()
       }
       document.head.appendChild(script)
     })
+    scriptPromise = loading
   }
   return scriptPromise
 }
@@ -69,33 +89,44 @@ export function useTurnstile(siteKey: string | undefined) {
   const widgetIdRef = useRef<string | null>(null)
   // The widget's callbacks are bound once at render time, so they must
   // dispatch through this ref to reach whichever getToken call is in flight.
-  const pendingRef = useRef<((token: string | null) => void) | null>(null)
+  const pendingRef = useRef<((token: string | null, why?: NoTokenReason) => void) | null>(null)
   // Called when Cloudflare puts a challenge on screen: the call in flight is given longer
   const challengeRef = useRef<(() => void) | null>(null)
+  // T-218b: why the last run gave no token, and a run made ahead of the press that will need it
+  const whyRef = useRef<NoTokenReason | null>(null)
+  const aheadRef = useRef<{ token: Promise<string | null>; at: number } | null>(null)
 
-  const getToken = useCallback(async (): Promise<string | null> => {
-    if (!siteKey || !containerRef.current) return null
+  /** One run of the check: a token, or null with the reason in whyRef */
+  const run = useCallback(async (): Promise<string | null> => {
+    const none = (why: NoTokenReason) => {
+      whyRef.current = why
+      return null
+    }
+    if (!siteKey) return none('not-set-up')
+    if (!containerRef.current) return none('no-container')
     const turnstile = await loadTurnstile()
-    if (!turnstile || !containerRef.current) return null
+    if (!turnstile) return none('no-script')
+    if (!containerRef.current) return none('no-container')
 
     return new Promise<string | null>((resolve) => {
       // A newer call supersedes any in-flight one
-      pendingRef.current?.(null)
+      pendingRef.current?.(null, 'error')
 
       let done = false
-      const finish = (token: string | null) => {
+      const finish = (token: string | null, why: NoTokenReason = 'error') => {
         if (done) return
         done = true
         clearTimeout(timer)
         if (pendingRef.current === finish) pendingRef.current = null
+        whyRef.current = token ? null : why
         resolve(token)
       }
-      let timer = setTimeout(() => finish(null), TOKEN_TIMEOUT_MS)
+      let timer = setTimeout(() => finish(null, 'timeout'), TOKEN_TIMEOUT_MS)
       pendingRef.current = finish
       challengeRef.current = () => {
         if (done) return
         clearTimeout(timer)
-        timer = setTimeout(() => finish(null), CHALLENGE_TIMEOUT_MS)
+        timer = setTimeout(() => finish(null, 'timeout'), CHALLENGE_TIMEOUT_MS)
       }
 
       try {
@@ -105,9 +136,10 @@ export function useTurnstile(siteKey: string | undefined) {
             execution: 'execute',
             appearance: 'interaction-only',
             callback: (token: string) => pendingRef.current?.(token),
-            'error-callback': () => pendingRef.current?.(null),
-            'timeout-callback': () => pendingRef.current?.(null),
-            'unsupported-callback': () => pendingRef.current?.(null),
+            // Cloudflare's 300 and 600 codes are its own "this visitor failed the challenge"; every other code is not the visitor's doing
+            'error-callback': (code?: unknown) => pendingRef.current?.(null, cloudflareSaidNo(code) ? 'challenge-failed' : 'error'),
+            'timeout-callback': () => pendingRef.current?.(null, 'timeout'),
+            'unsupported-callback': () => pendingRef.current?.(null, 'error'),
             'before-interactive-callback': () => challengeRef.current?.(),
           })
         } else {
@@ -116,10 +148,49 @@ export function useTurnstile(siteKey: string | undefined) {
         }
         turnstile.execute(widgetIdRef.current)
       } catch {
-        finish(null)
+        finish(null, 'error')
       }
     })
   }, [siteKey])
 
-  return { containerRef, getToken }
+  /**
+   * Run the check now, ahead of the press that will need its token (call it when the form that
+   * leads to that press opens). getToken() then has the token already, or nearly.
+   */
+  const warm = useCallback(() => {
+    if (!siteKey) return
+    const held = aheadRef.current
+    if (held && Date.now() - held.at < TOKEN_FRESH_MS) return
+    const mine = { token: run(), at: Date.now() }
+    aheadRef.current = mine
+  }, [siteKey, run])
+
+  /**
+   * A fresh single-use token, or null. `tries` is how many runs it may take: a caller that cannot
+   * go ahead without a token (a call) asks for 2, and the second is made only when the first could
+   * not load or timed out. A run made ahead by warm() counts as the first.
+   */
+  const getToken = useCallback(
+    async (tries: number = 1): Promise<string | null> => {
+      const held = aheadRef.current
+      aheadRef.current = null // a token is used once
+      let token: string | null = null
+      let made = 0
+      if (held && Date.now() - held.at < TOKEN_FRESH_MS) {
+        token = await held.token
+        made = 1
+      }
+      while (!token && made < tries && (made === 0 || worthAnotherTry(whyRef.current))) {
+        token = await run()
+        made += 1
+      }
+      return token
+    },
+    [run]
+  )
+
+  /** Why the last getToken() gave null (null after a token) */
+  const whyNoToken = useCallback((): NoTokenReason | null => whyRef.current, [])
+
+  return { containerRef, getToken, warm, whyNoToken }
 }

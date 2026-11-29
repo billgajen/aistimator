@@ -139,6 +139,13 @@ Ship a compact SaaS that a business can:
   showing the start screen's counts on the Analytics page; a deposit or payment for a visit; a visit booked by
   phone number or text message.
 
+### A call needs a passed bot check, and the check must really run (T-218b, AD-110)
+- A call from the quote link or the website form does not start without a passed bot check where the check is
+  set up (T-215). T-218b fixed a fault that kept the check from ever running there, so every such call was
+  refused.
+- "We could not confirm you are a person" is said only when Cloudflare itself said no. When the check could not
+  run, the visitor gets a plain line and the call-back form, after one silent second try.
+
 ### Murph, "Assistant Murph", and the start screen as large choices (the owner's decisions, 29 Nov 2026; T-218, AD-109)
 - **The assistant's name is Murph.** Always spelled "Murph"; said as one syllable, to rhyme with "surf". No film
   references anywhere. It is still the one constant (`ASSISTANT_NAME`); the earlier name is kept only in the

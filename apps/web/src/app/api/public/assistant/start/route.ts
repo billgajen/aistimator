@@ -7,7 +7,7 @@ import { resolveContext } from '@/lib/assistant/context'
 import { deviceIdOf, ipHashOf, startCall, guardStatus } from '@/lib/assistant/guard'
 import { CALL_GUARD } from '@/lib/assistant/guard-config'
 import { guardStore } from '@/lib/assistant/guard-store'
-import { HUMAN_CHECK_MESSAGE, HUMAN_CHECK_TIMEOUT_MS, humanCheckOf, mayStartCall } from '@/lib/assistant/human-check'
+import { CHECK_NOT_RUN_MESSAGE, HUMAN_CHECK_MESSAGE, HUMAN_CHECK_TIMEOUT_MS, humanCheckOf, mayStartCall, refusalCodeOf, refusalLogLine } from '@/lib/assistant/human-check'
 import { openAiEnabled } from '@/lib/assistant/openai-live'
 import { readBody } from '@/lib/assistant/route-session'
 import { sessionSecret } from '@/lib/assistant/session'
@@ -68,8 +68,13 @@ export async function POST(request: NextRequest) {
     // A visitor who typed their own details passes the bot check first: a call costs money from its first second
     let humanCheck = 'not_needed'
     if (ctx.kind === 'customer' && ctx.placedOn !== 'estimate') {
-      const human = humanCheckOf(await verifyTurnstileToken(typeof body.turnstileToken === 'string' ? body.turnstileToken : undefined, ip, HUMAN_CHECK_TIMEOUT_MS))
-      if (!mayStartCall(human)) return fail(403, 'HUMAN_CHECK', HUMAN_CHECK_MESSAGE)
+      const verification = await verifyTurnstileToken(typeof body.turnstileToken === 'string' ? body.turnstileToken : undefined, ip, HUMAN_CHECK_TIMEOUT_MS)
+      const human = humanCheckOf(verification)
+      if (!mayStartCall(human)) {
+        // T-218b: which of the three it was is in the log (names only), and the page is told the two refusals apart
+        console.warn(refusalLogLine(verification, ctx.placedOn, body.checkNote))
+        return human === 'failed' ? fail(403, refusalCodeOf(human), HUMAN_CHECK_MESSAGE) : fail(403, refusalCodeOf(human), CHECK_NOT_RUN_MESSAGE, { callBack: true })
+      }
       humanCheck = human
     }
 

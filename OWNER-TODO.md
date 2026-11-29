@@ -4867,6 +4867,10 @@ Each of these exists on the web and in the routes today; the app shows none of t
 - The start screen's counts on the Analytics page (they are being kept from today).
 - A deposit for a visit.
 
+## T-218b — Calls from the quote link and the website form now start
+
+@@OWNER@@
+
 ## T-218 — Murph, "Assistant Murph", and the start screen as large choices
 
 **Deployed 29 Nov 2026:** web `estimator-q0w5uk5u0`. No migration, no worker. Commits are on `main` locally, not

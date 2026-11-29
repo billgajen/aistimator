@@ -15,6 +15,104 @@
 
 ## Issues & Resolutions
 
+### 2026-11-29: T-218b — Fix: calls from the quote link and the website form never started (the bot check never ran) (AD-110)
+
+@@DEPLOYED@@
+
+**What broke (found by the owner on production, 29 Nov 2026).** Every "Talk to Murph" call from the quote link or
+the website form ended on "We could not confirm you are a person". `POST /api/public/assistant/start` answered
+403. No request to `challenges.cloudflare.com` was ever made and no Turnstile script tag was added.
+
+**Root cause.** `components/assistant/AssistantCall.tsx` drew the bot check's element (`turnstileRef`) INSIDE the
+details form. `start()` began with `setStage('connecting')`, which takes the form off the page, and only later
+called `getToken()`. The hook found no element (`containerRef.current` was null) and returned null without
+loading Cloudflare's script at all. The request went with no token, and a call is the one place where "the
+check did not run" is a refusal (T-215: a call costs money from its first second). So the check that guards a
+call was the thing that stopped every call, and the visitor was told they had failed a check that never ran.
+The call-back form inside the same component had the same fault (it sent no token either; a form goes ahead
+without one, so nothing showed).
+
+**Why every check passed.** No server the checks start had the bot check on, except T-173's, which stands in
+for Cloudflare and never opens a call. With no key the hook returns null by design and the server has no check
+to pass, so the path that failed in production was never run anywhere. The T-211 voice test did run it on
+production and worked, because its page keeps the element on screen during a call.
+
+#### AD-110: the check's element lives outside whatever a flow swaps; a refusal says which kind it is; one set of checks runs the real check
+**Decision.**
+1. **The element is drawn once, beside the stages, never inside one.** `AssistantCall` has one return: the stage
+   (`stageView()`, which holds no check) and, for a call from the quote link or the website form, the element
+   (`data-testid="human-check"`). It is the same element from the first screen to the last. The hook's header
+   now says this in capitals for the next component that uses it.
+2. **The check starts when the details form opens** (`warm()`), and **its token is taken before that form is
+   left** (`await getToken(2)`, then `setStage('connecting')`). The token is normally there before Start is
+   pressed. The microphone is still asked for from the press itself (`prepare()` is called first, not awaited),
+   because a browser allows it only then. While the token is being taken the button reads "Starting…", and "Not
+   now" gives the press up.
+3. **One silent second try, and only when nobody failed.** `getToken(2)` runs the check again when it could not
+   load or timed out; a run made ahead by `warm()` counts as the first. It is not tried again when Cloudflare
+   itself failed the visitor's challenge (its client codes 300xxx and 600xxx, "bot behaviour detected" in its
+   documentation; its always-fail test key gives 600010). A script that failed to load is no longer remembered
+   for the life of the page: the next call asks for it again. A request form still asks once and goes ahead
+   (AD-060 is untouched).
+4. **The two refusals are told apart.** The server answers `HUMAN_CHECK` only when Cloudflare said no to the
+   token, and `HUMAN_CHECK_NOT_RUN` (with `callBack: true`) for no token, no answer or no clear answer. The page
+   says "We could not confirm you are a person" only for Cloudflare's own no (the server's, or its failed
+   challenge in this browser); otherwise "The call could not be started just now. Please try again, or ask for
+   a call back." with the call-back form. A call still never starts without a passed check where the check is
+   set up: that rule (T-215) stands.
+5. **The server says why in its log**, one line of fixed words:
+   `[Assistant] the human check refused a call: no token | Cloudflare said no | Cloudflare unreachable |
+   Cloudflare gave no clear answer (placed on: quote_link|widget; the page said: <word>)`. The page's word is why
+   it had no token, from a fixed list (`lib/turnstile-why.ts`: no-container, no-script, timeout,
+   challenge-failed, error); anything else a page sends is not logged. No address, no token, nothing typed.
+   With this line the production fault would have read "no token … the page said: no-container".
+6. **Two sets of checks have the real check on** (`t218b`, `t218bno`): Cloudflare's published test keys (the
+   pair that always passes, the pair that always fails), no stand-in for Cloudflare, a real browser.
+
+**Rejected.** Letting a call start when the check could not run (it would have hidden the fault and opened paid
+calls to anything that blocks a script). Waiting for the token after moving to "Calling Murph…" (the ticket's
+order is kept: the token first). Handing the call component the request form's own check (two components would
+then share one widget and one single-use token). A stand-in for Cloudflare in the new check (that is how this
+was missed). Logging from the private voice test's route (T-210's rule, held by its tests: it logs nothing of a
+call; its page was never affected).
+
+**The other places a token is asked for after the screen has moved on (the ticket's point 5).**
+| Where | Its element | Result |
+|---|---|---|
+| The call-back form (inside the call component) | the call component's, inside the details form | **Same fault, fixed by the same change.** It now sends a token (seen in the browser check). |
+| Book a visit (three screens after the start screen) | the request form's, outside the form's steps and the start screen | Was right. Seen sending a token in the browser check. |
+| "Already have a quote?" | the same | Was right. Seen sending a token. |
+| The request form, and the unfinished-request record | the same | Was right (the element is outside the step switch; `handleSubmit` changes step first, and the element stays). |
+| The conversational form | its own, in the chat | Was right: it takes its token before its spinner replaces the chat (a comment and now a test say so). |
+| Signup; the private voice test | on the form, which stays on screen | Was right. |
+
+**Tests.** `human-check-t218b.test.ts`, 19 unit tests: the element is drawn once and outside the form on the two
+screens a page can open on; every stage is drawn by a function that holds no check; the order (microphone asked,
+token taken, form left, request sent); the hook run for real against a made-up Cloudflare script (the fault by
+name: no element, no check, "no-container"; Cloudflare's no is not retried; anything else is, once; a timeout; a
+run made ahead is used once; one made too long ago is not; a script that did not load is asked for again); the
+log line's words and that it cannot carry an address; the two codes; the sweep above.
+`verify-t218b` (43 checks) and `verify-t218bno` (10 checks), in a browser against the real Cloudflare: see
+`Docs/testing.md`. Two older tests updated to the hook's new timeout line.
+
+@@CHECKS@@
+
+**Constraints.**
+- **A component that uses `useTurnstile` draws its element outside anything it swaps** (a stage, a step, a
+  spinner), or takes its token before the swap. `getToken()` with no element on the page runs no check.
+- A call's refusal for "could not run" must never say the visitor failed anything.
+- The log line is fixed words plus a word from `NO_TOKEN_REASONS`. Do not add a value a visitor typed, an
+  address or a token to it.
+- `lib/assistant/human-check.ts` imports by relative path: the check scripts read it, and they do not know `@/`.
+- `t218b` and `t218bno` need the internet, and must keep having no stand-in for Cloudflare.
+
+**Not proven.**
+- **A real person's Cloudflare challenge.** The test keys answer at once; a real key may show a visitor a box to
+  tick. The element is now under the call's card for that; that screen was not seen.
+- **Cloudflare's server refusing a real visitor's token** (seen only with its always-fail test secret).
+- **A visitor whose browser blocks Cloudflare** now gets one more try, a plain line and the call-back form, but
+  still no call: that is the rule (a call needs a passed check), not a fault.
+
 ### 2026-11-29: T-218 — Murph rename, "Assistant Murph" menu item, start screen redesign (AD-109)
 
 **Deployed 29 Nov 2026: the web only** (commit 8a89ed6). No migration (nothing stored holds her name but the

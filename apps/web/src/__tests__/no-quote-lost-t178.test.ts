@@ -509,7 +509,8 @@ describe('the human check blocks only on a clear "failed" answer', () => {
     const hook = read('apps/web/src/components/embed/useTurnstile.ts')
     expect(hook).toContain('export const SCRIPT_TIMEOUT_MS = 4_000')
     expect(hook).toContain('export const TOKEN_TIMEOUT_MS = 8_000')
-    expect(hook).toContain('setTimeout(() => resolve(null), SCRIPT_TIMEOUT_MS)')
+    // T-218b: the same wait; a load that failed is also forgotten, so the next call asks for the script again
+    expect(hook).toContain('const timer = setTimeout(failed, SCRIPT_TIMEOUT_MS)')
     expect(hook).toContain("'before-interactive-callback'")
     // every caller sends the request whether or not a token came back
     for (const path of ['apps/web/src/components/embed/EstimateWidget.tsx', 'apps/web/src/components/embed/useUnfinishedLead.ts', 'apps/web/src/app/(auth)/signup/page.tsx']) {
