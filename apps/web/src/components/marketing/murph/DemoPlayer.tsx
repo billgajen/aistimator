@@ -134,7 +134,8 @@ export function DemoPlayer({ calls, words, className = '' }: { calls: Partial<Re
 
   if (!call || !moment) return null
   const ended = started && !playing && time >= duration
-  const shownCards: DemoCard[] = moment.cards.slice(-2)
+  // one card at a time: the newest (the stage has room for one beside the words)
+  const shownCards: DemoCard[] = moment.cards.slice(-1)
 
   return (
     <div className={`flex h-full flex-col rounded-3xl border border-border bg-white p-5 shadow-warm-lg sm:p-6 ${className}`} data-testid="murph-player" data-region={call.region} data-state={ended ? 'ended' : playing ? 'playing' : started ? 'paused' : 'ready'}>
@@ -191,9 +192,11 @@ export function DemoPlayer({ calls, words, className = '' }: { calls: Partial<Re
         <div className="h-full bg-primary" style={{ width: `${duration > 0 ? Math.min(100, (time / duration) * 100) : 0}%` }} data-testid="murph-player-progress" />
       </div>
 
-      <div className="mt-4 flex min-h-0 flex-1 flex-col gap-3">
+      {/* the stage keeps ONE height from the first moment to the last: a card that comes up takes its room from
+          the words above it, never from the page (the player, and the row it stands in, never change size) */}
+      <div className="mt-4 flex h-[22rem] min-h-0 flex-col gap-3 lg:h-[20rem]" data-testid="murph-player-stage">
         {captions ? (
-          <div ref={list} className="h-56 min-h-0 flex-1 overflow-y-auto rounded-2xl border border-border bg-background p-3 text-sm lg:h-auto" data-testid="murph-player-words" tabIndex={0} aria-label="What is said on the sample call">
+          <div ref={list} className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-border bg-background p-3 text-sm" data-testid="murph-player-words" tabIndex={0} aria-label="What is said on the sample call">
             {moment.lines.length === 0 ? (
               <p className="text-text-secondary" data-testid="murph-player-before">{words.before}</p>
             ) : (
@@ -204,18 +207,20 @@ export function DemoPlayer({ calls, words, className = '' }: { calls: Partial<Re
                     <span>{line.text}</span>
                   </li>
                 ))}
+                {/* said once, when it is over, where the words are */}
+                {ended ? <li className="border-t border-border pt-2 text-xs text-text-muted" data-testid="murph-player-ended">{words.ended}</li> : null}
               </ol>
             )}
           </div>
         ) : null}
 
         {shownCards.length > 0 ? (
-          <div className="space-y-2.5" data-testid="murph-player-cards">
+          <div className="shrink-0 space-y-2.5" data-testid="murph-player-cards">
             {shownCards.map((card, i) => (card.type === 'handover' ? <Handover key={`h-${i}`} action={card.action} promise={card.promise} /> : <Card key={`${card.type}-${moment.cards.length - shownCards.length + i}`} card={card} locale={getRegion(call.region).locale} picking={null} onPick={() => undefined} still />))}
           </div>
         ) : null}
-        {ended ? <p className="text-xs text-text-muted" data-testid="murph-player-ended">{words.ended}</p> : null}
       </div>
+
 
       {/* the whole call, to read: for a visitor who would rather not play it, and with no script at all */}
       <details className="mt-4 text-sm" data-testid="murph-player-whole">

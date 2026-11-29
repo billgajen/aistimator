@@ -43,7 +43,7 @@ export function SampleNotes({ example, label, className = '' }: { example: Murph
         </p>
         <p className="mt-2 font-display text-xl font-bold leading-snug text-text-primary" data-testid="murph-sample-action">{action}</p>
       </div>
-      <dl className="space-y-3 text-sm">
+      <dl className="space-y-4 text-[15px] leading-relaxed">
         <div>
           <dt className={term}>Who</dt>
           <dd className="mt-0.5 text-text-primary">{example.customerName} · <span className="figure">{SAMPLE_PHONE[format.region] ?? SAMPLE_PHONE.US}</span></dd>
@@ -59,7 +59,11 @@ export function SampleNotes({ example, label, className = '' }: { example: Murph
           </dd>
         </div>
       </dl>
-      <p className="rounded-xl bg-mint px-4 py-3 text-sm text-text-primary"><span className="font-semibold">She told them:</span> {promise}</p>
+      <div>
+        <p className="rounded-xl bg-mint px-4 py-3 text-sm text-text-primary"><span className="font-semibold">She told them:</span> {promise}</p>
+        {/* the email's own way in: a picture of its button (nothing here is pressed) */}
+        <p className="mt-4" aria-hidden="true"><span className="inline-flex min-h-[44px] items-center rounded-xl bg-primary px-5 text-sm font-semibold text-white">Open the call</span></p>
+      </div>
     </figure>
   )
 }

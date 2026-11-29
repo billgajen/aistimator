@@ -300,6 +300,7 @@ try {
       p.on('request', (r) => { if (r.url().includes('/murph-demo/')) asked.push(new URL(r.url()).pathname) })
       check('before Play: nothing has been asked for (no sound file, no call), captions are on, and the words say what will be heard', asked.length === 0 && (await player.getAttribute('data-state')) === 'ready' && (await player.locator('[data-testid=murph-player-captions]').getAttribute('aria-pressed')) === 'true' && (await player.locator('[data-testid=murph-player-before]').innerText()).startsWith('Press Play'))
       check('its heading and line are the owner\'s', (await p.locator('[data-testid=murph-row-hear] h3').first().innerText()) === MURPH_HOME.hear.heading && (await p.locator('[data-testid=murph-row-hear] p').first().innerText()) === MURPH_HOME.hear.line)
+      const heightBefore = (await player.boundingBox())!.height
       // by the keyboard: Play is a button, and Enter starts it
       await player.locator('[data-testid=murph-player-play]').focus()
       await p.keyboard.press('Enter')
@@ -308,6 +309,8 @@ try {
       check('Play (by the keyboard): the sound file is asked for, the US recording for this visitor, and her first words appear', asked.includes('/murph-demo/us.m4a') && (await player.getAttribute('data-region')) === 'US' && (await player.getAttribute('data-state')) === 'playing' && first.replace(/\s+/g, ' ').startsWith(`${ASSISTANT_NAME} Hello`), { asked, first })
       await p.waitForFunction(`document.querySelector('[data-testid=murph-player] [data-testid=card-estimate]') !== null`, undefined, { timeout: 40_000 }).catch(() => undefined)
       const total = await player.locator('[data-testid=card-total]').innerText().catch(() => '')
+      const whilePlaying = { player: (await player.boundingBox())!.height, notes: (await p.locator('[data-testid=murph-sample-notes]').boundingBox())!.height }
+      check('with a card on screen the player is the height it was before Play, and still level with the card beside it', Math.abs(whilePlaying.player - heightBefore) <= 1 && Math.abs(whilePlaying.player - whilePlaying.notes) <= 2, { heightBefore, ...whilePlaying })
       check('the estimate card comes up as she gives the price, in dollars for this visitor', total === '$1,200.00', total)
       await player.locator('[data-testid=murph-player-pause]').click()
       const at = await player.locator('[data-testid=murph-player-time]').innerText()
