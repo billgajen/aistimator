@@ -30,14 +30,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   // T-213, T-214: the menu's two optional items, each only for a business it is open for (the same answer says so)
   const [calendar, setCalendar] = useState(false)
   const [assistant, setAssistant] = useState(false)
+  // T-216: how many of the business's calls are New (the count on the AI Assistant item)
+  const [assistantNew, setAssistantNew] = useState(0)
   const optional = useMemo(() => ({ calendar, assistant }), [calendar, assistant])
   const loadNewUnfinished = useCallback(() => {
     fetch('/api/leads/new-count')
       .then((res) => (res.ok ? res.json() : null))
-      .then((json: { count?: number; calendar?: boolean; assistant?: boolean } | null) => {
+      .then((json: { count?: number; calendar?: boolean; assistant?: boolean; assistantNew?: number } | null) => {
         if (typeof json?.count === 'number') setNewUnfinished(json.count)
         if (json) setCalendar(json.calendar === true)
         if (json) setAssistant(json.assistant === true)
+        if (json) setAssistantNew(typeof json.assistantNew === 'number' ? json.assistantNew : 0)
       })
       .catch(() => undefined)
   }, [])
@@ -46,7 +49,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }, [loadNewUnfinished, pathname])
   useEffect(() => {
     window.addEventListener(UNFINISHED_CHANGED_EVENT, loadNewUnfinished)
-    return () => window.removeEventListener(UNFINISHED_CHANGED_EVENT, loadNewUnfinished)
+    // T-216: a call's status was changed on the AI Assistant page
+    window.addEventListener('assistant-calls-changed', loadNewUnfinished)
+    return () => {
+      window.removeEventListener(UNFINISHED_CHANGED_EVENT, loadNewUnfinished)
+      window.removeEventListener('assistant-calls-changed', loadNewUnfinished)
+    }
   }, [loadNewUnfinished])
   // T-204: the dashboard's pulse. It keeps this badge right between page changes, and tells the
   // page on screen when something changed for the business (Home and Quotes read again).
@@ -97,8 +105,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <nav className="flex-1 overflow-y-auto px-3 pb-3" aria-label="Main">
         {/* The Unfinished item is told apart from Quotes by the address's
             ?filter, which needs a Suspense boundary on prerendered pages */}
-        <Suspense fallback={<NavSections pathname={pathname} filter={null} badge={newUnfinished} optional={optional} onNavigate={closeMenu} />}>
-          <NavWithFilter pathname={pathname} badge={newUnfinished} optional={optional} onNavigate={closeMenu} />
+        <Suspense fallback={<NavSections pathname={pathname} filter={null} badge={newUnfinished} assistantNew={assistantNew} optional={optional} onNavigate={closeMenu} />}>
+          <NavWithFilter pathname={pathname} badge={newUnfinished} assistantNew={assistantNew} optional={optional} onNavigate={closeMenu} />
         </Suspense>
       </nav>
 
@@ -247,7 +255,7 @@ function isActiveItem(key: NavKey, href: string, pathname: string, filter: strin
   return pathname === href || pathname.startsWith(`${href}/`)
 }
 
-function NavWithFilter(props: { pathname: string; badge: number; optional: Record<OptionalItem, boolean>; onNavigate: () => void }) {
+function NavWithFilter(props: { pathname: string; badge: number; assistantNew: number; optional: Record<OptionalItem, boolean>; onNavigate: () => void }) {
   const filter = useSearchParams().get('filter')
   return <NavSections {...props} filter={filter} />
 }
@@ -256,12 +264,15 @@ function NavSections({
   pathname,
   filter,
   badge,
+  assistantNew,
   optional,
   onNavigate,
 }: {
   pathname: string
   filter: string | null
   badge: number
+  /** T-216: calls with the status New */
+  assistantNew: number
   optional: Record<OptionalItem, boolean>
   onNavigate: () => void
 }) {
@@ -276,7 +287,7 @@ function NavSections({
                 key={item.key}
                 item={item}
                 active={isActiveItem(item.key, item.href, pathname, filter)}
-                badge={item.key === 'unfinished' ? badge : 0}
+                badge={item.key === 'unfinished' ? badge : item.key === 'assistant' ? assistantNew : 0}
                 onNavigate={onNavigate}
               />
             ))}

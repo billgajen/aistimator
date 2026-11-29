@@ -3,6 +3,8 @@ import { currentTenant } from '@/lib/current-tenant'
 import { countUnfinished } from '@/lib/unfinished-leads'
 import { calendarOpen } from '@/lib/calendar-open'
 import { assistantOpen } from '@/lib/assistant-open'
+import { newCallsCount } from '@/lib/assistant/portal'
+import { createAdminClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,5 +23,7 @@ export async function GET() {
   }
   // T-213: the menu's Calendar item, only for a business the calendar is open for (the key is absent otherwise)
   // T-214: and the Assistant item, only for a business the assistant is open for
-  return NextResponse.json({ count, ...(calendarOpen(auth.tenantId) && { calendar: true }), ...(assistantOpen(auth.tenantId) && { assistant: true }) })
+  // T-216: and beside it, how many of the business's calls are New (asked only when she is open for it)
+  const assistantNew = assistantOpen(auth.tenantId) ? await newCallsCount(createAdminClient(), auth.tenantId).catch(() => 0) : 0
+  return NextResponse.json({ count, ...(calendarOpen(auth.tenantId) && { calendar: true }), ...(assistantOpen(auth.tenantId) && { assistant: true, assistantNew }) })
 }

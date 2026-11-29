@@ -21,5 +21,17 @@ export const assistantAiKey = (): string | undefined => (standIn() ? 'local-stan
 /** Where the one-call token for the Live API is asked for */
 export const liveTokenUrl = (): string => (standIn() ? `${standIn()}/auth_tokens` : LIVE_TOKEN_URL)
 
-/** Where a helper model is asked (the referee, the notes) */
-export const helperModelUrl = (task: Extract<AiTask, 'call_referee' | 'call_notes'>): string => (standIn() ? `${standIn()}/${task}` : geminiUrlFor(task))
+/** Where a helper model is asked (the referee, the notes; T-216: the two knowledge models) */
+export const helperModelUrl = (task: Extract<AiTask, 'call_referee' | 'call_notes' | 'knowledge_learn' | 'knowledge_lookup'>): string => (standIn() ? `${standIn()}/${task}` : geminiUrlFor(task))
+
+/**
+ * T-216: where a business's website is fetched from. In production: the site itself, always. In
+ * local checks only (ignored in a production build): KNOWLEDGE_SITE_BASE_URL names a stand-in that
+ * serves made-up sites, so a check can have a website read without asking the internet for one.
+ * A page at https://example.test/faq is then asked for at <stand-in>/example.test/faq.
+ */
+export function siteAddress(url: URL): string {
+  const base = process.env.KNOWLEDGE_SITE_BASE_URL
+  if (!base || process.env.NODE_ENV === 'production') return url.toString()
+  return `${base.replace(/\/+$/, '')}/${url.hostname}${url.pathname}${url.search}`
+}

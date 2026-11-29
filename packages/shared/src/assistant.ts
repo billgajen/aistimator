@@ -13,6 +13,9 @@ import { getPlan, subscriptionLive } from './plans'
 /** Her name. Change it here and nowhere else. */
 export const ASSISTANT_NAME = 'Oumn'
 
+/** T-216: what the menu item and her page are called. One label, here and nowhere else. */
+export const ASSISTANT_MENU_LABEL = 'AI Assistant'
+
 export const ASSISTANT = {
   /** A business with no plan (the free start): this many minutes IN TOTAL, never renewed */
   freeMinutesTotal: 10,
@@ -38,6 +41,71 @@ export const ASSISTANT = {
   urgentLimit: 400,
   answerLimit: 600,
 } as const
+
+/**
+ * T-216: what she may be given to learn from, and how much of it she is given on a call. Every
+ * number a business is told about is read from here (the page, the help guide, the checks).
+ */
+export const ASSISTANT_KNOWLEDGE = {
+  /** The most pages of the business's website she reads */
+  websitePages: 15,
+  /** The most documents, and the most each may weigh */
+  documents: 10,
+  documentBytes: 10 * 1024 * 1024,
+  /** The most the business's own notes may be */
+  notesLimit: 2000,
+  /** The most one fact may be */
+  factLimit: 300,
+  /** In her instructions: at most this many confirmed facts, and this many characters of them */
+  factsUsed: 40,
+  factsChars: 4000,
+  /** The most kept of one website page and of one document */
+  pageChars: 20_000,
+  documentChars: 60_000,
+  /** The most stored text one look-up is given, for a business */
+  lookupChars: 240_000,
+  /** The most a look-up's answer may be */
+  answerChars: 320,
+  /** The website is read again after this many days */
+  rereadDays: 30,
+} as const
+
+/** T-216: the kinds of fact she is taught, in the order the page shows them */
+export const ASSISTANT_FACT_TOPICS = ['hours', 'areas', 'guarantee', 'payment', 'policy', 'question', 'other'] as const
+export type AssistantFactTopic = (typeof ASSISTANT_FACT_TOPICS)[number]
+export const ASSISTANT_FACT_TOPIC_WORDS: Record<AssistantFactTopic, string> = {
+  hours: 'Opening hours',
+  areas: 'Areas covered',
+  guarantee: 'Guarantees',
+  payment: 'Payment',
+  policy: 'Policies',
+  question: 'Common questions',
+  other: 'Other',
+}
+
+/** T-216: what a business has made of a call */
+export const ASSISTANT_CALL_STATUSES = ['new', 'called_back', 'estimate_sent', 'booked', 'done'] as const
+export type AssistantCallStatus = (typeof ASSISTANT_CALL_STATUSES)[number]
+export const ASSISTANT_CALL_STATUS_WORDS: Record<AssistantCallStatus, string> = {
+  new: 'New',
+  called_back: 'Called back',
+  estimate_sent: 'Estimate sent',
+  booked: 'Booked',
+  done: 'Done',
+}
+
+/** T-216: the steps of the guided first setup, in order */
+export const ASSISTANT_SETUP_STEPS = ['meet', 'knows', 'learned', 'does', 'sounds', 'try', 'on'] as const
+export type AssistantSetupStep = (typeof ASSISTANT_SETUP_STEPS)[number]
+export const ASSISTANT_SETUP_STEP_WORDS: Record<AssistantSetupStep, string> = {
+  meet: 'Meet her',
+  knows: 'What she knows',
+  learned: 'What she learned',
+  does: 'What she does',
+  sounds: 'How she sounds',
+  try: 'Try her',
+  on: 'Switch her on',
+}
 
 /** What a call was: a customer's, the owner trying her, or the platform's own test page */
 export type AssistantCallKind = 'customer' | 'owner_test' | 'admin_test'

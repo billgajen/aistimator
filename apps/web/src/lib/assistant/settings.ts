@@ -29,6 +29,7 @@ import {
   resolveVoiceEngine,
 } from '@qolumns/shared'
 import { assistantOpen } from '@/lib/assistant-open'
+import { setupOf, type SetupState } from './setup-rules'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the admin client is not typed with the schema
 type Db = SupabaseClient<any, any, any>
@@ -47,6 +48,11 @@ export interface AssistantSettingsRow {
   warned_period: string | null
   /** T-215 (migration 54): 'normal' or 'slower' */
   speaking_pace?: string | null
+  /** T-216 (migration 55): the guided setup's place, when it finished, the business's notes, and when it was last told of new facts */
+  setup_json?: unknown
+  setup_done_at?: string | null
+  notes_text?: string | null
+  knowledge_told_at?: string | null
 }
 
 export interface AssistantState {
@@ -61,6 +67,10 @@ export interface AssistantState {
   urgent: string | null
   /** The owner has made a test call */
   tried: boolean
+  /** T-216: where the guided first setup has got to, and whether it is finished */
+  setup: SetupState
+  /** T-216: the business's own notes for her, as it typed them */
+  notes: string | null
   /** What the business has answered for her, used on every call */
   answers: Array<{ question: string; answer: string }>
   /** The customer minutes: used and allowed */
@@ -130,6 +140,8 @@ export async function loadAssistant(db: Db, tenantId: string | null | undefined,
     greeting: row?.greeting?.trim() || null,
     urgent: row?.urgent_text?.trim() || null,
     tried: Boolean(row?.tried_at),
+    setup: setupOf(row),
+    notes: row?.notes_text?.trim() || null,
     answers: ((answers.data ?? []) as Array<{ question: string; answer: string | null }>).flatMap((a) => (a.answer?.trim() ? [{ question: a.question, answer: a.answer.trim() }] : [])),
     minutes: minutesState(used, allowance),
     testMinutes: minutesState(tested, { minutes: ASSISTANT.ownerTestMinutes, per: 'month' }),
@@ -147,6 +159,12 @@ export function customerAvailability(state: AssistantState | null): Unavailable 
   if (!state.minutes.left) return 'no_minutes'
   return null
 }
+
+/**
+ * T-216: she is on only for a business that has finished its setup (or had her on before there was
+ * one): `setupOf` says which. Switching her on is the setup's last step; once on she stays on
+ * until the business turns her off, and turning her off does not undo the setup.
+ */
 
 /** Make sure a business has a settings row (she is off in it until the business turns her on) */
 export async function ensureSettings(db: Db, tenantId: string): Promise<void> {

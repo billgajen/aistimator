@@ -179,7 +179,7 @@ describe('T-215 2: a direct price question', () => {
     expect(detail).toContain('setupWords(')
     expect(detail).not.toMatch(/usd|tokens/)
     // and the page says, beside the test call's button, which setting that call will follow
-    expect(read('apps/web/src/components/assistant/AssistantPanel.tsx')).toContain('data-testid="test-call-settings"')
+    expect(read('apps/web/src/components/assistant/SettingsSections.tsx')).toContain('data-testid="test-call-settings"')
   })
 })
 

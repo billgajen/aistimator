@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { assistantFor, assistantPage, checkSettings } from '@/lib/assistant/portal'
+import { assistantFor, assistantPage, checkSettings, settleSetup } from '@/lib/assistant/portal'
 import { ensureSettings, loadAssistant } from '@/lib/assistant/settings'
 
 export const dynamic = 'force-dynamic'
@@ -23,17 +23,22 @@ export async function GET() {
 }
 
 /**
- * PUT /api/assistant   { enabled?, prices?, bookings?, questions?, advice?, voice?, pace?, greeting?, urgent? }
- * Changes what was sent and nothing else. She is OFF until the business turns her on.
+ * PUT /api/assistant   { enabled?, prices?, bookings?, questions?, advice?, voice?, pace?, greeting?, urgent?,
+ *                        notes?, setupStep?, setupNone?, setupDone? }
+ * Changes what was sent and nothing else. T-216: she is switched on by the last step of the guided
+ * setup (`setupDone`), or by a business that has finished it; then she stays on until it turns her off.
  */
 export async function PUT(request: Request) {
   const mine = await assistantFor()
   if (!mine.ok) return mine.response
-  const check = checkSettings(((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>)
+  const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>
+  const check = checkSettings(body)
   if (!check.ok) return NextResponse.json({ error: { code: 'VALIDATION_ERROR', message: check.message } }, { status: 400 })
+  const settled = settleSetup(body, check.row, mine.state)
+  if (!settled.ok) return NextResponse.json({ error: { code: 'VALIDATION_ERROR', message: settled.message } }, { status: 400 })
   await ensureSettings(mine.db, mine.tenantId)
-  if (Object.keys(check.row).length > 0) {
-    const { error } = await mine.db.from('assistant_settings').update(check.row).eq('tenant_id', mine.tenantId)
+  if (Object.keys(settled.row).length > 0) {
+    const { error } = await mine.db.from('assistant_settings').update(settled.row).eq('tenant_id', mine.tenantId)
     if (error) return NextResponse.json({ error: { code: 'DB_ERROR', message: 'Could not save. Please try again.' } }, { status: 500 })
   }
   const state = await loadAssistant(mine.db, mine.tenantId)

@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
     const outcome = await runTool({ business, session }, body.name, body.args, {
       price: previewPriceNow,
       actions: callActions({ db, business, session, kind }),
-      allow: { estimates: switches.prices === 'full', bookings: switches.bookings },
+      allow: { estimates: switches.prices === 'full', bookings: switches.bookings, lookUp: switches.questions },
     })
     if (!outcome.ok) return NextResponse.json({ ok: false, response: toolResponse(outcome, session.notes), code: outcome.code, ms: Date.now() - started })
 

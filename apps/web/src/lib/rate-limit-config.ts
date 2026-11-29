@@ -100,6 +100,13 @@ export const RATE_LIMITS = {
     { seconds: MINUTE, perIp: 3, perKey: 20 },
     { seconds: HOUR, perIp: 10, perKey: 100 },
   ],
+  // T-216: teaching the assistant (signed in; the key is the business): reading its website, reading a
+  // document, drawing facts. Each asks other servers or a model, so a setup's worth an hour is plenty.
+  assistant_knowledge: [
+    { seconds: MINUTE, perIp: 30, perKey: 30 },
+    { seconds: HOUR, perIp: 200, perKey: 200 },
+    { seconds: DAY, perIp: 600, perKey: 600 },
+  ],
   // The sign-up relay to Meta: a person signs up once
   marketing: [{ seconds: MINUTE, perIp: 5, perKey: 1000 }],
   // Sign-up: the key is the email address (so one address cannot be sent email after email)

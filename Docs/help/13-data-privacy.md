@@ -67,6 +67,8 @@ When an account is closed, its quote history stays available for export for 30 d
 
 Messages you send to Help, and your questions to the assistant with its answers, are kept to answer you and to improve support. Questions to the assistant and their answers are deleted after {{ask.keepDays}} days.
 
+If you teach {{assistant}} from your website or from documents, the documents and the text read from them are kept until you remove them. Removing a document deletes its file, its text and the facts that came only from it. They are used only to answer your own callers.
+
 ## How do I delete one customer's data?
 <!-- id: privacy-delete-customer; page: /app/settings -->
 

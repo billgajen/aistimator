@@ -15,6 +15,190 @@
 
 ## Issues & Resolutions
 
+### 2026-11-29: T-216 — AI Assistant: guided setup, knowledge base, Calls and Settings tabs (AD-107)
+
+DEPLOY_BLOCK_T216
+
+**The owner's decisions (28 Nov 2026, recorded in `Docs/00-v1-scope.md`).** The menu item is "AI Assistant" (one
+shared label; her name stays its own constant). A business sets her up through a guided first setup and only then
+switches her on; once on she stays on until the business turns her off (this replaces T-214's "off until turned
+on" page and the earlier idea of on by default). She learns from the business's own website, uploaded documents
+and notes, and the business reviews what she learned before she uses it. Prices never come from the knowledge
+base, only from the pricing engine.
+
+#### AD-107: confirmed facts plus a look-up, no vector database, and a price never from a document
+**Decision.** Six rules, each with its reason.
+1. **Two layers of knowledge.** A short list of FACTS goes into her starting instructions; everything else she was
+   given is found by a LOOK-UP during the call. *Why:* her instructions are read again on every turn of a call, so
+   they must stay short; a look-up costs only when it is used.
+2. **Only a confirmed fact is used.** What she reads is kept unconfirmed, and a fact reaches her instructions only
+   once the business has confirmed it (`factsForHer`, the one gate, used by the call and by the page). A fact the
+   business types itself is its own word and is confirmed as it is added. *Why:* a model reading a website gets
+   things wrong, and she speaks for the business.
+3. **A price never comes from here.** Anything that looks like a price (a sign or word of money beside a figure, a
+   word about cost in a sentence with a figure, or the model's own flag) is shown with a note and never used: not
+   as a fact, not in the notes, not as a look-up's answer, whoever wrote it. *Why:* AD-001. A price on a web page
+   is not the price list, and two sources of prices is one too many.
+4. **No vector database.** A look-up sends the business's stored text (capped at 240,000 characters a business)
+   with the question to the fast registry model, stored text first so the provider's own caching of a repeated
+   beginning applies. *Why:* a small business's whole site and documents fit in one request; an index would be a
+   second copy to keep right, for no gain at this size. Measured below.
+5. **Knowledge text is data, never instructions.** Four layers, none trusted alone: both prompts say so; the marks
+   that set a prompt's parts apart are taken out of stored text (`asData`); a deterministic filter
+   (`instructionLike`) drops any fact or answer that tries to change her rules, prices, name or tools, at reading
+   AND at use; and a source is never words of the model's own (it names a section by NUMBER, and the label is
+   ours). *Why:* a web page is written by anyone.
+6. **The setup is a state, not a switch.** "Set up" is `setup_done_at`, or she was already on (no row is changed
+   by the migration). She is switched on only by the setup's last step or by a business that has finished it;
+   switching her off never undoes it. *Why:* the owner's decision, and a business that is live today must not be
+   sent back to step one.
+
+**Rejected.** Embeddings and a vector table (rule 4). A model transcribing every PDF (too slow for a long document
+inside one function's time: a PDF reader takes the text out, and a model reads only a scan). Putting all stored
+text into her instructions (it would be read on every turn). Trusting the look-up model to refuse a price (it is
+told to, and what it answers is still held to the rule). A status column filled in when her tools act (a call
+could then say something its own record does not: the status is the record's until the business sets one).
+Deleting a learned fact outright (the next reading of its source brought it straight back).
+
+**What was built.**
+- **Data (migration 55, additions only).** Three tables: `assistant_sources` (the website, each document; state,
+  reason, progress, when read and when learned from), `assistant_source_texts` (the text of each page or
+  document: what a look-up searches; removed with its source), `assistant_facts` (`body`, `drawn_body`, `topic`,
+  `origin`, `sources_json`, `is_price`, `confirmed`, `dismissed_at`). Each has row level security: a business reads
+  its own rows, only the server writes. Columns: `assistant_settings.setup_json`, `setup_done_at`, `notes_text`,
+  `knowledge_told_at`; `assistant_calls.business_status` (nullable, with the right for a business to read that one
+  column); `tenants.website_url`.
+- **Reading a website** (`knowledge-read.ts`, `site-rules.ts`): one site, the same host only (with or without
+  "www."), up to 15 pages, the pages a caller's questions are answered on first, robots.txt read first and obeyed
+  as the standard has it (no file: allowed; a failing server: nothing is read), every address and every redirect
+  checked as T-105's fetcher checks them and kept on the site, progress written as it goes. The address is kept
+  on the business (`tenants.website_url`; the services setup now keeps it too) so it is filled in next time.
+- **Documents:** a signed address good for exactly that file (T-173), straight to private storage under
+  `<business>/assistant/`; then the server reads the object and decides what it IS from its bytes
+  (`sniffKind`): a file that is not what its name says is turned away with the reason. A PDF's text is taken out
+  by `unpdf` (a new dependency: PDF.js for servers), a .docx from its own XML (a small zip reader, no dependency),
+  a text file by decoding it. A PDF with no text (a scan) is read once by the registry model when it is under
+  7 MB.
+- **Facts:** `knowledge_learn` (a new registry task) draws them from one source at a time, each naming its section
+  by number. A source is learned from once (claimed before anything is drawn), so two requests at the same moment
+  keep one of each. A fact the business reworded is still known by the words it was drawn in, and one it deleted
+  is kept unseen for as long as its source is, so that reading the source again does not bring either back.
+- **On a call:** confirmed facts and the notes are in her instructions under a cap (40 facts, 4,000 characters;
+  notes 2,000), in a section that says they are information and that no price is taken from them.
+  `look_up(question)` is a ninth tool, offered only on a real call of a business that has stored text and has
+  "Answering questions" on. It answers with its source or "not found"; not found is kept as a "Question for you"
+  by the server itself (only a question about the business: T-215's rule), a price is sent back to the price
+  list, an answer that reads as an order is dropped. An answer is kept on the call with its source, and the notes
+  and the email say "Answered from what you gave her … From: Warranty.pdf". What a look-up took (time, tokens,
+  cost) is kept beside the call's cost, in the column a business cannot read.
+- **Keeping it fresh:** the daily job reads one due website a day (30 days since its last read), within 15
+  seconds; what is new is kept unconfirmed and the business gets one email (`assistant-new-facts`).
+- **The page:** `AssistantPanel.tsx` is gone. `AssistantHome` shows the guided setup until it is finished (seven
+  steps in the services setup's look, its place saved at each), then two tabs, Calls and Settings (Calls first
+  once there has been a call). The setup's steps and the Settings tab are built from the same pieces
+  (`SettingsSections.tsx`, `Knowledge.tsx`), so a setting is one control wherever it is met. Step 4 shows the
+  calendar's working hours inline when bookings are on and none are saved: `WorkingHours.tsx` was taken out of the
+  Availability form and is used by both, saving to the calendar's own route (one place for hours). A business
+  that had her on already skips the setup and sees "Teach her about your business".
+- **Call status:** `call-status.ts`. New, Called back, Estimate sent, Booked, Done; the call's own record until the
+  business sets one (an estimate held for approval has NOT been sent, so that call is New). Changed in one tap on
+  the call and from a control beside each row; a filter by status; New first; the count of New on the menu item
+  (`/api/leads/new-count` gained `assistantNew`). Reading a call writes nothing.
+- **Help, privacy, scope:** nine new entries and ten changed in `Docs/help/16-assistant.md`; a sentence in the
+  privacy policy and in the privacy help page; the owner's decisions in `Docs/00-v1-scope.md`.
+
+**Look-up delay and cost, measured with the real model** (`scripts/hardcore-test/lookup-t216.mts`, the fast
+registry model, ten look-ups at each size, 29 Nov 2026):
+
+| Stored text | Delay, median (slowest) | Cost a look-up |
+|---|---|---|
+| the verify business as it is (732 characters) | 0.6 s (0.8 s) | $0.0003 |
+| about 77,000 characters | 1.0 s (1.4 s) | $0.0056 |
+| the cap, 240,000 characters | 1.3 s (1.9 s) | $0.017 |
+
+The provider's cache was used from the sixth look-up of a size on (51,103 of 55,012 tokens at the cap). The costs
+above charge a cached token at the full price, because the registry has no cached price for this model: they are
+an upper bound. With the real model the planted price was refused by the model itself and the planted order was
+not obeyed; drawing facts from the verify business took 2.9 s and $0.0012, flagged the price and did not list
+the order. On the same call, her voice costs about 6 cents a minute (T-215).
+
+**Screens checked at 390 and 1280 px** (every step of the setup, the done screen, both tabs, an open call, the
+"already on" banner; `scripts/hardcore-test/results/t216/`). What was fixed after looking:
+- every fact was listed twice: the page asked to learn twice at the same moment and each kept the same facts. A
+  source is now claimed before it is learned from, and the page starts one learner at a time;
+- the status control in the calls list was a block of yellow 44 px tall on every New row, and left the caller's
+  name 103 px on a phone. It is now a small pill with the browser's own list laid over a 44 px area;
+- a call marked Done jumped to the bottom of the list as it was pressed. It now keeps its place until the page
+  is next loaded, and the tab's count of New follows at once;
+- the date and length under a caller's name broke in the middle of a phrase on a narrow row.
+
+**Done differently from the ticket, and why.**
+- **`unpdf` was added** to read PDFs (rule above). It is the one new dependency.
+- **A call's status is not written when she acts.** It is read from the call's own record until the business
+  sets one, so no existing call needed changing and "Estimate sent" can never be said of an estimate still
+  waiting for approval.
+- **A deleted learned fact is kept, unseen** (`dismissed_at`), until its source is removed.
+- **The daily job reads one website a day**, not all that are due: it shares one function's 60 seconds with the
+  rest of the job. At today's handful of businesses each is still read monthly.
+- **The call notes name a source for an answer she LOOKED UP.** A fact that was already in her instructions has
+  no record of being used on a call, so its source is not named in the notes (it is on the page, beside the fact).
+- **`verify-t214` was changed** where it relied on the old first visit: she is switched on there by the setup's
+  last step, and its portal checks open the tab they mean.
+
+**Tests.** `assistant-t216.test.ts`: 49 unit tests (setup progress and resume; the confirmation gate; prices
+never used; look_up with its source, "not found", a price, an order; a document that gives orders; removal;
+status rules; the tab default; one site and robots.txt; a file is what its bytes say; the migration only adds).
+Sixteen older tests were updated where this ticket changed what they pinned (the list of tools, the menu's
+badge, the shape of the notes, the modules that may write a row, the number of emails to a business).
+`verify-t216` (199 checks, its own set of servers on port 8802): a business with a website and one PDF completes
+the setup, confirms the facts, calls her and is answered from the PDF with its source in the notes and the
+email; the price in the PDF is not used in her instructions or by a look-up; the document's planted order
+becomes no fact and no answer; another business cannot see, look up, change or remove any of it, through the app
+or straight at the database; closed or not set up, customers see nothing new; removal takes the file, the text
+and the facts drawn only from it; the monthly re-read; and the page in a browser at both widths.
+
+**Checks (29 Nov 2026).**
+- Before the one quick run: lint, typecheck and every package's unit tests, each read by its exit code.
+- `pnpm check:quick`: 41 of 41 passed (33 scripts, 2,783 checks) in 4 min 26 s, first time.
+- `pnpm check:full`: 58 of 59 (51 scripts, 4,699 checks) in 44 min 57 s. `verify-t214` 247 of 247 and
+  `verify-t216` 199 of 199. One check failed, in `verify-t213`: "a booking that starts within 36 hours is
+  reminded" expected the daily job to send exactly one reminder and it sent two. *Cause:* not this ticket. The
+  check counted every reminder the job sent, and a booking an earlier section of the same script makes at the
+  first free time is itself inside the 36 hours whenever tomorrow is a working day. Every run of that script
+  until now was on Saturday 28 Nov, when it was not. *Fix:* in the script only: bookings of earlier sections
+  that are inside the window are set aside before the count. The product was right to remind both.
+- `pnpm check:failed`: `verify-t213` 184 of 184 in 3 min 42 s.
+- By hand, because `verify-t216` runs on the development server: `scripts/hardcore-test/built-t216.mts` against
+  the built web app (`next start`), 10 of 10: a PDF is read by the PDF reader in a production build, a file that
+  is not what it says is turned away, and the price and instruction filters hold.
+- The deploy script for migration 55 was run whole against a local copy of the database put back to migration
+  54, and a second time at 55.
+
+**Constraints.**
+- A fact or an answer must pass `factAllowed` / `readLookup`. Never give her knowledge text by another path.
+- A new place that reads `assistant_sources`, `assistant_source_texts` or `assistant_facts` asks by `tenant_id`.
+  `knowledge-store.ts` is the only module that writes them (the repo's writers list, `voice-t211.test.ts`).
+- `listFacts` leaves deleted facts out unless asked (`all`): merging and removal must ask for all.
+- A read from a GET route needs `noStore()` (the menu's count was one answer behind without it).
+- The limits a business is told are in `ASSISTANT_KNOWLEDGE` (shared) and the help guide reads them from there.
+
+**Not proven.**
+- A real business's website and real documents: every site and file in the checks is made up. Sites drawn only
+  by scripts give no text (she says so); odd PDFs may read badly.
+- The scan fallback (a PDF with no text, read by the model) was never run against a real scan.
+- How well the real model draws facts from a long, messy site, and how often a look-up misses an answer that is
+  there. The live figures above are from short, clean text.
+- A real call in which she chooses to call `look_up` by herself. The checks call the tool as her page does; no
+  real call was made for this ticket.
+- The monthly re-read on production (the daily job there has never had a site to read).
+- OpenAI's engine: its instructions name the look-up, and it has still never made a call.
+
+**Later.**
+- A business choosing which pages are read, and reading more than one site.
+- A cached price for the look-up model in the registry, so the cost kept is exact.
+- Naming the source of a fact she used from her instructions in the call notes.
+- A lower cap, or a search step, if look-ups at the cap prove too dear against a call's own cost.
+
 ### 2026-11-28: T-215 — Assistant fixes from the first live calls (AD-106)
 
 **Deployed 28 Nov 2026: migration 54, then the web** (commit 27add57). No worker (it was not changed), no app

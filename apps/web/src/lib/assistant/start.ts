@@ -71,6 +71,8 @@ export async function openCall(input: OpenCall): Promise<OpenCallResult> {
   const typical = input.setup.prices === 'off' ? { given: [], missing: [] } : await typicalPrices(business, { price: previewPriceNow })
   const setup: CallSetup = { ...input.setup, hasEmail: !!contact.email, hasPhone: !!contact.phone, typical: typical.given, noTypical: typical.missing }
   const instruction = engine === 'gemini' ? buildInstruction(business, setup) : buildVoiceInstruction(business, setup)
+  // T-216: look_up is one of her tools only on a real call of a business that has given her something to read
+  const lookUp = setup.real === true && setup.canLookUp === true && setup.questions !== false
 
   let connect: Record<string, unknown>
   let model: string
@@ -79,7 +81,7 @@ export async function openCall(input: OpenCall): Promise<OpenCallResult> {
     const apiKey = assistantAiKey()
     if (!apiKey || route.provider !== 'gemini') return notSetUp
     model = route.model
-    const live = { model, voice, instruction, tools: toolDeclarations(), language: business.speechLanguage }
+    const live = { model, voice, instruction, tools: toolDeclarations({ lookUp }), language: business.speechLanguage }
     const minted = await mintLiveToken(apiKey, live, { now })
     if (!minted.ok) {
       console.error(`[Assistant] The Live API did not give a token (status ${minted.status})`)
@@ -92,7 +94,7 @@ export async function openCall(input: OpenCall): Promise<OpenCallResult> {
     const backendModel = resolveComparisonModel('voice_call_openai_backend', process.env).model
     if (!apiKey || !input.sdp) return notSetUp
     const backendReasoning = comparisonReasoning('voice_call_openai_backend', process.env)
-    const made = await createLiveSession(apiKey, { model, backendModel, backendReasoning, voice, voiceInstruction: instruction, backendInstruction: buildBackendInstruction(business, setup), tools: functionTools(), sdp: input.sdp })
+    const made = await createLiveSession(apiKey, { model, backendModel, backendReasoning, voice, voiceInstruction: instruction, backendInstruction: buildBackendInstruction(business, setup), tools: functionTools({ lookUp }), sdp: input.sdp })
     if (!made.ok) {
       console.error(`[Assistant] OpenAI did not open a session (status ${made.status})`)
       return { ok: false, status: 502, code: 'NO_SESSION', message: 'The call could not be started. Try again in a moment.' }

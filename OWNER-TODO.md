@@ -4735,3 +4735,63 @@ live. The worker was not changed. `ASSISTANT_OPEN` is as you set it.
 - A caller cannot send a photo during a call. For a service that needs one, the estimate goes without and you
   ask afterwards.
 
+## T-216 — AI Assistant: guided setup, what she knows, Calls and Settings tabs
+
+OWNER_DEPLOY_LINE_T216
+
+### 1. What you will see as Harbor Lane Painting
+
+- [ ] **The menu item is now "AI Assistant".** Her name is still Oumn everywhere else.
+- [ ] **If she is switched ON for that business today:** you are not taken through the setup. The page opens on
+  two tabs, "Calls" and "Settings", with a line "Teach her about your business". Press "Teach her".
+- [ ] **If she is switched OFF today:** the page opens on the guided setup, step 1 of 7. Its last step switches
+  her on. You can leave at any step and come back to it.
+
+### 2. What to test
+
+- [ ] **Read your website.** Type the business's real website address and press "Read my website". It should
+  show the pages being read and then how many it read (up to 15). A site that is drawn only by scripts gives her
+  nothing to read, and she says so.
+- [ ] **Upload a document.** A PDF, a Word document (.docx) or a text file: a guarantee, your terms, a list of
+  common questions. It should say "Read". Try a scanned PDF too if you have one: I could not test a real scan.
+- [ ] **Check what she learned.** Each fact has "From:" and its page or file. Change one, delete one, add one of
+  your own, then confirm. A fact that looks like a price is listed with "She will not use this: prices come from
+  your price list."
+- [ ] **Call her and ask something from your document** ("How long is your guarantee?"). She should say she is
+  checking, then answer. Open the call under "Calls": the notes should say "Answered from what you gave her" with
+  "From:" and the file's name.
+- [ ] **Ask her a price that is written in your document or on your website.** She must not read it out. She
+  gives a price only from your price list.
+- [ ] **Ask her something that is nowhere.** She should say you will confirm, and the question should appear
+  under "Questions for you" on the "Settings" tab.
+- [ ] **Change a call's status** in the list (the small control at the right of each call) and on an open call.
+  The number beside "AI Assistant" in the menu is the count of "New" calls.
+
+### 3. Things to know
+
+- **She reads your website again every 30 days by herself.** Anything new waits for you to confirm, and you get
+  one email when there is something. That email goes to the same address as her call notes, so the Postmark step
+  in the T-215 section above still has to be done for it to arrive.
+- **A deleted fact stays deleted.** If you delete something she learned, reading the same page again does not
+  bring it back. Removing a document removes its file, its text and the facts that came only from it.
+- **What a look-up costs us:** about 0.03 cents on a small site, up to about 1.7 cents when a business has given
+  her the most text she will search (240,000 characters). A call itself costs us about 6 cents a minute. If
+  look-ups on large sites turn out to be common, the limit is one number to lower.
+- **One new dependency:** `unpdf`, to take the text out of a PDF.
+
+### Not proven here
+
+- **A real website and real documents.** Every site and file in the checks is made up.
+- **A real scan** (a PDF of pictures): the path is built, and no real one was tried.
+- **A real call in which she decides to look something up by herself.** The checks call the look-up as her page
+  does. Your test call above is the first real one.
+- **The monthly re-read on production.**
+- **OpenAI's engine:** still never run.
+
+### Later (not built)
+
+- Choosing which pages of a site she reads, and reading a second site.
+- Naming, in a call's notes, the source of a fact she already knew (today only a looked-up answer names one).
+- The exact cost of a look-up when the provider serves part of it from its cache (today we record the upper
+  figure).
+

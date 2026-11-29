@@ -120,6 +120,30 @@ export const SERVERS = {
     worker: { EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8798/push' },
     devOnly: true,
   },
+  // T-216: the assistant's guided setup and what she knows, open for the script's four own businesses (the
+  // calendar for two of them) and closed for every other. The script starts one stand-in, on port 8802, for
+  // everything this reaches outside this machine: the Live token and the helper models (ASSISTANT_AI_BASE_URL,
+  // now also the two knowledge models), the made-up websites she reads (KNOWLEDGE_SITE_BASE_URL), Postmark, Expo
+  // and Upstash. No model and no real website is asked for anything. A document does go to private storage and
+  // is removed by the script again.
+  t216: {
+    web: {
+      ...STANDARD_WEB,
+      ASSISTANT_OPEN: 'tnt_t216assistantopen00000a,tnt_t216assistantopen00000b,tnt_t216assistantopen00000c,tnt_t216assistantopen00000d',
+      CALENDAR_OPEN: 'tnt_t216assistantopen00000a,tnt_t216assistantopen00000c',
+      ASSISTANT_AI_BASE_URL: 'http://127.0.0.1:8802/ai',
+      KNOWLEDGE_SITE_BASE_URL: 'http://127.0.0.1:8802/site',
+      AI_VOICE_ENGINE: 'gemini',
+      POSTMARK_API_TOKEN: 'local-postmark-t216',
+      POSTMARK_FROM_EMAIL: 'quotes@example.test',
+      POSTMARK_API_BASE_URL: 'http://127.0.0.1:8802/postmark',
+      EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8802/push',
+      UPSTASH_REDIS_REST_URL: 'http://127.0.0.1:8802/upstash',
+      UPSTASH_REDIS_REST_TOKEN: 'local-upstash-t216',
+    },
+    worker: { EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8802/push' },
+    devOnly: true,
+  },
 }
 
 /**
@@ -222,6 +246,11 @@ export const SCRIPTS = [
   // mid-call, a blocked visitor given the form, the notes email, the daily job, the owner's test call, one business
   // never seeing another's call; and the call screen and the portal page in a browser at 390 and 1280 px.
   { id: 't214', server: 't214', model: 'none', browser: true, minutes: 25 },
+  // T-216: the guided setup, what she knows, the two tabs. A business with a website and one PDF sets her up,
+  // confirms what she learned, calls her and is answered from the PDF with its source in the notes; a price in
+  // the PDF is never used, a document that gives her orders is ignored, another business never sees or looks up
+  // these documents, a removed document takes its facts, and the page in a browser at 390 and 1280 px.
+  { id: 't216', server: 't216', model: 'none', browser: true, minutes: 20 },
 ]
 
 /** Lint, typecheck and unit tests: every level runs these first */

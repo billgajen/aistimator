@@ -34,6 +34,7 @@ export type CallEventKind =
   | 'change_request' // a change to an estimate, asked for on its page
   | 'preferred_time'
   | 'contact_corrected'
+  | 'looked_up' // T-216: an answer she found in the business's own material, with its source
 
 export interface CallEvent {
   at: string
@@ -76,11 +77,13 @@ export interface CallRow {
   notes_sent_at: string | null
   cost_json: unknown
   created_at: string
+  /** T-216 (migration 55): the status the business gave the call; null until it gives one */
+  business_status?: string | null
 }
 
 /** What a signed-in business may read of a call: everything but what it cost us */
 export const CALL_COLUMNS_FOR_BUSINESS =
-  'id, tenant_id, kind, placed_on, quote_id, made_quote_id, booking_id, status, voice, started_at, ended_at, seconds, billed_seconds, end_reason, outcome, needs_action, contact_json, transcript_json, events_json, notes_json, created_at'
+  'id, tenant_id, kind, placed_on, quote_id, made_quote_id, booking_id, status, voice, started_at, ended_at, seconds, billed_seconds, end_reason, outcome, needs_action, contact_json, transcript_json, events_json, notes_json, created_at, business_status'
 
 /**
  * T-215: how the business had her set when a call started. Kept on the call (beside what it cost
@@ -149,6 +152,17 @@ export async function addEvent(db: Db, tenantId: string, callId: string, event: 
   if (!row) return
   const events = [...(row.events_json ?? []), { at: new Date().toISOString(), ...event }].slice(-80)
   await db.from('assistant_calls').update({ events_json: events, last_seen_at: new Date().toISOString(), ...more }).eq('id', callId).eq('tenant_id', tenantId)
+}
+
+/**
+ * T-216: what one look-up took: how long, and its tokens and cost at the registry's prices. Kept
+ * beside what the call cost us (a column a business cannot read), never among the call's events.
+ */
+export async function addLookupUse(db: Db, tenantId: string, callId: string, use: { ms: number; tokensIn: number; cachedIn: number; tokensOut: number; usd: number | null; found: boolean }): Promise<void> {
+  const { data } = await db.from('assistant_calls').select('cost_json').eq('id', callId).eq('tenant_id', tenantId).maybeSingle()
+  const kept = ((data as { cost_json?: Record<string, unknown> | null } | null)?.cost_json ?? {}) as Record<string, unknown>
+  const lookups = [...(Array.isArray(kept.lookups) ? kept.lookups : []), use].slice(-40)
+  await db.from('assistant_calls').update({ cost_json: { ...kept, lookups } }).eq('id', callId).eq('tenant_id', tenantId)
 }
 
 /** The page's sign of life, with the transcript so far */

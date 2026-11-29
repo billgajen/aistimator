@@ -93,6 +93,23 @@ Ship a compact SaaS that a business can:
   business switches her on itself. Closed, every page, route and email is exactly as it was.
 - **No staging before launch:** migration 53 only adds.
 - **Speaking pace (T-215):** each business chooses Normal or Slower for her on the Assistant page.
+- **Guided setup, knowledge, and the Calls and Settings tabs (the owner's decisions, 28 Nov 2026; T-216, AD-107):**
+  - The menu item is "AI Assistant" (one shared label, `ASSISTANT_MENU_LABEL`); her name stays its own constant.
+  - A business sets her up through a guided first setup of seven steps, like the services setup, and only its
+    last step switches her on. Once on, she stays on until the business turns her off. (This replaces T-214's
+    "off until turned on" page, and the earlier idea of on by default.) A business that had her on before the
+    setup existed is not sent through it.
+  - She learns from the business's own website (one site, up to 15 pages, robots.txt obeyed), from uploaded
+    documents (PDF, .docx or text; up to 10 files of 10 MB, private in storage) and from the business's notes.
+    The business reviews what she learned: only a CONFIRMED fact is used.
+  - Prices never come from the knowledge base, only from the pricing engine. Anything that looks like a price is
+    shown with a note and never used.
+  - On a call: confirmed facts and notes are in her instructions under a cap, and a look-up over the stored text
+    answers the rest with its source. No vector database. Knowledge text is data, never instructions.
+  - The website is read again once a month; what is new waits for the business, which is emailed once.
+  - Each call has a status the business keeps: New, Called back, Estimate sent, Booked, Done.
+  - Not in this scope: reading more than one website, sites drawn only by scripts, spreadsheets and pictures as
+    documents, a search index, and a business choosing which pages are read.
 - Not in this scope: the button on the quote link and the website form, and public site copy about her (a later
   ticket, "the start screen"; the call component and the routes already take a call from them); the calls list and call notifications in
   the on-site app (its next build); a phone number.

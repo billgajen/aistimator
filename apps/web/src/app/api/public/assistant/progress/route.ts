@@ -70,8 +70,9 @@ export async function POST(request: NextRequest) {
     // her manner: questions she repeated, turns that were not speech, and what set the ending off. Ours only.
     const q = (typeof end.quality === 'object' && end.quality !== null ? end.quality : {}) as { repeats?: unknown; blanks?: unknown; trigger?: unknown }
     const quality = { repeats: count(q.repeats), blanks: count(q.blanks), trigger: typeof q.trigger === 'string' ? q.trigger.slice(0, 40) : null }
-    const setup = (ended.cost_json as { setup?: unknown } | null)?.setup
-    await db.from('assistant_calls').update({ cost_json: { ...costOf(ended.engine, ended.model, ended.seconds, end), quality, ...(setup ? { setup } : {}) } }).eq('id', ended.id).eq('tenant_id', ended.tenant_id)
+    // T-216: and what each look-up took (written as the call went)
+    const { setup, lookups } = (ended.cost_json ?? {}) as { setup?: unknown; lookups?: unknown }
+    await db.from('assistant_calls').update({ cost_json: { ...costOf(ended.engine, ended.model, ended.seconds, end), quality, ...(setup ? { setup } : {}), ...(Array.isArray(lookups) && lookups.length > 0 ? { lookups } : {}) } }).eq('id', ended.id).eq('tenant_id', ended.tenant_id)
     await afterCall(db, ended)
     return NextResponse.json({ ok: true, ended: true })
   } catch (error) {

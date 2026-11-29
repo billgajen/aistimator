@@ -41,7 +41,10 @@ const ROUTES = [SESSION_ROUTE, TOOL_ROUTE, GUARD_ROUTE, REFEREE_ROUTE]
 /** T-214: the one module every call is opened by */
 const START = `${VOICE_DIR}/start.ts`
 /** T-214: the modules of the engine that write a row (a real call is kept; the test page passes none of them) */
-const WRITERS = ['calls.ts', 'notify.ts', 'questions.ts', 'settings.ts']
+// T-216: knowledge-store.ts keeps what a business gives her to read (its sources, their text, its facts)
+const WRITERS = ['calls.ts', 'knowledge-store.ts', 'notify.ts', 'questions.ts', 'settings.ts']
+/** T-216: the tools every call is given; look_up is added only for a business that has given her something to read */
+const ALWAYS = TOOL_NAMES.filter((name) => name !== 'look_up')
 const PAGE = 'apps/web/src/app/admin/voice-test/page.tsx'
 const COMPONENT = 'apps/web/src/components/voice-test/VoiceTest.tsx'
 const code = (path: string) => read(path).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1')
@@ -309,8 +312,8 @@ describe('T-211 A1: a call does not start without a passed check', () => {
 })
 
 describe('T-211 her tools: the business and the caller are the session\'s', () => {
-  it('get_business_info is gone, and so (T-212) is the typical-price tool: there are eight (T-214 added note_for_team)', () => {
-    expect([...TOOL_NAMES]).toEqual(['get_estimate', 'get_free_times', 'book_time', 'send_estimate', 'update_contact', 'request_person', 'note_for_team', 'end_call'])
+  it('get_business_info is gone, and so (T-212) is the typical-price tool: there are nine (T-214 added note_for_team, T-216 look_up)', () => {
+    expect([...TOOL_NAMES]).toEqual(['get_estimate', 'get_free_times', 'book_time', 'send_estimate', 'update_contact', 'request_person', 'note_for_team', 'look_up', 'end_call'])
     expect(TOOLS.map((t) => t.name)).toEqual([...TOOL_NAMES])
     for (const file of [...VOICE_FILES, ...ROUTES, COMPONENT]) expect(code(file), file).not.toMatch(/get_business_info|not_on_list|get_typical_price/)
   })
@@ -318,13 +321,16 @@ describe('T-211 her tools: the business and the caller are the session\'s', () =
   it('each engine is told of the same tools in its own spelling', () => {
     const gemini = toolDeclarations()
     const open = functionTools()
-    expect(gemini.map((d) => d.name)).toEqual([...TOOL_NAMES])
-    expect(open.map((d) => d.name)).toEqual([...TOOL_NAMES])
+    // T-216: look_up is one of her tools only for a business that has given her something to read
+    expect(gemini.map((d) => d.name)).toEqual(ALWAYS)
+    expect(open.map((d) => d.name)).toEqual(ALWAYS)
+    expect(toolDeclarations({ lookUp: true }).map((d) => d.name)).toEqual([...TOOL_NAMES])
+    expect(functionTools({ lookUp: true }).map((d) => d.name)).toEqual([...TOOL_NAMES])
     for (const d of gemini) expect(d.behavior, d.name).toBe('BLOCKING')
     expect(gemini.find((d) => d.name === 'end_call')!.parameters).toEqual({ type: 'OBJECT', properties: { reason: { type: 'STRING', enum: ['finished', 'off_topic', 'abusive', 'silent'], description: expect.any(String) } }, required: ['reason'] })
     expect(open.find((d) => d.name === 'end_call')).toMatchObject({ type: 'function', parameters: { type: 'object', properties: { reason: { type: 'string', enum: ['finished', 'off_topic', 'abusive', 'silent'] } } } })
     const props = (name: string) => Object.keys(TOOLS.find((t) => t.name === name)!.parameters.properties)
-    expect(TOOL_NAMES.map(props)).toEqual([['serviceId', 'answers'], ['kind', 'fromDate'], ['slot', 'kind'], [], ['field', 'value'], ['reason', 'urgent'], ['kind', 'text'], ['reason']])
+    expect(TOOL_NAMES.map(props)).toEqual([['serviceId', 'answers'], ['kind', 'fromDate'], ['slot', 'kind'], [], ['field', 'value'], ['reason', 'urgent'], ['kind', 'text'], ['question'], ['reason']])
   })
 
   it('no tool takes a business or a caller: an argument naming one is turned away, on every tool', async () => {
@@ -565,7 +571,7 @@ describe('T-211 E: speed and cost', () => {
       inputAudioTranscription: { languageCodes: ['en-US'] },
       outputAudioTranscription: {},
     })
-    expect(request.bidiGenerateContentSetup.tools![0]!.functionDeclarations.map((d) => (d as { name: string }).name)).toEqual([...TOOL_NAMES])
+    expect(request.bidiGenerateContentSetup.tools![0]!.functionDeclarations.map((d) => (d as { name: string }).name)).toEqual(ALWAYS)
     expect(new Date(request.expireTime).getTime() - NOW.getTime()).toBe(TOKEN_LIFE_SECONDS * 1000)
   })
 
@@ -661,7 +667,7 @@ describe('T-211 F: the second engine, for comparison only', () => {
     const request = liveSessionRequest({ model: 'a-voice-model', backendModel: 'a-backend-model', backendReasoning: 'low', voice: 'a-voice', voiceInstruction: 'You are Oumn.', backendInstruction: 'Use the tools.', tools: functionTools(), sdp: 'v=0 offer' })
     expect(request.transport).toEqual({ type: 'webrtc', sdp: 'v=0 offer' })
     expect(request.session).toMatchObject({ model: 'a-voice-model', instructions: 'You are Oumn.', audio: { output: { voice: 'a-voice' } }, store: false, delegation: { type: 'responses', responses: { model: 'a-backend-model', instructions: 'Use the tools.', tool_choice: 'auto' } } })
-    expect((request.session.delegation.responses.tools as Array<{ name: string }>).map((t) => t.name)).toEqual([...TOOL_NAMES])
+    expect((request.session.delegation.responses.tools as Array<{ name: string }>).map((t) => t.name)).toEqual(ALWAYS)
     // the lock: the events a browser may send do not include the two that change her instructions or her tools
     expect(request.session.client.data_channel.allowed_client_events).toEqual([...BROWSER_MAY_SEND])
     expect(BROWSER_MAY_SEND).not.toContain('session.update')

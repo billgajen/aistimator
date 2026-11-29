@@ -5,13 +5,19 @@
  * `assistantFor` first: for a business the assistant is not open for, the routes are not there.
  * What a call cost us is never read here.
  */
+import { unstable_noStore as noStore } from 'next/cache'
 import { NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { ASSISTANT, ASSISTANT_PACES, ASSISTANT_PACE_WORDS, ASSISTANT_PRICE_MODES, ASSISTANT_PRICE_WORDS, resolveVoiceEngine, type AssistantPace, type AssistantPriceMode } from '@qolumns/shared'
+import { ASSISTANT, ASSISTANT_CALL_STATUS_WORDS, ASSISTANT_KNOWLEDGE, ASSISTANT_PACES, ASSISTANT_PACE_WORDS, ASSISTANT_PRICE_MODES, ASSISTANT_PRICE_WORDS, resolveVoiceEngine, type AssistantCallStatus, type AssistantPace, type AssistantPriceMode } from '@qolumns/shared'
+import { calendarOpen } from '@/lib/calendar-open'
+import { loadCalendar } from '@/lib/calendar/store'
 import { requireTenant } from '@/lib/auth-tenant'
 import { createAdminClient } from '@/lib/supabase/server'
 import { CALL_COLUMNS_FOR_BUSINESS, OUTCOME_WORDS, abandonedCalls, endCall, type CallRow, type CallSetupRecord } from './calls'
+import { countNew, newFirst, statusOf } from './call-status'
+import { knowledgeView } from './knowledge-portal'
 import { afterCall } from './notify'
+import { checkSetup } from './setup-rules'
 import { loadAssistant, voicesOffered, type AssistantState } from './settings'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the admin client is not typed with the schema
@@ -41,9 +47,13 @@ export interface PortalCall {
   needsAction: boolean
   quoteId: string | null
   live: boolean
+  /** T-216: what the business has made of the call (its own record's status until the business sets one) */
+  status: AssistantCallStatus
+  statusWord: string
 }
 
-export function portalCall(row: Pick<CallRow, 'id' | 'kind' | 'started_at' | 'seconds' | 'contact_json' | 'outcome' | 'needs_action' | 'made_quote_id' | 'quote_id' | 'status'>): PortalCall {
+export function portalCall(row: Pick<CallRow, 'id' | 'kind' | 'started_at' | 'seconds' | 'contact_json' | 'outcome' | 'needs_action' | 'made_quote_id' | 'quote_id' | 'status'> & Partial<Pick<CallRow, 'booking_id' | 'events_json' | 'business_status'>>): PortalCall {
+  const status = statusOf(row)
   const outcome = row.kind === 'call_back_form' ? 'call_back' : (row.outcome ?? (row.status === 'live' ? 'live' : 'talked'))
   return {
     id: row.id,
@@ -56,6 +66,8 @@ export function portalCall(row: Pick<CallRow, 'id' | 'kind' | 'started_at' | 'se
     needsAction: row.needs_action === true,
     quoteId: row.made_quote_id ?? row.quote_id,
     live: row.status === 'live',
+    status,
+    statusWord: ASSISTANT_CALL_STATUS_WORDS[status],
   }
 }
 
@@ -70,7 +82,16 @@ export async function recentCalls(db: Db, tenantId: string, limit = 60): Promise
   }
   const { data, error } = await db.from('assistant_calls').select(CALL_COLUMNS_FOR_BUSINESS).eq('tenant_id', tenantId).order('started_at', { ascending: false }).limit(limit)
   if (error) throw new Error(`assistant calls: ${error.message}`)
-  return ((data ?? []) as unknown as CallRow[]).map(portalCall)
+  // T-216: New first, then the rest, newest first within each
+  return newFirst(((data ?? []) as unknown as CallRow[]).map(portalCall))
+}
+
+/** T-216: how many of a business's calls are New: the number on the menu item. Read only; ends nothing. */
+export async function newCallsCount(db: Db, tenantId: string): Promise<number> {
+  // read fresh, always: asked from a GET route, which would otherwise be handed an earlier answer
+  noStore()
+  const { data } = await db.from('assistant_calls').select('status, business_status, booking_id, events_json').eq('tenant_id', tenantId).order('started_at', { ascending: false }).limit(200)
+  return countNew((data ?? []) as Array<{ status: string; business_status: string | null; booking_id: string | null; events_json: CallRow['events_json'] }>)
 }
 
 export interface SettingsInput {
@@ -84,6 +105,11 @@ export interface SettingsInput {
   urgent?: unknown
   /** T-215 */
   pace?: unknown
+  /** T-216: the business's own notes for her; where the guided setup has got to; and its last step, which switches her on */
+  notes?: unknown
+  setupStep?: unknown
+  setupNone?: unknown
+  setupDone?: unknown
 }
 
 /**
@@ -138,13 +164,55 @@ export function checkSettings(input: SettingsInput): { ok: true; row: Record<str
   if (greeting) return { ok: false, message: greeting }
   const urgent = text('urgent', 'urgent_text', ASSISTANT.urgentLimit, 'What counts as urgent')
   if (urgent) return { ok: false, message: urgent }
+  // T-216: her notes keep their lines (they are read as lines), so they are not folded into one
+  if (input.notes !== undefined) {
+    if (input.notes !== null && typeof input.notes !== 'string') return { ok: false, message: 'Your notes must be text.' }
+    const notes = typeof input.notes === 'string' ? input.notes.replace(/\r\n?/g, '\n').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim() : ''
+    if (notes.length > ASSISTANT_KNOWLEDGE.notesLimit) return { ok: false, message: `Your notes can be at most ${ASSISTANT_KNOWLEDGE.notesLimit} characters. They are ${notes.length}.` }
+    row.notes_text = notes || null
+  }
   return { ok: true, row }
+}
+
+/**
+ * T-216: what a save does to the setup, and whether she may be switched on by it. She is switched
+ * on only by the setup's last step, or by a business that has already finished it; a business
+ * that had her on before the setup existed is marked as set up the first time it changes anything
+ * here, so that switching her off never sends it back through the setup. Pure.
+ */
+export function settleSetup(input: SettingsInput, row: Record<string, unknown>, state: Pick<AssistantState, 'setup' | 'enabled' | 'row'>, now: Date = new Date()): { ok: true; row: Record<string, unknown> } | { ok: false; message: string } {
+  const place = checkSetup(input, state.setup)
+  if (!place.ok) return place
+  const out = { ...row }
+  if (place.setup) out.setup_json = place.setup
+  if (input.setupDone !== undefined && input.setupDone !== true) return { ok: false, message: 'That could not be saved.' }
+  const finishing = input.setupDone === true
+  if (out.enabled === true && !state.setup.done && !finishing) return { ok: false, message: 'Finish setting her up first: the last step switches her on.' }
+  if (finishing) {
+    out.enabled = true
+    if (!state.row?.setup_done_at) out.setup_done_at = now.toISOString()
+  } else if (state.setup.done && !state.row?.setup_done_at && Object.keys(out).length > 0) out.setup_done_at = now.toISOString()
+  return { ok: true, row: out }
 }
 
 /** Everything the Assistant page shows, in one answer */
 export async function assistantPage(db: Db, state: AssistantState) {
-  const [{ data: answers }, calls] = await Promise.all([db.from('assistant_answers').select('id, question, answer, asked_count, created_at, answered_at').eq('tenant_id', state.tenantId).order('created_at', { ascending: false }).limit(100), recentCalls(db, state.tenantId)])
+  const [{ data: answers }, calls, knowledge, { data: tenant }, calendar] = await Promise.all([
+    db.from('assistant_answers').select('id, question, answer, asked_count, created_at, answered_at').eq('tenant_id', state.tenantId).order('created_at', { ascending: false }).limit(100),
+    recentCalls(db, state.tenantId),
+    knowledgeView(db, state.tenantId, state.notes),
+    db.from('tenants').select('website_url').eq('id', state.tenantId).maybeSingle(),
+    calendarOpen(state.tenantId) ? loadCalendar(db, state.tenantId).catch(() => null) : Promise.resolve(null),
+  ])
   return {
+    // T-216: the guided setup's place, what she knows, the business's notes, its website (to fill in), and
+    // whether it has a calendar with saved hours for her to book into
+    setup: state.setup,
+    knowledge,
+    notes: state.notes,
+    website: ((tenant as { website_url?: string | null } | null)?.website_url ?? '').trim() || null,
+    calendar: { open: Boolean(calendar), saved: Boolean(calendar?.saved) },
+    newCalls: calls.filter((c) => !c.live && c.status === 'new').length,
     enabled: state.enabled,
     switches: state.switches,
     voice: state.voice,

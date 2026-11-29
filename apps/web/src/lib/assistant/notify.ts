@@ -21,9 +21,11 @@ import { notifyPhonesOfCall } from '@/lib/push'
 import { hashLeadToken } from '@/lib/request-leads'
 import { businessTimeZone } from '@/lib/won'
 import { OUTCOME_WORDS, outcomeOf, type CallRow } from './calls'
-import { callNotesSubject, generateCallNotesEmailHtml, generateMinutesEmailHtml, generateUrgentCallEmailHtml } from './email-templates'
+import { callNotesSubject, generateCallNotesEmailHtml, generateMinutesEmailHtml, generateNewFactsEmailHtml, generateUrgentCallEmailHtml } from './email-templates'
+import { learnFrom, markTried, readWebsite, websitesDue } from './knowledge-store'
 import { writeNotes, type CallNotesDoc } from './notes'
 import { keepQuestion } from './questions'
+import { assistantOpen } from '@/lib/assistant-open'
 import { loadAssistant } from './settings'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the admin client is not typed with the schema
@@ -178,4 +180,51 @@ export async function afterCall(db: Db, call: CallRow): Promise<{ notes: CallNot
     console.error('[Assistant] after-call failed:', error instanceof Error ? error.name : 'unknown error')
     return { notes: null, emailed: false }
   }
+}
+
+/**
+ * T-216: keeping what she knows fresh. Once a month a business's website is read again (the daily
+ * job asks this, a few sites a day, oldest first). What is found that is new is kept UNCONFIRMED:
+ * she goes on using only what the business confirmed before. When there is something new, the
+ * business gets ONE email saying so. A site that could not be read is tried again next month.
+ */
+export async function refreshWebsites(db: Db, now: Date = new Date(), { most = 1, budgetMs = 15_000 }: { most?: number; budgetMs?: number } = {}): Promise<{ read: number; changed: number; told: number }> {
+  const out = { read: 0, changed: 0, told: 0 }
+  // The daily job has one function's time for everything it does, and this is its last step: one site a day,
+  // read within a short budget. A site that is due and not reached today is still due tomorrow.
+  for (const source of await websitesDue(db, now, undefined, most)) {
+    // a business she is no longer open for is left alone
+    if (!assistantOpen(source.tenant_id)) continue
+    try {
+      const read = await readWebsite(db, source.tenant_id, source, { budgetMs })
+      if (!read.ok) {
+        await markTried(db, source.tenant_id, source.id, now)
+        continue
+      }
+      out.read++
+      if (!read.changed) continue
+      out.changed++
+      const { data: tenantRow } = await db.from('tenants').select('name, is_demo').eq('id', source.tenant_id).maybeSingle()
+      const tenant = tenantRow as { name?: string; is_demo?: boolean | null } | null
+      const learned = await learnFrom(db, source.tenant_id, source, tenant?.name || 'the business')
+      if (!learned.ok || learned.added === 0 || tenant?.is_demo === true) continue
+      const to = isPostmarkConfigured() ? await resolveBusinessEmail(db, source.tenant_id) : null
+      if (!to) continue
+      const sent = await sendEmail({
+        from: { kind: 'business' },
+        to,
+        subject: `${ASSISTANT_NAME} found something new on your website`,
+        htmlBody: generateNewFactsEmailHtml({ businessName: tenant?.name || 'your business', site: source.name, added: learned.added, confirmUrl: `${appUrl()}/app/assistant?tab=settings#knows` }),
+        tag: 'assistant-new-facts',
+      })
+      if (sent.success) {
+        out.told++
+        await db.from('assistant_settings').update({ knowledge_told_at: now.toISOString() }).eq('tenant_id', source.tenant_id)
+      }
+    } catch (error) {
+      console.error('[Assistant] a website could not be read again:', error instanceof Error ? error.name : 'unknown error')
+      await markTried(db, source.tenant_id, source.id, now).catch(() => undefined)
+    }
+  }
+  return out
 }

@@ -120,6 +120,27 @@ export async function readObjectStart(key: string, bytes: number): Promise<{ hea
 }
 
 /**
+ * T-216: a whole object, read on the server, or null when there is no such object. `maxBytes` is
+ * the most that will be read: an object larger than it is refused (`tooLarge`) before its body is
+ * taken, so what a browser uploaded cannot make the server hold more than it agreed to.
+ */
+export async function readObject(key: string, maxBytes: number): Promise<{ bytes: Uint8Array } | { tooLarge: true } | null> {
+  const client = getR2Client()
+  try {
+    const result = await client.send(new GetObjectCommand({ Bucket: R2_BUCKET_NAME, Key: key }))
+    if (!result.Body) return null
+    if ((result.ContentLength ?? 0) > maxBytes) return { tooLarge: true }
+    const bytes = await result.Body.transformToByteArray()
+    return bytes.length > maxBytes ? { tooLarge: true } : { bytes }
+  } catch (error) {
+    const name = (error as { name?: string } | null)?.name
+    const status = (error as { $metadata?: { httpStatusCode?: number } } | null)?.$metadata?.httpStatusCode
+    if (name === 'NoSuchKey' || name === 'NotFound' || status === 404) return null
+    throw error
+  }
+}
+
+/**
  * Get the public R2 URL for a key (if bucket is public)
  * Note: For private buckets, use generateDownloadUrl instead
  */

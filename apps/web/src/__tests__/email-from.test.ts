@@ -203,8 +203,9 @@ describe('every sender says who the email is for', () => {
     'apps/web/src/lib/request-updated.ts': ['business'], // T-179: a customer added a service to their quote, or took one off
     'apps/web/src/lib/support-mailer.ts': ['business'], // T-197: our reply on a report, "fixed", "shipped" (the product's own name as sender)
     'apps/web/src/lib/calendar/notify.ts': ['customer', 'business'], // T-213: a booking's confirmation, change, cancellation and reminder; a customer moved or cancelled one
-    // T-214: the assistant, all to the business: something urgent on a call, most of the minutes used, a call's notes
-    'apps/web/src/lib/assistant/notify.ts': ['business', 'business', 'business'],
+    // T-214: the assistant, all to the business: something urgent on a call, most of the minutes used, a call's notes;
+    // T-216: and something new to confirm after its website was read again
+    'apps/web/src/lib/assistant/notify.ts': ['business', 'business', 'business', 'business'],
     'apps/web/src/app/api/public/assistant/call-back/route.ts': ['business'], // T-214: a customer asked for a call back
     'apps/web/src/lib/ops-alert.ts': ['business'], // T-189: the owner's alert (the product's own name as sender; the worker's copy is apps/worker/src/ops-alert.ts)
     // worker: customer quote, business "new quote", review request, customer estimate

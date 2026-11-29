@@ -571,6 +571,11 @@ section('K. The reminder: once')
   // tomorrow, by hand: 20 hours from now
   const soon = new Date(Date.now() + 20 * 3_600_000)
   await patch('bookings', `quote_id=eq.${q.id}`, { window_start: soon.toISOString(), window_end: new Date(soon.getTime() + 7_200_000).toISOString(), busy_until: new Date(soon.getTime() + 7_200_000).toISOString() })
+  // T-216: this section counts the reminders of ITS two bookings. A booking an earlier section made at the first
+  // free time is itself inside the 36 hours whenever tomorrow is a working day (every run before 29 Nov 2026 was on
+  // a Saturday, when it was not), and the daily job would rightly remind it too. Those are set aside first.
+  const within = new Date(Date.now() + 36 * 3_600_000).toISOString()
+  await patch('bookings', `tenant_id=in.(${a.tenantId},${b.tenantId})&quote_id=not.in.(${q.id},${far.id})&reminder_sent_at=is.null&window_start=lte.${within}`, { reminder_sent_at: new Date().toISOString() })
   mails.length = 0
   const run = await cron()
   const reminder = await waitFor(() => mailsTo('soren.appleyard@example.com', 'booking-reminder')[0])

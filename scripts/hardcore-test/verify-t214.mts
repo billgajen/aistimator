@@ -45,7 +45,7 @@ import path from 'node:path'
 import { mkdirSync } from 'node:fs'
 import { h, finish } from './t201/harness.mts'
 import { ROOT, http, sessionCookieHeader, shortId } from './lib.mjs'
-import { ASSISTANT, ASSISTANT_NAME, assistantNotice } from '../../packages/shared/src/assistant'
+import { ASSISTANT, ASSISTANT_MENU_LABEL, ASSISTANT_NAME, assistantNotice } from '../../packages/shared/src/assistant'
 import { defaultAvailability } from '../../apps/web/src/lib/calendar/availability'
 import { CONNECTED_NOTE } from '../../apps/web/src/lib/assistant/config'
 import { CHECK_NOTE } from '../../apps/web/src/lib/assistant/referee'
@@ -313,11 +313,12 @@ try {
 
     const bad = await Promise.all([save(a, { voice: 'Nobody' }), save(a, { prices: 'cheap' }), save(a, { enabled: 'yes' }), save(a, { greeting: 'x'.repeat(ASSISTANT.greetingLimit + 1) }), save(a, { urgent: 'x'.repeat(ASSISTANT.urgentLimit + 1) })])
     check('a voice that is not offered, a price mode that is not one, a switch that is not on or off, and a line that is too long are refused', bad.every((r) => r.status === 400), bad.map((r) => r.status))
-    const on = await save(a, { enabled: true, greeting: 'Thanks for calling Harlow', urgent: 'Water coming through a ceiling', voice: first.json!.voices[1] })
+    // T-216: she is switched on by the last step of the guided setup (verify-t216 walks it); here that step is sent as the page sends it
+    const on = await save(a, { setupDone: true, greeting: 'Thanks for calling Harlow', urgent: 'Water coming through a ceiling', voice: first.json!.voices[1] })
     check('switching her on is one press, and the greeting, the urgent note and the voice are saved with it', on.status === 200 && on.json?.enabled === true && on.json.greeting === 'Thanks for calling Harlow' && on.json.urgent === 'Water coming through a ceiling' && on.json.voice === first.json!.voices[1], on.json)
     const seen = await view(qA)
     check('now the estimate page is told she is there and can take a call', JSON.stringify(seen.assistant) === JSON.stringify({ available: true, engine: 'gemini' }), seen.assistant)
-    await save(b, { enabled: true })
+    await save(b, { setupDone: true })
     await http('PUT', `${app}/api/tenant`, { headers: a.cookie, body: { basedIn: '  Springfield,   Missouri ', timeZone: NY } })
     const kept = (await rows('tenants', `id=eq.${a.tenantId}&select=based_in,time_zone`))[0] ?? {}
     check('"Based in" and the time zone are kept for a business she is open for; a time zone that is not one is refused', kept.based_in === 'Springfield, Missouri' && kept.time_zone === NY && (await http('PUT', `${app}/api/tenant`, { headers: a.cookie, body: { timeZone: 'Mars/Olympus' } })).status === 400, kept)
@@ -1045,17 +1046,22 @@ try {
         await c.ctx.close()
 
         // ---- the portal's Assistant page ----
-        const d = await openPage(width, `${app}/app/assistant`, { cookie: a.cookie.Cookie })
+        // T-216: the page is two tabs now. Settings first (she is on, the minutes, her switches, her voice, the questions)…
+        const d = await openPage(width, `${app}/app/assistant?tab=settings`, { cookie: a.cookie.Cookie })
         await d.p.locator('[data-testid=assistant-panel]').waitFor({ timeout: 20_000 }).catch(() => undefined)
         const panel = await d.p.locator('[data-testid=assistant-panel]').innerText().catch(() => '')
-        check(`${width} portal: the Assistant page says she is on, shows the minutes, her switches, her voice, the questions and the calls`, new RegExp(`${ASSISTANT_NAME} is on`).test(panel) && /of 120 minutes used this month/.test(panel) && /What she does/.test(panel) && /How she sounds/.test(panel) && /Questions for you/.test(panel) && (await d.p.locator('[data-testid=call-row]').count()) > 0, panel.slice(0, 300))
+        check(`${width} portal: the Settings tab says she is on, shows the minutes, her switches, her voice and the questions`, new RegExp(`${ASSISTANT_NAME} is on`).test(panel) && /of 120 minutes used this month/.test(panel) && /What she does/.test(panel) && /How she sounds/.test(panel) && /Questions for you/.test(panel), panel.slice(0, 300))
         check(`${width} portal: with the test minutes used, "Call your assistant" says so plainly and offers no call back`, (await d.p.locator('[data-testid=no-test-minutes]').count()) === 1 && (await d.p.locator('[data-testid=assistant-panel] [data-testid=request-call-back]').count()) === 0)
+        check(`${width} portal: "${ASSISTANT_MENU_LABEL}" is in the menu`, (await d.p.locator(`a[href="/app/assistant"]`).first().innerText().catch(() => '')).includes(ASSISTANT_MENU_LABEL))
+        check(`${width} portal: it does not scroll sideways, and its switch is 44 px tall`, (await fits(d.p)) && (await tall(d.p, '[data-testid=assistant-switch]')))
+        // …then Calls
+        await d.p.locator('[data-testid=assistant-tab-calls]').click()
+        await d.p.locator('[data-testid=call-row]').first().waitFor({ timeout: 10_000 }).catch(() => undefined)
         const rowBox = await d.p.locator('[data-testid=call-row]').first().boundingBox()
         const nameBox = await d.p.locator('[data-testid=call-row] span.truncate').first().boundingBox()
         check(`${width} portal: a call's row is at least 44 px tall and the caller's name has room`, (rowBox?.height ?? 0) >= 44 && (nameBox?.width ?? 0) >= 120, { row: rowBox?.height, name: nameBox?.width })
-        check(`${width} portal: a call the business must act on carries the "needs you" mark`, (await d.p.locator('[data-testid=call-row] [data-testid=needs-you-dot]').count()) > 0)
-        check(`${width} portal: "${ASSISTANT_NAME}" is in the menu`, (await d.p.locator(`a[href="/app/assistant"]`).count()) > 0)
-        check(`${width} portal: it does not scroll sideways, and its switch is 44 px tall`, (await fits(d.p)) && (await tall(d.p, '[data-testid=assistant-switch]')))
+        check(`${width} portal: a call that is New carries the "needs you" mark`, (await d.p.locator('[data-testid=calls] [data-testid=needs-you-dot]').count()) > 0)
+        check(`${width} portal: the Calls tab does not scroll sideways`, await fits(d.p))
         await d.p.locator('[data-testid=call-row]').first().click()
         await d.p.locator('[data-testid=call-detail]').waitFor({ timeout: 10_000 }).catch(() => undefined)
         check(`${width} portal: a call opens to its notes`, (await d.p.locator('[data-testid=call-detail]').count()) === 1)
@@ -1126,7 +1132,7 @@ try {
         await o.ctx.close()
 
         // the Assistant page: the pace choice, what a test call will follow, and how a call was set
-        const d = await openPage(1280, `${app}/app/assistant`, { cookie: a.cookie.Cookie })
+        const d = await openPage(1280, `${app}/app/assistant?tab=settings`, { cookie: a.cookie.Cookie })
         await d.p.locator('[data-testid=assistant-panel]').waitFor({ timeout: 20_000 }).catch(() => undefined)
         const follows = await d.p.locator('[data-testid=test-call-settings]').innerText().catch(() => '')
         check('1280 T-215 portal: beside the test call it says which settings she will follow', /Prices: Full estimates, so she gives estimates from your price list\. Speaking pace: Normal\./.test(follows.replace(/\s+/g, ' ')), follows)
@@ -1134,13 +1140,14 @@ try {
         await d.p.locator('[data-testid=pace-choices] label').nth(1).click()
         await d.p.waitForFunction(() => /Slower/.test(document.querySelector('[data-testid=test-call-settings]')?.textContent ?? ''), null, { timeout: 10_000 }).catch(() => undefined)
         check('1280 T-215 portal: choosing Slower saves at once, and the line beside the test call follows', (await rows('assistant_settings', `tenant_id=eq.${a.tenantId}&select=speaking_pace`))[0]?.speaking_pace === 'slower' && /Speaking pace: Slower/.test((await d.p.locator('[data-testid=test-call-settings]').innerText().catch(() => '')).replace(/\s+/g, ' ')))
+        await d.p.locator('[data-testid=assistant-tab-calls]').click()
         await d.p.locator('[data-testid=call-row]').first().click()
         await d.p.locator('[data-testid=call-setup]').waitFor({ timeout: 10_000 }).catch(() => undefined)
         check('1280 T-215 portal: a call opens to how she was set for it', /Her settings on this call: Prices: Full estimates/.test(await d.p.locator('[data-testid=call-setup]').innerText().catch(() => '')))
         await d.p.screenshot({ path: path.join(outDir, 'portal-t215-1280.png'), fullPage: true })
         check('1280 T-215 portal: the page still fits its width', await fits(d.p))
         await d.ctx.close()
-        const phone = await openPage(390, `${app}/app/assistant`, { cookie: a.cookie.Cookie })
+        const phone = await openPage(390, `${app}/app/assistant?tab=settings`, { cookie: a.cookie.Cookie })
         await phone.p.locator('[data-testid=pace-choices]').waitFor({ timeout: 20_000 }).catch(() => undefined)
         check('390 T-215 portal: the pace choices are at least 44 px tall and nothing scrolls sideways', ((await phone.p.locator('[data-testid=pace-choices] label').first().boundingBox())?.height ?? 0) >= 44 && (await fits(phone.p)))
         await phone.p.locator('[data-testid=pace-choices]').scrollIntoViewIfNeeded().catch(() => undefined)

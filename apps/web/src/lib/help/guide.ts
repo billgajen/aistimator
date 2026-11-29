@@ -27,6 +27,8 @@ import {
   APP_DOMAIN,
   ADDRESS_HOLD_DAYS,
   ASSISTANT,
+  ASSISTANT_KNOWLEDGE,
+  ASSISTANT_MENU_LABEL,
   ASSISTANT_NAME,
   routeOf,
   type HelpFacts,
@@ -90,6 +92,13 @@ export function helpFacts(plans: PlanDefinition[] = offeredPlans()): HelpFacts {
     'assistant.free': String(ASSISTANT.freeMinutesTotal),
     'assistant.testMinutes': String(ASSISTANT.ownerTestMinutes),
     'assistant.keepDays': String(ASSISTANT.keepDays),
+    // T-216: what the menu item and her page are called, and the limits on what she is taught
+    'assistant.menu': ASSISTANT_MENU_LABEL,
+    'assistant.pages': String(ASSISTANT_KNOWLEDGE.websitePages),
+    'assistant.documents': String(ASSISTANT_KNOWLEDGE.documents),
+    'assistant.documentMb': String(Math.round(ASSISTANT_KNOWLEDGE.documentBytes / 1024 / 1024)),
+    'assistant.factsUsed': String(ASSISTANT_KNOWLEDGE.factsUsed),
+    'assistant.rereadDays': String(ASSISTANT_KNOWLEDGE.rereadDays),
   }
   for (const plan of plans) {
     const key = planKey(plan)

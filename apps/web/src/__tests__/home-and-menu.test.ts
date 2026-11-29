@@ -476,7 +476,8 @@ describe('the menu, in sections', () => {
     // one panel, used for the desktop sidebar and the slide-in phone menu
     expect(layout.match(/<NavWithFilter /g)).toHaveLength(1)
     expect(layout).toContain("fetch('/api/leads/new-count')")
-    expect(layout).toContain("badge={item.key === 'unfinished' ? badge : 0}")
+    // T-216: and, on the AI Assistant item, the calls with the status New
+    expect(layout).toContain("badge={item.key === 'unfinished' ? badge : item.key === 'assistant' ? assistantNew : 0}")
     expect(layout).toContain('UNFINISHED_CHANGED_EVENT')
   })
 

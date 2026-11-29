@@ -16,6 +16,10 @@
  *   - a change to an estimate goes in as the customer question the estimate page already has;
  *   - a question she could not answer becomes one of the business's "Questions for you".
  * Each one is also kept on the call (calls.ts), which is what the notes are written from.
+ *
+ * T-216: a look-up reads the stored text of the SESSION'S business (its website pages and
+ * documents) and nothing else; an answer is kept on the call with its source, and a question it
+ * could not answer becomes a "Question for you", as a question she records herself does.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ASSISTANT, ASSISTANT_NAME, parseTimeNeeded, reviewModeOf, type AssistantCallKind } from '@qolumns/shared'
@@ -27,7 +31,9 @@ import { isCivilDate } from '@/lib/calendar/zone'
 import { createQuoteSubmission } from '@/lib/quote-intake'
 import type { createAdminClient } from '@/lib/supabase/server'
 import type { VoiceBusiness } from './business'
-import { addEvent } from './calls'
+import { addEvent, addLookupUse } from './calls'
+import { lookUp } from './knowledge-model'
+import { lookupCorpus } from './knowledge-store'
 import { alertUrgent } from './notify'
 import { keepQuestion } from './questions'
 import type { CallSession } from './session'
@@ -187,6 +193,30 @@ export function callActions({ db, business, session, kind }: CallActionsInput): 
 
     async contactCorrected(contact, field) {
       await event(db, tenantId, callId, { kind: 'contact_corrected', text: field }, { contact_json: contact })
+    },
+
+    // T-216: the business's own stored text, and nobody else's: the corpus is asked for by the session's business
+    async lookUp(question) {
+      const asked = oneLine(question, 400)
+      try {
+        const corpus = await lookupCorpus(db, tenantId)
+        const looked = await lookUp(corpus, asked)
+        // what it took is ours to know, kept beside the call's cost: never among what a business reads
+        if (looked.asked) await addLookupUse(db, tenantId, callId, { ...looked.use, found: looked.answer.found }).catch(() => undefined)
+        if (looked.answer.found) {
+          await event(db, tenantId, callId, { kind: 'looked_up', text: asked, data: { answer: looked.answer.answer, source: looked.answer.source } })
+          return { found: true, answer: looked.answer.answer, source: looked.answer.source }
+        }
+        if (looked.answer.why === 'price') return { found: false, why: 'price', recorded: false }
+        // only a question about the business itself is the business's to answer (T-215, finding 10)
+        if (looked.answer.about !== 'business') return { found: false, why: 'not_ours', recorded: false }
+        await keepQuestion(db, tenantId, callId, asked)
+        await event(db, tenantId, callId, { kind: 'question', text: asked })
+        return { found: false, why: 'not_found', recorded: true }
+      } catch (error) {
+        console.error('[Assistant] a look-up failed:', error instanceof Error ? error.name : 'unknown error')
+        return { found: false, why: 'not_found', recorded: false }
+      }
     },
   }
 }

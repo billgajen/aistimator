@@ -1,9 +1,9 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { CALENDAR, WEEKDAYS, checkAvailability, type Availability, type AvailabilityErrors, type DayOff } from '@/lib/calendar/availability'
-import { clockText, parseClock } from '@/lib/calendar/zone'
+import { CALENDAR, checkAvailability, type Availability, type AvailabilityErrors, type DayOff } from '@/lib/calendar/availability'
 import { CalendarFeed } from './CalendarFeed'
+import { WorkingHours } from './WorkingHours'
 
 /**
  * T-213: a business's availability, on one screen. The defaults (Monday to Friday, 8 to 5,
@@ -24,8 +24,6 @@ interface Answer {
 const field = 'min-h-[44px] rounded-lg border border-field bg-white px-3 text-sm text-text-primary focus:outline-none focus:ring-2 disabled:bg-surface disabled:text-text-muted'
 const label = 'mb-1 block text-sm font-semibold text-text-primary'
 const help = 'mt-1 text-xs text-text-muted'
-// Monday first on the screen; the stored week is Sunday first
-const SCREEN_ORDER = [1, 2, 3, 4, 5, 6, 0]
 
 function zones(): string[] {
   try {
@@ -65,7 +63,6 @@ export function AvailabilityForm() {
     setValue({ ...value, ...patch })
     setNote(null)
   }
-  const setDay = (day: number, patch: Partial<Availability['week'][number]>) => set({ week: value.week.map((d, i) => (i === day ? { ...d, ...patch } : d)) })
 
   async function save() {
     if (!value) return
@@ -140,30 +137,8 @@ export function AvailabilityForm() {
 
         <section className={section} aria-labelledby="av-hours">
           <h2 id="av-hours" className="font-display text-base font-bold text-text-primary">Working days and hours</h2>
-          <ul className="mt-3 divide-y divide-border">
-            {SCREEN_ORDER.map((day) => {
-              const hours = value.week[day]!
-              const name = WEEKDAYS[day]!
-              return (
-                <li key={day} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2" data-testid="weekday" data-day={name}>
-                  <label className="flex min-h-[44px] w-36 cursor-pointer items-center gap-2.5 text-sm font-semibold text-text-primary">
-                    <input type="checkbox" checked={hours.open} onChange={(e) => setDay(day, { open: e.target.checked })} className="h-[18px] w-[18px] accent-[var(--color-primary)]" />
-                    {name}
-                  </label>
-                  {hours.open ? (
-                    <div className="flex items-center gap-2">
-                      <input type="time" step={1800} aria-label={`${name} start`} value={clockText(hours.start)} onChange={(e) => setDay(day, { start: parseClock(e.target.value) ?? hours.start })} className={`${field} figure`} />
-                      <span className="text-sm text-text-muted">to</span>
-                      <input type="time" step={1800} aria-label={`${name} finish`} value={clockText(Math.min(hours.end, 24 * 60 - 1))} onChange={(e) => setDay(day, { end: parseClock(e.target.value) ?? hours.end })} className={`${field} figure`} />
-                    </div>
-                  ) : (
-                    <span className="text-sm text-text-muted">Closed</span>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-          {errors.week && <p className="mt-1 text-xs text-danger">{errors.week}</p>}
+          {/* T-216: the one editor of a business's hours, shared with the assistant's setup */}
+          <WorkingHours week={value.week} onChange={(week) => set({ week })} error={errors.week} />
         </section>
 
         <section className={section} aria-labelledby="av-booking">

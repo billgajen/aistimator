@@ -32,6 +32,10 @@ export type AiTask =
   | 'call_referee'
   /** T-214: write the notes of a finished call for the business, from its transcript. Text in, JSON out; no tools. */
   | 'call_notes'
+  /** T-216: draw short facts about a business from its own website pages and documents, and read a scanned document. Text or a file in, JSON or text out; no tools. */
+  | 'knowledge_learn'
+  /** T-216: answer one caller's question from a business's stored text, with its source, or say it is not there. Text in, JSON out; no tools. */
+  | 'knowledge_lookup'
 
 export const AI_TASKS: AiTask[] = [
   'extraction_pass',
@@ -49,6 +53,8 @@ export const AI_TASKS: AiTask[] = [
   'voice_call',
   'call_referee',
   'call_notes',
+  'knowledge_learn',
+  'knowledge_lookup',
 ]
 
 export interface ModelRoute {

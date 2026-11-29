@@ -26,7 +26,7 @@ const SECTIONS = [
   {
     // T-214: a call with a business's AI assistant. (For the owner's lawyer list: OWNER-TODO, T-214.)
     title: '4. Calls with the AI assistant',
-    body: `Some businesses offer a voice call on the web with ${ASSISTANT_NAME}, an AI assistant. Before a call starts you are told that she is an AI assistant and that the call is transcribed. During the call your voice is sent to the AI model that hears and answers you. We keep a written transcript of the call and notes made from it, for the business, so that it can follow up. We do not keep the audio. Transcripts and notes are deleted after ${ASSISTANT.keepDays} days. She gives prices only from the business’s own price list.`,
+    body: `Some businesses offer a voice call on the web with ${ASSISTANT_NAME}, an AI assistant. Before a call starts you are told that she is an AI assistant and that the call is transcribed. During the call your voice is sent to the AI model that hears and answers you. We keep a written transcript of the call and notes made from it, for the business, so that it can follow up. We do not keep the audio. Transcripts and notes are deleted after ${ASSISTANT.keepDays} days. She gives prices only from the business’s own price list. A business may teach its assistant from its own website and from documents it uploads. The text of that website and of those documents is kept privately, and is used only to answer the callers of that business: never another business's callers, and never to set a price.`,
   },
   {
     title: '5. Where data lives',

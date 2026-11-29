@@ -11,6 +11,7 @@ import { HUMAN_CHECK_MESSAGE, HUMAN_CHECK_TIMEOUT_MS, humanCheckOf, mayStartCall
 import { openAiEnabled } from '@/lib/assistant/openai-live'
 import { readBody } from '@/lib/assistant/route-session'
 import { sessionSecret } from '@/lib/assistant/session'
+import { loadKnowledge } from '@/lib/assistant/knowledge-store'
 import { customerAvailability, loadAssistant } from '@/lib/assistant/settings'
 import { openCall } from '@/lib/assistant/start'
 import { calendarOpen } from '@/lib/calendar-open'
@@ -93,6 +94,8 @@ export async function POST(request: NextRequest) {
     const calendar = state.switches.bookings && calendarOpen(ctx.tenantId) ? await loadCalendar(db, ctx.tenantId).catch(() => null) : null
     // T-215: the call keeps how the business had her set as it started (shown on the call's own page)
     const setup = { prices: state.switches.prices, bookings: state.switches.bookings, canBook: Boolean(calendar?.saved), questions: state.switches.questions, advice: state.switches.advice, pace: state.pace }
+    // T-216: what the business has taught her: its confirmed facts and its notes, and whether there is text to look things up in
+    const knowledge = await loadKnowledge(db, ctx.tenantId, state.notes)
     const callId = await createCall(db, { tenantId: ctx.tenantId, kind: ctx.kind, placedOn: ctx.placedOn, quoteId: ctx.quoteId, engine, voice, contact: ctx.contact, setup })
     const opened = await openCall({
       kind: ctx.kind,
@@ -116,6 +119,9 @@ export async function POST(request: NextRequest) {
         quote: ctx.quote,
         real: true,
         pace: state.pace,
+        facts: knowledge.facts,
+        notes: knowledge.notes,
+        canLookUp: knowledge.canLookUp,
       },
       quoteId: ctx.quoteId,
       quoteToken: ctx.quoteToken,

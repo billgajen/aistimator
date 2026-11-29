@@ -63,6 +63,7 @@ export function generateCallNotesEmailHtml(data: {
               ${list('Prices given', data.notes.prices)}
               ${list('Booked or sent', data.notes.done)}
               ${list(`${ASSISTANT_NAME} promised`, data.notes.promised)}
+              ${list('Answered from what you gave her', data.notes.answeredFrom ?? [])}
               ${list('She could not answer', data.notes.couldNotAnswer)}
               ${list('Complaints', data.notes.complaints)}
               <div style="margin: 28px 0 8px;">
@@ -114,4 +115,16 @@ export function generateCallBackEmailHtml(data: { who: string; phone: string | n
               ${data.when ? `<p style="margin: 0 0 20px; color: ${EMAIL_COLOR.textSecondary}; font-size: 14px;">Best time: ${esc(data.when)}</p>` : ''}
               <div style="margin-top: 20px;">${tel ? button(tel, 'Call them back', true) : ''}${button(data.callUrl, 'Open it', !tel)}</div>`
   return emailShell({ title: 'Call-back wanted', content, above: productLogoRow() })
+}
+
+/**
+ * T-216: once after a monthly re-read of the business's website that found something new. Nothing
+ * new is used until the business confirms it: the one button goes to where it does that.
+ */
+export function generateNewFactsEmailHtml(data: { businessName: string; site: string; added: number; confirmUrl: string }): string {
+  const content = `<h1 style="margin: 0 0 8px; font-size: 20px; font-weight: 700; color: ${EMAIL_COLOR.ink};">${esc(ASSISTANT_NAME)} found something new on your website</h1>
+              <p style="margin: 0 0 16px; color: ${EMAIL_COLOR.ink}; font-size: 16px; line-height: 1.5;">She read ${esc(data.site)} again and found ${data.added} new ${data.added === 1 ? 'fact' : 'facts'} about ${esc(data.businessName)}.</p>
+              <p style="margin: 0 0 20px; color: ${EMAIL_COLOR.textSecondary}; font-size: 14px; line-height: 1.6;">She does not use ${data.added === 1 ? 'it' : 'them'} yet. Look ${data.added === 1 ? 'it' : 'them'} over, change or delete what is wrong, and confirm. Until you do, she carries on with what you confirmed before.</p>
+              <div>${button(data.confirmUrl, 'See what she found', true)}</div>`
+  return emailShell({ title: `${ASSISTANT_NAME}: something to confirm`, content, above: productLogoRow() })
 }

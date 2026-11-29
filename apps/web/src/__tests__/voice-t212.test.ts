@@ -436,7 +436,7 @@ describe('T-212 C: how she talks', () => {
     }
     // (in code, a bare `window` is the calendar's word for a free time, or the browser's: the files are held to every other word)
     const inCode = new RegExp(trades.source.replace('|window|', '|'), 'i')
-    for (const file of [...VOICE_FILES, SESSION_ROUTE, REFEREE_ROUTE, PAGE, COMPONENT, 'apps/web/src/components/assistant/AssistantCall.tsx', 'apps/web/src/components/assistant/AssistantPanel.tsx']) expect(code(file), file).not.toMatch(inCode)
+    for (const file of [...VOICE_FILES, SESSION_ROUTE, REFEREE_ROUTE, PAGE, COMPONENT, ...['AssistantCall', 'AssistantHome', 'AssistantSetup', 'AssistantCalls', 'Knowledge', 'SettingsSections', 'parts'].map((name) => `apps/web/src/components/assistant/${name}.tsx`)]) expect(code(file), file).not.toMatch(inCode)
     // only the business's own words differ between two businesses
     const other = buildInstruction(business({ name: 'Marlow & Sons', services: [], terms: null }), setup())
     expect(other.split('WHAT YOU KNOW ABOUT')[0]!.split('Marlow & Sons').join('NAME')).toBe(buildInstruction(business({ services: [], terms: null }), setup()).split('WHAT YOU KNOW ABOUT')[0]!.split('Harlow Works').join('NAME'))
@@ -487,7 +487,7 @@ describe('T-212 B2: typical prices are worked out as the call opens, and are the
   })
 
   it('it needs no tool, and it writes nothing: its one way out is the price it is handed', () => {
-    expect(TOOL_NAMES).toEqual(['get_estimate', 'get_free_times', 'book_time', 'send_estimate', 'update_contact', 'request_person', 'note_for_team', 'end_call'])
+    expect(TOOL_NAMES).toEqual(['get_estimate', 'get_free_times', 'book_time', 'send_estimate', 'update_contact', 'request_person', 'note_for_team', 'look_up', 'end_call'])
     const route = code(START)
     // T-214: none are worked out for a business that gives no prices on a call
     expect(route).toContain("const typical = input.setup.prices === 'off' ? { given: [], missing: [] } : await typicalPrices(business, { price: previewPriceNow })")
@@ -574,7 +574,8 @@ describe('T-212 B: the second engine is told when to hand work to its backend', 
   it('the backend model is told how to use the tools, and never speaks for itself', () => {
     expect(backend).toContain('You do not talk to the caller: you use the tools and answer with what Oumn should tell them')
     expect(backend).toContain('Use a tool for every request that needs one.')
-    for (const name of TOOL_NAMES.filter((n) => n !== 'end_call')) expect(backend, name).toContain(name)
+    // T-216: look_up is named only for a business that has given her something to read (assistant-t216.test.ts)
+    for (const name of TOOL_NAMES.filter((n) => n !== 'end_call' && n !== 'look_up')) expect(backend, name).toContain(name)
     expect(backend).toContain('Question size (number, needed for a price): How large is it?')
     // the manner is the voice's, not the backend's
     expect(backend).not.toContain('HOW YOU TALK')

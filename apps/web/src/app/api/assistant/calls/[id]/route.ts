@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { CALL_COLUMNS_FOR_BUSINESS, OUTCOME_WORDS, type CallRow } from '@/lib/assistant/calls'
 import { whenLine } from '@/lib/assistant/notify'
+import { isCallStatus } from '@/lib/assistant/call-status'
 import { assistantFor, assistantNotFound, portalCall, setupWords } from '@/lib/assistant/portal'
 import { businessTimeZone } from '@/lib/won'
 import { getRegion } from '@qolumns/shared'
@@ -35,4 +36,22 @@ export async function GET(_request: Request, { params }: { params: { id: string 
     placedOn: row.placed_on,
     setup,
   })
+}
+
+/**
+ * PATCH /api/assistant/calls/:id   { status }
+ * T-216: the business says what it has made of a call: new, called_back, estimate_sent, booked or
+ * done. One tap, from the call or from the list. Reading a call (GET, above) never changes it.
+ * Another business's call is not found.
+ */
+export async function PATCH(request: Request, { params }: { params: { id: string } }) {
+  const mine = await assistantFor()
+  if (!mine.ok) return mine.response
+  const body = (await request.json().catch(() => null)) as { status?: unknown } | null
+  if (!isCallStatus(body?.status)) return NextResponse.json({ error: { code: 'VALIDATION_ERROR', message: 'Choose a status.' } }, { status: 400 })
+  const { data, error } = await mine.db.from('assistant_calls').update({ business_status: body.status }).eq('id', params.id).eq('tenant_id', mine.tenantId).select(CALL_COLUMNS_FOR_BUSINESS)
+  if (error) return NextResponse.json({ error: { code: 'DB_ERROR', message: 'Could not save. Please try again.' } }, { status: 500 })
+  const row = ((data ?? []) as unknown as CallRow[])[0]
+  if (!row) return assistantNotFound()
+  return NextResponse.json(portalCall(row))
 }

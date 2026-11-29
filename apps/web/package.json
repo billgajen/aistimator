@@ -23,7 +23,8 @@
     "react": "^18.3.0",
     "react-dom": "^18.3.0",
     "stripe": "^23.1.0",
-    "three": "0.187.0"
+    "three": "0.187.0",
+    "unpdf": "^2.2.3"
   },
   "devDependencies": {
     "@types/node": "^20.14.0",

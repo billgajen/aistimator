@@ -12,8 +12,12 @@
  * her own tools: if she did not answer one, that is a failure of hers or the business's own
  * setting, never a "Question for you". The model says what each question is about, and only the
  * ones about the business are kept.
+ *
+ * T-216: an answer she found in the business's own material is the record's, with its source
+ * ("From: Warranty.pdf", "From: your website, FAQ page"): the model does not write or change it.
  */
 import { formatMoney } from '@qolumns/shared'
+import { fromLine } from './knowledge-rules'
 import { geminiThinkingConfig } from '@/lib/ai/models'
 import { assistantAiKey, helperModelUrl } from './ai-endpoint'
 import type { CallEvent, TranscriptLine } from './calls'
@@ -33,6 +37,8 @@ export interface CallNotesDoc {
   promised: string[]
   /** What she could not answer */
   couldNotAnswer: string[]
+  /** T-216: what she answered from the business's own material, each with its source ("From: Warranty.pdf"). Absent on a call from before T-216. */
+  answeredFrom?: string[]
   complaints: string[]
   /** The next step for the business, in one line */
   nextStep: string
@@ -85,6 +91,8 @@ export function notesFromRecord(events: readonly CallEvent[], contact: CallConta
     done,
     promised,
     couldNotAnswer: of('question').map((e) => e.text),
+    // T-216: the record's own: what was asked, what our material said, and which page or file it came from
+    answeredFrom: of('looked_up').map((e) => `${e.text.replace(/[.?!\s]+$/, '')}? She answered: ${String(e.data?.answer ?? '').slice(0, 320)} ${fromLine(String(e.data?.source ?? 'your documents'))}`),
     complaints: of('complaint').map((e) => e.text),
     nextStep,
     written: false,

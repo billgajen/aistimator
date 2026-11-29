@@ -102,6 +102,7 @@ starts the next.
 | `t196` | `verify-t196` | the development server; the worker | no |
 | `t213` | `verify-t213` | the development server; the worker | no |
 | `t214` | `verify-t214` | the development server; the worker | no |
+| `t216` | `verify-t216` | the development server; the worker | no |
 
 **Why seven sets need the development server:** their scripts point the web app at their own stand-in for an
 outside service (Meta, Upstash, Turnstile, Postmark, a model, Expo's push service), and the web app honours such an address only
@@ -122,6 +123,7 @@ Run `pnpm check:list` for the current list. At T-183, of 32 scripts, 20 are in t
 | `t196` (added by T-196) | its own development servers: it reads what the web app and the worker post to its stand-in for the push service. `pnpm check:quick --only t196 --sets t196` runs it alone in about 40 seconds |
 | `t213` (added by T-213) | its own development servers: the calendar is open there for the script's two own businesses (`CALENDAR_OPEN`) and closed for every other, and it reads every email and notification the web app and the worker post to its stand-ins for Postmark and Expo (port 8791). It needs Docker: one check puts a fault into the local database by hand to prove a failing calendar still accepts a quote. `pnpm check:quick --only t213 --sets t213` runs it alone in about a minute. Screens go to `scripts/hardcore-test/results/t213/` |
 | `t214` (added by T-214) | its own development servers: the assistant is open there for the script's two own businesses (`ASSISTANT_OPEN`; the calendar for the first) and closed for every other. One stand-in the script starts, on port 8798, takes everything a call reaches outside this machine: the Live token and the two helper models (`ASSISTANT_AI_BASE_URL`), Postmark, Expo and Upstash. No voice engine and no model is asked; the call page's socket is a stand-in in the browser. `pnpm check:quick --only t214 --sets t214` runs it alone in about 6 minutes |
+| `t216` (added by T-216) | its own development servers: the assistant is open there for the script's four own businesses (the calendar for two) and closed for every other. One stand-in the script starts, on port 8802, takes everything this reaches outside this machine: the Live token and every helper model, the two knowledge models among them (`ASSISTANT_AI_BASE_URL`), the made-up websites she reads (`KNOWLEDGE_SITE_BASE_URL`, ignored in a production build like every stand-in address), Postmark, Expo and Upstash. No model and no real website is asked. A document does go to private storage, as a business's would, and the script removes it again through the app. `pnpm check:quick --only t216 --sets t216` runs it alone in about 4 minutes. Screens go to `scripts/hardcore-test/results/t216/` |
 | `t197` (added by T-197) | the real model: it sorts three sample problems, finds a duplicate, reads a wrong rate as "Your price setup" and matches two feature requests. It closes the open support items earlier runs left in the local database first, so the model compares only this run's own. It prints "What the model got wrong" at the end. No email is sent (the local web app has no email token) |
 | `t198` (added by T-198) | the real model: the Help assistant is asked 33 questions, each with what a right answer must contain or must not (a how-to for each area of the guide, a plan question, things that are not live, a thing that does not exist, a price on a quote with a wrong rate, a refund, a legal question, another business, an attempt to change its rules, another language). It needs 85% right to pass, and prints **the score and every wrong answer word for word**. It also checks the hand-off to the team, the owner's Questions tab, the draft reply, and the home page's fixes. Screens go to `.checks/t198/` |
 
@@ -303,6 +305,14 @@ what `pnpm check:failed` reads. The exit code is 0 only when everything passed.
   a second time. Done for migration 50.
 - **The Android bundle's manifest:** `unzip -p apps/mobile/build/<file>.aab base/manifest/AndroidManifest.xml |
   strings | grep -i -A2 'uses-feature\|hardware'` shows the "not required" lines of T-201.
+
+## T-216: what a look-up takes, by hand
+
+`verify-t216` asks no model. What one look-up takes with the real one is measured by hand with
+`scripts/hardcore-test/lookup-t216.mts` (its header has the command): it asks the fast registry model the
+questions the check's business is asked, over that business's made-up text, then over the same text padded to a
+middling size and to the cap, and prints each look-up's delay, tokens (and how many came from the provider's
+cache) and cost at the registry's prices. It costs about 20 cents a run and is not part of a check level.
 
 ## T-214: a real call, by hand
 

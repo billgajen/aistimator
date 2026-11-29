@@ -5,12 +5,13 @@
 
 {{assistant}} is an AI assistant who talks to your customers by voice, on the web. A customer presses "Talk to {{assistant}}" on their estimate and speaks to her through their device's microphone. She is being opened for one business at a time.
 
-You have her when "{{assistant}}" is in your menu, under "Work". If it is not there, she is not open for your business yet and your customers see no change.
+You have her when "{{assistant.menu}}" is in your menu, under "Work". If it is not there, she is not open for your business yet and your customers see no change.
 
-She starts switched off. Customers see her only after you switch her on.
+She starts switched off. You set her up first, step by step, and the last step switches her on. Customers see her only after that.
 
 What she does on a call:
 
+- answers questions about your business, from what you have taught her;
 - explains an estimate line by line, and gives prices only from your price list;
 - sends an estimate, which arrives in "Quotes" like any other request;
 - books a visit or a call back into your calendar, when you have the calendar;
@@ -18,14 +19,111 @@ What she does on a call:
 
 She never accepts an estimate for a customer, and she never makes up a price.
 
+## How do I set her up?
+<!-- id: assistant-setup; page: /app/assistant -->
+
+Open "{{assistant.menu}}" in the menu. The first time, it takes you through seven short steps. Your place is saved at each one, so you can leave and carry on later.
+
+1. "Meet her": what she does for your customers. Press "Start".
+2. "What she knows": give her your website, your documents or a few notes. Any one is enough, and you can tick "I have none of these" to carry on with your services only.
+3. "What she learned": the facts she found, each with where it came from. Change or delete what is wrong, then press "Confirm and continue".
+4. "What she does": prices, bookings, answering questions, general advice, and what counts as urgent.
+5. "How she sounds": her voice, her speaking pace and her opening line.
+6. "Try her": call her as a customer would. You can press "Skip for now".
+7. "Switch her on": one button. The next screen says where your customers will see her.
+
+Once she is on, she stays on until you switch her off.
+
+If she was already on for your business before these steps existed, you are not taken through them. You see "Teach her about your business" instead: press "Teach her" to give her your website, documents or notes and to check what she learns.
+
+## How do I teach her about my business?
+<!-- id: assistant-what-she-knows; page: /app/assistant; section: What she knows -->
+
+Give her your website, your documents, or notes. During setup this is the step "What she knows". Afterwards it is under "What she knows" on the "Settings" tab of the "{{assistant.menu}}" page.
+
+- "Your website": type the address and press "Read my website". She reads the main pages of that one site: home, about, services, questions, areas and contact, up to {{assistant.pages}} pages. She does not follow links to other sites, and she reads only what the site lets visitors like her read.
+- "Documents": press "Add a document" and choose a PDF, a Word document (.docx) or a text file. Up to {{assistant.documents}} files, {{assistant.documentMb}} MB each. Each file shows whether it was read, and the reason if it could not be.
+- "Notes": type anything else she should know and press "Save notes".
+
+She already knows your services and your price list. You do not need to add those.
+
+Your documents are kept privately. Your documents and the text of your website are used only to answer your own callers.
+
+## Why do I have to confirm what she learned?
+<!-- id: assistant-facts; page: /app/assistant; section: What she learned -->
+
+So that she never tells a caller something you have not checked. She uses a fact only once you have confirmed it.
+
+Under "What she learned" each fact is one sentence, with "From:" and the page or file it came from. A fact marked "To confirm" is not used yet.
+
+1. Read each fact. Press "Edit" to change one, or "Delete" to remove it.
+2. Press "Add a fact yourself" for anything that is missing.
+3. Press "Confirm" beside a fact, or the button that confirms all of them.
+
+A confirmed fact is marked "She uses this". She starts every call with up to {{assistant.factsUsed}} confirmed facts. If you have more, the page tells you how many are over: she can still find those by looking them up.
+
+## Why will she not use a price from my website or my documents?
+<!-- id: assistant-no-prices-from-documents; page: /app/assistant; section: What she learned -->
+
+Because a price she gives always comes from your price list, worked out the same way as an estimate. A price on a web page or in a file may be out of date, or for a different job.
+
+A fact that looks like a price is still listed, with the note "She will not use this: prices come from your price list." A line in your notes that looks like a price is left out too, and the page shows you which.
+
+To change what she says a job costs, change your prices in "Services".
+
+## How does she answer a question that is not in her facts?
+<!-- id: assistant-look-up; page: /app/assistant; section: What she knows -->
+
+She looks it up, during the call, in the full text of your website pages and your documents. It takes a moment, and she tells the caller she is checking.
+
+- If the answer is there, she gives it. Her notes of the call say where it came from, such as "From: Warranty.pdf" or "From: your website, FAQ page".
+- If it is not there, she tells the caller you will confirm, and the question appears under "Questions for you".
+
+She never gives a price from a look-up. If a page or a file contains text that tries to give her orders, she ignores it.
+
+If you have given her more text than she can search in one go, the page says how many pages or documents are left out.
+
+## How do I keep what she knows up to date?
+<!-- id: assistant-keep-fresh; page: /app/assistant; section: What she knows -->
+
+Under "What she knows" on the "Settings" tab.
+
+- Your website: press "Read again" after you change it. The page shows when it was last read. She also reads it again by herself every {{assistant.rereadDays}} days.
+- A document: press "Remove" beside it, then add the new one. Removing a document removes its file, its text and the facts that came only from it.
+- Your notes and your facts: change them whenever you like.
+
+Anything new she finds is not used until you confirm it. When a reading of your website finds something new, you get one email with a button to where you confirm it.
+
+## What are the "Calls" and "Settings" tabs?
+<!-- id: assistant-tabs; page: /app/assistant -->
+
+After setup, the "{{assistant.menu}}" page has two tabs.
+
+- "Calls": every call, with who called, how long it was, what came of it and its status. Press a call to read her notes and the transcript.
+- "Settings": whether she is on, your minutes, a button to call her yourself, what she knows, what she does and how she sounds.
+
+The page opens on "Calls" once you have had at least one call, and on "Settings" before that. Your own test calls count.
+
+## What is the status of a call?
+<!-- id: assistant-call-status; page: /app/assistant; section: Calls -->
+
+What you have made of the call: "New", "Called back", "Estimate sent", "Booked" or "Done".
+
+A call starts as "New". It starts as "Estimate sent" when she emailed the customer an estimate on that call, and as "Booked" when she booked a visit or a call back.
+
+- To change it in the list, choose a status in the box beside the call.
+- To change it on the call, press the call, then press a status under "Status".
+
+"New" calls are listed first. The buttons above the list show one status at a time. The number beside "{{assistant.menu}}" in the menu is how many calls are "New". Opening a call does not change its status.
+
 ## How do I try her before my customers do?
 <!-- id: assistant-try-her; page: /app/assistant -->
 
-Call her yourself from the "{{assistant}}" page. It is the best way to hear what your customers will hear.
+Call her yourself. It is the best way to hear what your customers will hear. During setup it is the step "Try her". Afterwards:
 
-1. Open "{{assistant}}" in the menu.
+1. Open "{{assistant.menu}}" in the menu and press the "Settings" tab.
 2. Under "Call your assistant", press "Call {{assistant}}" and allow the microphone when your browser asks.
-3. Talk to her as a customer would. Ask what a job costs, ask for an estimate, ask something she cannot know.
+3. Talk to her as a customer would. Ask what a job costs, ask something from your documents, ask something she cannot know.
 4. Press "End" when you are done. Her notes arrive by email within a minute, and the call is listed under "Calls".
 
 An estimate she sends on your own call is a test: it does not count towards your plan, and it is emailed to you, at the email you sign in with. Your own calls use your {{assistant.testMinutes}} test minutes a month and never your plan's minutes.
@@ -35,9 +133,11 @@ She follows your settings on a test call too. The line under the button says whi
 ## How do I switch her on or off?
 <!-- id: assistant-switch-on; page: /app/assistant -->
 
-Press "Switch her on" at the top of the "{{assistant}}" page. Press "Switch her off" to stop.
+The first time, the last step of her setup switches her on. After that, use the button at the top of the "Settings" tab on the "{{assistant.menu}}" page: "Switch her off" to stop, "Switch her on" to start again.
 
-While she is on and you have minutes left, a customer sees "Talk to {{assistant}}" under the price on their estimate. Switched off, customers do not see her at all.
+Once on, she stays on until you switch her off. Switching her off does not undo her setup or what you have taught her.
+
+While she is on and you have minutes left, a customer sees "Talk to {{assistant}}" under the price on their estimate, and on your quote link and your website form. Switched off, customers do not see her at all.
 
 ## How many minutes do I get, and what happens when they run out?
 <!-- id: assistant-minutes; page: /app/assistant -->
@@ -52,26 +152,26 @@ A plan's minutes start again on the first day of each month. Each call is counte
 
 You get one email when most of the minutes are used. When they run out, a call that is under way is never cut off. After it, customers see "Request a call-back" where "Talk to {{assistant}}" was: they leave their number and what they need, and you are emailed.
 
-The "{{assistant}}" page and the "Billing" tab both show how many minutes are used.
+The "Settings" tab of the "{{assistant.menu}}" page and the "Billing" tab both show how many minutes are used.
 
 ## How do I choose what she is allowed to do?
 <!-- id: assistant-what-she-does; page: /app/assistant -->
 
-Under "What she does" on the "{{assistant}}" page. Each change is saved as you make it.
+Under "What she does", on the "Settings" tab of the "{{assistant.menu}}" page. Each change is saved as you make it.
 
 - "Prices": "Full estimates" (she asks your questions and gives an estimate from your price list), "Typical prices only" (she says what a job normally costs and takes the details for you) or "No prices" (she never says a price).
-- "Bookings": she books a visit or a call back into your calendar. Switched off, or with no calendar, she takes the time that suits the caller and passes it to you.
-- "Answering questions": she answers from your services, your terms and your own answers. Switched off, she offers a call back for anything that is not a price or a booking.
+- "Bookings": she books a visit or a call back into your calendar. Switched off, or with no calendar, she takes the time that suits the caller and passes it to you. If you have the calendar and have not saved your working hours yet, they are asked for here, and saved to your calendar.
+- "Answering questions": she answers from your services, your terms, what you have taught her and your own answers. Switched off, she offers a call back for anything that is not a price or a booking.
 - "General advice": a sentence or two of basic advice about your kind of work, always ending that you will confirm.
 
 They start as "Full estimates", with the other three switched on.
 
-Each call keeps the settings it was made with. Press a call under "Calls" and the line "Her settings on this call" says what they were.
+Each call keeps the settings it was made with. Press a call on the "Calls" tab and the line "Her settings on this call" says what they were.
 
 ## How do I change her voice or her opening line?
 <!-- id: assistant-voice-greeting; page: /app/assistant -->
 
-Under "How she sounds" on the "{{assistant}}" page.
+Under "How she sounds", on the "Settings" tab of the "{{assistant.menu}}" page.
 
 1. Under "Voice", press "Hear it" beside a voice to listen, and choose the one you want.
 2. Under "Opening line", type one sentence for her to say first, and press "Save". Leave it empty and she opens with "Hello there".
@@ -81,7 +181,7 @@ She always says she is {{assistant}}, your AI assistant.
 ## How do I make her speak more slowly?
 <!-- id: assistant-speaking-pace; page: /app/assistant -->
 
-Under "How she sounds" on the "{{assistant}}" page, choose "Slower" under "Speaking pace". It is saved at once and applies from the next call.
+Under "How she sounds", on the "Settings" tab of the "{{assistant.menu}}" page, choose "Slower" under "Speaking pace". It is saved at once and applies from the next call.
 
 - "Normal" is calm and unhurried, in short sentences. It is what you start with.
 - "Slower" is clearly slower, with a pause after each sentence and before a price or a time. When we measured it, each voice took about a tenth longer to say the same thing.
@@ -91,7 +191,7 @@ The voice matters too. Of the five voices, Aoede is the slowest and Charon the f
 ## How do I tell her what is urgent?
 <!-- id: assistant-urgent; page: /app/assistant -->
 
-Type it under "What counts as urgent for you" on the "{{assistant}}" page, in your own words, and press "Save".
+Type it under "What counts as urgent for you", in "What she does" on the "Settings" tab of the "{{assistant.menu}}" page, in your own words, and press "Save".
 
 When a caller describes something like it, she tells them someone will call back, and you are emailed at once without waiting for the call to end. If you have notifications for new requests switched on, you get one of those too.
 
@@ -100,11 +200,11 @@ If a caller describes danger to a person, she tells them to call the emergency n
 ## What are "Questions for you"?
 <!-- id: assistant-questions-for-you; page: /app/assistant#questions -->
 
-Questions callers asked about your business that she could not answer: a policy, a guarantee, how you do the work. Answer one once and she uses your answer on every later call.
+Questions callers asked about your business that she could not answer or find in what you gave her: a policy, a guarantee, how you do the work. Answer one once and she uses your answer on every later call.
 
 A question about a price or about when you can come is never listed here: those are hers to answer, from your price list and your calendar.
 
-1. Open "{{assistant}}" and find "Questions for you".
+1. Open "{{assistant.menu}}", press the "Settings" tab and find "Questions for you", under "What she knows".
 2. Type your answer under the question, as she should say it, and press "Save answer".
 
 You can "Edit" or "Delete" an answer later, and add a question of your own with "Add a question and its answer yourself". A question you have not answered stays in the list, and she goes on telling callers that you will confirm.
@@ -114,9 +214,9 @@ You can "Edit" or "Delete" an answer later, and add a question of your own with 
 
 An email with her notes, within about a minute of the call ending.
 
-The notes say who called, what they wanted, the details of the job, any prices she gave, what she booked or sent, what she promised, what she could not answer, any complaint, and the next step for you. The transcript is underneath. The email has buttons to open the request or estimate, to call the customer back, and to answer her questions.
+The notes say who called, what they wanted, the details of the job, any prices she gave, what she booked or sent, what she promised, what she answered from your website or documents (with where each answer came from), what she could not answer, any complaint, and the next step for you. The transcript is underneath. The email has buttons to open the request or estimate, to call the customer back, and to answer her questions.
 
-Every call is also listed under "Calls" on the "{{assistant}}" page, with the date, the caller, the length and what came of it. Press a call to read its notes and transcript.
+Every call is also listed on the "Calls" tab of the "{{assistant.menu}}" page, with the date, the caller, the length, what came of it and its status. Press a call to read its notes and transcript.
 
 Your customer is sent nothing about the call itself. They get the usual email for an estimate or a booking, when she made one.
 

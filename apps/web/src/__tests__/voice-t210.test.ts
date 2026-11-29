@@ -44,7 +44,8 @@ describe('T-210 get_estimate writes nothing', () => {
   it('nothing in the voice test writes a row: the loader, the routes and the page only read', () => {
     // T-214: the engine is the real one now, and a real call is kept by four modules (its tools reach them through actions.ts) (voice-t211.test.ts names them).
     // The TEST PAGE still writes nothing: its routes and page, and every module of the engine but those four.
-    const writers = ['calls.ts', 'notify.ts', 'questions.ts', 'settings.ts'].map((f) => `${VOICE_DIR}/${f}`)
+    // T-216: and a fifth, knowledge-store.ts, keeps what a business gives her to read
+    const writers = ['calls.ts', 'knowledge-store.ts', 'notify.ts', 'questions.ts', 'settings.ts'].map((f) => `${VOICE_DIR}/${f}`)
     for (const file of [...VOICE_FILES.filter((f) => !writers.includes(f)), ...ROUTES, PAGE, 'apps/web/src/components/voice-test/VoiceTest.tsx']) {
       // (the `.update(` in these files is a signature or a hash being computed, over a template string; strikes and
       // call counts go to Upstash with an expiry, through guard-store.ts, and are not rows)

@@ -75,7 +75,9 @@ describe('T-214 the opening rule', () => {
   })
 
   it('closed, nothing new is said anywhere: each mark is added only when the rule says yes', () => {
-    expect(code('apps/web/src/app/api/leads/new-count/route.ts')).toContain('...(assistantOpen(auth.tenantId) && { assistant: true })')
+    // T-216: with the count of New calls beside it, asked for only when she is open
+    expect(code('apps/web/src/app/api/leads/new-count/route.ts')).toContain('...(assistantOpen(auth.tenantId) && { assistant: true, assistantNew })')
+    expect(code('apps/web/src/app/api/leads/new-count/route.ts')).toContain('const assistantNew = assistantOpen(auth.tenantId) ? ')
     expect(code('apps/web/src/app/api/public/quotes/[quoteId]/route.ts')).toMatch(/if \(assistantOpen\(quote\.tenant_id\)/)
     expect(code('apps/web/src/app/api/tenant/route.ts')).toContain('...(assistantOpen(tenant.id) && { assistantOpen: true })')
     // the daily job asks nothing of her tables while the setting is unset, and its answer has no new key
@@ -323,7 +325,8 @@ describe('T-214 the notes of a call', () => {
 
   it('the shape: who, wanted, the job, prices, booked or sent, promised, could not answer, complaints, the next step', () => {
     const notes = notesFromRecord(events, { name: 'Dana Reyes', email: 'dana@example.com', phone: null }, money)
-    expect(Object.keys(notes).sort()).toEqual(['complaints', 'couldNotAnswer', 'done', 'jobDetails', 'nextStep', 'prices', 'promised', 'wanted', 'who', 'written'])
+    // T-216: and what she answered from the business's own material, each with its source
+    expect(Object.keys(notes).sort()).toEqual(['answeredFrom', 'complaints', 'couldNotAnswer', 'done', 'jobDetails', 'nextStep', 'prices', 'promised', 'wanted', 'who', 'written'])
     expect(notes.who).toBe('Dana Reyes')
     expect(notes.prices).toEqual(['Service A: $450.00'])
     expect(notes.done.join(' | ')).toMatch(/Service A/)
@@ -394,7 +397,8 @@ describe('T-214 the notes of a call', () => {
     expect(cleaned.map((l) => [l.who, l.text])).toEqual([['caller', 'Hello there'], ['her', 'Hi']])
     expect(JSON.stringify(cleaned)).not.toContain('AAAA')
     const notify = code('apps/web/src/lib/assistant/notify.ts')
-    expect(notify.match(/from: \{ kind: 'business' \}/g)).toHaveLength(3)
+    // T-216: a fourth, also to the business: something new to confirm after a monthly re-read of its website
+    expect(notify.match(/from: \{ kind: 'business' \}/g)).toHaveLength(4)
     expect(notify).not.toMatch(/kind: 'customer', businessName/)
     // audio is never kept: no column holds it
     const columns = read('supabase/migrations/00000000000053_t214_assistant.sql').replace(/--.*$/gm, '').replace(/COMMENT ON[^;]*;/g, '')
@@ -439,6 +443,7 @@ describe('T-214 a call never changes a business it is not pinned to', () => {
       requestPerson: async () => void done.push('requestPerson'),
       note: async () => void done.push('note'),
       contactCorrected: async () => void done.push('contactCorrected'),
+      lookUp: async () => (done.push('lookUp'), { found: false, why: 'not_found', recorded: false }),
     }
     const good: Record<string, Record<string, unknown>> = {
       get_estimate: { serviceId: 'svc_a', answers: [] },
@@ -448,6 +453,7 @@ describe('T-214 a call never changes a business it is not pinned to', () => {
       update_contact: { field: 'email', value: 'a@b.co' },
       request_person: { reason: 'x' },
       note_for_team: { kind: 'question', text: 'x' },
+      look_up: { question: 'x' },
       end_call: { reason: 'finished' },
     }
     for (const name of TOOL_NAMES) {

@@ -1,4 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
+import { createAdminClient, createClient } from '@/lib/supabase/server'
 import { type NextRequest, NextResponse } from 'next/server'
 import type { ServiceDraftConfig } from '@qolumns/shared'
 import { validateAndNormalizeDraftBulk, callGemini, parseGeminiJson, loadTenantRegionBlock } from '../shared'
@@ -107,6 +107,8 @@ export async function POST(request: NextRequest) {
     } else {
       try {
         content = await fetchWebsiteContent(body.url!.trim())
+        // T-216: the business's own website is kept (when it has none kept yet), so the assistant's setup can fill it in
+        await createAdminClient().from('tenants').update({ website_url: body.url!.trim().slice(0, 300) }).eq('id', profile.tenant_id).is('website_url', null)
       } catch (fetchError) {
         return NextResponse.json(
           {
