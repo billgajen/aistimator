@@ -17,7 +17,17 @@
 
 ### 2026-11-29: T-218b — Fix: calls from the quote link and the website form never started (the bot check never ran) (AD-110)
 
-@@DEPLOYED@@
+**Deployed 29 Nov 2026: the web only, twice** (commits 6550171, then 14db1d6). No migration, no worker.
+- **Web:** `estimator-726w9cjzk`, Ready, on qolumns.com (the first deploy of this ticket was `estimator-4ieifcpog`;
+  the rollback point before the ticket is `estimator-q0w5uk5u0`, T-218's).
+- **On production after the deploy, signed out, real Chrome with no cookies**
+  (`qolumns.com/quote/harbor-lane-painting-e5cd`, "Talk to Murph", test details, Start):
+  `GET challenges.cloudflare.com/turnstile/v0/api.js` 302 then 200 as the details form opened (before the fix:
+  no request at all); Cloudflare's challenge frame was loaded; the check's element is on the page.
+  **Cloudflare then asked that browser to tick its box** (it was an automated browser), the page said "One more
+  step: tick the box below…", and the check stopped there. **`/api/public/assistant/start` answering 200 on
+  production is therefore NOT confirmed by me: it needs one press by a person** (see OWNER-TODO). No call was
+  started on production, and no refusal either (nothing was sent to the route).
 
 **What broke (found by the owner on production, 29 Nov 2026).** Every "Talk to Murph" call from the quote link or
 the website form ended on "We could not confirm you are a person". `POST /api/public/assistant/start` answered
@@ -102,7 +112,12 @@ log line's words and that it cannot carry an address; the two codes; the sweep a
 `verify-t218b` (43 checks), `verify-t218bno` (10) and `verify-t218bask` (12), in a browser against the real
 Cloudflare: see `Docs/testing.md`. Two older tests updated to the hook's new timeout line.
 
-@@CHECKS@@
+**Checks.** `pnpm check:quick`, once: 41 of 41 steps, 2,783 checks, 4 min 39 s. The scripts that drive the call
+component and the hook are full level only, so they were run by name: `t214` 247/247 and `t217` 147/147 (again
+after the last change), `t173` 104/104 at the full level (run first by mistake with the model stood in for,
+where its one live-model section cannot pass: 103/104; nothing was changed for it). The three new scripts:
+`t218b` 43/43, `t218bno` 10/10, `t218bask` 12/12. No `check:full` (no request creation, pricing, billing or
+migration is touched).
 
 **Constraints.**
 - **A component that uses `useTurnstile` draws its element outside anything it swaps** (a stage, a step, a

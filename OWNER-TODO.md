@@ -4869,7 +4869,43 @@ Each of these exists on the web and in the routes today; the app shows none of t
 
 ## T-218b — Calls from the quote link and the website form now start
 
-@@OWNER@@
+Deployed 29 Nov 2026 (web `estimator-726w9cjzk`). The fault: the bot check's element was inside the details
+form, the form was gone when the token was asked for, so the check never ran and every call was refused.
+
+### For you to do (one minute)
+
+- [ ] **Make one call from the quote link, signed out**: `qolumns.com/quote/harbor-lane-painting-e5cd`, "Talk
+  to Murph", any details, "Start the call". She should answer. **This is the one thing I could not confirm on
+  production**: Cloudflare asked my automated browser to tick its "Verify you are human" box, and a script
+  must not tick that. Everything up to the box was confirmed there (Cloudflare's script loads as the form
+  opens; the page says what to do). On this Mac, with Cloudflare's own test keys, the whole call starts and
+  `/api/public/assistant/start` answers 200.
+- [ ] **If Cloudflare shows YOU a box to tick**, it appears under the card with the line "One more step: tick
+  the box below to confirm you are a person. Your call starts as soon as you do." Tick it and the call starts.
+  Most people never see the box; Cloudflare decides. If you see it every time in a normal browser, the widget
+  in your Cloudflare dashboard (Turnstile, the site's widget, "Widget mode") may be set to something other than
+  "Managed": tell me and I will look at what the page can do.
+- [ ] **If a call is refused**, Vercel's log now says why in one line that starts
+  `[Assistant] the human check refused a call:` (no token / Cloudflare said no / Cloudflare unreachable).
+  Vercel keeps logs about an hour.
+
+### Not proven
+
+- **A call starting on production** (above).
+- **A person ticking Cloudflare's box and the call that follows.** The box and the page's line were seen;
+  nothing of mine ticks it.
+
+### Good to know
+
+- **The call-back form had the same fault** (it sent no bot-check token; it went through anyway, because a
+  form goes ahead without one). Fixed by the same change. Visits, "Already have a quote?", the request form,
+  signup and the private voice test were right; each is now held by a test.
+- **A visitor whose browser blocks Cloudflare cannot call her.** They get one silent second try, then "The call
+  could not be started just now. Please try again, or ask for a call back." and the call-back form. That is
+  your rule from T-215 (a call costs money from its first second), not a fault. Before today they were told
+  "We could not confirm you are a person", which now appears only when Cloudflare itself says no.
+- **The checks now run the real bot check** (three small sets with Cloudflare's published test keys). They
+  need the internet, and they are in the full level.
 
 ## T-218 — Murph, "Assistant Murph", and the start screen as large choices
 
