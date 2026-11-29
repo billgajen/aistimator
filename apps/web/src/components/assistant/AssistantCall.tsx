@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ASSISTANT_NAME, assistantNotice, formatMoney } from '@qolumns/shared'
 import { useTurnstile } from '@/components/embed/useTurnstile'
 import { CALL_ROUTES, VoiceCall, deviceId, type CallStart } from '@/lib/assistant/call-client'
-import { CHECK_NOT_RUN_MESSAGE, HUMAN_CHECK_MESSAGE } from '@/lib/assistant/human-check'
+import { CHECK_ASK_MESSAGE, CHECK_NOT_RUN_MESSAGE, HUMAN_CHECK_MESSAGE } from '@/lib/assistant/human-check'
 import type { CallResults } from '@/lib/assistant/results'
 import type { CallCard } from '@/lib/assistant/tools'
 
@@ -80,7 +80,9 @@ export function AssistantCall({ place, businessName, logoUrl, engine, available,
   /** Which press of "Start" is under way: a press that was given up ("Not now") is not carried on with */
   const press = useRef(0)
   const heading = useRef<HTMLHeadingElement>(null)
-  const { containerRef: turnstileRef, getToken, warm, whyNoToken } = useTurnstile(place.type === 'business' ? (turnstileSiteKey ?? undefined) : undefined)
+  /** Cloudflare has put its box on screen for the visitor to tick */
+  const [asked, setAsked] = useState(false)
+  const { containerRef: turnstileRef, getToken, warm, whyNoToken } = useTurnstile(place.type === 'business' ? (turnstileSiteKey ?? undefined) : undefined, setAsked)
   const ended = useRef(onEnded)
   ended.current = onEnded
 
@@ -98,6 +100,11 @@ export function AssistantCall({ place, businessName, logoUrl, engine, available,
   useEffect(() => {
     if (stage === 'details') warm()
   }, [stage, warm])
+
+  // …and when Cloudflare asks for a tick, its box (under the card) is brought into view
+  useEffect(() => {
+    if (asked) turnstileRef.current?.scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' })
+  }, [asked, turnstileRef])
 
   // Each new screen takes the focus at its heading, so a keyboard and a screen reader follow the call.
   // A call that starts takes the top of the screen (on a phone the button is half-way down an estimate).
@@ -255,6 +262,8 @@ export function AssistantCall({ place, businessName, logoUrl, engine, available,
             Not now
           </button>
         </div>
+        {/* Cloudflare's box is under this card and says little: what to do with it is said here, in words */}
+        {asked && <p role="status" className="mt-4 rounded-xl bg-surface px-4 py-3 text-sm font-semibold text-text-primary" data-testid="human-check-ask">{starting ? CHECK_ASK_MESSAGE.starting : CHECK_ASK_MESSAGE.before}</p>}
       </form>
     )
   }

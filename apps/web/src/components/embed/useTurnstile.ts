@@ -24,6 +24,8 @@ import { cloudflareSaidNo, worthAnotherTry, type NoTokenReason } from '@/lib/tur
  * Three things came of that:
  *   - whyNoToken() says why the last getToken() gave null (a word from lib/turnstile-why.ts);
  *   - warm() runs the check ahead of the press that needs it, so the token is already there;
+ *   - onAsked tells the page when Cloudflare has put a box on screen for the person to tick, so
+ *     the page can say so in words (the box is Cloudflare's and says little);
  *   - getToken(2) tries once more when the check could not load or timed out (never when
  *     Cloudflare itself said no), and a script that failed to load is asked for again.
  */
@@ -84,7 +86,11 @@ function loadTurnstile(): Promise<TurnstileApi | null> {
   return scriptPromise
 }
 
-export function useTurnstile(siteKey: string | undefined) {
+export function useTurnstile(
+  siteKey: string | undefined,
+  /** T-218b: told true when Cloudflare puts a box on screen for the person to tick, and false when that run is over */
+  onAsked?: (asked: boolean) => void
+) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const widgetIdRef = useRef<string | null>(null)
   // The widget's callbacks are bound once at render time, so they must
@@ -92,6 +98,8 @@ export function useTurnstile(siteKey: string | undefined) {
   const pendingRef = useRef<((token: string | null, why?: NoTokenReason) => void) | null>(null)
   // Called when Cloudflare puts a challenge on screen: the call in flight is given longer
   const challengeRef = useRef<(() => void) | null>(null)
+  const onAskedRef = useRef(onAsked)
+  onAskedRef.current = onAsked
   // T-218b: why the last run gave no token, and a run made ahead of the press that will need it
   const whyRef = useRef<NoTokenReason | null>(null)
   const aheadRef = useRef<{ token: Promise<string | null>; at: number } | null>(null)
@@ -113,10 +121,12 @@ export function useTurnstile(siteKey: string | undefined) {
       pendingRef.current?.(null, 'error')
 
       let done = false
+      let asked = false
       const finish = (token: string | null, why: NoTokenReason = 'error') => {
         if (done) return
         done = true
         clearTimeout(timer)
+        if (asked) onAskedRef.current?.(false)
         if (pendingRef.current === finish) pendingRef.current = null
         whyRef.current = token ? null : why
         resolve(token)
@@ -127,6 +137,8 @@ export function useTurnstile(siteKey: string | undefined) {
         if (done) return
         clearTimeout(timer)
         timer = setTimeout(() => finish(null, 'timeout'), CHALLENGE_TIMEOUT_MS)
+        asked = true
+        onAskedRef.current?.(true)
       }
 
       try {

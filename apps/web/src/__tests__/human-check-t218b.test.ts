@@ -14,7 +14,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AssistantCall } from '@/components/assistant/AssistantCall'
 import { TOKEN_FRESH_MS, TOKEN_TIMEOUT_MS, useTurnstile } from '@/components/embed/useTurnstile'
-import { CHECK_NOT_RUN_MESSAGE, HUMAN_CHECK_MESSAGE, refusalCodeOf, refusalLogLine } from '@/lib/assistant/human-check'
+import { CHECK_ASK_MESSAGE, CHECK_NOT_RUN_MESSAGE, HUMAN_CHECK_MESSAGE, refusalCodeOf, refusalLogLine } from '@/lib/assistant/human-check'
 import { NO_TOKEN_REASONS, cloudflareSaidNo, noTokenReasonOf, worthAnotherTry } from '@/lib/turnstile-why'
 
 const ROOT = resolve(__dirname, '../../../..')
@@ -73,6 +73,18 @@ describe('T-218b the bot check’s element stays on the page across every stage 
     // the request carries the token that was taken; nothing asks for one after the stage has changed
     expect(start.match(/getToken\(/g)?.length).toBe(1)
     expect(start).toContain('turnstileToken, ...(turnstileToken ? {} : { checkNote: whyNoToken() })')
+  })
+
+  it('when Cloudflare asks for a tick the page says what to do, in words, before Start and while a press waits', () => {
+    const source = read(CALL)
+    expect(source).toContain("useTurnstile(place.type === 'business' ? (turnstileSiteKey ?? undefined) : undefined, setAsked)")
+    expect(source).toContain('{asked && <p role="status"')
+    expect(source).toContain('{starting ? CHECK_ASK_MESSAGE.starting : CHECK_ASK_MESSAGE.before}')
+    expect(source).toMatch(/if \(asked\) turnstileRef\.current\?\.scrollIntoView\(/)
+    expect(CHECK_ASK_MESSAGE.before).toMatch(/tick the box below/)
+    expect(CHECK_ASK_MESSAGE.starting).toMatch(/tick the box below.*starts as soon as you do/)
+    // the page says "confirm you are a person" here, never that the visitor failed to
+    for (const words of Object.values(CHECK_ASK_MESSAGE)) expect(words).not.toMatch(/could not|failed|robot|bot\b/i)
   })
 
   it('only Cloudflare’s own no is told as a failed human check; a check that could not run is a plain line', () => {
@@ -227,6 +239,29 @@ describe('T-218b the hook: why there was no token, one more try, a run made ahea
     expect(await other.getToken()).toBe('token-new')
     expect(later.executes).toBe(2)
     expect(TOKEN_FRESH_MS).toBeLessThan(300_000) // Cloudflare's own limit for a token
+  })
+
+  it('when Cloudflare puts its box on screen the page is told, and told again when that run is over', async () => {
+    const told: boolean[] = []
+    let options: (Options & { 'before-interactive-callback': () => void }) | null = null
+    vi.stubGlobal('window', { turnstile: { render: (_el: unknown, opts: never) => ((options = opts), 'w'), reset: () => undefined, execute: () => undefined } })
+    let api: Api | null = null
+    const Probe = () => {
+      api = useTurnstile('site-key', (asked) => told.push(asked))
+      return null
+    }
+    renderToStaticMarkup(createElement(Probe))
+    const hooked = api as unknown as Api
+    onPage(hooked)
+    const token = hooked.getToken()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(told).toEqual([])
+    options!['before-interactive-callback']()
+    expect(told).toEqual([true])
+    options!.callback('token-ticked')
+    expect(await token).toBe('token-ticked')
+    expect(told).toEqual([true, false])
   })
 
   it('a script that did not load is asked for again on the next call', async () => {

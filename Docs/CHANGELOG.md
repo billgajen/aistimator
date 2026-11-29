@@ -66,8 +66,15 @@ production and worked, because its page keeps the element on screen during a cal
    it had no token, from a fixed list (`lib/turnstile-why.ts`: no-container, no-script, timeout,
    challenge-failed, error); anything else a page sends is not logged. No address, no token, nothing typed.
    With this line the production fault would have read "no token … the page said: no-container".
-6. **Two sets of checks have the real check on** (`t218b`, `t218bno`): Cloudflare's published test keys (the
-   pair that always passes, the pair that always fails), no stand-in for Cloudflare, a real browser.
+6. **Three sets of checks have the real check on** (`t218b`, `t218bno`, `t218bask`): Cloudflare's published
+   test keys (always passes, always fails, always asks for a tick), no stand-in for Cloudflare, a real browser.
+7. **When Cloudflare asks the visitor to tick its box, the page says so in words.** Met on production right
+   after the first deploy: Cloudflare showed its "Verify you are human" box to the check's automated browser,
+   under the card, while the page said only "Starting…". The hook now tells the page (`onAsked`), the box is
+   brought into view, and a line under the buttons says what to do: before Start, "Please tick the box below
+   to confirm you are a person, then start the call."; while a press waits, "One more step: tick the box below
+   to confirm you are a person. Your call starts as soon as you do." The visitor has 90 seconds (T-178's
+   number, unchanged), and "Not now" gives the press up.
 
 **Rejected.** Letting a call start when the check could not run (it would have hidden the fault and opened paid
 calls to anything that blocks a script). Waiting for the token after moving to "Calling Murph…" (the ticket's
@@ -86,14 +93,14 @@ call; its page was never affected).
 | The conversational form | its own, in the chat | Was right: it takes its token before its spinner replaces the chat (a comment and now a test say so). |
 | Signup; the private voice test | on the form, which stays on screen | Was right. |
 
-**Tests.** `human-check-t218b.test.ts`, 19 unit tests: the element is drawn once and outside the form on the two
+**Tests.** `human-check-t218b.test.ts`, 21 unit tests: the element is drawn once and outside the form on the two
 screens a page can open on; every stage is drawn by a function that holds no check; the order (microphone asked,
 token taken, form left, request sent); the hook run for real against a made-up Cloudflare script (the fault by
 name: no element, no check, "no-container"; Cloudflare's no is not retried; anything else is, once; a timeout; a
 run made ahead is used once; one made too long ago is not; a script that did not load is asked for again); the
 log line's words and that it cannot carry an address; the two codes; the sweep above.
-`verify-t218b` (43 checks) and `verify-t218bno` (10 checks), in a browser against the real Cloudflare: see
-`Docs/testing.md`. Two older tests updated to the hook's new timeout line.
+`verify-t218b` (43 checks), `verify-t218bno` (10) and `verify-t218bask` (12), in a browser against the real
+Cloudflare: see `Docs/testing.md`. Two older tests updated to the hook's new timeout line.
 
 @@CHECKS@@
 
@@ -104,11 +111,14 @@ log line's words and that it cannot carry an address; the two codes; the sweep a
 - The log line is fixed words plus a word from `NO_TOKEN_REASONS`. Do not add a value a visitor typed, an
   address or a token to it.
 - `lib/assistant/human-check.ts` imports by relative path: the check scripts read it, and they do not know `@/`.
-- `t218b` and `t218bno` need the internet, and must keep having no stand-in for Cloudflare.
+- `t218b`, `t218bno` and `t218bask` need the internet, and must keep having no stand-in for Cloudflare.
+- **No script ticks Cloudflare's box, here or on production.** A check that needs a tick stops at what the page
+  shows; the tick is a person's. (An automated tick on production was refused by this session's permissions,
+  rightly.)
 
 **Not proven.**
-- **A real person's Cloudflare challenge.** The test keys answer at once; a real key may show a visitor a box to
-  tick. The element is now under the call's card for that; that screen was not seen.
+- **A person ticking Cloudflare's box, and the call that follows it.** The box and the page's line were seen
+  (with the always-ask test key, and the box itself on production); nothing here ticks it.
 - **Cloudflare's server refusing a real visitor's token** (seen only with its always-fail test secret).
 - **A visitor whose browser blocks Cloudflare** now gets one more try, a plain line and the call-back form, but
   still no call: that is the rule (a call needs a passed check), not a fault.

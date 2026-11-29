@@ -216,6 +216,27 @@ export const SERVERS = {
     worker: { EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8804/push' },
     devOnly: true,
   },
+  // T-218b, the third part: Cloudflare's published test site key that ALWAYS ASKS the visitor to tick a box.
+  // The script ticks nothing: it checks what the page shows and says while it waits for a person.
+  t218bask: {
+    web: {
+      ...STANDARD_WEB,
+      ASSISTANT_OPEN: 'tnt_t218bhumancheck00000a',
+      CALENDAR_OPEN: 'tnt_t218bhumancheck00000a',
+      ASSISTANT_AI_BASE_URL: 'http://127.0.0.1:8804/ai',
+      AI_VOICE_ENGINE: 'gemini',
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: '3x00000000000000000000FF',
+      TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA',
+      POSTMARK_API_TOKEN: 'local-postmark-t218b',
+      POSTMARK_FROM_EMAIL: 'quotes@example.test',
+      POSTMARK_API_BASE_URL: 'http://127.0.0.1:8804/postmark',
+      EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8804/push',
+      UPSTASH_REDIS_REST_URL: 'http://127.0.0.1:8804/upstash',
+      UPSTASH_REDIS_REST_TOKEN: 'local-upstash-t218b',
+    },
+    worker: { EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8804/push' },
+    devOnly: true,
+  },
 }
 
 /**
@@ -336,6 +357,9 @@ export const SCRIPTS = [
   // T-218b: Cloudflare's own "no" (its always-fail test keys): not tried twice, the call refused, and the one case
   // where a visitor reads "We could not confirm you are a person"
   { id: 't218bno', server: 't218bno', model: 'none', browser: true, minutes: 10 },
+  // T-218b: Cloudflare asks for a tick (its always-ask test key): the box is under the card and on screen, the
+  // page says what to do in words, nothing is asked of the server while it waits, and "Not now" gives up
+  { id: 't218bask', server: 't218bask', model: 'none', browser: true, minutes: 10 },
 ]
 
 /** Lint, typecheck and unit tests: every level runs these first */

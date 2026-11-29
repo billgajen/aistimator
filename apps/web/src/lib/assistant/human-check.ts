@@ -34,6 +34,15 @@ export const HUMAN_CHECK_MESSAGE = 'We could not confirm you are a person, so th
  */
 export const CHECK_NOT_RUN_MESSAGE = 'The call could not be started just now. Please try again, or ask for a call back.'
 
+/**
+ * T-218b: Cloudflare sometimes asks a visitor to tick a box. The box is drawn under the call's card and says
+ * little, so the page says what to do, in words: before Start is pressed, and while a press is waiting on it.
+ */
+export const CHECK_ASK_MESSAGE = {
+  before: 'Please tick the box below to confirm you are a person, then start the call.',
+  starting: 'One more step: tick the box below to confirm you are a person. Your call starts as soon as you do.',
+} as const
+
 /** The two refusals, told apart: the page may say "we could not confirm you are a person" only for Cloudflare's own no */
 export const refusalCodeOf = (check: HumanCheck): 'HUMAN_CHECK' | 'HUMAN_CHECK_NOT_RUN' => (check === 'failed' ? 'HUMAN_CHECK' : 'HUMAN_CHECK_NOT_RUN')
 
