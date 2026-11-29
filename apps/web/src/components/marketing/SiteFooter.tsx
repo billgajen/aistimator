@@ -29,7 +29,7 @@ export function SiteFooter() {
     <footer className="mt-4" data-testid="site-footer">
       <div className="mx-auto max-w-container px-4 sm:px-6">
         <div className="tape-rule" />
-        <div className="grid gap-10 py-12 lg:grid-cols-[minmax(0,18rem)_1fr] lg:gap-16">
+        <div className="grid gap-10 py-12 lg:grid-cols-[minmax(0,20rem)_1fr] lg:gap-16">
           <div>
             <p>
               <Wordmark height={28} />

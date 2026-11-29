@@ -283,6 +283,8 @@ try {
       check(`${width}: the QR code ${width >= 1024 ? 'is beside them' : 'is not drawn on a phone'}`, ((await p.locator('[data-testid=app] [data-testid=app-qr]').isVisible().catch(() => false)) === true) === (width >= 1024))
       const foot = p.locator('[data-testid=site-footer]')
       await foot.scrollIntoViewIfNeeded()
+      const footBadges = await foot.locator('[data-testid=store-badge]').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top), left: Math.round(r.left) } }))
+      check(`${width}: the footer's two badges are side by side`, footBadges.length === 2 && Math.abs(footBadges[0]!.top - footBadges[1]!.top) <= 2 && footBadges[0]!.left < footBadges[1]!.left, footBadges)
       check(`${width}: the footer has both badges and the two companies' lines`, (await foot.locator('[data-testid=store-badge]').count()) === 2 && (await foot.locator('[data-testid=store-attribution]').innerText()).includes('trademarks of Google LLC'))
       if (width === 1280) await p.screenshot({ path: path.join(outDir, 'home-1280.png'), fullPage: true })
       if (width === 390) await p.screenshot({ path: path.join(outDir, 'home-390.png'), fullPage: true })
