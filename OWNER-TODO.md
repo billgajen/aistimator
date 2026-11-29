@@ -4869,7 +4869,9 @@ Each of these exists on the web and in the routes today; the app shows none of t
 
 ## T-219 — Murph's proper handover, the website and Murph's own page
 
-**Built 29 Nov 2026. Not deployed yet.**
+**Deployed 29 Nov 2026:** migration 57, then the worker (`c1311b1a`), then the web (`estimator-he3omlfoq`).
+Your site shows nothing new until you set `ASSISTANT_OPEN` to exactly `all` and redeploy: `/murph` is 404 and
+Home is as it was.
 
 ### What changes for a business today (her switch is still a list, so the site shows nothing new)
 
@@ -4922,6 +4924,11 @@ none of it is on any page (checked: five pages are character for character what 
 - A real demo call, and what she says in it.
 - That she says a message's main point back once (she is told to; no real call has taken a message).
 - The reminder's wait on Cloudflare's queue over real hours, and across a real weekend.
+- **The help assistant's check with the real model (`t198`) did not pass today.** The model service answered
+  "busy" (429) to most of its questions after an hour of real-model checks on this machine's key. Nothing of
+  the help assistant changed in this ticket and it passes with the stand-in. Worth one look: ask the help
+  panel on qolumns.com a question. If production's key is the same one, it may be answering "I couldn't answer
+  just now" until the limit clears.
 
 ### Later (not built)
 

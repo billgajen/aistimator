@@ -17,7 +17,14 @@
 
 ### 2026-11-29: T-219 — Murph's proper handover, the website and Murph's own page (AD-111)
 
-**Built 29 Nov 2026. Not deployed yet.**
+**Deployed 29 Nov 2026**, in this order: migration 57 on production (`scripts/deploy-migration-57.sh`; Before
+and After as its Expected lines say: three new columns, the reminder's index, the two checks widened, 8 calls,
+2 settings rows and 8 businesses unchanged, no call with a handover and no demo call), then the worker
+(version `c1311b1a`), then the web (`estimator-he3omlfoq`; to go back: `estimator-726w9cjzk`, and the worker to
+`746e8494`). Checked signed out and read-only afterwards: Home, Features, Pricing, a trade page and the test
+business's quote link answer 200; `/murph` is 404; Home's markup has no "Murph" and no link to her page; the
+demo route answers 404; the reminder's route refuses a caller without the worker's token (the web 404, the
+worker 401). The launch switch on production is still a list, so nothing of sections B, C and D is live.
 
 **The owner's decisions (29 Nov 2026, recorded in `Docs/00-v1-scope.md`).** Murph is the customer teammate:
 never "receptionist" or "admin" anywhere a business or a customer reads. Her line: "Murph doesn't just take
