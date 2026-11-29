@@ -20,7 +20,7 @@
 **Deployed 29 Nov 2026**, in this order: migration 58 on production (`scripts/deploy-migration-58.sh`; Before and
 After as its Expected lines say: the two new columns, nothing readable outside the server that was not before,
 13 calls, 3 bookings and 8 businesses unchanged), then the web (`estimator-ew8bq2ebh`, and three times more, last
-`@@WEB@@`, with the portal's panel, the player's height and the footer's badges put right, below; to go back: `estimator-he3omlfoq`), then the worker (version `dbae61a1`; its only change is which model key a LOCAL worker
+`estimator-9czz4kvfg`, with the portal's panel, the player's height and the footer's badges put right, below; to go back: `estimator-he3omlfoq`), then the worker (version `dbae61a1`; its only change is which model key a LOCAL worker
 prefers, and it reports `aiKey: "main"` in production; to go back: `c1311b1a`). Checked on the live site, signed
 out and read-only: her section sits after "What homeowners want"; both badges are on Home and link to the two
 store pages, which answer; `/get-app` sends an iPhone to the App Store, an Android phone to Google Play and a

@@ -4869,7 +4869,7 @@ Each of these exists on the web and in the routes today; the app shows none of t
 
 ## T-220 — Store badges, call fixes, visits changed on a call, business phone, the home section, the pre-made demo
 
-**Deployed 29 Nov 2026:** migration 58, then the web (last `@@WEB@@`), then the worker (`dbae61a1`). Live now:
+**Deployed 29 Nov 2026:** migration 58, then the web (last `estimator-9czz4kvfg`), then the worker (`dbae61a1`). Live now:
 the badges, `/get-app`, her section after "What homeowners want", the recorded sample call (the live demo is
 off), her new wording, the business phone, and her visit tools.
 
