@@ -4799,8 +4799,13 @@ production and the web is live. The worker was not changed. `ASSISTANT_OPEN` is 
 
 ## T-217 — Start screen, book a visit, website pages, small fixes
 
-### For you to try (your test business has everything on)
+**Deployed 29 Nov 2026:** migration 56 (production is at 56), worker `746e8494`, web `estimator-lgoubory4`.
+Commits are on `main` locally, not pushed.
 
+### For you to try
+
+- [ ] **Save your Availability once** ("Calendar", then "Availability", then "Save changes"). On production no
+  business has saved it yet, and "Book a visit" is offered only after that.
 - [ ] **Open your own quote link in a private window.** It should open on four choices: "Get an instant
   estimate", "Talk to Oumn", "Book a visit", "Ask about my quote". Press each, and press Back from each.
 - [ ] **Book a visit** with an email address you can read. Expect a confirmation email with a calendar file and

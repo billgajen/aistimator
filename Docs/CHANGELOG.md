@@ -17,6 +17,25 @@
 
 ### 2026-11-29: T-217 — Start screen on the quote link and widget, book a visit, website pages, small fixes (AD-108)
 
+**Deployed 29 Nov 2026: migration 56, then the worker, then the web** (commit 9677e06).
+- **Migration 56** by `bash scripts/deploy-migration-56.sh`. On production: Before, latest 55, none of the new
+  columns, each of the two checks with its three words; After, latest 56, the four columns (the two calendar ones
+  not null with their defaults, the two email ones nullable), the visit-length check, ONE check on each list with
+  the new word added, the email outcome not readable outside the server. No existing row was changed: 0 calendar
+  settings rows, 2 bookings, 0 analytics rows, 1 assistant settings row, 4 calls, 8 tenants, before and after.
+- **Worker:** version `746e8494`, because the re-read is now its queue job (and its customer emails draw the
+  logo through the same block). `/health` ok; its new route answers 401 without the shared secret.
+- **Web:** `estimator-lgoubory4`, Ready, on qolumns.com (the rollback point is `estimator-nwbateg0e`, T-216's).
+- **Live, signed out, nothing written:** Home, Features, Pricing, the painting page and the demo 200, and the
+  earlier vercel.app address still answers. None of the four site pages has a launch section, a launch plan line
+  or a word of the assistant or the calendar (both switches are lists of test businesses, not "all"). The
+  worker's route on the web app 404 without the secret; visit times for an unknown key 404; a booking link that
+  is not one 404; "Ask about my quote" with nothing sent 400; a start choice that is not one 400; the daily job
+  401 without its secret; Bookings 401 signed out.
+- **Seen on production while checking:** no business has saved its Availability yet (0 rows; the 2 bookings are
+  two cancelled time blocks). So "Book a visit" is offered to nobody until a business saves Availability once.
+- **Not pushed:** the commits are on `main` locally.
+
 **The owner's decisions (29 Nov 2026, recorded in `Docs/00-v1-scope.md`).** Launch is when Meta approves WhatsApp.
 At launch nothing says "coming soon". Until then the calendar and the assistant stay open only for test
 businesses. The quote link and the website form open with a start screen of large choices only when the business
