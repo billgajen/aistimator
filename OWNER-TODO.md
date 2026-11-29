@@ -4869,6 +4869,9 @@ Each of these exists on the web and in the routes today; the app shows none of t
 
 ## T-218 — Murph, "Assistant Murph", and the start screen as large choices
 
+**Deployed 29 Nov 2026:** web `estimator-q0w5uk5u0`. No migration, no worker. Commits are on `main` locally, not
+pushed.
+
 ### For you to try
 
 - [ ] **The menu.** "Assistant Murph" is under Work, on a soft red ground. Open it: it turns into the green pill

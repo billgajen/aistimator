@@ -17,6 +17,15 @@
 
 ### 2026-11-29: T-218 — Murph rename, "Assistant Murph" menu item, start screen redesign (AD-109)
 
+**Deployed 29 Nov 2026: the web only** (commit 8a89ed6). No migration (nothing stored holds her name but the
+record of 4 past test calls). No worker: it does not use her name or the start screen.
+- **Web:** `estimator-q0w5uk5u0`, Ready, on qolumns.com (the rollback point is `estimator-lgoubory4`, T-217's).
+- **Live, signed out, nothing written:** Home, Features, Pricing, the demo, Privacy and Terms 200; the earlier
+  vercel.app address still answers; her page goes to the sign-in page. The earlier name is on none of seven
+  public pages; Privacy and Terms say "Murph"; the site still has no launch section or line (the switches are
+  lists, not "all"). A start pick that is not one 400; "Ask about my quote" with nothing sent 400.
+- **Not pushed:** the commits are on `main` locally.
+
 **The owner's decisions (29 Nov 2026, recorded in `Docs/00-v1-scope.md`).** The assistant's name is Murph (it was
 Oumn). Always spelled "Murph". No film references anywhere. The menu item is "Assistant Murph". The start screen
 must be large, bold choices, not a small card of rows. "Ask about my quote" alone must not put a screen in front
