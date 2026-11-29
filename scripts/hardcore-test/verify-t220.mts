@@ -359,7 +359,7 @@ try {
       const panel = p.locator('[data-testid=get-the-app-panel]')
       await panel.waitFor({ timeout: 10_000 })
       const size = await panel.boundingBox()
-      check(`${width}: the portal's "Get the app" opens a panel with both badges${width >= 1024 ? ' and the QR code' : ''}, inside the screen`, (await panel.locator('[data-testid=store-badge]').count()) === 2 && ((await panel.locator('[data-testid=app-qr]').isVisible().catch(() => false)) === true) === (width >= 1024) && !!size && size.x >= 0 && size.x + size.width <= width + 1 && (await panel.getAttribute('aria-modal')) === 'true', size)
+      check(`${width}: the portal's "Get the app" opens a panel with both badges${width >= 1024 ? ' and the QR code' : ''}, inside the screen and as wide as it is meant to be (not held to the menu's width)`, (await panel.locator('[data-testid=store-badge]').count()) === 2 && ((await panel.locator('[data-testid=app-qr]').isVisible().catch(() => false)) === true) === (width >= 1024) && !!size && size.x >= 0 && size.x + size.width <= width + 1 && (await panel.getAttribute('aria-modal')) === 'true' && size.width >= Math.min(width - 24, 400) - 2, size)
       check(`${width}: …it starts on Close for the keyboard, and Escape shuts it`, (await p.evaluate(`document.activeElement && document.activeElement.getAttribute('data-testid')`)) === 'get-the-app-close')
       await panel.screenshot({ path: path.join(outDir, `get-the-app-${width}.png`) })
       await p.keyboard.press('Escape')
