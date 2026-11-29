@@ -4737,7 +4737,9 @@ live. The worker was not changed. `ASSISTANT_OPEN` is as you set it.
 
 ## T-216 — AI Assistant: guided setup, what she knows, Calls and Settings tabs
 
-OWNER_DEPLOY_LINE_T216
+Built and deployed 29 November 2026: migration 55 (three new tables and seven new columns, additions only) is on
+production and the web is live. The worker was not changed. `ASSISTANT_OPEN` is as you set it. The commits are on
+`main` here and are not pushed.
 
 ### 1. What you will see as Harbor Lane Painting
 

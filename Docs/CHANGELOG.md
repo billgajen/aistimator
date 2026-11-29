@@ -17,7 +17,23 @@
 
 ### 2026-11-29: T-216 — AI Assistant: guided setup, knowledge base, Calls and Settings tabs (AD-107)
 
-DEPLOY_BLOCK_T216
+**Deployed 29 Nov 2026: migration 55, then the web** (commit 4f35c80). No worker: it was not changed (the two new
+registry tasks and the new shared constants are read only by the web app). No app build.
+- **Migration 55** by `bash scripts/deploy-migration-55.sh`, after the whole script had been run against a local
+  copy of the database put back to migration 54, and a second time at 55. On production: Before, latest 54, none
+  of the new tables or columns; After, latest 55, the three tables each with row level security and one policy,
+  none writable by a business and none open to a signed-out visitor, four new settings columns (15 to 19), the
+  status column with its check and readable by a business, the cost column still not. No existing row was
+  changed: 1 settings row with her on, 4 calls, 8 tenants, before and after.
+- **Web:** `estimator-nwbateg0e`, Ready, on qolumns.com (the rollback point is `estimator-lognzmpzr`, T-215's).
+- **Live, signed out, nothing written:** `/` 200; `/app/assistant` to the sign-in page; every new route 401
+  (`/api/assistant/knowledge` and its website, documents, sources, learn and facts routes, and the call status
+  route); a tool call with no session 401; a call start with nothing 400; the privacy page has its new sentence;
+  the earlier vercel.app address still answers. After it: latest 55, 1 settings row (on), 4 calls, 0 sources,
+  0 facts, 8 tenants, 25 quotes.
+- **For the business she is on for today** (one, the owner's test business): it is treated as set up, opens on the
+  two tabs and is shown "Teach her about your business".
+- **Not pushed:** the commits are on `main` locally.
 
 **The owner's decisions (28 Nov 2026, recorded in `Docs/00-v1-scope.md`).** The menu item is "AI Assistant" (one
 shared label; her name stays its own constant). A business sets her up through a guided first setup and only then
