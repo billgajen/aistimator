@@ -21,6 +21,7 @@ import { processQuote } from './quote-processor'
 import { authorizeJobRequest } from './auth'
 import { PRODUCT_NAME, errorNameOf } from '@qolumns/shared'
 import { aiStandInOn } from './ai/client'
+import { geminiKey } from './ai/model-key'
 import { helpCleanup, isSupportJob, matchFeatures, runSupportJob, supportDaily, type SupportJob } from './support'
 import { REREAD_RETRY_SECONDS, afterFailure, afterNudge, isAssistantJob, isNudgeJob, nudgeDelay, rereadDelay, runAssistantJob, runNudgeJob, type AssistantNudgeJob, type AssistantRereadJob } from './assistant-jobs'
 
@@ -44,6 +45,8 @@ export interface Env {
   UPSTASH_REDIS_URL?: string
   UPSTASH_REDIS_TOKEN?: string
   GEMINI_API_KEY?: string
+  /** T-220: the tests' own model key (never set in production, and ignored there) */
+  GEMINI_API_KEY_TEST?: string
   // T-135: Claude adapter (needed when a task is routed to anthropic:*).
   // T-203: also the overflow provider's key. Without it overflow is off; busy retries still work.
   ANTHROPIC_API_KEY?: string
@@ -190,6 +193,8 @@ export default {
           hasRedis: !!rateLimiter,
           hasSupabase: !!(env.SUPABASE_URL && env.SUPABASE_SERVICE_KEY),
           hasGemini: !!env.GEMINI_API_KEY,
+          // T-220: which model key a local worker asks with ('test' = the tests' own; the full checks need that)
+          aiKey: geminiKey(env).which,
           // T-183: 'stand-in' when a local worker was started to ask no model (the quick checks read this)
           ai: aiStandInOn(env) ? 'stand-in' : 'model',
         }),

@@ -21,7 +21,9 @@
  * and so is one still arriving (its pieces come one at a time). None of it is ever spoken, saved
  * or shown.
  */
-const MARKERS = /<!--[\s\S]*?(-->|$)|<[^<>]*(>|$)|\{[^{}]*(\}|$)|\[[^[\]]*(\]|$)/g
+// T-220: and a fenced block (three backticks, with whatever is inside): on a real call she once wrote a tool's
+// arguments into her speech as a block of code. Code is never speech.
+const MARKERS = /```[\s\S]*?(```|$)|<!--[\s\S]*?(-->|$)|<[^<>]*(>|$)|\{[^{}]*(\}|$)|\[[^[\]]*(\]|$)/g
 /** A whole line that only describes silence, written in round brackets, stars or bare: "(pause)", "*no response*", "silence" */
 const STAGE_DIRECTION = /^[\s(*_-]*(silence|silent|pause|pausing|no speech|no response|no reply|no answer|nothing|inaudible|noise|waiting)[\s)*_.!-]*$/i
 
@@ -30,6 +32,23 @@ export function spokenText(raw: string): string {
   const text = raw.replace(MARKERS, ' ').replace(/[ \t]{2,}/g, ' ')
   if (!hasWords(text) || STAGE_DIRECTION.test(text)) return ''
   return text.replace(/^\s+/, '')
+}
+
+/**
+ * T-220: the caller's words as they are kept and shown. The engine's speech recognition sometimes
+ * writes a punctuation mark as a word in braces ("yes{comma} two bedrooms{period}", seen on a real
+ * call on 29 Nov 2026). A mark it names becomes the mark; anything else in braces is not speech and
+ * goes. Nothing else of what the caller said is touched.
+ */
+const SPOKEN_MARKS: Record<string, string> = { comma: ',', period: '.', 'full stop': '.', fullstop: '.', dot: '.', 'question mark': '?', questionmark: '?', 'exclamation mark': '!', 'exclamation point': '!', exclamationmark: '!', colon: ':', semicolon: ';', dash: ' - ', hyphen: '-' }
+export function heardText(raw: string): string {
+  return raw
+    .replace(/\{([^{}]*)(\}|$)/g, (_all, name: string) => SPOKEN_MARKS[name.trim().toLowerCase().replace(/[_-]+/g, ' ')] ?? ' ')
+    .replace(/\s+([,.?!:;])/g, '$1')
+    // (a mark between two figures is part of a number: "12.5", "3,575")
+    .replace(/([,.?!:;])(?=[^\s,.?!:;'")\]\d])/g, '$1 ')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim()
 }
 
 /** Does the text hold a word or a figure? Dots, dashes and spaces are not a turn of the call. */

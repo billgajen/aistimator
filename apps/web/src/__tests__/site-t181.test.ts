@@ -53,8 +53,9 @@ describe('T-181: plan cards say what the business gets', () => {
         expect(line.label, line.label).not.toMatch(/^(Website widget|Hosted estimate pages|Priority support|Multiple team members|WhatsApp quoting)$/)
       }
     }
-    expect(planLines(starter!).filter((l) => l.live)).toHaveLength(2)
-    expect(planLines(pro!).filter((l) => l.live)).toHaveLength(4)
+    // T-220: the app is live (every plan), and with it on-site quotes and the room scan (Pro)
+    expect(planLines(starter!).filter((l) => l.live)).toHaveLength(3)
+    expect(planLines(pro!).filter((l) => l.live)).toHaveLength(7)
   })
 
   it('no text-message line anywhere on the site; the plans themselves are unchanged', () => {

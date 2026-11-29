@@ -1,7 +1,10 @@
 import { Soon } from '@/components/marketing/Soon'
 import { Picture } from '@/components/marketing/screens/ProductScreens'
 import { AppListScreen, AppPhone, AppQuoteScreen, RoomScanCard, type AppListRow } from '@/components/marketing/screens/AppScreens'
-import { storeLinks } from '@/lib/marketing/app-stores'
+import { StoreBadges } from '@/components/stores/StoreBadges'
+import { AppQr } from '@/components/stores/AppQr'
+import { APP_LINE } from '@/lib/app-stores'
+import { isLive } from '@/lib/marketing/plan-claims'
 import { UPCOMING, appAvailability } from '@/lib/marketing/plan-claims'
 import { WATCH } from '@/lib/marketing/home-copy'
 import { WatchButton } from '@/components/guide/WatchButton'
@@ -12,14 +15,10 @@ import { WatchButton } from '@/components/guide/WatchButton'
  * the room scan card); two of the app's screens on the right, in phones: the
  * quotes list and one quote.
  *
- * The app is not live. Every word about it, and "Coming soon to iPhone", come
- * from lib/marketing/plan-claims.ts beside its one flag; nothing here says a
- * business can have it today, and nothing says Android.
- *
- * Store badges: a slot per store, behind config (lib/marketing/app-stores.ts:
- * APP_STORE_URL, PLAY_STORE_URL). A slot shows only when its address is set,
- * so today none shows. It is a plain link: a store's badge artwork is the
- * store's own and is added with the address.
+ * T-220: the app is live, in both stores. The section says so with the stores' own badges
+ * (components/stores/StoreBadges: a phone's own store first, and on a desktop both with a QR code that
+ * sends a phone to its store), under one line of what the app is for. Whether it is live is still ONE
+ * flag (lib/marketing/plan-claims.ts): with it off, the badges go and "Coming soon" comes back.
  */
 export function AppSection({
   listRows,
@@ -30,7 +29,7 @@ export function AppSection({
 }) {
   const app = UPCOMING.app
   const scan = UPCOMING.roomScan
-  const stores = storeLinks()
+  const live = isLive('app')
   return (
     <div className="grid items-start gap-12 lg:grid-cols-[minmax(0,22rem)_1fr] lg:gap-14" data-testid="app-section">
       <div>
@@ -50,20 +49,11 @@ export function AppSection({
         <p className="mt-3 font-display text-lg font-bold text-text-primary" data-testid="app-availability">
           {appAvailability()}
         </p>
-        {stores.length > 0 ? (
-          <p className="mt-3 flex flex-wrap gap-3" data-testid="store-badges">
-            {stores.map((store) => (
-              <a
-                key={store.store}
-                href={store.url}
-                className="motion-press inline-flex min-h-[48px] items-center rounded-lg border border-ink bg-ink px-5 text-sm font-semibold text-white"
-                data-testid="store-badge"
-                data-store={store.store}
-              >
-                {store.label}
-              </a>
-            ))}
-          </p>
+        {live ? (
+          <div className="mt-4" data-testid="app-get">
+            <p className="text-text-primary" data-testid="app-line">{APP_LINE}</p>
+            <StoreBadges className="mt-3" qr={<AppQr />} />
+          </div>
         ) : null}
 
         <div className="mt-8" data-testid="app-room-scan">

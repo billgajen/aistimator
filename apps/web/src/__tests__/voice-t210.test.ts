@@ -46,7 +46,7 @@ describe('T-210 get_estimate writes nothing', () => {
     // The TEST PAGE still writes nothing: its routes and page, and every module of the engine but those four.
     // T-216: and a fifth, knowledge-store.ts, keeps what a business gives her to read
     // T-219: and a sixth, handover-store.ts, keeps what she passes on
-    const writers = ['calls.ts', 'handover-store.ts', 'knowledge-store.ts', 'notify.ts', 'questions.ts', 'settings.ts'].map((f) => `${VOICE_DIR}/${f}`)
+    const writers = ['calls.ts', 'handover-store.ts', 'knowledge-store.ts', 'notify.ts', 'questions.ts', 'settings.ts', 'timeline.ts'].map((f) => `${VOICE_DIR}/${f}`)
     for (const file of [...VOICE_FILES.filter((f) => !writers.includes(f)), ...ROUTES, PAGE, 'apps/web/src/components/voice-test/VoiceTest.tsx']) {
       // (the `.update(` in these files is a signature or a hash being computed, over a template string; strikes and
       // call counts go to Upstash with an expiry, through guard-store.ts, and are not rows)
@@ -100,7 +100,7 @@ describe('T-210 the made-up free times (test data)', () => {
 
   it('the code says it is test data, and get_free_times uses nothing else', async () => {
     expect(read(`${VOICE_DIR}/slots.ts`)).toMatch(/FAKE free times[\s\S]*TEST DATA\. No calendar exists yet/)
-    const outcome = await runTool(call(), 'get_free_times', {}, { price: async () => priced(), now: () => NOW })
+    const outcome = await runTool(call(), 'get_free_times', { why: 'caller_asked' }, { price: async () => priced(), now: () => NOW })
     expect(outcome).toMatchObject({ ok: true, wouldDo: 'TEST DATA: 20 made-up free times from 2026-11-30' })
     expect((toolResponse(outcome, session().notes) as { freeTimes: unknown[] }).freeTimes[0]).toEqual({ id: '2026-11-30T08:00', when: 'Monday, November 30, 8 am to 10 am' })
   })

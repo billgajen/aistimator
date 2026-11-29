@@ -11,10 +11,10 @@
  * "Check your prices" (every path) → basics → create → a guided test quote.
  */
 
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { ServiceDraftConfig, AddonConfig, MultiplierConfig, RegionCode } from '@qolumns/shared'
-import { getRegion, currencySymbol as symbolFor } from '@qolumns/shared'
+import { DEFAULT_REGION, getRegion, regionForTimeZone, currencySymbol as symbolFor } from '@qolumns/shared'
 import { describePricingRules } from '@/lib/pricing-describe'
 import type { LeftOut } from '@/lib/pricing-left-out'
 import { LeftOutNote } from '@/components/services/LeftOutNote'
@@ -118,6 +118,26 @@ export function OnboardingFlow({
     setCurrency(next.currency)
     setTaxLabel(next.copy.taxLabel)
   }
+
+  // T-220: a business that has not started setup begins on the region its own time zone says (a business
+  // in London was being set up as United States, the default, and quoted in dollars). It is only where the
+  // choice starts: the business sees it, and can change it, before anything is saved.
+  useEffect(() => {
+    if (initialTrade !== null || initialRegion !== DEFAULT_REGION) return
+    let zone: string | null = null
+    try {
+      zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    } catch {
+      zone = null
+    }
+    const fromZone = regionForTimeZone(zone)
+    if (fromZone && fromZone !== initialRegion) {
+      const next = getRegion(fromZone)
+      setRegion(next.code)
+      setCurrency(next.currency)
+      setTaxLabel(next.copy.taxLabel)
+    }
+  }, [initialTrade, initialRegion])
 
   /** T-150: save the trade answer, then go to its template or to "tell us about it" */
   const handleChooseTrade = async (trades: string[], otherText: string) => {

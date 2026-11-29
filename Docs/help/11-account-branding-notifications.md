@@ -13,6 +13,18 @@ They are under "Business Information" on the "Business" tab of "Settings".
 - "Currency" takes any three-letter currency code. It changes the currency your prices are shown in. It does not convert the numbers in your price list.
 - "Units" is "Imperial (feet, sq ft, gallons)", "Metric (metres, sqm, litres)" or the region's own.
 - "Contact Email" is the email you sign in with. It cannot be changed here.
+- "Business phone" is optional. When you add one, your customers see it in the emails about their bookings and about anything {{assistant}} passed on to you, and she gives it to a caller who asks for a number. Leave it empty and nothing mentions a phone.
+
+## Why are my prices in dollars, or my dates written the American way?
+<!-- id: account-region-wrong; page: /app/settings; section: Business Information -->
+
+Because "Region" under "Settings" says "United States". The region decides how your money and dates are written everywhere: on estimates, in emails, on the "Calls" tab, and in what {{assistant}} says on a call ("dollars", "Tuesday, December 1").
+
+1. Open "Settings". The "Business" tab opens first.
+2. Under "Region", choose "United Kingdom".
+3. Check "Currency" (it changes to GBP) and press "Save Business Info".
+
+From then on it is "£" and "Tuesday 1 December". The numbers in your price list are not converted: check them. When your time zone is in one region and "Region" says the other, a note under "Region" tells you so. A new business starts on the region its own time zone belongs to.
 
 ## How do I add tax to my quotes?
 <!-- id: account-tax; page: /app/settings; section: Tax Settings -->

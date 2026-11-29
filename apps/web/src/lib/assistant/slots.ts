@@ -95,9 +95,10 @@ export function testSlots(input: { fromDate?: string | null; timeZone: string; l
 }
 
 /** Whether a slot id is one of the made-up slots on offer now */
-export function isTestSlot(slotId: unknown, input: { timeZone: string; now?: Date }): TestSlot | null {
+export function isTestSlot(slotId: unknown, input: { timeZone: string; now?: Date; locale?: string }): TestSlot | null {
   if (typeof slotId !== 'string') return null
   const date = parseCivilDate(slotId.slice(0, 10))
   if (!date) return null
-  return testSlots({ fromDate: slotId.slice(0, 10), timeZone: input.timeZone, now: input.now }).slots.find((s) => s.id === slotId.trim()) ?? null
+  // T-220: said back in the business's own date order (it was the United States' for every business)
+  return testSlots({ fromDate: slotId.slice(0, 10), timeZone: input.timeZone, locale: input.locale, now: input.now }).slots.find((s) => s.id === slotId.trim()) ?? null
 }

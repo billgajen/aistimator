@@ -14,6 +14,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { APP_DOMAIN, PRODUCT_NAME, getRegion, type TenantBranding } from '@qolumns/shared'
 import { businessReplyTo, resolveBusinessEmail } from '@/lib/business-email'
+import { businessPhoneOf } from '@/lib/business-phone'
 import { customerEmailBrand } from '@/lib/customer-email-brand'
 import { isPostmarkConfigured, sendEmail, type EmailAttachment } from '@/lib/postmark'
 import { notifyPhones, notifyPhonesOfBooking } from '@/lib/push'
@@ -43,6 +44,8 @@ export interface BookingFacts {
   address: string | null
   phone: string | null
   isDemo: boolean
+  /** T-220: the business's own phone number (Settings), when it has given one */
+  businessPhone?: string | null
 }
 
 const one = <T>(value: T | T[] | null | undefined): T | null => (Array.isArray(value) ? (value[0] ?? null) : (value ?? null))
@@ -51,7 +54,7 @@ const one = <T>(value: T | T[] | null | undefined): T | null => (Array.isArray(v
 export async function bookingFacts(db: Db, tenantId: string, quoteId: string): Promise<BookingFacts | null> {
   const { data } = await db
     .from('quotes')
-    .select('id, tenant_id, customer_json, acceptance_json, is_demo, tenants!tenant_id ( id, name, region, branding_json, is_demo ), services!service_id ( name )')
+    .select('id, tenant_id, customer_json, acceptance_json, is_demo, tenants!tenant_id ( id, name, region, branding_json, is_demo, business_phone ), services!service_id ( name )')
     .eq('id', quoteId)
     .eq('tenant_id', tenantId)
     .maybeSingle()
@@ -65,7 +68,7 @@ export async function bookingFacts(db: Db, tenantId: string, quoteId: string): P
     tenants: unknown
     services: unknown
   }
-  const tenant = one(row.tenants as { name?: string; region?: string | null; branding_json?: TenantBranding | null; is_demo?: boolean | null } | null)
+  const tenant = one(row.tenants as { name?: string; region?: string | null; branding_json?: TenantBranding | null; is_demo?: boolean | null; business_phone?: string | null } | null)
   return {
     quoteId: row.id,
     tenantId: row.tenant_id,
@@ -78,6 +81,7 @@ export async function bookingFacts(db: Db, tenantId: string, quoteId: string): P
     address: row.acceptance_json?.address || null,
     phone: row.acceptance_json?.phone || row.customer_json?.phone || null,
     isDemo: row.is_demo === true || tenant?.is_demo === true,
+    businessPhone: businessPhoneOf(tenant?.business_phone).phone,
   }
 }
 
@@ -86,8 +90,8 @@ export async function bookingFacts(db: Db, tenantId: string, quoteId: string): P
  * assistant booked): the business from its own row, the customer from the booking's contact fields.
  */
 export async function bookingFactsWithoutQuote(db: Db, booking: BookingRow): Promise<BookingFacts | null> {
-  const { data } = await db.from('tenants').select('id, name, region, branding_json, is_demo').eq('id', booking.tenant_id).maybeSingle()
-  const tenant = data as { id: string; name?: string; region?: string | null; branding_json?: TenantBranding | null; is_demo?: boolean | null } | null
+  const { data } = await db.from('tenants').select('id, name, region, branding_json, is_demo, business_phone').eq('id', booking.tenant_id).maybeSingle()
+  const tenant = data as { id: string; name?: string; region?: string | null; branding_json?: TenantBranding | null; is_demo?: boolean | null; business_phone?: string | null } | null
   if (!tenant) return null
   return {
     quoteId: '',
@@ -101,6 +105,7 @@ export async function bookingFactsWithoutQuote(db: Db, booking: BookingRow): Pro
     address: booking.address || null,
     phone: booking.contact_phone || null,
     isDemo: tenant.is_demo === true,
+    businessPhone: businessPhoneOf(tenant.business_phone).phone,
   }
 }
 
@@ -196,6 +201,7 @@ export async function tellCustomer(db: Db, input: TellInput): Promise<boolean> {
       primaryColor: facts.branding?.primaryColor,
       brand: await customerEmailBrand(db, facts.tenantId, facts.branding),
       invite: input.kind !== 'reminder',
+      businessPhone: facts.businessPhone ?? null,
     })
     const result = await sendEmail({
       from: { kind: 'customer', businessName: tenant.name },

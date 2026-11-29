@@ -21,6 +21,12 @@
  * documents) and nothing else; an answer is kept on the call with its source, and a question it
  * could not answer becomes a "Question for you", as a question she records herself does.
  *
+ * T-220: she moves and cancels a visit, through the calendar's own `moveBooking` and
+ * `cancelBooking` (the functions the customer's booking page uses), with the same cut-off, the
+ * same email to the customer and the same notice to the business. ONLY a visit the caller booked
+ * themselves: its email or phone is the one on this call (visit-change.ts). Inside the cut-off
+ * nothing changes: it is passed on.
+ *
  * T-219: whatever she cannot finish is PASSED ON properly (handover-store.ts `passOn`): a call
  * back, a message, an urgent problem, a complaint, a question the caller needs answered, and an
  * estimate that could not be sent. The business is told once, at once; the caller is told what
@@ -29,8 +35,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { ASSISTANT, ASSISTANT_NAME, parseTimeNeeded, reviewModeOf, type AssistantCallKind } from '@qolumns/shared'
 import { calendarOpen } from '@/lib/calendar-open'
-import { tellCustomer } from '@/lib/calendar/notify'
-import { bookTime, bookingById, freeDays, loadCalendar } from '@/lib/calendar/store'
+import { tellBusiness, tellCustomer } from '@/lib/calendar/notify'
+import { BOOKING_COLUMNS, bookTime, bookingById, cancelBooking, customerCanChange, freeDays, loadCalendar, moveBooking, type BookingRow } from '@/lib/calendar/store'
 import { dayLabel, windowDate, windowLabel, zoneLabel } from '@/lib/calendar/words'
 import { isCivilDate } from '@/lib/calendar/zone'
 import { createQuoteSubmission } from '@/lib/quote-intake'
@@ -43,6 +49,7 @@ import { passOn } from './handover-store'
 import { keepQuestion } from './questions'
 import type { CallSession } from './session'
 import type { Bookable, TeamNote, ToolActions } from './tools'
+import { sameCustomer, tooLateForTheTeam } from './visit-change'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the admin client is not typed with the schema
 type Db = SupabaseClient<any, any, any>
@@ -71,6 +78,17 @@ export function refusalWords(code: string | undefined, message: string | undefin
   if (code === 'OUTSIDE_SERVICE_AREA') return 'the job is outside your service area'
   if (code === 'INVALID_SERVICE' || code === 'SERVICE_NOT_AVAILABLE') return 'the service is not available'
   return 'a fault on our side'
+}
+
+/**
+ * T-220: the visits this caller booked themselves that are still to come, soonest first. A booking
+ * counts only when its own email or phone is the one on the call (`sameCustomer`): it is filtered
+ * HERE, on the server, so nothing about another customer's booking can reach her.
+ */
+export async function callersVisits(db: Db, tenantId: string, contact: { email?: string | null; phone?: string | null }, now: Date = new Date()): Promise<BookingRow[]> {
+  if (!contact.email && !contact.phone) return []
+  const { data } = await db.from('bookings').select(BOOKING_COLUMNS).eq('tenant_id', tenantId).eq('kind', 'visit').eq('status', 'booked').gt('window_start', now.toISOString()).order('window_start', { ascending: true }).limit(200)
+  return ((data ?? []) as BookingRow[]).filter((b) => sameCustomer(b, contact))
 }
 
 export interface CallActionsInput {
@@ -127,6 +145,59 @@ export function callActions({ db, business, session, kind }: CallActionsInput): 
         return { ok: true, when }
       } catch (error) {
         console.error('[Assistant] booking failed:', error instanceof Error ? error.name : 'unknown error')
+        return { ok: false, why: 'failed' }
+      }
+    },
+
+    async findVisits(contact) {
+      const state = calendarOpen(tenantId) ? await loadCalendar(db, tenantId) : null
+      if (!state || !state.saved) return null
+      const mine = await callersVisits(db, tenantId, contact)
+      const when = (b: BookingRow) => `${dayLabel(windowDate({ start: b.window_start }, state.timeZone), state.locale)}, ${windowLabel({ start: b.window_start, end: b.window_end }, state.timeZone)}`
+      return mine.map((b) => ({ id: b.id, when: when(b), canChange: customerCanChange(b, state.availability.cutoffHours) }))
+    },
+
+    async changeVisit(visitId, action, newSlot, contact) {
+      const state = calendarOpen(tenantId) ? await loadCalendar(db, tenantId) : null
+      if (!state || !state.saved) return { ok: false, why: 'no_calendar' }
+      try {
+        // the visit must be the caller's own, still booked and still to come: anything else is, to her, not there
+        const booking = (await callersVisits(db, tenantId, contact)).find((b) => b.id === visitId)
+        if (!booking) return { ok: false, why: 'not_theirs' }
+        const label = (w: { start: string; end: string }) => `${dayLabel(windowDate(w, state.timeZone), state.locale)}, ${windowLabel(w, state.timeZone)}`
+        const was = label({ start: booking.window_start, end: booking.window_end })
+        if (!customerCanChange(booking, state.availability.cutoffHours)) {
+          const text = tooLateForTheTeam(action, was)
+          await event(db, tenantId, callId, { kind: 'call_back', text, data: { visit: action, bookingId: booking.id, tooLate: true } }, { needs_action: true })
+          const passed = await pass({ kind: 'call_back', text, about: 'their visit' })
+          return { ok: false, why: 'too_late', ...(passed && { promise: passed.promise }) }
+        }
+        if (action === 'cancel') {
+          const cancelled = await cancelBooking(db, tenantId, booking.id, 'customer')
+          if (!cancelled.ok) return { ok: false, why: cancelled.code === 'not_found' ? 'not_theirs' : 'failed' }
+          const now = (await bookingById(db, tenantId, booking.id)) ?? booking
+          await event(db, tenantId, callId, { kind: 'visit_cancelled', text: was, data: { bookingId: booking.id } })
+          // the usual cancelled email to the customer and notice to the business (never for the owner's own test call)
+          if (kind === 'customer') {
+            await tellBusiness(db, { kind: 'cancelled', booking: now, timeZone: state.timeZone })
+            await tellCustomer(db, { kind: 'cancelled', booking: now, timeZone: state.timeZone, cutoffHours: state.availability.cutoffHours, by: 'customer' })
+          }
+          return { ok: true, did: 'cancelled', when: was, was }
+        }
+        const picked = newSlot ? readSlotId(newSlot) : null
+        if (!picked) return { ok: false, why: 'unknown_slot' }
+        const moved = await moveBooking(db, state, booking, picked)
+        if (!moved.ok) return { ok: false, why: moved.code === 'taken' ? 'taken' : moved.code === 'not_found' ? 'not_theirs' : 'failed' }
+        const now = (await bookingById(db, tenantId, booking.id)) ?? booking
+        const when = label(moved.window)
+        await event(db, tenantId, callId, { kind: 'visit_moved', text: `${when} (it was ${was})`, data: { bookingId: booking.id, from: booking.window_start, to: moved.window.start } }, { booking_id: booking.id })
+        if (kind === 'customer') {
+          await tellBusiness(db, { kind: 'moved', booking: now, timeZone: state.timeZone, previous: booking })
+          await tellCustomer(db, { kind: 'moved', booking: now, timeZone: state.timeZone, cutoffHours: state.availability.cutoffHours, by: 'customer', previous: booking })
+        }
+        return { ok: true, did: 'moved', when, was }
+      } catch (error) {
+        console.error('[Assistant] a visit could not be changed:', error instanceof Error ? error.name : 'unknown error')
         return { ok: false, why: 'failed' }
       }
     },

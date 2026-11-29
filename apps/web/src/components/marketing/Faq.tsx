@@ -1,9 +1,12 @@
 import Link from 'next/link'
+import { StoreBadges } from '@/components/stores/StoreBadges'
 
 export interface FaqItem {
   q: string
   a: string
   link?: { href: string; label: string }
+  /** T-220: the two app stores' badges under the answer ("Is there an app?") */
+  badges?: boolean
 }
 
 /**
@@ -36,6 +39,7 @@ export function Faq({ heading, items, testId = 'faq' }: { heading: string; items
                 </>
               ) : null}
             </p>
+            {item.badges ? <StoreBadges size="small" className="pb-4" testId="faq-store-badges" /> : null}
           </details>
         ))}
       </div>

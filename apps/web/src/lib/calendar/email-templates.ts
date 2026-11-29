@@ -108,6 +108,8 @@ export function generateBookingEmailHtml(data: {
   brand?: CustomerEmailBrand
   /** An invite is attached to this email */
   invite?: boolean
+  /** T-220: the business's own phone number, when it has given one: it joins the contact line */
+  businessPhone?: string | null
 }): string {
   const colour = brandColourForEmail(data.primaryColor)
   const words = CUSTOMER_WORDS[data.kind]
@@ -152,7 +154,7 @@ export function generateBookingEmailHtml(data: {
               ${data.quoteViewUrl ? button(data.quoteViewUrl, data.kind === 'cancelled' ? 'View your quote' : 'View your booking', colour) : ''}
               ${!data.quoteViewUrl && data.bookingUrl && data.kind !== 'cancelled' ? button(data.bookingUrl, data.changeNote ? 'Change or cancel' : 'View your booking', colour) : ''}
               <p style="margin: 24px 0 0; color: ${EMAIL_COLOR.muted}; font-size: 14px; line-height: 1.5;">
-                Reply to this email to reach ${escapeHtml(data.businessName)}.
+                ${data.businessPhone ? `Reply to this email, or call ${escapeHtml(data.businessPhone)}, to reach ${escapeHtml(data.businessName)}.` : `Reply to this email to reach ${escapeHtml(data.businessName)}.`}
               </p>`
   return emailShell({ title: words.title, content, below: poweredByRow(data.brand?.showPoweredBy) })
 }

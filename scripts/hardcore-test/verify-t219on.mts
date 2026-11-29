@@ -58,7 +58,8 @@ try {
     check('the tag is above the headline, and links to her section', at('data-testid="murph-tag"') > 0 && at('data-testid="murph-tag"') < at('<h1') && /href="#murph"[^>]*data-testid="murph-tag"/.test(html) && words.includes(MURPH_HOME.tag))
     const menu = [...html.slice(at('<nav'), at('</nav>')).matchAll(/href="(\/[a-z]*)"/g)].map((m) => m[1])
     check('the menu has her page between Features and Pricing', menu.indexOf('/murph') === menu.indexOf('/features') + 1 && menu.indexOf('/pricing') === menu.indexOf('/murph') + 1, menu)
-    check('her section is straight after the hero, before "What homeowners want"', at('data-testid="hero"') < at('data-testid="murph"') && at('data-testid="murph"') < at('data-testid="statistics"') && words.includes(MURPH_HOME.heading) && words.includes(MURPH_HOME.line))
+    // T-220: it moved: straight after "What homeowners want" now (the tag above the headline still jumps to it)
+    check('her section is straight after "What homeowners want", before what the product notices', at('data-testid="hero"') < at('data-testid="statistics"') && at('data-testid="statistics"') < at('data-testid="murph"') && at('data-testid="murph"') < at('data-testid="notices"') && words.includes(MURPH_HOME.heading) && words.includes(MURPH_HOME.line))
     check('four cards, outcomes only, in the owner’s words', (html.match(/data-testid="murph-card"/g) ?? []).length === 4 && MURPH_JOBS.every((job) => words.includes(`${job.title} ${job.text}`)), MURPH_JOBS.filter((job) => !words.includes(`${job.title} ${job.text}`)).map((job) => job.title))
     check(`the live demo ("Talk to ${ASSISTANT_NAME}", as the example business) is beside a sample of what a business is sent`, at('data-testid="murph-demo"') > 0 && at('data-testid="talk-to-assistant"') > 0 && at('data-testid="murph-sample-notes"') > at('data-testid="murph-demo"') && words.includes(DEMO_WORDS.notice) && /Call \w+ back about when the work can start, today/.test(words))
     check('under it: "Then they pick a time. No phone tag.", with the time picker', at('data-testid="murph-pick-time"') > at('data-testid="murph-sample-notes"') && words.includes(MURPH_HOME.pickTime.heading) && at('data-testid="launch-picture-times"') > 0)
@@ -76,7 +77,7 @@ try {
     const res = await fetch(`${app}/murph`)
     const html = await res.text()
     const words = text(html)
-    check('found, with its own title and description, for search and for sharing', res.status === 200 && html.includes(`<title>${MURPH_PAGE.meta.title}</title>`) && /<meta name="description" content="Murph is the AI assistant your customers talk to/.test(html) && /<meta property="og:title" content="Murph, your customer teammate/.test(html) && /<meta name="twitter:card" content="summary_large_image"/.test(html) && /<link rel="canonical" href="[^"]*\/murph"/.test(html), html.match(/<title>[^<]*<\/title>/)?.[0])
+    check('found, with its own title and description, for search and for sharing', res.status === 200 && html.includes(`<title>${MURPH_PAGE.meta.title}</title>`) && /<meta name="description" content="Murph is your always-on assistant: an AI assistant your customers talk to/.test(html) && /<meta property="og:title" content="Murph, your always-on assistant/.test(html) && /<meta name="twitter:card" content="summary_large_image"/.test(html) && /<link rel="canonical" href="[^"]*\/murph"/.test(html), html.match(/<title>[^<]*<\/title>/)?.[0])
     check('one h1: "Meet Murph. She doesn’t just take messages. She takes care of them."', (html.match(/<h1\b/g) ?? []).length === 1 && words.includes(`${MURPH_PAGE.hero.title} ${MURPH_PAGE.hero.line}`))
     const order = ['murph-hero', 'murph-demo', 'murph-does', 'murph-learns', 'murph-rules', 'murph-reach', 'murph-minutes', 'murph-next'].map((id) => html.indexOf(`data-testid="${id}"`))
     check('its sections in order: the demo, what she does, how she learns, her rules, how customers reach her, minutes, what is coming', order.every((place) => place > 0) && [...order].sort((a, b) => a - b).join() === order.join(), order)
@@ -118,7 +119,7 @@ try {
           }
           return null
         }
-        engine.send({ toolCall: { functionCalls: [{ id: 't1', name: 'get_free_times', args: { kind: 'visit' } }] } })
+        engine.send({ toolCall: { functionCalls: [{ id: 't1', name: 'get_free_times', args: { kind: 'visit', why: 'caller_asked' } }] } })
         const free = await answered('t1')
         const slots = ((free?.output ?? free) as { freeTimes?: Array<{ id: string; when: string }> } | null)?.freeTimes ?? []
         check(`${label}: she is given free times to offer (made up for the demo)`, slots.length >= 2, free)

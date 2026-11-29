@@ -1,0 +1,420 @@
+{
+  "US": {
+    "region": "US",
+    "audio": "/murph-demo/us.m4a",
+    "duration": 71.84,
+    "business": "Example Home Services",
+    "lines": [
+      {
+        "who": "her",
+        "start": 0,
+        "end": 4.34,
+        "text": "Hello there! I'm Murph, Example Home Services's AI assistant."
+      },
+      {
+        "who": "her",
+        "start": 4.34,
+        "end": 6.02,
+        "text": "How can I help you today?"
+      },
+      {
+        "who": "caller",
+        "start": 6.37,
+        "end": 11.3,
+        "text": "Hi. Could I get a price for interior painting? It's three rooms, with standard height ceilings."
+      },
+      {
+        "who": "her",
+        "start": 11.85,
+        "end": 15.1,
+        "text": "Let me pull up the details for that painting service."
+      },
+      {
+        "who": "her",
+        "start": 15.1,
+        "end": 21.46,
+        "text": "For painting three rooms with standard ceilings, that'll be an estimate of one thousand two hundred dollars that we'll confirm."
+      },
+      {
+        "who": "her",
+        "start": 21.46,
+        "end": 24.26,
+        "text": "Would you like me to email this estimate to you?"
+      },
+      {
+        "who": "caller",
+        "start": 24.61,
+        "end": 28.98,
+        "text": "That sounds good. No need to email it. Could someone come round this week to take a look?"
+      },
+      {
+        "who": "her",
+        "start": 29.53,
+        "end": 34.31,
+        "text": "Let me see what times are available for an estimate confirmation visit this week."
+      },
+      {
+        "who": "her",
+        "start": 34.31,
+        "end": 40.47,
+        "text": "We have openings on Monday, November 30th, between eight and ten in the morning, or between ten and twelve."
+      },
+      {
+        "who": "her",
+        "start": 40.47,
+        "end": 42.03,
+        "text": "Do either of those work for you?"
+      },
+      {
+        "who": "caller",
+        "start": 42.38,
+        "end": 43.75,
+        "text": "The first one works for me."
+      },
+      {
+        "who": "her",
+        "start": 44.3,
+        "end": 49.95,
+        "text": "Great, I'll book that visit for Monday, November 30th, between eight and ten am."
+      },
+      {
+        "who": "her",
+        "start": 49.95,
+        "end": 52.91,
+        "text": "That's booked: Monday, November 30, eight am to ten am."
+      },
+      {
+        "who": "her",
+        "start": 52.91,
+        "end": 56.07,
+        "text": "Is there anything else I can assist you with?"
+      },
+      {
+        "who": "caller",
+        "start": 56.42,
+        "end": 61.35,
+        "text": "One more thing. Could you let the team know the side gate is locked, so they'll need to ring the bell?"
+      },
+      {
+        "who": "her",
+        "start": 61.9,
+        "end": 64.27,
+        "text": "I've noted that the team needs to ring the doorbell."
+      },
+      {
+        "who": "her",
+        "start": 64.27,
+        "end": 67.63,
+        "text": "Someone from Example Home Services will get back to you today."
+      },
+      {
+        "who": "caller",
+        "start": 67.98,
+        "end": 70.55,
+        "text": "No, that's everything. Thanks, bye."
+      },
+      {
+        "who": "her",
+        "start": 71.1,
+        "end": 71.84,
+        "text": "Goodbye."
+      }
+    ],
+    "cards": [
+      {
+        "at": 15.25,
+        "card": {
+          "type": "estimate",
+          "service": "Interior Painting",
+          "currency": "USD",
+          "locale": "en-US",
+          "total": 1200,
+          "lines": [
+            {
+              "label": "Base service fee",
+              "amount": 75
+            },
+            {
+              "label": "Walls & ceilings  $375 \u00d7 3 rooms",
+              "amount": 1125
+            }
+          ],
+          "note": "An estimate. We will confirm it."
+        }
+      },
+      {
+        "at": 34.42,
+        "card": {
+          "type": "times",
+          "kind": "visit",
+          "zone": "Eastern Time",
+          "slots": [
+            {
+              "id": "2026-11-30T08:00",
+              "when": "Monday, November 30, 8 am to 10 am"
+            },
+            {
+              "id": "2026-11-30T10:00",
+              "when": "Monday, November 30, 10 am to 12 pm"
+            },
+            {
+              "id": "2026-11-30T13:00",
+              "when": "Monday, November 30, 1 pm to 3 pm"
+            },
+            {
+              "id": "2026-11-30T15:00",
+              "when": "Monday, November 30, 3 pm to 5 pm"
+            },
+            {
+              "id": "2026-12-01T08:00",
+              "when": "Tuesday, December 1, 8 am to 10 am"
+            },
+            {
+              "id": "2026-12-01T10:00",
+              "when": "Tuesday, December 1, 10 am to 12 pm"
+            },
+            {
+              "id": "2026-12-01T13:00",
+              "when": "Tuesday, December 1, 1 pm to 3 pm"
+            },
+            {
+              "id": "2026-12-01T15:00",
+              "when": "Tuesday, December 1, 3 pm to 5 pm"
+            }
+          ]
+        }
+      },
+      {
+        "at": 50.06,
+        "card": {
+          "type": "done",
+          "title": "Visit booked",
+          "text": "Monday, November 30, 8 am to 10 am In a real call this would be booked."
+        }
+      },
+      {
+        "at": 62.05,
+        "card": {
+          "type": "handover",
+          "action": "Read the caller's message about estimate visit access and get back to them, today",
+          "promise": "Someone from Example Home Services will get back to you today."
+        }
+      }
+    ],
+    "made": {
+      "on": "2026-11-29",
+      "model": "gemini-3.8-live",
+      "voice": "Aoede",
+      "costUsd": 0.107
+    }
+  },
+  "GB": {
+    "region": "GB",
+    "audio": "/murph-demo/gb.m4a",
+    "duration": 68.15,
+    "business": "Example Home Services",
+    "lines": [
+      {
+        "who": "her",
+        "start": 0,
+        "end": 3.33,
+        "text": "Hello there. I'm Murph, Example Home Services's AI assistant."
+      },
+      {
+        "who": "her",
+        "start": 3.33,
+        "end": 5.69,
+        "text": "How can I help you today?"
+      },
+      {
+        "who": "caller",
+        "start": 6.04,
+        "end": 11.52,
+        "text": "Hi. Could I get a price for interior painting? It's three rooms, with standard height ceilings."
+      },
+      {
+        "who": "her",
+        "start": 12.07,
+        "end": 15.51,
+        "text": "I'll gladly check those details for your painting estimate."
+      },
+      {
+        "who": "her",
+        "start": 15.51,
+        "end": 19.71,
+        "text": "That estimate comes to one thousand two hundred pounds for painting three rooms."
+      },
+      {
+        "who": "her",
+        "start": 19.71,
+        "end": 22.19,
+        "text": "Would you like me to email this estimate over to you?"
+      },
+      {
+        "who": "caller",
+        "start": 22.54,
+        "end": 26.8,
+        "text": "That sounds good. No need to email it. Could someone come round this week to take a look?"
+      },
+      {
+        "who": "her",
+        "start": 27.35,
+        "end": 31.68,
+        "text": "Of course, let me see what visiting times we have available this week."
+      },
+      {
+        "who": "her",
+        "start": 31.68,
+        "end": 39,
+        "text": "We have availability on Monday, 30 November, either in the morning from 8 am to 10 am or in the afternoon from 1 pm to 3 pm."
+      },
+      {
+        "who": "her",
+        "start": 39,
+        "end": 41.36,
+        "text": "Do either of those work for you?"
+      },
+      {
+        "who": "caller",
+        "start": 41.71,
+        "end": 43.31,
+        "text": "The first one works for me."
+      },
+      {
+        "who": "her",
+        "start": 43.86,
+        "end": 46.07,
+        "text": "Great, I'll book that visit for you now."
+      },
+      {
+        "who": "her",
+        "start": 46.07,
+        "end": 49.18,
+        "text": "That's booked: Monday 30 November, 8 am to 10 am."
+      },
+      {
+        "who": "her",
+        "start": 49.18,
+        "end": 52.18,
+        "text": "Is there anything else I can help you with?"
+      },
+      {
+        "who": "caller",
+        "start": 52.53,
+        "end": 56.99,
+        "text": "One more thing. Could you let the team know the side gate is locked, so they'll need to ring the bell?"
+      },
+      {
+        "who": "her",
+        "start": 57.54,
+        "end": 60.78,
+        "text": "I've let the team know to ring the bell because of the locked gate."
+      },
+      {
+        "who": "her",
+        "start": 60.78,
+        "end": 64.14,
+        "text": "Someone from Example Home Services will get back to you today."
+      },
+      {
+        "who": "caller",
+        "start": 64.49,
+        "end": 66.78,
+        "text": "No, that's everything. Thanks, bye."
+      },
+      {
+        "who": "her",
+        "start": 67.33,
+        "end": 68.15,
+        "text": "Goodbye."
+      }
+    ],
+    "cards": [
+      {
+        "at": 15.66,
+        "card": {
+          "type": "estimate",
+          "service": "Interior Painting",
+          "currency": "GBP",
+          "locale": "en-GB",
+          "total": 1200,
+          "lines": [
+            {
+              "label": "Base service fee",
+              "amount": 75
+            },
+            {
+              "label": "Walls & ceilings  \u00a3375 \u00d7 3 rooms",
+              "amount": 1125
+            }
+          ],
+          "note": "An estimate. We will confirm it."
+        }
+      },
+      {
+        "at": 31.83,
+        "card": {
+          "type": "times",
+          "kind": "visit",
+          "zone": "United Kingdom Time",
+          "slots": [
+            {
+              "id": "2026-11-30T08:00",
+              "when": "Monday 30 November, 8 am to 10 am"
+            },
+            {
+              "id": "2026-11-30T10:00",
+              "when": "Monday 30 November, 10 am to 12 pm"
+            },
+            {
+              "id": "2026-11-30T13:00",
+              "when": "Monday 30 November, 1 pm to 3 pm"
+            },
+            {
+              "id": "2026-11-30T15:00",
+              "when": "Monday 30 November, 3 pm to 5 pm"
+            },
+            {
+              "id": "2026-12-01T08:00",
+              "when": "Tuesday 1 December, 8 am to 10 am"
+            },
+            {
+              "id": "2026-12-01T10:00",
+              "when": "Tuesday 1 December, 10 am to 12 pm"
+            },
+            {
+              "id": "2026-12-01T13:00",
+              "when": "Tuesday 1 December, 1 pm to 3 pm"
+            },
+            {
+              "id": "2026-12-01T15:00",
+              "when": "Tuesday 1 December, 3 pm to 5 pm"
+            }
+          ]
+        }
+      },
+      {
+        "at": 46.22,
+        "card": {
+          "type": "done",
+          "title": "Visit booked",
+          "text": "Monday 30 November, 8 am to 10 am In a real call this would be booked."
+        }
+      },
+      {
+        "at": 57.69,
+        "card": {
+          "type": "handover",
+          "action": "Read the caller's message about side gate access and get back to them, today",
+          "promise": "Someone from Example Home Services will get back to you today."
+        }
+      }
+    ],
+    "made": {
+      "on": "2026-11-29",
+      "model": "gemini-3.8-live",
+      "voice": "Aoede",
+      "costUsd": 0.105
+    }
+  }
+}

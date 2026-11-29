@@ -22,6 +22,8 @@
 //   --static           only lint, typecheck, unit tests and the two builds
 //   --keep-servers     leave the last set of servers running when it ends
 //   --no-retry         do not give a script that failed beside others a second try alone
+//   --stand-in         (full) everything of the full level that needs no real model, with the AI
+//                      stand-in: for when the tests' own model key is not set up (T-220)
 //   list               print every script and what it needs, and any verify script not listed
 //
 // Plain Node, no dependencies. It starts and stops the web app (port 3000) and the worker (8787)
@@ -32,6 +34,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync, openSync, closeSync
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { SCRIPTS, SERVERS, STATIC_STEPS, BUILD_STEPS, WEB_BUILD_STEP } from './manifest.mjs'
+import { testModelKeys } from './model-key.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const OUT = path.join(ROOT, 'scripts/hardcore-test/results/checks')
@@ -52,6 +55,15 @@ const option = (name) => {
   return i > -1 ? argv[i + 1] : undefined
 }
 const only = option('only')?.split(',').map((s) => s.trim()).filter(Boolean) ?? null
+/**
+ * T-220: --stand-in runs the FULL level's own list (the builds, every script, the development-only
+ * sets) with the AI stand-in in place of the real model. Scripts that are about the real model are
+ * left out and named. It is what the full level can still prove when the tests' own model key
+ * (GEMINI_API_KEY_TEST) has not been set up, and it asks no model anything.
+ */
+let standIn = flag('stand-in')
+/** Do the servers of this run ask the real model? */
+const asksModel = (level) => level === 'full' && !standIn
 const jobs = Math.max(1, Number(option('jobs')) || 4)
 
 const say = (line = '') => process.stdout.write(`${line}\n`)
@@ -171,9 +183,15 @@ async function startServers(serverId, level, dir, record) {
     if (value === undefined) delete webEnv[name]
     else webEnv[name] = value
   }
-  if (level === 'quick') {
-    webEnv.GEMINI_API_KEY = ''
+  if (!asksModel(level)) {
+    // (a set whose scripts stand in for its models by address is given a key that is not one: manifest.mjs `standInKey`)
+    webEnv.GEMINI_API_KEY = set.standInKey ? 'not-a-key-stand-ins-only' : ''
     webEnv.ANTHROPIC_API_KEY = ''
+  } else {
+    // T-220: the real model is asked with the tests' own key, never the one in apps/web/.env.local that
+    // may be production's (a full run once used up a project's monthly allowance: Docs/testing.md)
+    webEnv.GEMINI_API_KEY = testModelKeys(ROOT).web
+    webEnv.GEMINI_API_KEY_TEST = testModelKeys(ROOT).web
   }
   if (built) {
     // Build with the settings it will run with (the public ones are fixed at build time), then serve the build.
@@ -193,17 +211,19 @@ async function startServers(serverId, level, dir, record) {
   }
 
   if (set.worker !== false) {
-    const vars = { ...set.worker, ...(level === 'quick' ? { AI_STAND_IN: 'off' } : {}) }
+    const vars = { ...set.worker, ...(!asksModel(level) ? { AI_STAND_IN: 'off' } : {}) }
     const args = ['wrangler', 'dev', '--port', String(WORKER_PORT), ...Object.entries(vars).flatMap(([name, value]) => ['--var', `${name}:${value}`])]
     startServer('worker', 'npx', args, { cwd: path.join(ROOT, 'apps/worker'), env: process.env, log: path.join(dir, `worker-${serverId}.log`) })
   }
 
   await waitFor('The web app', async () => (await fetch(`http://localhost:${WEB_PORT}/login`, { signal: AbortSignal.timeout(60_000) })).status === 200)
   if (set.worker !== false) {
-    const wanted = level === 'quick' ? 'stand-in' : 'model'
+    const wanted = !asksModel(level) ? 'stand-in' : 'model'
     await waitFor('The worker', async () => {
       const health = await (await fetch(`http://localhost:${WORKER_PORT}/health`, { signal: AbortSignal.timeout(10_000) })).json()
       if (health.ai !== wanted) throw new Error(`the worker on ${WORKER_PORT} reports AI "${health.ai}", not "${wanted}"`)
+      // T-220: and with the tests' own key (the worker takes it from apps/worker/.dev.vars)
+      if (wanted === 'model' && health.aiKey !== 'test') throw new Error(`the worker on ${WORKER_PORT} would ask the model with its "${health.aiKey}" key, not the tests' own (GEMINI_API_KEY_TEST in apps/worker/.dev.vars)`)
       return health.status === 'ok'
     })
   }
@@ -260,7 +280,8 @@ async function runScript(script, level, webLog, dir) {
   const log = path.join(dir, `${script.id}.log`)
   const started = Date.now()
   const { code, timedOut } = await run('npx', ['tsx', `scripts/hardcore-test/verify-${script.id}.mts`], {
-    env: { ...process.env, WEB_LOG: webLog, PLAYWRIGHT_DIR: BROWSER_DIR, CHECK_LEVEL: level },
+    // T-220: a script that asks the model itself asks with the tests' own key too (never with none: the stand-in level gives it none)
+    env: { ...process.env, WEB_LOG: webLog, PLAYWRIGHT_DIR: BROWSER_DIR, CHECK_LEVEL: asksModel(level) ? level : 'quick', GEMINI_API_KEY: asksModel(level) ? (testModelKeys(ROOT).web ?? '') : '' },
     log,
     minutes: script.minutes ?? 10,
   })
@@ -344,6 +365,8 @@ async function main() {
     if (!existsSync(LAST)) throw new Error('There is no last run to take the failures from.')
     previous = JSON.parse(readFileSync(LAST, 'utf8'))
     level = previous.level
+    // T-220: what failed with the stand-in is run again with the stand-in
+    standIn = standIn || previous.standIn === true
   }
   if (level !== 'quick' && level !== 'full') {
     say('Usage: node scripts/checks/run.mjs quick | full | failed | list | setup   (see the top of this file)')
@@ -385,7 +408,20 @@ async function main() {
 
   // ---- 2. The verify scripts ------------------------------------------------
   // a script named with --only is run at the level asked for, whatever level it is listed for
-  const scripts = flag('static') ? [] : SCRIPTS.filter((s) => wanted(s.id) && (level === 'full' || Boolean(only) || inQuick(s)))
+  // T-220: with --stand-in, a script that is about the real model itself is left out (and named at the end)
+  const needsModel = (s) => s.model === 'real'
+  const scripts = flag('static') ? [] : SCRIPTS.filter((s) => wanted(s.id) && (level === 'full' || Boolean(only) || inQuick(s)) && !(standIn && needsModel(s)))
+  const leftOut = standIn && !flag('static') ? SCRIPTS.filter((s) => wanted(s.id) && needsModel(s)).map((s) => s.id) : []
+  if (asksModel(level) && scripts.length) {
+    const keys = testModelKeys(ROOT)
+    if (!keys.web || !keys.worker) {
+      say(`\nThe full level asks the real model, and only ever with the tests' own key: GEMINI_API_KEY_TEST.`)
+      say(`It is ${!keys.web && !keys.worker ? 'in neither apps/web/.env.local nor apps/worker/.dev.vars' : !keys.web ? 'missing from apps/web/.env.local' : 'missing from apps/worker/.dev.vars'}.`)
+      say(`Create a key in a Google project of its own, with its own spending limit, and add it to both files (OWNER-TODO.md, T-220).`)
+      say(`Until then: "pnpm check:full --stand-in" runs everything of the full level that does not need the real model.`)
+      process.exit(2)
+    }
+  }
   if (scripts.length) {
     const local = parseEnvFile(path.join(ROOT, 'apps/web/.env.local'))
     const supabaseUrl = local.NEXT_PUBLIC_SUPABASE_URL || 'http://127.0.0.1:54321'
@@ -400,7 +436,7 @@ async function main() {
     if (group.length === 0) continue
     // on the development server pages are compiled when first asked for, and scripts side by side overload it
     const atOnce = usesBuiltApp(serverId) || option('jobs') ? Math.min(jobs, group.length) : 1
-    say(`\nServers "${serverId}" (${level === 'quick' ? 'AI stand-in: no model is asked' : 'the real model'}; ${usesBuiltApp(serverId) ? 'the built web app' : 'the development server'}): ${group.length} script${group.length === 1 ? '' : 's'}, ${atOnce === 1 ? 'one at a time' : `up to ${atOnce} at once`}`)
+    say(`\nServers "${serverId}" (${!asksModel(level) ? 'AI stand-in: no model is asked' : "the real model, with the tests' own key"}; ${usesBuiltApp(serverId) ? 'the built web app' : 'the development server'}): ${group.length} script${group.length === 1 ? '' : 's'}, ${atOnce === 1 ? 'one at a time' : `up to ${atOnce} at once`}`)
     const t0 = Date.now()
     let webLog
     try {
@@ -445,12 +481,13 @@ async function main() {
     say('Note: the web app was not built in this run.')
   }
   mkdirSync(OUT, { recursive: true })
-  writeFileSync(LAST, `${JSON.stringify({ level, at: new Date(startedAt).toISOString(), ms: Date.now() - startedAt, results }, null, 2)}\n`)
+  writeFileSync(LAST, `${JSON.stringify({ level, standIn, at: new Date(startedAt).toISOString(), ms: Date.now() - startedAt, results }, null, 2)}\n`)
 
   say(`\n${level.toUpperCase()}: ${results.length - failed.length} of ${results.length} passed${scriptCount ? ` (${scriptCount} scripts, ${checks} checks)` : ''} in ${clock(Date.now() - startedAt)}`)
   const secondTry = results.filter((r) => r.ok && r.retried).map((r) => r.id)
   if (secondTry.length) say(`Passed only on a second try, alone (first-try logs are kept beside the others): ${secondTry.join(', ')}`)
   if (skipped.length) say(`Not run at this level (full level only): ${skipped.join(', ')}`)
+  if (leftOut.length) say(`Not run with the stand-in (they are about the real model: run them at the full level, with the tests' own key): ${leftOut.join(', ')}`)
   if (failed.length) {
     say(`Failed: ${failed.map((r) => r.id).join(', ')}`)
     say('Run only these again with: pnpm check:failed')

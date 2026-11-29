@@ -238,8 +238,8 @@ describe('T-170: Pricing says only what a business can use today', () => {
     expect(planLines(starter!).map((l) => [l.label, l.live])).toEqual([
       ['Customers see your price straight away, on your website or from a link you share', true],
       ['Every customer gets their own estimate page to open, accept and come back to', true],
-      // T-199: the mobile app comes with every plan (not released yet)
-      ['The mobile app: see, approve and send your quotes from your phone', false],
+      // T-199: the mobile app comes with every plan. T-220: and is live, in both stores
+      ['The mobile app: see, approve and send your quotes from your phone', true],
     ])
     // T-217: the assistant's minutes and the calendar are plan lines only once each is open to every business
     // (the switch is "all"): until then the line is not shown at all, not even as "Coming soon"
@@ -247,10 +247,10 @@ describe('T-170: Pricing says only what a business can use today', () => {
     expect(planAssistantLine(starter!, { ASSISTANT_OPEN: 'tnt_one,tnt_two' })).toMatchObject({ live: false, shown: false })
     expect(planAssistantLine(starter!, { ASSISTANT_OPEN: 'all' })).toMatchObject({ label: assistantPlanLine(30), live: true, shown: true })
     expect(assistantPlanLine(30)).toBe(`30 minutes a month of ${ASSISTANT_NAME}, who answers your customers' calls on the web`)
-    expect(planLines(pro!).filter((l) => l.live).map((l) => l.label).slice(2)).toEqual(['Estimates under your brand alone, with no badge of ours', 'See how your estimates compare with your final invoices'])
-    // T-193: the room scan is on Pro
-    expect(planLines(pro!).filter((l) => !l.live).map((l) => l.label)).toEqual(['Quotes inside WhatsApp, on your own business number', 'The mobile app: see, approve and send your quotes from your phone', 'On-site quotes in the app: price a job while you are there', 'Measure a room by scanning it with your phone', 'Your own address: yourname.qolumns.com'])
-    expect(planLines(business!).filter((l) => !l.live).map((l) => l.label)).toEqual(['Quotes inside WhatsApp, on your own business number', 'The mobile app: see, approve and send your quotes from your phone', 'On-site quotes in the app: price a job while you are there', 'Measure a room by scanning it with your phone', 'Your own address: yourname.qolumns.com', 'Logins for your whole team', 'Faster answers from us when you need help'])
+    expect(planLines(pro!).filter((l) => l.live).map((l) => l.label).slice(2)).toEqual(['The mobile app: see, approve and send your quotes from your phone', 'On-site quotes in the app: price a job while you are there', 'Estimates under your brand alone, with no badge of ours', 'See how your estimates compare with your final invoices', 'Measure a room by scanning it with your phone'])
+    // T-193: the room scan is on Pro. T-220: the app and its room scan are live; what is still to come is WhatsApp and (in this test's setting) a business's own address
+    expect(planLines(pro!).filter((l) => !l.live).map((l) => l.label)).toEqual(['Quotes inside WhatsApp, on your own business number', 'Your own address: yourname.qolumns.com'])
+    expect(planLines(business!).filter((l) => !l.live).map((l) => l.label)).toEqual(['Quotes inside WhatsApp, on your own business number', 'Your own address: yourname.qolumns.com', 'Logins for your whole team', 'Faster answers from us when you need help'])
     for (const plan of offeredPlans()) expect(planLines(plan).map((l) => l.label).join(' '), plan.id).not.toMatch(/\bSMS\b|text message|by text/i)
     expect(PLAN_CHANNEL_LINES.sms.shown).toBe(false)
     for (const plan of offeredPlans()) {
@@ -280,7 +280,8 @@ describe('T-170: Pricing says only what a business can use today', () => {
     const [starter, pro] = offeredPlans()
     const nothingOfItsOwnLive = { ...business, id: 'x', channels: [...business.channels], features: { ...business.features } }
     expect(sitePlans([starter!, pro!, nothingOfItsOwnLive]).map((p) => p.id)).toEqual(['plan_us_starter', 'plan_us_pro'])
-    const proWithoutItsOwn = { ...pro!, features: { ...pro!.features, custom_branding: false, calibration_insights: false } }
+    // (T-220: on-site quotes in the app and the room scan are live lines of Pro's own too)
+    const proWithoutItsOwn = { ...pro!, channels: pro!.channels.filter((c) => c !== 'mobile_app'), features: { ...pro!.features, custom_branding: false, calibration_insights: false, lidar_scanning: false } }
     expect(sitePlans([starter!, proWithoutItsOwn]).map((p) => p.id)).toEqual(['plan_us_starter'])
     // both public pages read it; the billing page and sign-up do not
     // (T-187: through the shared plan cards, and Pricing's compare table)
@@ -294,8 +295,8 @@ describe('T-170: Pricing says only what a business can use today', () => {
     expect(read('packages/shared/src/plans.ts')).not.toContain('sitePlans')
   })
 
-  it('the two the ticket named: LiDAR is not live; accuracy insights is', () => {
-    expect(PLAN_FEATURE_LINES.lidar_scanning!.live).toBe(false)
+  it('the two the ticket named: accuracy insights is live; LiDAR was not until the app was released (T-220)', () => {
+    expect(PLAN_FEATURE_LINES.lidar_scanning!.live).toBe(true)
     expect(PLAN_FEATURE_LINES.calibration_insights!.live).toBe(true)
     // accuracy insights is live because the dashboard really has it
     expect(read('apps/web/src/app/(dashboard)/app/analytics/page.tsx')).toContain('<AccuracyPanel />')

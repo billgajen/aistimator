@@ -51,18 +51,20 @@ function files(dir: string, kinds = /\.(ts|tsx|md)$/): string[] {
 
 // the two words the owner ruled out, written in halves so that this file is not a place either is typed
 const RULED_OUT = [['recep', 'tionist'].join(''), ['ad', 'min'].join('')] as const
+/** T-220: the wording she had before "always-on assistant": the owner replaced it, and it is not to come back */
+const EARLIER_ROLE = new RegExp(['team', 'mate'].join(''), 'i')
 const HOME_WORDS = [...strings(MURPH_HOME), ...strings(MURPH_FAQ), ...strings(MURPH_JOBS)]
 const ALL_WORDS = [...strings({ ...murphCopy, murphMinutes: undefined }), murphSampleGreeting('Example Home Services'), ...strings(murphMinutes(offeredPlans()))]
 
 describe('T-219 the owner’s copy rules', () => {
-  it('she is the customer teammate; her line is the owner’s', () => {
-    expect(ASSISTANT_ROLE).toBe('customer teammate')
+  it('she is the always-on assistant (T-220: the owner’s wording; it was another); her line is the owner’s', () => {
+    expect(ASSISTANT_ROLE).toBe('always-on assistant')
     expect(ASSISTANT_LINE).toBe("Murph doesn't just take messages. She takes care of them.")
-    expect(MURPH_HOME.heading).toBe('Meet Murph, your customer teammate.')
-    expect(MURPH_HOME.line).toBe('She knows your business and handles your customers, from the first question to the booked job.')
+    expect(MURPH_HOME.heading).toBe('Meet Murph, your always-on assistant.')
+    expect(MURPH_HOME.line).toBe('She looks after your customers, from the first question to the booked job.')
     expect(MURPH_HOME.tag).toBe("New: Murph. She doesn't just take messages. She takes care of them.")
     expect(MURPH_HOME.mission).toBe(`${PRODUCT_NAME} runs the customer side of your business. Murph is the one your customers talk to.`)
-    expect(`${MURPH_PAGE.hero.title} ${MURPH_PAGE.hero.line}`).toBe("Meet Murph. She doesn't just take messages. She takes care of them.")
+    expect(`${MURPH_PAGE.hero.title} ${MURPH_PAGE.hero.line}`).toBe("Meet Murph, your always-on assistant. She doesn't just take messages. She takes care of them.")
     expect(MURPH_HOME.pickTime.heading).toBe('Then they pick a time. No phone tag.')
     expect(MURPH_HOME.tile.title).toBe('By voice, with Murph')
   })
@@ -79,6 +81,15 @@ describe('T-219 the owner’s copy rules', () => {
     expect(MURPH_FAQ[1]!.a).toMatch(/^Not yet\./)
     expect(MURPH_FAQ[1]!.a).toContain('your quote link, your website form and their estimate pages')
     expect(MURPH_FAQ[2]!.a).toMatch(/^Prices only ever come from your price list\./)
+  })
+
+  it('T-220: the wording she had before "always-on assistant" is nowhere a business or a customer reads, so it cannot come back', () => {
+    const everywhere = [...files(WEB), ...files('packages/shared/src'), ...files('apps/mobile/src'), ...files('apps/worker/src'), ...files('Docs/help', /\.md$/)]
+    expect(everywhere.filter((file) => EARLIER_ROLE.test(read(file)))).toEqual([])
+    expect(ALL_WORDS.filter((text) => EARLIER_ROLE.test(text))).toEqual([])
+    expect(`${MURPH_HOME.heading} ${MURPH_HOME.line}`).toBe('Meet Murph, your always-on assistant. She looks after your customers, from the first question to the booked job.')
+    expect(MURPH_FAQ[0]!.a.startsWith('Murph is your always-on assistant: an AI assistant your customers talk to on your quote link, website form and estimate pages.')).toBe(true)
+    expect(MURPH_PAGE.meta.description.startsWith('Murph is your always-on assistant: an AI assistant your customers talk to on your quote link, website form and estimate pages.')).toBe(true)
   })
 
   it('never the first ruled-out word anywhere a business or a customer reads, and never the second about her', () => {
@@ -160,11 +171,12 @@ describe('T-219 the site says nothing of her until she is open to every business
     expect(home).toContain('{murph && <p className="mt-4 max-w-2xl text-lg font-semibold text-white" data-testid="closing-mission">{MURPH_HOME.mission}</p>}')
     // the time picker under her section needs the calendar launched too
     expect(home).toMatch(/\{launched\('calendar'\) && \(\s*<div[^>]*data-testid="murph-pick-time">/)
-    // the hero is unchanged: the tag is above the headline, and the section is straight after the hero
-    const order = ['data-testid="murph-tag"', '{HERO.headline}</h1>', 'data-testid="hero"', 'data-testid="murph"', 'data-testid="statistics"'].map((mark) => home.indexOf(mark))
+    // the hero is unchanged: the tag is above the headline. T-220: her section is straight after "What homeowners
+    // want", and before "what it notices"
+    const order = ['data-testid="murph-tag"', '{HERO.headline}</h1>', 'data-testid="hero"', 'data-testid="statistics"', 'data-testid="murph"', 'data-testid="notices"'].map((mark) => home.indexOf(mark))
     expect(order.every((place) => place > 0)).toBe(true)
-    expect(home.indexOf('data-testid="hero">')).toBeLessThan(home.indexOf('<section id={MURPH_SECTION_ID}'))
-    expect(home.indexOf('<section id={MURPH_SECTION_ID}')).toBeLessThan(home.indexOf('data-testid="statistics"'))
+    expect(home.indexOf('data-testid="statistics"')).toBeLessThan(home.indexOf('<section id={MURPH_SECTION_ID}'))
+    expect(home.indexOf('<section id={MURPH_SECTION_ID}')).toBeLessThan(home.indexOf('data-testid="notices"'))
     // still two yellow buttons on Home, and none added by her section
     expect(home.match(/className=\{MAIN_CTA\}/g)).toHaveLength(2)
   })
@@ -174,7 +186,7 @@ describe('T-219 the site says nothing of her until she is open to every business
     expect(page).toContain("if (!launched('assistant')) notFound()")
     expect(page).toContain("if (!launched('assistant')) return {}")
     expect(page).toContain("openGraph: { title, description, type: 'website', url: '/murph' }")
-    expect(MURPH_PAGE.meta.title).toBe(`Murph, your customer teammate — ${PRODUCT_NAME}`)
+    expect(MURPH_PAGE.meta.title).toBe(`Murph, your always-on assistant — ${PRODUCT_NAME}`)
     expect(MURPH_PAGE.meta.description.length).toBeGreaterThan(80)
     expect(MURPH_PAGE.meta.description.length).toBeLessThan(260)
     // its sections, in the ticket's order
@@ -240,7 +252,7 @@ describe('T-219 the demo call: nothing of it is real', () => {
 
   it('the route: only once launched; the bot check passed first; then the limits; a call of its own kind; a sample when it cannot start', () => {
     const route = read(`${WEB}/app/api/public/assistant/demo/route.ts`)
-    const order = ["if (!launched('assistant')) return fail(404", "checkRateLimit('assistant_start'", 'await verifyTurnstileToken(', 'if (!mayStartCall(human)) {', 'decideDemoCall(await demoCallCounts(db, visitor.ipHash, now))', "kind: 'demo', placedOn: 'site'", 'await openCall({'].map((mark) => route.indexOf(mark))
+    const order = ["if (!launched('assistant') || !demoLive()) return fail(404", "checkRateLimit('assistant_start'", 'await verifyTurnstileToken(', 'if (!mayStartCall(human)) {', 'decideDemoCall(await demoCallCounts(db, visitor.ipHash, now))', "kind: 'demo', placedOn: 'site'", 'await openCall({'].map((mark) => route.indexOf(mark))
     expect(order.every((place) => place > 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     expect(route).toContain("fail(429, decision.why === 'site_cap' ? 'DEMO_BUSY' : 'DEMO_LIMIT', DEMO_WORDS[decision.why], { sample: true })")

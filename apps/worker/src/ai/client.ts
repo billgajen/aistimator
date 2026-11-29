@@ -59,6 +59,8 @@ export function parseModelJson<T>(text: string): T {
 
 export interface AiEnv {
   GEMINI_API_KEY?: string
+  /** T-220: the tests' own key; used outside production only (model-key.ts) */
+  GEMINI_API_KEY_TEST?: string
   ANTHROPIC_API_KEY?: string
   ENVIRONMENT?: string
   /** T-183, local checks only: 'off' makes the worker ask no model (see aiStandInOn) */

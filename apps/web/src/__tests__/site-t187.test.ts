@@ -17,7 +17,7 @@ import { readFileSync } from 'fs'
 import { join } from 'path'
 import { FREE_ALLOWANCE, QUOTE_TURN_COPY, offeredPlans, operatorLine } from '@qolumns/shared'
 import { recordedClaims } from '@/lib/marketing/ai-claims'
-import { storeLinks } from '@/lib/marketing/app-stores'
+import { APP_STORES } from '@/lib/app-stores'
 import { HOME_EXAMPLE_TRADE, appQuoteLines, marketingExample, twoServiceExample } from '@/lib/marketing/examples'
 import { FEATURE_SECTIONS } from '@/lib/marketing/features-copy'
 import { ADD_IT, CONTROL, FAQ, HERO_DEMO_FRAMES, HOME_FAQ_UPCOMING_AFTER, SETUP } from '@/lib/marketing/home-copy'
@@ -52,24 +52,25 @@ function whileLive<T>(line: { live: boolean }, check: () => T): T {
 // ---------------------------------------------------------------------------
 
 describe('T-187: what is not live yet is marked from one flag', () => {
-  it('today: quotes inside WhatsApp, the app and the room scan are not live, and each is marked "Coming soon"', () => {
+  it('today (T-220): quotes inside WhatsApp are not live and are marked "Coming soon"; the app and its room scan are live, and carry no mark', () => {
     expect(COMING_SOON).toBe('Coming soon')
-    for (const key of ['whatsapp', 'app', 'roomScan'] as const) {
-      expect(isLive(key), key).toBe(false)
-      expect(soonMark(key), key).toBe('Coming soon')
+    expect([isLive('whatsapp'), soonMark('whatsapp')]).toEqual([false, 'Coming soon'])
+    for (const key of ['app', 'roomScan'] as const) {
+      expect(isLive(key), key).toBe(true)
+      expect(soonMark(key), key).toBeNull()
     }
-    expect(appAvailability()).toBe('Coming soon to iPhone')
+    expect(appAvailability()).toBe('On iPhone and Android')
   })
 
   it('the flag is the plan line’s own `live`: there is no second switch', () => {
     expect(whileLive(PLAN_CHANNEL_LINES.whatsapp, () => [isLive('whatsapp'), soonMark('whatsapp')])).toEqual([true, null])
-    expect(whileLive(PLAN_CHANNEL_LINES.mobile_app, () => [isLive('app'), soonMark('app'), appAvailability()])).toEqual([true, null, 'On iPhone'])
+    expect(whileLive(PLAN_CHANNEL_LINES.mobile_app, () => [isLive('app'), soonMark('app'), appAvailability()])).toEqual([true, null, 'On iPhone and Android'])
     expect(whileLive(PLAN_FEATURE_LINES.lidar_scanning!, () => [isLive('roomScan'), soonMark('roomScan')])).toEqual([true, null])
     // and it is back
-    expect(isLive('whatsapp') || isLive('app') || isLive('roomScan')).toBe(false)
+    expect([isLive('whatsapp'), isLive('app'), isLive('roomScan')]).toEqual([false, true, true])
     // T-199: the app's two lines (the app on every plan, on-site quotes in it) share that one flag
     expect(whileLive(PLAN_CHANNEL_LINES.mobile_app, () => PLAN_APP.live)).toBe(true)
-    expect(PLAN_APP.live).toBe(false)
+    expect(PLAN_APP.live).toBe(true)
   })
 
   it('setting the flag changes the plan card, Pricing’s table and the question, with no other edit', () => {
@@ -146,10 +147,10 @@ describe('T-187: what is not live yet is marked from one flag', () => {
     for (const file of files) {
       const source = code(`${WEB}/${file}`)
       expect(source, file).not.toMatch(/\bSMS\b|text message|by text\b|\ba text\b/i)
-      expect(source, file).not.toMatch(/Android|Google Play/i)
     }
-    expect(JSON.stringify(UPCOMING)).not.toMatch(/Android|\bSMS\b|text message/i)
-    expect(UPCOMING.app.platform).toBe('iPhone')
+    // T-220: the app is in both stores, so Android is said (it was not, while there was no Android app)
+    expect(JSON.stringify(UPCOMING)).not.toMatch(/\bSMS\b|text message/i)
+    expect(UPCOMING.app.platform).toBe('iPhone and Android')
     for (const plan of planCards()) expect(plan.lines.map((l) => l.label).join(' | ')).not.toMatch(/\bSMS\b|text message|by text/i)
   })
 })
@@ -158,21 +159,18 @@ describe('T-187: what is not live yet is marked from one flag', () => {
 // The store badges
 // ---------------------------------------------------------------------------
 
-describe('T-187: a store badge shows only when its address is set', () => {
-  it('none today; one per address; a value that is not an https address is ignored', () => {
-    expect(storeLinks({})).toEqual([])
-    expect(storeLinks({ APP_STORE_URL: '', PLAY_STORE_URL: '   ' })).toEqual([])
-    expect(storeLinks({ APP_STORE_URL: 'https://apps.apple.com/app/id0000000000' })).toEqual([{ store: 'app-store', url: 'https://apps.apple.com/app/id0000000000', label: 'Download on the App Store' }])
-    expect(storeLinks({ APP_STORE_URL: 'https://apps.apple.com/app/id0000000000', PLAY_STORE_URL: 'https://play.google.com/store/apps/details?id=x' }).map((s) => s.store)).toEqual(['app-store', 'play-store'])
-    for (const bad of ['http://apps.apple.com/app/x', 'javascript:alert(1)', 'not a url', 'apps.apple.com/app/x']) expect(storeLinks({ APP_STORE_URL: bad }), bad).toEqual([])
+describe('T-187, T-220: the stores, and their badges', () => {
+  it('T-220: the two addresses are the config\'s own (lib/app-stores.ts), no longer settings of a deployment', () => {
+    expect(APP_STORES.ios.url).toMatch(/^https:\/\/apps\.apple\.com\/app\/[a-z-]+\/id\d+$/)
+    expect(APP_STORES.android.url).toMatch(/^https:\/\/play\.google\.com\/store\/apps\/details\?id=[a-z.]+$/)
+    expect(read('apps/web/.env.example')).not.toMatch(/^(APP_STORE_URL|PLAY_STORE_URL)=/m)
   })
 
-  it('the section draws the slots from that list, and nothing when it is empty', () => {
+  it('the section draws the badges only while the app is live (its one flag)', () => {
     const section = code(`${WEB}/components/marketing/home/AppSection.tsx`)
-    expect(section).toContain('const stores = storeLinks()')
-    expect(section).toContain('{stores.length > 0 ? (')
-    expect(read('apps/web/.env.example')).toMatch(/^APP_STORE_URL=$/m)
-    expect(read('apps/web/.env.example')).toMatch(/^PLAY_STORE_URL=$/m)
+    expect(section).toContain("const live = isLive('app')")
+    expect(section).toMatch(/\{live \? \(\s*<div className="mt-4" data-testid="app-get">/)
+    expect(section).toContain('<StoreBadges className="mt-3" qr={<AppQr />} />')
   })
 })
 
@@ -202,19 +200,19 @@ describe('T-187: the plan cards, from the plan definitions and plan-claims', () 
     expect(starter!.lines.map((l) => [l.label, l.live])).toEqual([
       ['Customers see your price straight away, on your website or from a link you share', true],
       ['Every customer gets their own estimate page to open, accept and come back to', true],
-      // T-199: the mobile app is on every plan
-      ['The mobile app: see, approve and send your quotes from your phone', false],
+      // T-199: the mobile app is on every plan. T-220: and live
+      ['The mobile app: see, approve and send your quotes from your phone', true],
       // T-217: the assistant's minutes are a line only once she is open to every business: until then it is not shown
     ])
     expect(pro!.buildsOn).toBe('Everything in Starter, plus')
     expect(pro!.lines.map((l) => [l.label, l.live])).toEqual([
+      // T-199: starting a quote in the app is Pro's; the app itself is Starter's too, so it is not repeated here. T-220: live
+      ['On-site quotes in the app: price a job while you are there', true],
       ['Estimates under your brand alone, with no badge of ours', true],
       ['See how your estimates compare with your final invoices', true],
+      // T-193 (owner's decision): the room scan is on Pro. T-220: live with the app
+      ['Measure a room by scanning it with your phone', true],
       ['Quotes inside WhatsApp, on your own business number', false],
-      // T-199: starting a quote in the app is Pro's; the app itself is Starter's too, so it is not repeated here
-      ['On-site quotes in the app: price a job while you are there', false],
-      // T-193 (owner's decision): the room scan is on Pro, marked "Coming soon" from its one flag
-      ['Measure a room by scanning it with your phone', false],
       // T-199: its own address, "Coming soon" until it is switched on
       ['Your own address: yourname.qolumns.com', false],
     ])
@@ -262,11 +260,7 @@ describe('T-187: Pricing’s compare table is built, in the owner’s five group
     const soon = groups.find((g) => g.id === 'soon')!
     expect(soon.rows).toEqual([
       { label: 'Quotes inside WhatsApp, on your own business number', cells: [false, 'Coming soon'] },
-      // T-199: the app is on every plan; starting a quote in it is on Pro
-      { label: 'The mobile app: see, approve and send your quotes from your phone', cells: ['Coming soon', 'Coming soon'] },
-      { label: 'On-site quotes in the app: price a job while you are there', cells: [false, 'Coming soon'] },
-      // T-193: the room scan is on Pro (not on Starter), and not live yet
-      { label: 'Measure a room by scanning it with your phone', cells: [false, 'Coming soon'] },
+      // T-220: the app, on-site quotes in it and the room scan are live: they are rows of "Where customers reach you" now
       { label: 'Your own address: yourname.qolumns.com', cells: [false, 'Coming soon'] },
     ])
     const notLive = soon.rows.map((r) => r.label)

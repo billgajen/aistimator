@@ -4,7 +4,19 @@
 <!-- id: app-available; page: /app; flags: app -->
 
 {{#soon app}}Not yet. An iPhone app is {{soon}}. It will show your quotes and let you approve and send them, on any plan or none. Pricing a job in it while you are on site will be part of {{onsite.plans}}. It is not in the App Store, so there is nothing to download today. Until then, your dashboard works in your phone's browser.{{/soon}}
-{{#live app}}Yes, for iPhone. Every business can use it, on any plan or none: it shows your quotes and lets you approve and send them. Pricing a job in it while you are on site is part of {{onsite.plans}}, and a new business has it while it still has free quotes left. Your dashboard also works in any phone's browser.{{/live}}
+{{#live app}}Yes, for iPhone, iPad and Android. Every business can use it, on any plan or none: it shows your quotes and lets you approve and send them. Pricing a job in it while you are on site is part of {{onsite.plans}}, and a new business has it while it still has free quotes left. Your dashboard also works in any phone's browser.{{/live}}
+
+## Where do I get the app?
+<!-- id: app-get; page: /app; flags: app, roomScan -->
+
+{{#soon app}}The app is {{soon}}: there is nothing to download today.{{/soon}}
+{{#live app}}From the App Store on an iPhone or iPad, and from Google Play on an Android phone. Search for "{{product}}", or:
+
+1. Open your dashboard on a computer.
+2. Press "Get the app", near the bottom of the menu.
+3. Scan the QR code with your phone's camera. It opens the right store for your phone.
+
+On a phone, "Get the app" shows the two stores' buttons: tap yours. Sign in to the app with the same email and password as your dashboard. The room scan needs an iPhone or iPad with a LiDAR scanner: the Android app does not have it.{{/live}}
 
 ## How do I use {{product}} on my phone today?
 <!-- id: app-today-on-phone; page: /app; flags: app -->

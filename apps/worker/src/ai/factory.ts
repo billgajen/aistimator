@@ -18,6 +18,7 @@ import { aiStandInOn, routeFor, stringEnv, thinkingFor, usageSinkFor } from './c
 import { GeminiClient } from './gemini'
 import { AnthropicClient } from './anthropic'
 import { BUSY_WAITS_MS, BusyRetryClient, type AiBusyLog } from './busy'
+import { geminiKey } from './model-key'
 
 let standInSaid = false
 const overflowOffSaid = new Set<string>()
@@ -61,12 +62,14 @@ function providerClient(task: AiTask, route: ModelRoute, env: AiEnv, meter: AiUs
     })
   }
 
-  if (!env.GEMINI_API_KEY) {
+  // T-220: the tests' own key outside production, when there is one (model-key.ts)
+  const { key } = geminiKey(env)
+  if (!key) {
     if (!options.overflow) console.warn('[AI] GEMINI_API_KEY not configured')
     return null
   }
   return new GeminiClient({
-    apiKey: env.GEMINI_API_KEY,
+    apiKey: key,
     model: route.model,
     maxTokens: options.maxTokens,
     thinkingLevel: thinkingFor(task, route.model, env),

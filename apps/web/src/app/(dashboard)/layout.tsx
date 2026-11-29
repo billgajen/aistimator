@@ -15,6 +15,7 @@ import { NeedsYouDot } from '@/components/quotes/NeedsYouDot'
 import { watchPageErrors } from '@/lib/help-context'
 import { useDashboardPulse } from '@/components/dashboard/LivePulse'
 import { navIconClass, navItemClass } from '@/components/dashboard/nav-style'
+import { GetTheApp } from '@/components/stores/GetTheApp'
 
 /**
  * Dashboard shell — "the studio desk", panel edition.
@@ -113,6 +114,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
       {/* Help (T-197), above Sign out */}
       <div className="border-t border-border px-3 py-3">
+        {/* T-220: the app is in both stores: the badges and a QR code, in a small panel */}
+        <GetTheApp
+          className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-[15px] font-medium text-text-secondary hover:bg-surface hover:text-text-primary transition-colors"
+          icon={
+            <svg className="h-5 w-5 text-text-muted" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6} aria-hidden="true">
+              <rect x="7" y="3" width="10" height="18" rx="2.5" />
+              <path strokeLinecap="round" d="M11 17.5h2" />
+            </svg>
+          }
+        />
         <button
           type="button"
           onClick={openHelp}

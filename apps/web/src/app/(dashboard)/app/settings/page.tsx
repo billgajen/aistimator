@@ -9,7 +9,7 @@ import { contactRequirementOf } from '@/lib/contact-rules'
 import { areaInputHint, formatAreaInput, parseAreaInput } from '@/lib/service-area-input'
 import { useState, useEffect, useCallback } from 'react'
 import type { ServiceAreaMode, RegionCode, UnitSystem } from '@qolumns/shared'
-import { DATA_DELETION_PATH, getRegion, listRegions } from '@qolumns/shared'
+import { DATA_DELETION_PATH, getRegion, listRegions, regionForTimeZone } from '@qolumns/shared'
 
 export const dynamic = 'force-dynamic'
 
@@ -78,7 +78,11 @@ export default function SettingsPage() {
   const [unitSystem, setUnitSystem] = useState<UnitSystem | null>(null)
   // T-214: shown only for a business the calendar or the assistant is open for (the answer carries them only then)
   const [timeZone, setTimeZone] = useState<string | null>(null)
+  // T-220: the region that time zone belongs to, where that is certain (the notice under Region)
+  const zoneRegion = regionForTimeZone(timeZone)
   const [basedIn, setBasedIn] = useState<string | null>(null)
+  // T-220: the business's own phone number (optional)
+  const [businessPhone, setBusinessPhone] = useState('')
   const [taxEnabled, setTaxEnabled] = useState(false)
   const [taxLabel, setTaxLabel] = useState('')
   const [taxRatePercent, setTaxRatePercent] = useState('0')
@@ -113,7 +117,8 @@ export default function SettingsPage() {
       setCurrency(tenant.currency)
       setRegion(tenant.region)
       setUnitSystem(tenant.unitSystem)
-      const more = tenant as unknown as { timeZone?: string | null; basedIn?: string }
+      const more = tenant as unknown as { timeZone?: string | null; basedIn?: string; businessPhone?: string }
+      setBusinessPhone(more.businessPhone ?? '')
       setTimeZone(more.timeZone === undefined ? null : (more.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone))
       setBasedIn(more.basedIn === undefined ? null : more.basedIn)
       setTaxEnabled(tenant.taxEnabled)
@@ -159,7 +164,7 @@ export default function SettingsPage() {
         if (!/^[A-Za-z]{3}$/.test(currency.trim())) {
           throw new Error('Currency must be a 3-letter ISO code, e.g. USD')
         }
-        updates = { name, region, unitSystem, currency: currency.trim().toUpperCase(), ...(basedIn !== null && { basedIn }), ...(timeZone !== null && { timeZone }) }
+        updates = { name, region, unitSystem, currency: currency.trim().toUpperCase(), businessPhone, ...(basedIn !== null && { basedIn }), ...(timeZone !== null && { timeZone }) }
       } else if (section === 'tax') {
         updates = {
           taxEnabled,
@@ -312,6 +317,18 @@ export default function SettingsPage() {
               <p className="mt-1 text-xs text-text-muted">
                 Sets currency, units, tax wording and {getRegion(region).copy.postalCodeLabel} format on your estimates
               </p>
+              {/* T-220: a business whose time zone is another region's than the one saved here: its prices and
+                  dates are written that region's way everywhere (estimates, emails, calls) */}
+              {zoneRegion && zoneRegion !== region ? (
+                <p className="mt-2 rounded-xl border border-border-strong bg-surface px-3 py-2 text-sm text-text-primary" role="status" data-testid="region-mismatch">
+                  Your time zone is in {getRegion(zoneRegion).name}, and this says {getRegion(region).name}. Your prices are shown in {getRegion(region).currency} and your dates are written the {getRegion(region).name} way, on estimates, in emails and on calls. If your business is in {getRegion(zoneRegion).name}, choose it here and save.
+                </p>
+              ) : null}
+            </div>
+            <div>
+              <label htmlFor="business-phone" className="block text-sm font-medium text-text-secondary">Business phone <span className="font-normal text-text-muted">(optional)</span></label>
+              <input id="business-phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={30} value={businessPhone} onChange={(e) => setBusinessPhone(e.target.value)} className="mt-1 w-full rounded-xl border border-border px-3 py-2 focus:border-primary focus:outline-none focus:ring-2" data-testid="business-phone" />
+              <p className="mt-1 text-xs text-text-muted">When you add one, your customers see it in the emails about their bookings and about anything passed on to you, and your assistant gives it to a caller who asks for a number. Leave it empty and nothing mentions a phone.</p>
             </div>
             <div>
               <label className="block text-sm font-medium text-text-secondary">Currency</label>

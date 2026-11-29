@@ -3,6 +3,7 @@ import { getLiveMinutePrice, getLivePrice, getModelPrice, resolveComparisonModel
 import { cleanTranscript, endCall, loadCall, saveProgress } from '@/lib/assistant/calls'
 import { NO_MINUTES, NO_TOKENS, callCost, minuteCost, type CallTokens, type MinuteUsage } from '@/lib/assistant/cost'
 import { afterCall } from '@/lib/assistant/notify'
+import { saveCardTimes } from '@/lib/assistant/timeline'
 import { readBody, sessionOf } from '@/lib/assistant/route-session'
 import { sessionSecret } from '@/lib/assistant/session'
 import { checkRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
@@ -66,6 +67,8 @@ export async function POST(request: NextRequest) {
     const ended = await endCall(db, session.tenantId, session.callId, { transcript, reason: typeof end.reason === 'string' ? end.reason : null, claimedSeconds: seconds })
     // already ended (a second goodbye, or the daily job got there first): nothing more to do
     if (!ended) return NextResponse.json({ ok: true, ended: false })
+    // T-220: when each card came up on the caller's screen, as the page saw it
+    await saveCardTimes(db, session.tenantId, session.callId, end.cards)
     // T-215: beside the cost, the settings the call ran with (written as it started) and what the page counted of
     // her manner: questions she repeated, turns that were not speech, and what set the ending off. Ours only.
     const q = (typeof end.quality === 'object' && end.quality !== null ? end.quality : {}) as { repeats?: unknown; blanks?: unknown; trigger?: unknown }

@@ -10,7 +10,9 @@ import { AppPhone, AppQuoteScreen, ChatScreen, RoomScanCard } from '@/components
 import { appQuoteLines, marketingExample, twoServiceExample } from '@/lib/marketing/examples'
 import { MAIN_CTA, QUIET_BUTTON, QUIET_LINK } from '@/lib/marketing/cta'
 import { HERO_DEMO, NOTICES } from '@/lib/marketing/home-copy'
-import { UPCOMING, roomScanPlanLine, sitePlans, type NotLiveYet } from '@/lib/marketing/plan-claims'
+import { UPCOMING, isLive, roomScanPlanLine, sitePlans, type NotLiveYet } from '@/lib/marketing/plan-claims'
+import { StoreBadges } from '@/components/stores/StoreBadges'
+import { AppQr } from '@/components/stores/AppQr'
 import { launchSections, launched } from '@/lib/marketing/launch'
 import { PickTimePicture, StartScreenPicture } from '@/components/marketing/screens/LaunchScreens'
 import { FEATURES_META, FEATURES_HERO, FEATURE_SECTIONS, FEATURES_PRICE_EXAMPLE, FEATURES_UPCOMING_HEADING, FEATURES_CLOSING, type FeatureId } from '@/lib/marketing/features-copy'
@@ -142,6 +144,11 @@ export default function FeaturesPage() {
     },
   ]
 
+  // each of the three is on the way until its one flag says it is live (lib/marketing/plan-claims.ts)
+  const nowLive = upcoming.filter((item) => isLive(item.key))
+  const onTheWay = upcoming.filter((item) => !isLive(item.key))
+  const launchCount = launchSections(sitePlans()).length
+
   return (
     <main className="min-h-screen overflow-x-clip bg-background">
       <SiteNav />
@@ -182,19 +189,32 @@ export default function FeaturesPage() {
         )
       })}
 
-      {/* What is on the way: marked from the flags in plan-claims; never shown as live */}
-      <div data-testid="features-upcoming">
-        <div className={`${WRAP} pt-14`}>
-          <p className="font-display text-2xl font-extrabold text-text-primary sm:text-3xl" data-testid="features-upcoming-heading">
-            {FEATURES_UPCOMING_HEADING}
-          </p>
-        </div>
-        {upcoming.map((item, i) => (
-          <Section key={item.key} id={item.key} index={FEATURE_SECTIONS.length + i} ground={UPCOMING_GROUNDS[i % UPCOMING_GROUNDS.length]!} title={item.heading} lines={item.lines} screen={item.screen} soon={item.key} first={i === 0}>
+      {/* T-220: what was on the way and is live now (the app and its room scan) is a section like any other,
+          with no mark; the app's has the two stores' badges under its lines */}
+      {nowLive.map((item, i) => {
+        const index = FEATURE_SECTIONS.length + launchCount + i
+        return (
+          <Section key={item.key} id={item.key} index={index} ground={LIVE_GROUNDS[index % LIVE_GROUNDS.length]!} title={item.heading} lines={item.lines} screen={item.screen} after={item.key === 'app' ? <StoreBadges className="mt-6" qr={<AppQr />} testId="feature-store-badges" /> : null}>
             {item.picture}
           </Section>
-        ))}
-      </div>
+        )
+      })}
+
+      {/* What is on the way: marked from the flags in plan-claims; never shown as live */}
+      {onTheWay.length > 0 && (
+        <div data-testid="features-upcoming">
+          <div className={`${WRAP} pt-14`}>
+            <p className="font-display text-2xl font-extrabold text-text-primary sm:text-3xl" data-testid="features-upcoming-heading">
+              {FEATURES_UPCOMING_HEADING}
+            </p>
+          </div>
+          {onTheWay.map((item, i) => (
+            <Section key={item.key} id={item.key} index={FEATURE_SECTIONS.length + i} ground={UPCOMING_GROUNDS[i % UPCOMING_GROUNDS.length]!} title={item.heading} lines={item.lines} screen={item.screen} soon={item.key} first={i === 0}>
+              {item.picture}
+            </Section>
+          ))}
+        </div>
+      )}
 
       {/* The closing band: one yellow button and one quiet link */}
       <section className="bg-primary py-16 text-white" data-testid="closing">
@@ -231,6 +251,7 @@ function Section({
   screen,
   soon,
   first = false,
+  after = null,
   children,
 }: {
   id: string
@@ -244,6 +265,8 @@ function Section({
   soon?: NotLiveYet
   /** The first of the sections that are on the way sits straight under their heading */
   first?: boolean
+  /** Under the lines (T-220: the app's store badges) */
+  after?: React.ReactNode
   children: React.ReactNode
 }) {
   const flipped = index % 2 === 1
@@ -265,6 +288,7 @@ function Section({
               </li>
             ))}
           </ul>
+          {after}
         </div>
         <Picture label={screen} className={flipped ? 'lg:order-1' : ''} testId="feature-screen">
           {children}

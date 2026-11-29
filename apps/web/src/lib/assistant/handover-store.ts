@@ -20,6 +20,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { HANDOVER, getRegion } from '@qolumns/shared'
 import { businessReplyTo, resolveBusinessEmail } from '@/lib/business-email'
+import { businessPhoneOf } from '@/lib/business-phone'
 import { loadCalendar } from '@/lib/calendar/store'
 import { customerEmailBrand } from '@/lib/customer-email-brand'
 import { emailOutcome, isPostmarkConfigured, sendEmail } from '@/lib/postmark'
@@ -44,6 +45,8 @@ interface TenantFacts {
   time_zone: string | null
   is_demo: boolean | null
   branding_json: unknown
+  /** T-220: the business's own phone number, when it has given one */
+  business_phone?: string | null
 }
 
 /** The business's working hours: its saved availability where it has a calendar, otherwise nine to five on weekdays */
@@ -82,7 +85,7 @@ export async function passOn(db: Db, input: PassOnInput): Promise<PassedOn | nul
   try {
     const [{ data: callRow }, { data: tenantRow }] = await Promise.all([
       db.from('assistant_calls').select('contact_json, events_json, handover_json').eq('id', input.callId).eq('tenant_id', input.tenantId).maybeSingle(),
-      db.from('tenants').select('name, region, currency, time_zone, is_demo, branding_json').eq('id', input.tenantId).maybeSingle(),
+      db.from('tenants').select('name, region, currency, time_zone, is_demo, branding_json, business_phone').eq('id', input.tenantId).maybeSingle(),
     ])
     const call = callRow as { contact_json?: { name?: string; email?: string | null; phone?: string | null } | null; events_json?: CallEvent[] | null; handover_json?: unknown } | null
     const tenant = tenantRow as TenantFacts | null
@@ -141,8 +144,8 @@ async function confirmToCaller(db: Db, tenantId: string, tenant: TenantFacts, ha
         firstName: firstNameOf(handover.who.name),
         promise: handover.promise,
         wants: handover.wants,
-        // the business's own address (the one a reply reaches); a business keeps no phone number with us
-        contact: { email: replyTo ?? null, phone: null },
+        // the business's own address (the one a reply reaches), and its phone number when it has given one (T-220)
+        contact: { email: replyTo ?? null, phone: businessPhoneOf(tenant.business_phone).phone },
         brand: await customerEmailBrand(db, tenantId, tenant.branding_json),
       }),
       tag: 'assistant-handover-customer',

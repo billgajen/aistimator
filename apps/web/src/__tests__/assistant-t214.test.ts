@@ -439,6 +439,9 @@ describe('T-214 a call never changes a business it is not pinned to', () => {
     const done: string[] = []
     const actions: ToolActions = {
       freeTimes: async () => (done.push('freeTimes'), null),
+      // T-220: a visit of the caller's own, found and changed
+      findVisits: async () => (done.push('findVisits'), []),
+      changeVisit: async () => (done.push('changeVisit'), { ok: false, why: 'not_theirs' }),
       book: async () => (done.push('book'), { ok: false, why: 'failed' }),
       sendEstimate: async () => (done.push('sendEstimate'), { ok: false, why: 'failed' }),
       requestPerson: async () => void done.push('requestPerson'),

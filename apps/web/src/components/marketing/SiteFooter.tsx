@@ -4,6 +4,9 @@ import { Wordmark } from '@/components/brand/Wordmark'
 import { DATA_DELETION, FOOTER, SUPPORT_PAGE } from '@/lib/marketing/site-copy'
 import { templateTrades, tradeHref } from '@/lib/marketing/trades'
 import { listPacks } from '@/lib/vertical-packs'
+import { StoreBadges } from '@/components/stores/StoreBadges'
+import { STORE_ATTRIBUTION } from '@/lib/app-stores'
+import { isLive } from '@/lib/marketing/plan-claims'
 
 /**
  * Marketing site footer, shared across all public pages.
@@ -40,6 +43,8 @@ export function SiteFooter() {
                 {SUPPORT_EMAIL}
               </a>
             </p>
+            {/* T-220: the app, on every page of the site: the two stores' badges, small */}
+            {isLive('app') ? <StoreBadges size="small" className="-ml-2.5 mt-3" testId="footer-store-badges" /> : null}
           </div>
 
           <nav className="grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-4" aria-label="Footer" data-testid="footer-columns">
@@ -82,6 +87,10 @@ export function SiteFooter() {
         </div>
         <p className="border-t border-border py-6 text-xs text-text-muted" data-testid="footer-company">
           © {new Date().getFullYear()} {PRODUCT_NAME}. {operatorLine(process.env.NEXT_PUBLIC_COMPANY_NUMBER)}
+          {isLive('app') ? (
+            // T-220: the lines Apple and Google ask for wherever their badges appear
+            <span className="mt-2 block" data-testid="store-attribution">{STORE_ATTRIBUTION.join(' ')}</span>
+          ) : null}
         </p>
       </div>
     </footer>

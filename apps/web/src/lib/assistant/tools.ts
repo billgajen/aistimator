@@ -52,8 +52,9 @@ import { moneyWords } from './money-words'
 import type { CallContact, CallNotes, CallSession } from './session'
 import { isTestSlot, parseCivilDate, testSlots } from './slots'
 import { typicalPrice } from './typical'
+import { VISIT_ACTIONS, VISIT_FOUND_WHAT_TO_DO, VISIT_NONE_WHAT_TO_DO, VISIT_NONE_WORDS, VISIT_NOT_CONFIRMED, VISIT_NOT_THEIRS, VISIT_TOO_LATE_WORDS, type VisitAction } from './visit-change'
 
-export const TOOL_NAMES = ['get_estimate', 'get_free_times', 'book_time', 'send_estimate', 'update_contact', 'request_person', 'take_message', 'note_for_team', 'look_up', 'end_call'] as const
+export const TOOL_NAMES = ['get_estimate', 'get_free_times', 'book_time', 'find_visit', 'change_visit', 'send_estimate', 'update_contact', 'request_person', 'take_message', 'note_for_team', 'look_up', 'end_call'] as const
 export type ToolName = (typeof TOOL_NAMES)[number]
 
 interface ToolSpec {
@@ -68,6 +69,24 @@ const text = { type: 'string' }
 /** What she can book: a visit, or a call back from a person. Never the job itself (that is booked when the customer accepts). */
 export const BOOKABLE = ['visit', 'call_back'] as const
 export type Bookable = (typeof BOOKABLE)[number]
+/**
+ * T-220: why she is asking for the free times now. On a real call (29 Nov 2026) she asked for them
+ * on her own while still asking a service's questions, and the times came up on the caller's screen
+ * in the middle of a question. So she has to say why, and the answer is checked against the call:
+ * with no reason, or "after the estimate" when none has been given, she is given no times and no
+ * card is shown (`timesAllowed`).
+ */
+export const TIMES_WHY = ['caller_asked', 'after_estimate', 'no_estimate_wanted'] as const
+export type TimesWhy = (typeof TIMES_WHY)[number]
+export const TIMES_NOT_NOW =
+  'No times now: the caller has not asked for a time and no estimate has been given on this call. If you were asking a question, carry on from where you were. Do not apologise, do not say you got ahead of yourself, do not mention times, and do not ask the same question again.'
+
+/** May the free times be given (and their card shown) now? Pure. `estimates`: how many she has given on this call; `hasQuote`: the caller is looking at an estimate of theirs. */
+export function timesAllowed(why: unknown, call: { estimates: number; hasQuote: boolean }): boolean {
+  if (why === 'caller_asked' || why === 'no_estimate_wanted') return true
+  return why === 'after_estimate' && (call.estimates > 0 || call.hasQuote)
+}
+
 /** What she can record for the team */
 export const TEAM_NOTES = ['question', 'complaint', 'change_request', 'preferred_time'] as const
 /** T-219: how soon, as she may pass it on. Urgent is its own switch (request_person's `urgent`). */
@@ -76,7 +95,8 @@ export type TeamNote = (typeof TEAM_NOTES)[number]
 
 /** T-214: what the call screen shows as she works: an estimate, the free times to tap, a confirmation */
 export type CallCard =
-  | { type: 'estimate'; service: string; currency: string; total: number; lines: Array<{ label: string; amount: number }>; note: string }
+  // T-220 `locale`: the BUSINESS'S own, so its money is written its way whatever the caller's browser is set to
+  | { type: 'estimate'; service: string; currency: string; locale?: string; total: number; lines: Array<{ label: string; amount: number }>; note: string }
   | { type: 'times'; kind: Bookable; zone: string; slots: Array<{ id: string; when: string }> }
   | { type: 'done'; title: string; text: string }
 
@@ -89,6 +109,10 @@ export interface ToolActions {
   freeTimes(kind: Bookable, fromDate: string | null): Promise<{ zone: string; slots: Array<{ id: string; when: string }> } | null>
   /** Book one of them. `taken` = it went a moment ago. */
   book(kind: Bookable, slotId: string, contact: CallContact): Promise<{ ok: true; when: string } | { ok: false; why: 'taken' | 'unknown' | 'no_calendar' | 'failed' }>
+  /** T-220: the caller's OWN visits still to come (booked with the email or phone on this call); null when there is no calendar */
+  findVisits(contact: CallContact): Promise<Array<{ id: string; when: string; canChange: boolean }> | null>
+  /** T-220: move or cancel one of them. Inside the business's cut-off nothing changes: it is passed on, and the promise comes back. */
+  changeVisit(visitId: string, action: VisitAction, slotId: string | null, contact: CallContact): Promise<{ ok: true; did: 'moved' | 'cancelled'; when: string; was: string } | { ok: false; why: 'not_theirs' | 'too_late' | 'taken' | 'unknown_slot' | 'no_calendar' | 'failed'; promise?: string }>
   /** Make a real request from the estimate just given, through the pipeline the form uses */
   sendEstimate(estimate: NonNullable<CallNotes['last']>, contact: CallContact): Promise<{ ok: true; how: 'sent' | 'shown' | 'held'; photosWanted?: boolean } | { ok: false; why: 'no_contact' | 'failed'; promise?: string }>
   /** A person is to call back; urgent alerts the business at once. T-219: it is passed on properly, and what the caller is promised comes back. */
@@ -130,13 +154,41 @@ export const TOOLS: readonly ToolSpec[] = [
       required: ['serviceId', 'answers'],
     },
   },
-  { name: 'get_free_times', description: 'Times we are free for a visit, or for a call back from a person.', parameters: { type: 'object', properties: { kind: { type: 'string', enum: [...BOOKABLE], description: 'visit (the default) or call_back.' }, fromDate: { ...text, description: 'First day to look at, YYYY-MM-DD. Optional.' } } } },
+  {
+    name: 'get_free_times',
+    // T-220: only when a time is what the caller wants now, never during a service's questions for an estimate
+    description: 'Times we are free for a visit, or for a call back from a person. Call it ONLY when the caller asks for a time, a visit or a call back, or after an estimate has been given, or after the caller has said they do not want one. Never while you are still asking the questions for an estimate.',
+    parameters: {
+      type: 'object',
+      properties: {
+        kind: { type: 'string', enum: [...BOOKABLE], description: 'visit (the default) or call_back.' },
+        fromDate: { ...text, description: 'First day to look at, YYYY-MM-DD. Optional.' },
+        why: { type: 'string', enum: [...TIMES_WHY], description: 'Why now. caller_asked: the caller has asked for a time, a visit or a call back, or to move one. after_estimate: you have given them an estimate. no_estimate_wanted: they said they do not want an estimate.' },
+      },
+      required: ['why'],
+    },
+  },
   { name: 'book_time', description: 'Book a visit or a call back at one of the free times.', parameters: { type: 'object', properties: { slot: { ...text, description: 'The free time\'s id.' }, kind: { type: 'string', enum: [...BOOKABLE], description: 'visit (the default) or call_back.' } }, required: ['slot'] } },
+  { name: 'find_visit', description: "Find the caller's own booked visit, when they want to move or cancel it. It looks only for a visit booked with this caller's own details.", parameters: { type: 'object', properties: {} } },
+  {
+    name: 'change_visit',
+    description: "Move or cancel the caller's own visit, after you have said it back to them and they have said yes.",
+    parameters: {
+      type: 'object',
+      properties: {
+        visit: { ...text, description: "The visit's id, from find_visit." },
+        action: { type: 'string', enum: [...VISIT_ACTIONS] },
+        slot: { ...text, description: "For a move: the new free time's id, from get_free_times." },
+        confirmed: { type: 'boolean', description: 'True only when the caller has heard the visit said back and clearly said yes.' },
+      },
+      required: ['visit', 'action', 'confirmed'],
+    },
+  },
   { name: 'send_estimate', description: 'Email the caller the estimate just given.', parameters: { type: 'object', properties: {} } },
   { name: 'update_contact', description: 'Correct a detail the caller says is wrong.', parameters: { type: 'object', properties: { field: { type: 'string', enum: ['name', 'email', 'phone'] }, value: { ...text, description: 'The corrected value.' } }, required: ['field', 'value'] } },
   { name: 'request_person', description: 'Pass the caller to a person for a call back, or alert the team to an urgent problem.', parameters: { type: 'object', properties: { reason: { ...text, description: 'What the caller needs, in one sentence.' }, urgent: { type: 'boolean' }, about: { ...text, description: 'Its subject in a few words, such as "their estimate".' }, when: { type: 'string', enum: [...PASS_ON_WHEN], description: 'when_convenient only if the caller says there is no hurry. Otherwise leave it out.' } }, required: ['reason'] } },
-  { name: 'take_message', description: 'Take a message for the team and pass it on.', parameters: { type: 'object', properties: { message: { ...text, description: 'The message, in the caller\'s own meaning, in one or two sentences.' }, about: { ...text, description: 'Its subject in a few words, such as "their estimate".' }, when: { type: 'string', enum: [...PASS_ON_WHEN], description: 'when_convenient only if the caller says there is no hurry. Otherwise leave it out.' } }, required: ['message'] } },
-  { name: 'note_for_team', description: 'Record something for the team: a question you could not answer, a complaint, a change the caller wants to their estimate, or when they would like a visit or a call.', parameters: { type: 'object', properties: { kind: { type: 'string', enum: [...TEAM_NOTES] }, text: { ...text, description: 'What to record, in a sentence.' }, needsAnswer: { type: 'boolean', description: 'For a question only: true when the caller needs us to come back to them with the answer.' } }, required: ['kind', 'text'] } },
+  { name: 'take_message', description: 'Take a message for the team and pass it on: whenever the caller wants to leave a message, or asks you to tell the team something.', parameters: { type: 'object', properties: { message: { ...text, description: 'The message, in the caller\'s own meaning, in one or two sentences.' }, about: { ...text, description: 'Its subject in a few words, such as "their estimate".' }, when: { type: 'string', enum: [...PASS_ON_WHEN], description: 'when_convenient only if the caller says there is no hurry. Otherwise leave it out.' } }, required: ['message'] } },
+  { name: 'note_for_team', description: 'Record something for the team: a question you could not answer, a complaint, a change the caller wants to their estimate, or when they would like a visit or a call. Not for something the caller asks you to tell the team or pass on: that is take_message.', parameters: { type: 'object', properties: { kind: { type: 'string', enum: [...TEAM_NOTES] }, text: { ...text, description: 'What to record, in a sentence.' }, needsAnswer: { type: 'boolean', description: 'For a question only: true when the caller needs us to come back to them with the answer.' } }, required: ['kind', 'text'] } },
   { name: 'look_up', description: 'Look up a fact about us in our own documents and website: a policy, a guarantee, our hours, how we work. Never for a price or for when we can come.', parameters: { type: 'object', properties: { question: { ...text, description: "The caller's question, in a sentence." } }, required: ['question'] } },
   { name: 'end_call', description: 'End the call, after your goodbye.', parameters: { type: 'object', properties: { reason: { type: 'string', enum: [...END_REASONS], description: 'Why.' } }, required: ['reason'] } },
 ]
@@ -163,7 +215,7 @@ export function functionTools(with_: ToolsOffered = {}) {
   return offered(with_).map((tool) => ({ type: 'function', name: tool.name, description: tool.description, parameters: tool.parameters }))
 }
 
-export type ToolErrorCode = 'UNKNOWN_TOOL' | 'INVALID_ARGUMENT' | 'UNKNOWN_SERVICE' | 'MISSING_ANSWERS' | 'NO_PRICE' | 'ESTIMATE_UNAVAILABLE' | 'UNKNOWN_SLOT' | 'MISSING_CONTACT' | 'NOTHING_TO_SEND'
+export type ToolErrorCode = 'UNKNOWN_TOOL' | 'INVALID_ARGUMENT' | 'UNKNOWN_SERVICE' | 'MISSING_ANSWERS' | 'NO_PRICE' | 'ESTIMATE_UNAVAILABLE' | 'UNKNOWN_SLOT' | 'MISSING_CONTACT' | 'NOTHING_TO_SEND' | 'UNKNOWN_VISIT' | 'NOT_CONFIRMED'
 
 export interface EngineFiguresOut {
   currency: string
@@ -206,7 +258,7 @@ export interface ToolDeps {
 /** Whose call it is: the business and the session, both from the server */
 export interface ToolCall {
   business: VoiceBusiness
-  session: Pick<CallSession, 'contact' | 'notes'>
+  session: Pick<CallSession, 'contact' | 'notes'> & { quoteId?: string | null }
 }
 
 const refuse = (code: ToolErrorCode, message: string): ToolOutcome => ({ ok: false, code, message })
@@ -307,7 +359,7 @@ async function getEstimate({ business: b, session }: ToolCall, args: unknown, de
     ok: true,
     engine: { currency: priced.currency, total: priced.total, subtotal: priced.subtotal, taxAmount: priced.taxAmount, lines: priced.lines.map((l) => l.amount) },
     change: { notes: { ...session.notes, estimates: keep(session.notes.estimates, { service: service.name, total: priced.total, say: total.say }, 6), last: { serviceId: service.id, answers: read.answers } } },
-    card: { type: 'estimate', service: service.name, currency: priced.currency, total: priced.total, lines: priced.lines.map((l) => ({ label: l.label, amount: l.amount })), note: 'An estimate. We will confirm it.' },
+    card: { type: 'estimate', service: service.name, currency: priced.currency, locale: b.locale, total: priced.total, lines: priced.lines.map((l) => ({ label: l.label, amount: l.amount })), note: 'An estimate. We will confirm it.' },
     result: {
       service: service.name,
       total: priced.total,
@@ -365,12 +417,14 @@ export const FREE_TIMES_GIVEN = 8
 const bookable = (value: unknown): Bookable | null => (value === undefined || value === null || value === '' ? 'visit' : (BOOKABLE as readonly unknown[]).includes(value) ? (value as Bookable) : null)
 const WHEN_SUITS = 'We cannot book a time on this call. Ask when would suit them, then record it with note_for_team (kind preferred_time), and say the team will confirm it.'
 
-async function getFreeTimes({ business: b }: ToolCall, args: unknown, now: Date, deps: ToolDeps): Promise<ToolOutcome> {
-  const given = only(args, ['fromDate', 'kind'])
-  if (!given) return refuse('INVALID_ARGUMENT', 'get_free_times takes kind and fromDate only.')
+async function getFreeTimes({ business: b, session }: ToolCall, args: unknown, now: Date, deps: ToolDeps): Promise<ToolOutcome> {
+  const given = only(args, ['fromDate', 'kind', 'why'])
+  if (!given) return refuse('INVALID_ARGUMENT', 'get_free_times takes kind, fromDate and why only.')
   if (given.fromDate !== undefined && given.fromDate !== null && given.fromDate !== '' && !parseCivilDate(given.fromDate)) return refuse('INVALID_ARGUMENT', 'fromDate must be a date as YYYY-MM-DD.')
   const kind = bookable(given.kind)
   if (!kind) return refuse('INVALID_ARGUMENT', `kind must be one of: ${BOOKABLE.join(', ')}.`)
+  // T-220: never during a service's questions for an estimate: no times, and no card on the caller's screen
+  if (!timesAllowed(given.why, { estimates: session.notes.estimates.length, hasQuote: Boolean(session.quoteId) })) return { ok: true, result: { status: 'not_now', whatToDo: TIMES_NOT_NOW } }
   if (deps.actions) {
     // the real calendar: the business's own free times, or none to book into
     const free = deps.allow?.bookings === false ? null : await deps.actions.freeTimes(kind, typeof given.fromDate === 'string' && given.fromDate ? given.fromDate : null)
@@ -410,7 +464,7 @@ async function bookTime({ business: b, session }: ToolCall, args: unknown, now: 
       result: { status: 'booked', when: booked.when, tellTheCaller: `That's booked: ${booked.when}.` },
     }
   }
-  const slot = isTestSlot(given.slot, { timeZone: b.timeZone, now })
+  const slot = isTestSlot(given.slot, { timeZone: b.timeZone, locale: b.locale, now })
   if (!slot) return refuse('UNKNOWN_SLOT', 'That is not one of the free times. Use an id from get_free_times.')
   // The details are the form's (or a correction made in this call): never an argument
   const { name, phone, email } = session.contact
@@ -422,6 +476,46 @@ async function bookTime({ business: b, session }: ToolCall, args: unknown, now: 
     result: { status: 'noted', when: slot.label, tellTheCaller: `The visit is noted for ${slot.label}. We will confirm it.` },
     wouldDo: `would book: ${slot.label} (${b.timeZone}) for ${name}, ${[phone, email].filter(Boolean).join(', ')}`,
   }
+}
+
+/** T-220: find the caller's own visit. Only theirs: nothing here can name another customer's booking. */
+async function findVisit({ session }: ToolCall, args: unknown, deps: ToolDeps): Promise<ToolOutcome> {
+  if (!only(args, [])) return refuse('INVALID_ARGUMENT', "find_visit takes nothing: it uses the caller's details on file.")
+  const none: ToolOutcome = { ok: true, result: { status: 'none', tellTheCaller: VISIT_NONE_WORDS, whatToDo: VISIT_NONE_WHAT_TO_DO } }
+  if (!deps.actions) return { ...none, wouldDo: "would look for a visit booked with the caller's own details" }
+  if (deps.allow?.bookings === false) return { ok: true, result: { status: 'cannot', whatToDo: WHEN_SUITS } }
+  if (!session.contact.email && !session.contact.phone) return none
+  const visits = await deps.actions.findVisits(session.contact)
+  if (!visits || visits.length === 0) return none
+  return { ok: true, result: { status: 'found', visits: visits.slice(0, 3).map((v) => ({ id: v.id, when: v.when, canChangeOnThisCall: v.canChange })), whatToDo: VISIT_FOUND_WHAT_TO_DO } }
+}
+
+/** T-220: move or cancel it, after her read-back and the caller's yes */
+async function changeVisit({ session }: ToolCall, args: unknown, deps: ToolDeps): Promise<ToolOutcome> {
+  const given = only(args, ['visit', 'action', 'slot', 'confirmed'])
+  if (!given) return refuse('INVALID_ARGUMENT', 'change_visit takes visit, action, slot and confirmed only.')
+  const action = (VISIT_ACTIONS as readonly unknown[]).includes(given.action) ? (given.action as VisitAction) : null
+  if (!action) return refuse('INVALID_ARGUMENT', `action must be one of: ${VISIT_ACTIONS.join(', ')}.`)
+  const visitId = shortText(given.visit, 80)
+  if (!visitId) return refuse('UNKNOWN_VISIT', 'That is not a visit from find_visit. Call find_visit first.')
+  if (given.confirmed !== true) return refuse('NOT_CONFIRMED', VISIT_NOT_CONFIRMED)
+  const slotId = action === 'move' ? shortText(given.slot, 80) : null
+  if (!deps.actions) return { ok: true, result: { status: 'noted', tellTheCaller: 'The team will confirm that change.' }, wouldDo: `would ${action} the caller's visit` }
+  if (deps.allow?.bookings === false) return refuse('UNKNOWN_VISIT', WHEN_SUITS)
+  const done = await deps.actions.changeVisit(visitId, action, slotId, session.contact)
+  if (!done.ok) {
+    if (done.why === 'too_late') {
+      return { ok: true, change: { notes: { ...session.notes, callBack: true } }, card: { type: 'done', title: 'Passed to the team', text: done.promise ?? "Someone will call you back about your visit." }, result: { status: 'passed_on', changed: false, tellTheCaller: `${VISIT_TOO_LATE_WORDS} ${done.promise ?? "I'll ask someone to call you back."}` } }
+    }
+    if (done.why === 'not_theirs') return refuse('UNKNOWN_VISIT', VISIT_NOT_THEIRS)
+    if (done.why === 'unknown_slot') return refuse('UNKNOWN_SLOT', 'A move needs one of the free times. Call get_free_times (why caller_asked), offer two or three, and use the id of the one they pick.')
+    if (done.why === 'taken') return refuse('UNKNOWN_SLOT', 'That time has just been taken. Say so, call get_free_times again and offer another.')
+    return refuse('UNKNOWN_VISIT', "It could not be changed just now. Say so, and offer to have someone call them back (request_person).")
+  }
+  const emailed = session.contact.email ? " You'll get an email to confirm it." : ''
+  return done.did === 'moved'
+    ? { ok: true, change: { notes: { ...session.notes, visit: `visit moved to ${done.when}` } }, card: { type: 'done', title: 'Visit moved', text: done.when }, result: { status: 'moved', when: done.when, was: done.was, tellTheCaller: `That's moved: ${done.when}.${emailed}` } }
+    : { ok: true, change: { notes: { ...session.notes, visit: `visit cancelled (it was ${done.when})` } }, card: { type: 'done', title: 'Visit cancelled', text: done.when }, result: { status: 'cancelled', was: done.when, tellTheCaller: `That's cancelled.${emailed}` } }
 }
 
 /** What she tells the caller once the estimate is on its way, by how the business has its estimates go out */
@@ -617,6 +711,10 @@ export async function runTool(call: ToolCall, name: unknown, args: unknown, deps
       return getFreeTimes(call, args, now, deps)
     case 'book_time':
       return bookTime(call, args, now, deps)
+    case 'find_visit':
+      return findVisit(call, args, deps)
+    case 'change_visit':
+      return changeVisit(call, args, deps)
     case 'send_estimate':
       return sendEstimate(call, args, deps)
     case 'update_contact':

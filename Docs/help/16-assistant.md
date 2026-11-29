@@ -241,7 +241,19 @@ She tells them what happens next, and they get a short email saying the same.
 
 Your working day is the hours you saved under "Availability" on the "Calendar" page. If you have not saved any, it is taken as 9 am to 5 pm, Monday to Friday, in your time zone.
 
-The customer's email has what was passed on, the same promise, and your email address to reply to. It has no price and no transcript. A customer who gave no email address gets no email: the call says so.
+The customer's email has what was passed on, the same promise, your email address to reply to, and your phone number when you have added one under "Settings" ("Business phone"). It has no price and no transcript. A customer who gave no email address gets no email: the call says so.
+
+## Can she move or cancel a customer's visit?
+<!-- id: assistant-change-visit; page: /app/assistant; section: Calls -->
+
+Yes, when the visit is the caller's own.
+
+- She looks for a visit booked with the same email address or phone number as the caller gave for this call. She never finds, mentions or changes anybody else's booking.
+- She says the visit back ("Tuesday 1 December, 2 to 4 pm") and waits for the customer to say yes before she changes anything.
+- To move it she offers two or three free times from your calendar. To cancel it she asks for a clear yes.
+- Your cut-off applies, the one under "Calendar", "Availability" ("Customers can change or cancel up to"). Inside it she changes nothing: she tells the customer someone will call them, and it comes to you as something passed on.
+
+The customer gets the usual "changed" or "cancelled" email and you get your usual notice. The call's notes show it under "Booked or sent".
 
 ## Can a customer leave a message?
 <!-- id: assistant-message; page: /app/assistant; section: Calls -->

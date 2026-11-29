@@ -580,7 +580,7 @@ try {
     check('a call where she sent an estimate is "Estimate sent" by itself', sent.json?.response?.status === 'sent' && sentRow?.status === 'estimate_sent' && (await callRow(sending.callId)).business_status == null, { sent: sent.json?.response?.status, row: sentRow })
     // she books a visit: Booked
     const booking = await startOk({ quoteId: qA.id, token: qA.token })
-    const times = await tool(booking, 'get_free_times', { kind: 'visit' })
+    const times = await tool(booking, 'get_free_times', { kind: 'visit', why: 'caller_asked' })
     const slot = (times.json?.response?.freeTimes as Array<{ id: string }> | undefined)?.[0]?.id
     const booked = await tool(booking, 'book_time', { slot, kind: 'visit' })
     await sleep(1100)

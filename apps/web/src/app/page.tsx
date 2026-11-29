@@ -4,12 +4,14 @@ import { DEMO_BUSINESS_NAME, DEMO_LOGO_PATH, DEMO_PRIMARY_COLOR, DEMO_SLUG, free
 import { sitePlans, upcomingFaq } from '@/lib/marketing/plan-claims'
 import { LAUNCH_HEADING, launchSections, launched } from '@/lib/marketing/launch'
 import { MURPH_FAQ, MURPH_HOME, MURPH_PATH, MURPH_SECTION_ID } from '@/lib/marketing/murph-copy'
-import { CallScreenPicture, MurphCards, SampleCall, SampleNotes } from '@/components/marketing/murph/MurphParts'
-import { MurphDemo } from '@/components/marketing/murph/MurphDemo'
+import { CallScreenPicture, MurphCards } from '@/components/marketing/murph/MurphParts'
+import { MurphHear } from '@/components/marketing/murph/MurphHear'
+import { SampleNotes } from '@/components/marketing/murph/SampleNotes'
 import { PickTimePicture, StartScreenPicture } from '@/components/marketing/screens/LaunchScreens'
 import { PlanCards } from '@/components/marketing/PlanCards'
 import { Faq } from '@/components/marketing/Faq'
 import { AppSection } from '@/components/marketing/home/AppSection'
+import { APP_SECTION_ID } from '@/lib/app-stores'
 import { SiteNav } from '@/components/marketing/SiteNav'
 import { SiteFooter } from '@/components/marketing/SiteFooter'
 import { FounderNote } from '@/components/marketing/FounderNote'
@@ -46,11 +48,13 @@ const WRAP = 'mx-auto max-w-container px-4 sm:px-6'
  * (T-167 order):
  *   1 hero (paper): the words over the hero photograph, the one yellow button, and the product demo (three frames of one height, T-168)
  *   2 what homeowners want (grey): three large figures in three columns (T-168), one column on a phone
+ *   2b the assistant (mint), once she is open to every business: who she is, four cards, the sample call in its player
+ *      beside what a business is sent, the time picker, and the way to her own page (T-219; here since T-220)
  *   3 what it notices (paper): the message line and four examples, each with its real screen
  *   4 your prices (mint): a sentence that turns into price lines (the one moment)
  *   5 set up in minutes (paper): three steps beside their screens; the trade links sit in step 1
  *   6 add it anywhere (grey): five ways, each with its picture; two are still to come (T-187)
- *   7 the on-site app (mint): words beside two of its screens; "Coming soon to iPhone" (T-187)
+ *   7 the on-site app (mint): words beside two of its screens; the two stores' badges and a QR code (T-220)
  *   8 plans (paper): two cards, centred, the same component as Pricing (T-187)
  *   9 questions (grey): a centred column
  *  10 who is behind this (when filled in)
@@ -155,54 +159,6 @@ export default function HomePage() {
         <div className={`${WRAP} hero-inner pb-16 pt-8 sm:pt-14`}>{heroBody}</div>
       </section>
 
-      {/* 1b. T-219: Murph, the second big story (the hero stays on the instant quote). Straight after the hero: who
-          she is, the four things she does as outcomes, a live call with her as the example business beside a sample
-          of what a business is sent, and then the time a customer picks. Only once she is open to every business. */}
-      {murph && (
-        <section id={MURPH_SECTION_ID} className="scroll-mt-20 border-y border-border bg-mint py-16 sm:py-20" data-testid="murph">
-          <div className={WRAP}>
-            <h2 className={H2}>{MURPH_HOME.heading}</h2>
-            <p className="mt-3 max-w-2xl text-lg text-text-secondary">{MURPH_HOME.line}</p>
-            <div className="mt-10">
-              <MurphCards />
-            </div>
-            <div className="mt-12 grid items-start gap-8 lg:grid-cols-2 lg:gap-12">
-              <div className="rounded-3xl border border-border bg-white p-6 shadow-warm-lg sm:p-8" data-testid="murph-demo-card">
-                <h3 className="font-display text-2xl font-bold text-text-primary">{MURPH_HOME.demo.heading}</h3>
-                <p className="mt-2 text-text-secondary">{MURPH_HOME.demo.line}</p>
-                <div className="mt-6">
-                  <MurphDemo businessName={DEMO_BUSINESS_NAME} turnstileSiteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? null} sample={<SampleCall example={murphExample} heading={MURPH_HOME.demo.sample} line={MURPH_HOME.demo.sampleLine} />} />
-                </div>
-              </div>
-              <div>
-                <h3 className="font-display text-2xl font-bold text-text-primary">{MURPH_HOME.notes.heading}</h3>
-                <p className="mt-2 text-text-secondary">{MURPH_HOME.notes.line}</p>
-                <div className="mt-6">
-                  <SampleNotes example={murphExample} label={MURPH_HOME.notes.label} />
-                </div>
-              </div>
-            </div>
-            {launched('calendar') && (
-              <div className="mt-16 grid items-center gap-10 lg:grid-cols-2 lg:gap-20" data-testid="murph-pick-time">
-                <div>
-                  <h3 className={H2}>{MURPH_HOME.pickTime.heading}</h3>
-                  <p className="mt-3 max-w-xl text-lg text-text-secondary">{MURPH_HOME.pickTime.line}</p>
-                </div>
-                <div>
-                  <PickTimePicture />
-                  <p className="sr-only">{MURPH_HOME.pickTime.screen}</p>
-                </div>
-              </div>
-            )}
-            <p className="mt-10">
-              <Link href={MURPH_PATH} className={QUIET_LINK} data-testid="murph-more">
-                {MURPH_HOME.more}
-              </Link>
-            </p>
-          </div>
-        </section>
-      )}
-
       {/* 2. What homeowners want: the second thing a visitor sees. T-168: three columns side by side again
           (the large figure, the short line under it, then its source); one column on a phone */}
       <section className="border-y border-border bg-surface py-16 sm:py-20" data-testid="homeowners">
@@ -224,6 +180,59 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* 2b. Murph, the second big story (the hero stays on the instant quote). T-220: straight after "What
+          homeowners want"; the tag above the headline still jumps here. Who she is, the four things she does, then
+          two rows: the sample call in its player beside what a business is sent (level, the same height), and the
+          time a customer picks beside its picture; then the way to her own page. Only once she is open to every
+          business. */}
+      {murph && (
+        <section id={MURPH_SECTION_ID} className="scroll-mt-20 bg-mint py-16 sm:py-20" data-testid="murph">
+          <div className={WRAP}>
+            <h2 className={H2}>{MURPH_HOME.heading}</h2>
+            <p className="mt-3 max-w-2xl text-lg text-text-secondary" data-testid="murph-line">{MURPH_HOME.line}</p>
+            <div className="mt-10">
+              <MurphCards />
+            </div>
+            {/* row 1: on a desktop two columns whose headings share one row and whose cards share the next, so the
+                cards start level and end level; on a phone the four stack in reading order */}
+            <div className="mt-14 grid gap-x-12 gap-y-5 lg:grid-cols-2 lg:grid-rows-[auto_1fr]" data-testid="murph-row-hear">
+              <div className="lg:col-start-1 lg:row-start-1">
+                <h3 className="font-display text-2xl font-bold text-text-primary">{MURPH_HOME.hear.heading}</h3>
+                <p className="mt-2 text-text-secondary">{MURPH_HOME.hear.line}</p>
+              </div>
+              <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+                <MurphHear example={murphExample} />
+              </div>
+              <div className="mt-9 lg:col-start-2 lg:row-start-1 lg:mt-0">
+                <h3 className="font-display text-2xl font-bold text-text-primary">{MURPH_HOME.notes.heading}</h3>
+                <p className="mt-2 text-text-secondary">{MURPH_HOME.notes.line}</p>
+              </div>
+              <div className="min-w-0 lg:col-start-2 lg:row-start-2">
+                <SampleNotes example={murphExample} label={MURPH_HOME.notes.label} />
+              </div>
+            </div>
+            {/* row 2: the words and the picture, centred on each other */}
+            {launched('calendar') && (
+              <div className="mt-16 grid items-center gap-10 sm:mt-20 lg:grid-cols-2 lg:gap-12" data-testid="murph-pick-time">
+                <div>
+                  <h3 className={H2}>{MURPH_HOME.pickTime.heading}</h3>
+                  <p className="mt-3 max-w-xl text-lg text-text-secondary">{MURPH_HOME.pickTime.line}</p>
+                </div>
+                <div>
+                  <PickTimePicture />
+                  <p className="sr-only">{MURPH_HOME.pickTime.screen}</p>
+                </div>
+              </div>
+            )}
+            <p className="mt-12 sm:mt-14">
+              <Link href={MURPH_PATH} className={QUIET_BUTTON} data-testid="murph-more">
+                {MURPH_HOME.more}
+              </Link>
+            </p>
+          </div>
+        </section>
+      )}
 
       {/* 3. What it notices: the message, and four real examples each with its real screen (T-167) */}
       <section className={`${WRAP} py-16 sm:py-24`} data-testid="notices">
@@ -327,7 +336,7 @@ export default function HomePage() {
       )}
 
       {/* 7. The on-site app (T-187): not live; every word about it comes from plan-claims with its mark */}
-      <section className="bg-mint py-16 sm:py-20" data-testid="app">
+      <section id={APP_SECTION_ID} className="scroll-mt-20 bg-mint py-16 sm:py-20" data-testid="app">
         <div className={WRAP}>
           <AppSection listRows={appRows} quote={appQuote} />
         </div>

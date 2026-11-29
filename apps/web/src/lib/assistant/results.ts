@@ -122,7 +122,8 @@ export interface CallResults {
   /** What went wrong, in the order it happened */
   problems: string[]
   /** T-214: what the call screen shows as she works (an estimate, the free times, a confirmation), newest last */
-  cards?: Array<{ at: number; card: CallCard }>
+  /** `at`: when its tool answered. T-220 `shownAt`: when it came up on the screen (later, when she was speaking as it arrived). */
+  cards?: Array<{ at: number; card: CallCard; shownAt?: number }>
   /** T-214: the caller has muted their microphone */
   muted?: boolean
   /** T-214: she is speaking now (the call screen's indicator) */

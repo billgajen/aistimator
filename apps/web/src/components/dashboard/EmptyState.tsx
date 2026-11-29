@@ -36,14 +36,3 @@ export function EmptyState({ title, description, icon, action }: EmptyStateProps
  * Page Header Component — re-exported from ui for backwards compatibility
  */
 export { PageHeader } from '@/components/ui/PageHeader'
-
-/**
- * Coming Soon Badge
- */
-export function ComingSoonBadge() {
-  return (
-    <span className="ml-2 inline-flex items-center rounded-full bg-tertiary-light px-2 py-0.5 text-xs font-medium text-tertiary">
-      Coming Soon
-    </span>
-  )
-}

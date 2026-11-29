@@ -6,7 +6,8 @@ import { PlanCards } from '@/components/marketing/PlanCards'
 import { Faq } from '@/components/marketing/Faq'
 import { MAIN_CTA } from '@/lib/marketing/cta'
 import { PRICING_DEMO_LINKS } from '@/lib/marketing/site-copy'
-import { COMING_SOON, PRICING_DESCRIPTION, PRICING_LEAD, sitePlans } from '@/lib/marketing/plan-claims'
+import { COMING_SOON, PRICING_DESCRIPTION, PRICING_LEAD, appPlanSentence, isLive, sitePlans } from '@/lib/marketing/plan-claims'
+import { StoreBadges } from '@/components/stores/StoreBadges'
 import { BILLING_NOTES, COMPARE, PRICING_CLOSING, PRICING_FAQ, PRICING_FAQ_HEADING, PRICING_HERO, compareGroups, type CompareCell } from '@/lib/marketing/pricing-copy'
 import { freeOfferLabel, FREE_ALLOWANCE, PRODUCT_NAME } from '@qolumns/shared'
 
@@ -118,6 +119,13 @@ export default function PricingPage() {
               ))}
             </table>
           </div>
+          {/* T-220: the app is in the table above; here is where to get it */}
+          {isLive('app') ? (
+            <div className="mt-8 flex flex-col items-center gap-2 text-center" data-testid="pricing-app">
+              <p className="text-sm text-text-secondary">{appPlanSentence()}</p>
+              <StoreBadges size="small" className="justify-center" testId="pricing-store-badges" />
+            </div>
+          ) : null}
         </div>
       </section>
 

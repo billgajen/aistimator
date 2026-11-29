@@ -4867,6 +4867,75 @@ Each of these exists on the web and in the routes today; the app shows none of t
 - The start screen's counts on the Analytics page (they are being kept from today).
 - A deposit for a visit.
 
+## T-220 — Store badges, call fixes, visits changed on a call, business phone, the home section, the pre-made demo
+
+**Built 29 Nov 2026. Not deployed yet.**
+
+### For you to do
+
+- [ ] **Check the spending limit of the Google project your production key is in** (ai.studio/spend). On the
+  evening of 29 Nov the voice engine closed every call at once for a while with "your project has exceeded its
+  monthly spending cap". That is why the live demo failed. If production's key is in the same project as the
+  key on the Mac, customers' calls were refused in that time too.
+- [ ] **Create the tests' own model key**, in a Google project OF ITS OWN (a second key in the same project
+  shares the limit, which defeats the point), with a small spending limit. Add it, as `GEMINI_API_KEY_TEST`,
+  to `apps/web/.env.local` and to `apps/worker/.dev.vars` on the Mac. Never set it in Vercel or on the
+  production worker (production ignores it). Until it exists `pnpm check:full` refuses to ask the real model,
+  and the help assistant's real-model check (`t198`) cannot be run again.
+- [ ] **Your UK business is saved as United States.** That is the whole of "why did she say dollars": Settings,
+  "Region" says United States, and everything followed it. Open Settings, choose "United Kingdom", check
+  "Currency" says GBP, and save. The amounts in the price list are not converted. A note under "Region" now
+  says when the time zone and the region disagree, and a NEW business starts on the region its time zone
+  belongs to.
+- [ ] **Remove `APP_STORE_URL` and `PLAY_STORE_URL` from Vercel** if they are set: nothing reads them now.
+
+### For you to try
+
+- [ ] On an iPhone and on an Android phone, open qolumns.com: your own store's badge comes first. On a
+  computer, scan the QR code beside the badges with each phone: it opens that phone's store.
+- [ ] In the portal, "Get the app" near the bottom of the menu. On an iPhone, Safari shows its banner for the
+  app at the top of the portal.
+- [ ] On Home, "Hear Murph take a call": Play, Pause, Replay, "Captions on", "Sound off". From a UK
+  connection she says pounds and "Monday 30 November".
+- [ ] Ring her from your quote link and ask to move a visit you booked with the same email or phone number,
+  then to cancel it. Then try one that starts within your cut-off: she should say the team will call you.
+- [ ] Add a "Business phone" under Settings, have something passed on, and read the customer's email.
+- [ ] `/admin/voice-test` (while it is switched on): "What she did", for any call made from today.
+
+### Decide
+
+- **The room scan is no longer marked "Coming soon".** It is part of the iPhone app, and the app is live. If you
+  want the mark back until you have scanned a room with the store build, it is one line
+  (`lidar_scanning` in `lib/marketing/plan-claims.ts`).
+- **`/get-app`, not `/app`.** The ticket named `/app` for the QR code's address. That is the portal's own home,
+  so the address is `/get-app`.
+- **The rest of the site is in dollars for every visitor.** The ticket took the site to follow the visitor's
+  region already. It does not: the hero, the price sentence and the plans are US dollars for everyone. Only
+  the samples in her section follow the visitor now. A site-wide change is its own ticket.
+- **The sample call says a date aloud** ("Monday, November 30th"). It will sound old in time. Recording it
+  again is one command (`Docs/testing.md`), about 10 cents.
+- **The caller in the sample call is the engine's own second voice**, reading scripted lines. Her side is a
+  real call.
+
+### Not proven
+
+- A real customer moving or cancelling a visit by voice (her tools are proved against the real calendar; that
+  she finds the right moment to use them is from one's own ear).
+- That she no longer asks for free times in the middle of the questions on a real call. The server now refuses
+  to give them, whatever she does; her own restraint was seen on the recordings only.
+- The sound of the player in Safari on an iPhone and in Firefox. The check's browser cannot play the file's
+  format, so there the player's silent clock ran. I listened to neither recording: I cannot.
+- The Smart App Banner on a real iPhone, and both badges opening the right store on real phones.
+- Google's attribution line was taken as Google has long published it; its guideline page did not give its
+  text to a script. Apple's was read from its page.
+- `t198` with the real model (needs the test key).
+
+### Later (not built)
+
+- The whole site in the visitor's own currency.
+- A welcome email and an onboarding step about the app: neither exists today, so there was nothing to change.
+
+
 ## T-219 — Murph's proper handover, the website and Murph's own page
 
 **Deployed 29 Nov 2026:** migration 57, then the worker (`c1311b1a`), then the web (`estimator-he3omlfoq`).

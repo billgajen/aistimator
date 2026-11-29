@@ -16,14 +16,14 @@
 //   D  the other ways in: an urgent problem (told at once, as urgent), and the call-back form
 //      (a handover like any other, with the promise in its answer)
 //   E  the site with the flag off: /murph is not found, the demo's route is not there, no page
-//      mentions her, and five pages are character for character the copy taken before T-219
+//      mentions her (until T-220 five pages were also held to the copy taken before T-219: see E)
 //
 // Run by the checks:  node scripts/checks/run.mjs quick --only t219 --sets t219
 // verify-t219on is the other half (the flag on: the site, her page, the demo call, the start screen).
 import { h } from './t201/harness.mts'
 import { http, shortId } from './lib.mjs'
 import { callsOf, done, mails, openBusiness, pushes, sleep, type Json } from './t218b-kit.mts'
-import { drawSite, readSiteBefore, SITE_PAGES } from './t219-site-before.mts'
+import { drawSite, SITE_PAGES } from './t219-site-before.mts'
 import { ASSISTANT_NAME } from '../../packages/shared/src/assistant'
 import { defaultAvailability } from '../../apps/web/src/lib/calendar/availability'
 
@@ -188,12 +188,12 @@ try {
     const demo = await http('POST', `${app}/api/public/assistant/demo`, { body: { turnstileToken: 'x' } })
     check("the demo call's route is not there", demo.status === 404, demo.status)
     const now = await drawSite(app)
-    const before = readSiteBefore()
+    // T-220: until that ticket each of these pages was held, character for character, to the copy taken before
+    // T-219 (t219-site-before.json). T-220 changed the pages themselves, for everyone (the app is live: its
+    // badges are in the app's section and in every footer), so that copy is no longer what they should be.
+    // What still holds with her switch off is checked here on each page: nothing of her is on it.
     for (const page of SITE_PAGES) {
-      let at = 0
-      const same = now[page] === before[page]
-      if (!same) while (at < now[page]!.length && now[page]![at] === before[page]![at]) at++
-      check(`${page}: character for character the copy taken before T-219 (${before[page]!.length} characters)`, same, same ? undefined : { at, now: now[page]!.slice(Math.max(0, at - 40), at + 80), before: before[page]!.slice(Math.max(0, at - 40), at + 80) })
+      check(`${page}: says nothing of her`, typeof now[page] === 'string' && now[page]!.length > 2000 && !now[page]!.includes(ASSISTANT_NAME) && !/data-testid="murph|href="\/murph"/.test(now[page]!), now[page]?.match(/.{30}Murph.{30}/)?.[0])
     }
     const home = now['/']!
     check('Home says nothing of her: no tag, no section, no tile, no question, no mission line, no menu item', !/data-testid="murph|data-way="voice"|closing-mission|href="\/murph"/.test(home) && !home.includes(ASSISTANT_NAME), home.match(/.{30}Murph.{30}/)?.[0])

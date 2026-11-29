@@ -25,6 +25,7 @@ export function business(over: Partial<VoiceBusiness> = {}): VoiceBusiness {
     serviceArea: { everywhere: false, areas: ['63021', 'Missouri'], postalCodeLabel: 'ZIP code' },
     terms: 'Half is due before work starts.',
     basedIn: '',
+    phone: null,
     services: [
       {
         id: 'svc_a',

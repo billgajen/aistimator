@@ -38,6 +38,28 @@ export function getRegion(code: string | null | undefined): RegionDefinition {
   return isRegionCode(code) ? REGIONS[code] : REGIONS[LEGACY_REGION]
 }
 
+/**
+ * T-220: the region a time zone belongs to, where that is certain. A new business's setup starts on
+ * it (a business in London was being set up as United States, the default, and so quoted in
+ * dollars). Null where the zone does not settle it: the default then stands, and the business
+ * chooses. Never used to change a region a business has saved.
+ */
+const ZONE_REGIONS: Record<string, RegionCode> = {
+  'Europe/London': 'GB',
+  'Europe/Belfast': 'GB',
+  'Europe/Jersey': 'GB',
+  'Europe/Guernsey': 'GB',
+  'Europe/Isle_of_Man': 'GB',
+  GB: 'GB',
+  'GB-Eire': 'GB',
+}
+export function regionForTimeZone(timeZone: string | null | undefined): RegionCode | null {
+  if (!timeZone) return null
+  if (ZONE_REGIONS[timeZone]) return ZONE_REGIONS[timeZone]!
+  // the Americas' zones and Hawaii are the other market's
+  return /^(America\/|US\/|Pacific\/Honolulu$)/.test(timeZone) ? 'US' : null
+}
+
 export function isUnitSystem(value: unknown): value is UnitSystem {
   return value === 'imperial' || value === 'metric'
 }

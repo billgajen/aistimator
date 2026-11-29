@@ -139,8 +139,24 @@ Ship a compact SaaS that a business can:
   showing the start screen's counts on the Analytics page; a deposit or payment for a visit; a visit booked by
   phone number or text message.
 
-### Murph is the customer teammate; a proper handover; the site (the owner's decisions, 29 Nov 2026; T-219, AD-111)
-- **Murph is the customer teammate.** Never "receptionist" or "admin" anywhere a business or a customer reads.
+### The apps are live; Murph is the always-on assistant; she changes visits; a pre-made demo (the owner's decisions, 29 Nov 2026; T-220, AD-112)
+- **The apps are in both stores** (iPhone and Android). The site, the portal and the help guide say so, with the
+  stores' own badges, and never "coming soon". The addresses live in one module. Customer pages (a quote link,
+  the website form, an estimate) say nothing of the app: it is for businesses.
+- **Murph is "your always-on assistant".** This replaces the wording of T-219 below, everywhere. The line under
+  her heading: "She looks after your customers, from the first question to the booked job."
+- **She moves and cancels a customer's own visit on a call**: only a visit booked with the email or phone on
+  that call, only after saying it back and hearing a yes, and only outside the business's cut-off (inside it,
+  it is passed on).
+- **A business may give a phone number** (optional). Customers see it, and she says it, only then.
+- **The site's demo is a pre-made sample call** (a recording, under 90 seconds, with its words and cards). The
+  live demo stays in the code behind `DEMO_LIVE`, off.
+- **The tests have their own model key**, in a project of its own. No check may spend production's allowance.
+- Not built, and not in this ticket: the rest of the site following the visitor's market (it is in dollars for
+  everyone); only the samples in her section do.
+
+### Murph's proper handover; the site (the owner's decisions, 29 Nov 2026; T-219, AD-111)
+- **Murph's role** was worded differently here until T-220 (above). Never "receptionist" or "admin" anywhere a business or a customer reads.
   Her line: "Murph doesn't just take messages. She takes care of them."
 - **Her jobs:** prices the job, answers questions, books and changes appointments, passes it on properly. Later:
   keeps customers updated on their job (not built; said only as coming, and only on `/murph`).

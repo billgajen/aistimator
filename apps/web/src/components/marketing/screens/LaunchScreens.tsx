@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import type { CalendarWindow, QuoteTimesResponse } from '@qolumns/shared'
+import { getRegion, type CalendarWindow, type QuoteTimesResponse } from '@qolumns/shared'
+import { useVisitorRegion } from '@/components/marketing/useVisitorRegion'
 import { TimePicker } from '@/components/calendar/TimePicker'
 import { Choices } from '@/components/embed/StartScreen'
 import { START_LINE, type StartChoice } from '@/lib/start-screen'
@@ -34,7 +35,7 @@ export function StartScreenPicture({ businessName, choices, className = '' }: { 
 }
 
 /** Three free arrival times on the next working days, made when the page is open (a date written into the page would go stale) */
-function sampleTimes(now: Date): QuoteTimesResponse {
+function sampleTimes(now: Date, locale: string): QuoteTimesResponse {
   const day = (offset: number) => {
     const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + offset))
     return d
@@ -51,7 +52,7 @@ function sampleTimes(now: Date): QuoteTimesResponse {
   return {
     timeZone: 'UTC',
     zone: 'your local time',
-    locale: 'en-US',
+    locale,
     about: 'about 2 hours',
     days: [
       { date: iso(days[0]!), windows: [window(days[0]!, 8), window(days[0]!, 10)] },
@@ -65,11 +66,13 @@ function sampleTimes(now: Date): QuoteTimesResponse {
 export function PickTimePicture({ className = '' }: { className?: string }) {
   const [times, setTimes] = useState<QuoteTimesResponse | null>(null)
   const [picked, setPicked] = useState<CalendarWindow | null>(null)
+  // T-220: the days are written the visitor's own market's way ("Tuesday 1 December" or "Tuesday, December 1")
+  const locale = getRegion(useVisitorRegion()).locale
   useEffect(() => {
-    const sample = sampleTimes(new Date())
+    const sample = sampleTimes(new Date(), locale)
     setTimes(sample)
     setPicked(sample.days[0]!.windows[0]!)
-  }, [])
+  }, [locale])
   return (
     <div className={`${frame} min-h-[22rem] p-4 sm:p-6 ${className}`} aria-hidden="true" data-testid="launch-picture-times" ref={still}>
       {times && <TimePicker times={times} value={picked} onChange={() => undefined} />}

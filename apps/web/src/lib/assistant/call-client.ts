@@ -45,7 +45,8 @@ import type { GuardStatus } from './guard'
 import type { EndReason, RefereeLabel } from './guard-config'
 import { systemNote } from './instructions'
 import { ALREADY_STEERED, ALREADY_WARNED, CHECK_NOTE, CHECK_SAY, CLOSING_NOTE, CLOSING_SAY, STEER_NOTE, STEER_SAY, WARN_NOTE, WARN_SAY, isFinalGoodbye, wholeSentences, type RefereeAction } from './referee'
-import { ASKED_AGAIN, hasWords, repeatedQuestion, sameLanguage, silenceDue, spokenText } from './turn-rules'
+import { ASKED_AGAIN, hasWords, heardText, repeatedQuestion, sameLanguage, silenceDue, spokenText } from './turn-rules'
+import { CARD_SETTLE_MS, CardHold } from './card-hold'
 import type { CallCard } from './tools'
 import type { CallPrices, CallResults, Ending, ToolRecord, TranscriptEntry } from './results'
 import type { CallContact } from './session'
@@ -650,6 +651,12 @@ export class VoiceCall {
     this.onChange()
   }
 
+  /** T-220: cards that arrived while she was speaking, kept back until she stops (card-hold.ts) */
+  private cardHold = new CardHold<{ at: number; card: CallCard }>((entry) => {
+    this.results.cards = [...(this.results.cards ?? []), { ...entry, shownAt: this.now() }]
+    this.onChange()
+  })
+
   /** Her voice started or stopped being heard */
   private herSound(playing: boolean) {
     this.results.speaking = playing
@@ -661,6 +668,8 @@ export class VoiceCall {
       this.closingLineStarted()
     } else {
       this.herStoppedAt = performance.now()
+      // T-220: she has stopped: a card that was waiting for her to finish is shown now
+      this.timers.push(setTimeout(() => !this.herPlaying && this.cardHold.turnEnded(), CARD_SETTLE_MS))
       // Her closing line has finished before its two seconds were up: the page disconnects now
       if (this.closing?.lineStartedAt != null) this.timers.push(setTimeout(() => !this.herPlaying && this.disconnect(), 250))
     }
@@ -755,7 +764,8 @@ export class VoiceCall {
     }
     const line = this.line!
     line.raw += piece
-    const text = who === 'her' ? spokenText(line.raw) : line.raw
+    // T-220: the caller's words without the recogniser's spoken punctuation ("{comma}")
+    const text = who === 'her' ? spokenText(line.raw) : heardText(line.raw)
     if (hasWords(text)) {
       if (line.entry) line.entry.text = text
       else {
@@ -883,7 +893,8 @@ export class VoiceCall {
         // The server hands back a newer session when the call's own state changed: the next tool call must carry it
         if (json.session) this.session = json.session
         if (json.session) this.remindedAt = performance.now()
-        if (json.card) this.results.cards = [...(this.results.cards ?? []), { at, card: json.card }]
+        // T-220: a card that arrives while she is speaking waits for her to finish: the screen never changes mid-sentence
+        if (json.card) this.cardHold.arrive({ at, card: json.card }, this.herPlaying)
         if (json.contact) {
           const field = String((args as { field?: unknown }).field ?? '')
           this.results.corrected.push({ at, field, value: String((json.contact as unknown as Record<string, string | null>)[field] ?? '') })
@@ -1026,7 +1037,9 @@ export class VoiceCall {
   private report() {
     if (!this.routes.progress || !this.session || this.endReported) return
     this.endReported = true
-    const body = JSON.stringify({ session: this.session, transcript: this.results.transcript, end: { reason: this.results.endReason ?? this.results.ending?.trigger ?? 'ended', seconds: this.results.seconds, tokens: this.results.tokens, minutes: this.results.minutes, quality: { repeats: (this.results.repeats ?? []).length, blanks: this.results.blanks ?? 0, trigger: this.results.ending?.trigger ?? null } } })
+    // T-220: with when each card came up on the screen, for the platform's own record of the call
+    const cards = (this.results.cards ?? []).map((c) => ({ type: c.card.type, ...(c.card.type === 'done' && { title: c.card.title }), at: c.at, shownAt: c.shownAt ?? c.at }))
+    const body = JSON.stringify({ session: this.session, transcript: this.results.transcript, end: { cards, reason: this.results.endReason ?? this.results.ending?.trigger ?? 'ended', seconds: this.results.seconds, tokens: this.results.tokens, minutes: this.results.minutes, quality: { repeats: (this.results.repeats ?? []).length, blanks: this.results.blanks ?? 0, trigger: this.results.ending?.trigger ?? null } } })
     try {
       if (!navigator.sendBeacon?.(this.routes.progress, new Blob([body], { type: 'text/plain' }))) void fetch(this.routes.progress, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body, keepalive: true }).catch(() => undefined)
     } catch {

@@ -1,6 +1,7 @@
 import { calendarOpen } from '@/lib/calendar-open'
 import { assistantOpen } from '@/lib/assistant-open'
 import { isTimeZone } from '@/lib/calendar/zone'
+import { BUSINESS_PHONE_ERROR, businessPhoneOf } from '@/lib/business-phone'
 import { CONTACT_REQUIREMENTS, type ContactRequirement } from '@/lib/contact-rules'
 import { getPack } from '@/lib/vertical-packs'
 import { OTHER_TRADE, tradeIds, tradeValue, tradesProblem } from '@/lib/trades'
@@ -72,6 +73,8 @@ export async function GET() {
         // (the assistant says it when no area is set). Only for a business either is open for.
         ...((calendarOpen(tenant.id) || assistantOpen(tenant.id)) && { timeZone: (tenant as { time_zone?: string | null }).time_zone ?? null }),
         ...(assistantOpen(tenant.id) && { basedIn: (tenant as { based_in?: string | null }).based_in ?? '' }),
+        // T-220: the business's own phone number (optional)
+        businessPhone: (tenant as { business_phone?: string | null }).business_phone ?? '',
         // T-133: region + unit-system override (null = region default)
         region: getRegion(tenant.region).code,
         unitSystem: tenant.unit_system ?? null,
@@ -328,6 +331,12 @@ export async function PUT(request: NextRequest) {
 
     // T-214: where the business is based, and its time zone. Stored times stay in UTC: changing the zone
     // changes how every booked time is SHOWN, and which hours of the day its working hours mean.
+    // T-220: the business's own phone number: optional, and emptied by sending it empty
+    if (body.businessPhone !== undefined) {
+      const phone = businessPhoneOf(body.businessPhone)
+      if (!phone.ok) return NextResponse.json({ error: { code: 'INVALID_INPUT', message: BUSINESS_PHONE_ERROR } }, { status: 400 })
+      updates.business_phone = phone.phone
+    }
     if (basedIn !== undefined && assistantOpen(profile.tenant_id)) {
       updates.based_in = typeof basedIn === 'string' && basedIn.trim() ? basedIn.replace(/\s+/g, ' ').trim().slice(0, 80) : null
     }
@@ -412,6 +421,8 @@ export async function PUT(request: NextRequest) {
         // (the assistant says it when no area is set). Only for a business either is open for.
         ...((calendarOpen(tenant.id) || assistantOpen(tenant.id)) && { timeZone: (tenant as { time_zone?: string | null }).time_zone ?? null }),
         ...(assistantOpen(tenant.id) && { basedIn: (tenant as { based_in?: string | null }).based_in ?? '' }),
+        // T-220: the business's own phone number (optional)
+        businessPhone: (tenant as { business_phone?: string | null }).business_phone ?? '',
         // T-133: region + unit-system override (null = region default)
         region: getRegion(tenant.region).code,
         unitSystem: tenant.unit_system ?? null,

@@ -106,6 +106,8 @@ export function compareGroups(plans: PlanDefinition[] = sitePlans(), env: Record
         { label: 'The same form on your website', cells: plans.map((plan) => plan.channels.includes('widget')) },
         row(PLAN_HOSTED_PAGES),
         ...[...channelLines.filter((line) => line !== PLAN_CHANNEL_LINES.mobile_app), PLAN_APP, PLAN_CHANNEL_LINES.mobile_app].filter((line) => line.live && line !== PLAN_CHANNEL_LINES.widget && offered(line)).map(row),
+        // T-220: the room scan is part of the app: once it is live its row sits under the app's own
+        ...(PLAN_FEATURE_LINES.lidar_scanning!.live && offered(PLAN_FEATURE_LINES.lidar_scanning!) ? [row(PLAN_FEATURE_LINES.lidar_scanning!)] : []),
         // T-217: the assistant's minutes and the calendar: rows only once each is open to every business
         // (lib/marketing/launch.ts). Before that they are not in the table at all, not even as "Coming soon".
         ...(launched('assistant', env) ? [{ label: says(['assistant-call'], `Minutes a month of ${ASSISTANT_NAME}, your AI assistant, answering your customers' calls on the web`), cells: plans.map((plan) => String(plan.assistantMinutes ?? ASSISTANT.otherPlanMinutes) as CompareCell) }] : []),

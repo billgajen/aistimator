@@ -1,5 +1,5 @@
-import { ASSISTANT_NAME, HANDOVER_KIND_WORDS, HANDOVER_URGENCY_WORDS, formatMoney } from '@qolumns/shared'
-import { actionLine, didFromEvents, promiseOf } from '@/lib/assistant/handover'
+import { ASSISTANT_NAME, formatMoney } from '@qolumns/shared'
+import { promiseOf } from '@/lib/assistant/handover'
 import { defaultWorkingHours } from '@/lib/assistant/working-hours'
 import { MURPH_JOBS, murphSampleGreeting } from '@/lib/marketing/murph-copy'
 import { AppPhone } from '@/components/marketing/screens/AppScreens'
@@ -45,47 +45,12 @@ export function MurphCards({ deep = false }: { deep?: boolean }) {
   )
 }
 
-/** A Tuesday morning in working hours: the sample's promise is the one a caller would be given then */
+/** A Tuesday morning in working hours: the written sample call's promise is the one a caller would be given then */
 const SAMPLE_NOW = new Date('2026-12-01T15:00:00Z')
 const SAMPLE_ZONE = 'America/New_York'
 const SAMPLE_ABOUT = 'when the work can start'
 
-/** What a business is sent when she passes something on: the product's own words, from the site's example job */
-export function SampleNotes({ example, label }: { example: MurphExample; label: string }) {
-  const who = { name: example.customerName }
-  const action = actionLine({ kind: 'call_back', urgency: 'today', about: SAMPLE_ABOUT, who })
-  const did = didFromEvents(
-    [
-      { kind: 'estimate', text: example.serviceName, data: { total: example.total } },
-      { kind: 'estimate_sent', text: example.serviceName, data: { how: 'sent' } },
-    ],
-    { currency: 'USD', locale: 'en-US' }
-  )
-  const promise = promiseOf({ kind: 'call_back', urgency: 'today', business: example.businessName, hours: defaultWorkingHours(SAMPLE_ZONE), now: SAMPLE_NOW })
-  return (
-    <figure className="rounded-3xl border border-border bg-white p-5 shadow-warm-lg sm:p-6" data-testid="murph-sample-notes">
-      <figcaption className="text-xs font-semibold uppercase tracking-[0.14em] text-text-muted">{label}</figcaption>
-      <p className="mt-3 flex flex-wrap items-center gap-2 text-xs font-semibold text-text-secondary">
-        <span className="rounded-full bg-mist px-2 py-0.5 text-text-primary">{HANDOVER_URGENCY_WORDS.today}</span>
-        {HANDOVER_KIND_WORDS.call_back}
-      </p>
-      <p className="mt-2 font-display text-xl font-bold leading-snug text-text-primary" data-testid="murph-sample-action">{action}</p>
-      <dl className="mt-4 space-y-3 text-sm">
-        <div>
-          <dt className="text-xs font-semibold uppercase tracking-[0.14em] text-text-muted">What they want</dt>
-          <dd className="mt-0.5 text-text-primary">A price for {example.serviceName.toLowerCase()}, and a call about {SAMPLE_ABOUT}.</dd>
-        </div>
-        <div>
-          <dt className="text-xs font-semibold uppercase tracking-[0.14em] text-text-muted">What {ASSISTANT_NAME} already did</dt>
-          <dd className="mt-0.5 text-text-primary">
-            <ul className="list-disc space-y-0.5 pl-5">{did.map((line) => <li key={line}>{line}</li>)}</ul>
-          </dd>
-        </div>
-      </dl>
-      <p className="mt-4 rounded-xl bg-mint px-4 py-3 text-sm text-text-primary"><span className="font-semibold">She told them:</span> {promise}</p>
-    </figure>
-  )
-}
+// (T-220: the sample of what a business is sent is in SampleNotes.tsx: it follows the visitor's market, so it is the page's own)
 
 /** A call as it is written down: shown when the live demo cannot start (a busy day, a limit, no microphone) */
 export function SampleCall({ example, heading, line }: { example: MurphExample; heading: string; line: string }) {

@@ -12,6 +12,7 @@
 import { getRegion, readAreaEntry } from '@qolumns/shared'
 import type { ExpectedSignalConfig, RegionCode, WidgetField, WorkStepConfig } from '@qolumns/shared'
 import type { createAdminClient } from '@/lib/supabase/server'
+import { businessPhoneOf } from '../business-phone'
 import { contactRequirementOf, type ContactRequirement } from '../contact-rules'
 import { knownTimeZone } from './slots'
 
@@ -73,6 +74,8 @@ export interface VoiceBusiness {
   terms: string | null
   /** T-214: the town or city the business is based in (Settings); empty when it has not said */
   basedIn: string
+  /** T-220: the business's own phone number (Settings); null when it has given none */
+  phone: string | null
   services: VoiceService[]
 }
 
@@ -148,7 +151,7 @@ export const questionsOf = (fields: readonly WidgetField[]): VoiceQuestion[] =>
 /** One business with its active services, or null when there is no such business */
 export async function loadVoiceBusiness(admin: Admin, tenantId: string): Promise<VoiceBusiness | null> {
   const [{ data: tenant }, { data: services }, { data: rules }, { data: configs }] = await Promise.all([
-    admin.from('tenants').select('id, name, region, currency, time_zone, service_area_mode, service_area_values, default_terms_text, contact_requirement, based_in').eq('id', tenantId).maybeSingle(),
+    admin.from('tenants').select('id, name, region, currency, time_zone, service_area_mode, service_area_values, default_terms_text, contact_requirement, based_in, business_phone').eq('id', tenantId).maybeSingle(),
     admin.from('services').select(SERVICE_COLUMNS).eq('tenant_id', tenantId).eq('active', true).order('name'),
     admin.from('service_pricing_rules').select('service_id, rules_json').eq('tenant_id', tenantId),
     admin.from('widget_configs').select('service_id, config_json').eq('tenant_id', tenantId),
@@ -177,6 +180,7 @@ export async function loadVoiceBusiness(admin: Admin, tenantId: string): Promise
     },
     terms: t.default_terms_text?.trim() || null,
     basedIn: t.based_in?.trim().slice(0, 80) || '',
+    phone: businessPhoneOf((t as { business_phone?: string | null }).business_phone).phone,
     services: ((services ?? []) as unknown as Array<Record<string, unknown>>).map((row) => {
       const fields = fieldsFor(String(row.id))
       return {

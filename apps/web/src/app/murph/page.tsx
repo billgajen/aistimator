@@ -4,8 +4,9 @@ import { notFound } from 'next/navigation'
 import { DEMO_BUSINESS_NAME, freeOfferLabel } from '@qolumns/shared'
 import { SiteNav } from '@/components/marketing/SiteNav'
 import { SiteFooter } from '@/components/marketing/SiteFooter'
-import { MurphDemo } from '@/components/marketing/murph/MurphDemo'
-import { MurphCards, SampleCall, SampleNotes } from '@/components/marketing/murph/MurphParts'
+import { MurphHear } from '@/components/marketing/murph/MurphHear'
+import { MurphCards } from '@/components/marketing/murph/MurphParts'
+import { SampleNotes } from '@/components/marketing/murph/SampleNotes'
 import { MAIN_CTA, QUIET_LINK } from '@/lib/marketing/cta'
 import { marketingExample } from '@/lib/marketing/examples'
 import { launched } from '@/lib/marketing/launch'
@@ -16,7 +17,7 @@ import { COMING_SOON, sitePlans } from '@/lib/marketing/plan-claims'
  * T-219: the assistant's own page. It is there only once she is open to every business
  * (`launched('assistant')`): until then this address is not found, and nothing links to it.
  *
- * In order: who she is, with the live demo; what she does (the four jobs, a little deeper each);
+ * In order: who she is, with the sample call in its player (T-220); what she does (the four jobs, a little deeper each);
  * how she learns a business; her rules; how customers reach her; minutes on each plan; and what
  * she will do next, each marked as coming. The words are lib/marketing/murph-copy.ts; nothing a
  * plan decides is typed here.
@@ -55,25 +56,24 @@ export default function MurphPage() {
     <main className="min-h-screen overflow-x-clip bg-background" data-testid="murph-page">
       <SiteNav />
 
-      {/* 1. Who she is, with the live demo */}
+      {/* 1. Who she is, with the sample call (T-220: pre-made, in its player; the live demo only where it is switched on) */}
       <section className="bg-mint py-14 sm:py-20" data-testid="murph-hero">
-        <div className={`${WRAP} grid items-center gap-10 lg:grid-cols-2 lg:gap-16`}>
-          <div>
-            <h1 className="font-display text-display-sm font-extrabold text-text-primary sm:text-display-md">
-              {MURPH_PAGE.hero.title} <span className="block text-primary">{MURPH_PAGE.hero.line}</span>
-            </h1>
-            <p className="mt-5 max-w-xl text-lg text-text-secondary">{MURPH_PAGE.hero.lead}</p>
+        <div className={`${WRAP} grid items-start gap-10 lg:grid-cols-2 lg:gap-16`}>
+          <div className="lg:pt-6">
+            <h1 className="font-display text-display-sm font-extrabold text-text-primary sm:text-display-md">{MURPH_PAGE.hero.title}</h1>
+            <p className="mt-4 font-display text-2xl font-bold leading-snug text-primary sm:text-3xl" data-testid="murph-signature">{MURPH_PAGE.hero.line}</p>
+            <p className="mt-4 max-w-xl text-lg text-text-secondary" data-testid="murph-lead">{MURPH_PAGE.hero.lead}</p>
             <p className="mt-6">
               <Link href="/signup" className={MAIN_CTA} data-testid="murph-signup" data-cta="main">
                 {freeOfferLabel()}
               </Link>
             </p>
           </div>
-          <div className="rounded-3xl border border-border bg-white p-6 shadow-warm-lg sm:p-8" data-testid="murph-demo-card">
-            <h2 className="font-display text-2xl font-bold text-text-primary">{MURPH_HOME.demo.heading}</h2>
-            <p className="mt-2 text-text-secondary">{MURPH_HOME.demo.line}</p>
-            <div className="mt-6">
-              <MurphDemo businessName={DEMO_BUSINESS_NAME} turnstileSiteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? null} sample={<SampleCall example={example} heading={MURPH_HOME.demo.sample} line={MURPH_HOME.demo.sampleLine} />} />
+          <div className="min-w-0">
+            <h2 className="font-display text-2xl font-bold text-text-primary">{MURPH_HOME.hear.heading}</h2>
+            <p className="mt-2 text-text-secondary">{MURPH_HOME.hear.line}</p>
+            <div className="mt-5">
+              <MurphHear example={example} />
             </div>
           </div>
         </div>

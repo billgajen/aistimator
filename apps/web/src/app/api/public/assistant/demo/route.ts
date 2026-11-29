@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { DEFAULT_LIVE_VOICE } from '@qolumns/shared'
 import { loadVoiceBusiness } from '@/lib/assistant/business'
 import { createCall } from '@/lib/assistant/calls'
-import { DEMO_CALL, DEMO_CALLER, DEMO_FACTS, DEMO_GREETING, DEMO_WORDS, decideDemoCall, demoCallCounts, demoContact } from '@/lib/assistant/demo'
+import { DEMO_CALL, DEMO_CALLER, DEMO_FACTS, DEMO_WORDS, demoGreeting, decideDemoCall, demoCallCounts, demoContact, demoLive } from '@/lib/assistant/demo'
 import { deviceIdOf, ipHashOf } from '@/lib/assistant/guard'
 import { CHECK_NOT_RUN_MESSAGE, HUMAN_CHECK_MESSAGE, HUMAN_CHECK_TIMEOUT_MS, humanCheckOf, mayStartCall, refusalCodeOf, refusalLogLine } from '@/lib/assistant/human-check'
 import { readBody } from '@/lib/assistant/route-session'
@@ -34,7 +34,8 @@ const NOT_FOR_A_VISITOR = ['prices', 'minutePrice', 'backendPrice', 'tuning', 'g
  * like any call (so what it cost us is recorded), under the example business, as its own kind.
  */
 export async function POST(request: NextRequest) {
-  if (!launched('assistant')) return fail(404, 'NOT_FOUND', 'Not found')
+  // T-220: and only where the live demo is switched on (DEMO_LIVE); the site's demo is the pre-made sample call
+  if (!launched('assistant') || !demoLive()) return fail(404, 'NOT_FOUND', 'Not found')
   const ip = getClientIp(request)
   const body = await readBody(request, 40_000)
   if (!body) return fail(400, 'INVALID_REQUEST', 'Something is missing. Reload the page and try again.')
@@ -72,7 +73,7 @@ export async function POST(request: NextRequest) {
       visitor,
       callId,
       secret,
-      setup: { basedIn: business.basedIn, generalAdvice: true, prices: 'full', canBook: true, questions: true, greeting: DEMO_GREETING, urgent: null, answers: [], quote: null, real: true, pace: 'normal', facts: DEMO_FACTS, notes: '', canLookUp: false },
+      setup: { basedIn: business.basedIn, generalAdvice: true, prices: 'full', canBook: true, questions: true, greeting: demoGreeting(), urgent: null, answers: [], quote: null, real: true, pace: 'normal', facts: DEMO_FACTS, notes: '', canLookUp: false },
       guard: { blocked: false, blockedUntil: null, strikes: 0, deviceCallsToday: null, businessCallsToday: null, unavailable: false },
       humanCheck: human,
       now,

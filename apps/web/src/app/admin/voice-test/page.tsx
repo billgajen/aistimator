@@ -6,6 +6,7 @@ import { voiceTestAdmin } from '@/lib/assistant/access'
 import { DEFAULT_TEST_BUSINESS_ID, type Engine } from '@/lib/assistant/config'
 import { openAiEnabled } from '@/lib/assistant/openai-live'
 import { VoiceTest, type EngineChoice } from '@/components/voice-test/VoiceTest'
+import { CallTimeline } from '@/components/voice-test/CallTimeline'
 
 export const dynamic = 'force-dynamic'
 export const metadata = { title: 'Voice test', robots: { index: false, follow: false } }
@@ -42,5 +43,11 @@ export default async function VoiceTestPage() {
     if (voices) engines.push({ id: 'openai', model, voices: [...voices.voices], defaultVoice: voices.default, prices: { live: null, minute: getLiveMinutePrice(model), backend: getModelPrice(resolveComparisonModel('voice_call_openai_backend', process.env).model) } })
   }
 
-  return <VoiceTest businesses={businesses} defaultBusinessId={found.has(DEFAULT_TEST_BUSINESS_ID) ? DEFAULT_TEST_BUSINESS_ID : (businesses[0]?.id ?? '')} engines={engines} turnstileSiteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || null} />
+  return (
+    <>
+      <VoiceTest businesses={businesses} defaultBusinessId={found.has(DEFAULT_TEST_BUSINESS_ID) ? DEFAULT_TEST_BUSINESS_ID : (businesses[0]?.id ?? '')} engines={engines} turnstileSiteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || null} />
+      {/* T-220: what she did on any call, from the call's own record */}
+      <CallTimeline />
+    </>
+  )
 }

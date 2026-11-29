@@ -71,8 +71,9 @@ export const PLAN_CHANNEL_LINES: Record<PlanChannel, PlanLine> = {
   mobile_app: {
     // T-199: the app itself comes with every plan (PLAN_APP below); this channel is starting a quote in it
     label: 'On-site quotes in the app: price a job while you are there',
-    live: false,
-    found: 'Built, not released: the app is in no app store and no business has it. Since T-199 the app is open to every business; starting a quote in it is for plans with this channel, and for the free start.',
+    // T-220: the app is in both stores since 29 Nov 2026 (lib/app-stores.ts has the two addresses)
+    live: true,
+    found: 'Live since 29 Nov 2026: the app is in the App Store and on Google Play. Since T-199 the app is open to every business; starting a quote in it is for plans with this channel, and for the free start.',
   },
 }
 
@@ -87,7 +88,7 @@ export const PLAN_APP: PlanLine = {
   get live(): boolean {
     return PLAN_CHANNEL_LINES.mobile_app.live
   },
-  found: 'Built, not released (as above). Any business can sign in: no plan check stands in front of the app.',
+  found: 'Live (as above). Any business can sign in: no plan check stands in front of the app.',
 }
 
 /**
@@ -112,8 +113,10 @@ export const PLAN_FEATURE_LINES: Partial<Record<keyof PlanFeatureSet, PlanLine>>
   },
   lidar_scanning: {
     label: 'Measure a room by scanning it with your phone',
-    live: false,
-    found: 'Built, not released: it needs the on-site app in a build that has never been shipped.',
+    // T-220: it is part of the iPhone app, and that app is in the App Store (T-206: the store build is made to
+    // fail without the scanner). One edit here puts "Coming soon" back, should the owner want it.
+    live: true,
+    found: 'Live with the iPhone app (29 Nov 2026): the store build carries the scanner (T-206). It needs an iPhone with a LiDAR scanner; the Android app has no room scan.',
   },
   own_address: {
     label: ADDRESS_COPY.planLine(APP_DOMAIN),
@@ -201,8 +204,8 @@ export const UPCOMING = {
       list: 'The app’s list of quotes on a phone: the ones that need you first, then the ones waiting for a customer.',
       quote: 'One quote in the app: the customer, the price, where it stands, and the button “Approve & send”.',
     },
-    /** The only platform named. Android is not built: nothing on the site says it is coming. */
-    platform: 'iPhone',
+    /** T-220: both are in their stores */
+    platform: 'iPhone and Android',
   },
   roomScan: {
     name: 'Room scan',
@@ -241,7 +244,7 @@ export function appAvailability(): string {
  * The questions about things that are not live yet (Home's questions). Each answer says what works
  * today first; the second sentence depends on the flag.
  */
-export function upcomingFaq(): Array<{ q: string; a: string }> {
+export function upcomingFaq(): Array<{ q: string; a: string; badges?: boolean }> {
   return [
     {
       q: 'Can my customers get a quote in WhatsApp?',
@@ -256,9 +259,11 @@ export function upcomingFaq(): Array<{ q: string; a: string }> {
       // T-199: who gets the app and who can start a quote in it, in the words of `appPlanLines`
       a: `${
         isLive('app')
-          ? `Yes. The ${UPCOMING.app.platform} app shows your quotes and lets you approve and send them, and your dashboard works in any phone’s browser.`
+          ? `Yes, on ${UPCOMING.app.platform}. It shows your quotes and lets you approve and send them, and your dashboard works in any phone’s browser too.`
           : `An ${UPCOMING.app.platform} app is coming soon. Today your dashboard works in your phone’s browser.`
       } ${appPlanSentence()}`,
+      // T-220: with the two stores' badges under the answer, once there is an app to get
+      ...(isLive('app') && { badges: true }),
     },
   ]
 }

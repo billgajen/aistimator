@@ -42,7 +42,11 @@ const DEMO_AND_CRON = { CRON_SECRET: 'local-cron-t153', DEMO_DAILY_CAP: '8', DEM
 export const SERVERS = {
   standard: { web: STANDARD_WEB, worker: {} },
   // T-175 to T-177: a stand-in for Meta and for the WhatsApp intent model (the scripts start it, on port 8799)
-  meta: { web: STANDARD_WEB, worker: {}, devOnly: true },
+  // T-220 `standInKey`: these scripts stand in, by address, for every model their pages ask; but the web app makes
+  // such a request only when it holds a model key at all. When no real model is to be asked (the quick level, or
+  // the full level with --stand-in) the web app of such a set is given a key that is not one, so the requests are
+  // made, to the stand-ins. A request that did reach the real service with it would simply be refused.
+  meta: { web: STANDARD_WEB, worker: {}, devOnly: true, standInKey: true },
   // T-173: its own stand-ins for Upstash, Turnstile and Postmark; with them on, other scripts fail
   t173: {
     web: {
@@ -59,18 +63,21 @@ export const SERVERS = {
     },
     worker: {},
     devOnly: true,
+    standInKey: true,
   },
   // T-178: a stand-in for the service-match model and for Upstash (the quote link page's limit)
   t178: {
     web: { ...DEMO_AND_CRON, SERVICE_MATCH_BASE_URL: 'http://127.0.0.1:8797/ai', UPSTASH_REDIS_REST_URL: 'http://127.0.0.1:8797/upstash', UPSTASH_REDIS_REST_TOKEN: 'local-upstash-t178' },
     worker: {},
     devOnly: true,
+    standInKey: true,
   },
   // T-179: stand-ins for the two models that read a customer's note
   t179: {
     web: { ...DEMO_AND_CRON, SERVICE_MATCH_BASE_URL: 'http://127.0.0.1:8796/match' },
     worker: { SECTION_AI_BASE_URL: 'http://127.0.0.1:8796/note' },
     devOnly: true,
+    standInKey: true,
   },
   // T-196: a stand-in for Expo's push service (the script starts it, on port 8792), for the web app and the worker
   t196: {
@@ -273,12 +280,36 @@ export const SERVERS = {
       NEXT_PUBLIC_TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
       TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA',
       ASSISTANT_DEMO_DAILY_CAP: '6',
+      // T-220: the live demo is off unless a deployment switches it on; this set is the one that still checks it
+      DEMO_LIVE: 'true',
       POSTMARK_API_TOKEN: 'local-postmark-t219',
       POSTMARK_FROM_EMAIL: 'quotes@example.test',
       POSTMARK_API_BASE_URL: 'http://127.0.0.1:8804/postmark',
       EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8804/push',
       UPSTASH_REDIS_REST_URL: 'http://127.0.0.1:8804/upstash',
       UPSTASH_REDIS_REST_TOKEN: 'local-upstash-t219',
+    },
+    worker: { EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8804/push' },
+    devOnly: true,
+  },
+  // T-220: as t219on (her and the calendar open to everyone, the same stand-ins on port 8804), with the LIVE demo
+  // left off, which is the default: the site shows the pre-made sample call in its player. Its script reads the
+  // emails and notifications of calls it makes, and moves and cancels visits in the real local calendar.
+  t220: {
+    web: {
+      ...STANDARD_WEB,
+      ASSISTANT_OPEN: 'all',
+      CALENDAR_OPEN: 'all',
+      ASSISTANT_AI_BASE_URL: 'http://127.0.0.1:8804/ai',
+      AI_VOICE_ENGINE: 'gemini',
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
+      TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA',
+      POSTMARK_API_TOKEN: 'local-postmark-t220',
+      POSTMARK_FROM_EMAIL: 'quotes@example.test',
+      POSTMARK_API_BASE_URL: 'http://127.0.0.1:8804/postmark',
+      EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8804/push',
+      UPSTASH_REDIS_REST_URL: 'http://127.0.0.1:8804/upstash',
+      UPSTASH_REDIS_REST_TOKEN: 'local-upstash-t220',
     },
     worker: { EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8804/push' },
     devOnly: true,
@@ -414,6 +445,7 @@ export const SCRIPTS = [
   // demo call (nothing real is made; two minutes; the day's limits; a sample when they are reached), and the start
   // screen at 390, 1280 and 1920 px. Real Cloudflare (test keys): it needs the internet.
   { id: 't219on', server: 't219on', model: 'none', browser: true, minutes: 20 },
+  { id: 't220', server: 't220', model: 'none', browser: true, minutes: 20 },
 ]
 
 /** Lint, typecheck and unit tests: every level runs these first */

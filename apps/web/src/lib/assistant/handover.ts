@@ -158,6 +158,8 @@ export function didFromEvents(events: readonly EventLike[], money: { currency: s
     if (e.kind === 'estimate_sent') out.push(e.data?.how === 'held' ? `Made the estimate for ${e.text}: it is waiting for you to check and send` : `Emailed them the estimate for ${e.text}`)
     if (e.kind === 'visit_booked') out.push(`Booked a visit: ${e.text}`)
     if (e.kind === 'call_back_booked') out.push(`Booked a call back: ${e.text}`)
+    if (e.kind === 'visit_moved') out.push(`Moved their visit: ${e.text}`)
+    if (e.kind === 'visit_cancelled') out.push(`Cancelled their visit: ${e.text}`)
     if (e.kind === 'preferred_time') out.push(`Asked when would suit them: ${e.text}`)
   }
   const answered = events.filter((e) => e.kind === 'looked_up').length

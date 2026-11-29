@@ -23,6 +23,8 @@
 //       picked trade's services under its name
 //   25  "Download SVG" saves a vector that draws exactly the code the page shows, and ticks the
 //       share step like the PNG
+// T-220: setup starts on the region the browser's own time zone belongs to, so every browser here is given a
+// United States zone: these walks are of a US business, whatever zone the machine running them is in.
 import { readFileSync } from 'node:fs'
 import type { Harness, Row } from '../t201/harness.mts'
 import { browserDeps } from '../browser.mjs'
@@ -105,7 +107,7 @@ export async function run(h: Harness): Promise<void> {
   {
     const browser = await browserDeps().chromium.launch()
     try {
-      const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 } })
+      const ctx = await browser.newContext({ timezoneId: 'America/New_York', viewport: { width: 1280, height: 1000 } })
       await ctx.addCookies(cookiesFor(biz))
       const home = await ctx.newPage()
       await home.goto(`${app}/app`, { waitUntil: 'networkidle' })
@@ -158,7 +160,7 @@ export async function run(h: Harness): Promise<void> {
   {
     const browser = await browserDeps().chromium.launch()
     try {
-      const ctx = await browser.newContext({ viewport: { width: 1280, height: 1200 } })
+      const ctx = await browser.newContext({ timezoneId: 'America/New_York', viewport: { width: 1280, height: 1200 } })
       await ctx.addCookies(cookiesFor(biz))
       const p = await ctx.newPage()
       await p.goto(`${app}/app/quotes/${traced.id}/trace`, { waitUntil: 'networkidle' })
@@ -189,7 +191,7 @@ export async function run(h: Harness): Promise<void> {
   {
     const browser = await browserDeps().chromium.launch()
     try {
-      const ctx = await browser.newContext({ viewport: { width: 1440, height: 1200 } })
+      const ctx = await browser.newContext({ timezoneId: 'America/New_York', viewport: { width: 1440, height: 1200 } })
       await ctx.addCookies(cookiesFor(biz))
       const p = await ctx.newPage()
       await p.goto(`${app}/app/settings/branding`, { waitUntil: 'networkidle' })
@@ -281,7 +283,7 @@ export async function run(h: Harness): Promise<void> {
   {
     const browser = await browserDeps().chromium.launch()
     try {
-      const ctx = await browser.newContext({ viewport: { width: 1280, height: 1400 } })
+      const ctx = await browser.newContext({ timezoneId: 'America/New_York', viewport: { width: 1280, height: 1400 } })
       await ctx.addCookies(cookiesFor(biz))
       const p = await ctx.newPage()
       await p.goto(`${app}/app/quotes/${invoiced.id}`, { waitUntil: 'networkidle' })
@@ -332,7 +334,7 @@ export async function run(h: Harness): Promise<void> {
     const fresh = await h.business('twotrades')
     const browser = await browserDeps().chromium.launch()
     try {
-      const ctx = await browser.newContext({ viewport: { width: 1280, height: 1400 } })
+      const ctx = await browser.newContext({ timezoneId: 'America/New_York', viewport: { width: 1280, height: 1400 } })
       await ctx.addCookies(cookiesFor(fresh))
       const p = await ctx.newPage()
       await p.goto(`${app}/app/onboarding`, { waitUntil: 'networkidle' })
@@ -358,7 +360,7 @@ export async function run(h: Harness): Promise<void> {
     const tenantRow = async () => (await rows('tenants', `id=eq.${printer.tenantId}&select=slug,quote_link_copied_at`))[0] ?? {}
     const browser = await browserDeps().chromium.launch()
     try {
-      const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 }, acceptDownloads: true })
+      const ctx = await browser.newContext({ timezoneId: 'America/New_York', viewport: { width: 1280, height: 1000 }, acceptDownloads: true })
       await ctx.addCookies(cookiesFor(printer))
       const p = await ctx.newPage()
       await p.goto(`${app}/app/quote-link`, { waitUntil: 'networkidle' })

@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { callActions } from '@/lib/assistant/actions'
 import { loadVoiceBusiness } from '@/lib/assistant/business'
 import { addEvent } from '@/lib/assistant/calls'
+import { addTimelineTool } from '@/lib/assistant/timeline'
 import { demoActions, demoCard } from '@/lib/assistant/demo'
 import { isStrike, strikeOnce } from '@/lib/assistant/guard'
 import { CALL_GUARD } from '@/lib/assistant/guard-config'
@@ -55,6 +56,8 @@ export async function POST(request: NextRequest) {
       actions: demo ? demoActions(business) : callActions({ db, business, session, kind }),
       allow: demo ? { estimates: true, bookings: true, lookUp: false } : { estimates: switches.prices === 'full', bookings: switches.bookings, lookUp: switches.questions },
     })
+    // T-220: what she did, kept for the platform's own page: the tool, when, whether it worked, the card it made
+    await addTimelineTool(db, session.tenantId, session.callId, { name: String(body.name).slice(0, 40), ok: outcome.ok, ms: Date.now() - started, ...(outcome.ok ? { ...(outcome.card && { card: outcome.card.type }), ...(typeof outcome.result.status === 'string' && { status: outcome.result.status }) } : { code: outcome.code }) })
     if (!outcome.ok) return NextResponse.json({ ok: false, response: toolResponse(outcome, session.notes), code: outcome.code, ms: Date.now() - started })
 
     const next: CallSession = outcome.change ? { ...session, contact: outcome.change.contact ?? session.contact, notes: outcome.change.notes ?? session.notes } : session

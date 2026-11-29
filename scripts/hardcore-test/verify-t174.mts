@@ -305,7 +305,9 @@ async function local() {
       await route.fulfill({ response })
     })
   const signedIn = async (biz: Biz, width: number) => {
-    const ctx = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce' })
+    // T-220: setup starts on the region the browser's own time zone belongs to. These walks are of a business
+    // in the United States (its templates are named below), whatever zone the machine running them is in.
+    const ctx = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce', timezoneId: 'America/New_York' })
     await ctx.addInitScript('globalThis.__name = (f) => f')
     await ctx.addCookies(biz.cookieHeader.split('; ').map((pair) => ({ name: pair.slice(0, pair.indexOf('=')), value: pair.slice(pair.indexOf('=') + 1), url: app })))
     return ctx

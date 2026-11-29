@@ -22,6 +22,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { DEMO_TENANT_ID } from '@qolumns/shared'
+import { zoneLabel } from '../calendar/words'
 import type { VoiceBusiness } from './business'
 import { DEMO_CALL_LIMITS } from './guard-config'
 import type { CallContact } from './session'
@@ -50,6 +51,14 @@ export const demoCallLimits = (env: Record<string, string | undefined> = process
   siteADay: whole(env.ASSISTANT_DEMO_DAILY_CAP, DEMO_CALL_LIMITS.callsOnTheSiteADay),
   visitorADay: whole(env.ASSISTANT_DEMO_PER_VISITOR, DEMO_CALL_LIMITS.callsPerVisitorADay),
 })
+
+/**
+ * T-220: is the LIVE demo on? Off unless a deployment sets DEMO_LIVE to "true". The site's demo is
+ * the pre-made sample call (lib/marketing/murph-demo), which costs nothing to play; a live call
+ * costs money from its first second. Switched on, the live demo keeps every limit above. Switched
+ * off, its button is on no page and its route is not there.
+ */
+export const demoLive = (env: Record<string, string | undefined> = process.env): boolean => (env.DEMO_LIVE ?? '').trim().toLowerCase() === 'true'
 
 export type DemoDecision = { allowed: true } | { allowed: false; why: 'site_cap' | 'visitor_limit' }
 
@@ -86,11 +95,19 @@ export function demoActions(business: Pick<VoiceBusiness, 'timeZone' | 'locale' 
   return {
     async freeTimes(_kind, fromDate) {
       const free = testSlots({ fromDate, timeZone: business.timeZone, locale: business.locale, now: now() })
-      return { zone: free.timeZone, slots: free.slots.map((s) => ({ id: s.id, when: s.label })) }
+      // the zone by its everyday name ("Eastern Time"), as a real call's card gives it
+      return { zone: zoneLabel(free.timeZone, business.locale, now()), slots: free.slots.map((s) => ({ id: s.id, when: s.label })) }
     },
     async book(_kind, slotId) {
-      const slot = isTestSlot(slotId, { timeZone: business.timeZone, now: now() })
+      const slot = isTestSlot(slotId, { timeZone: business.timeZone, locale: business.locale, now: now() })
       return slot ? { ok: true, when: slot.label } : { ok: false, why: 'unknown' }
+    },
+    // a demo call has no caller on file and no bookings: there is never a visit of theirs to find or change
+    async findVisits() {
+      return []
+    },
+    async changeVisit() {
+      return { ok: false, why: 'not_theirs' }
     },
     async sendEstimate() {
       return { ok: true, how: 'sent' }
@@ -139,6 +156,12 @@ export const DEMO_FACTS: ReadonlyArray<{ topic: string; body: string }> = [
 
 /** Her opening line on a demo call: it says what this is, once (she then says who she is, as on any call) */
 export const DEMO_GREETING = 'Hello, and thanks for trying this demo. Nothing here is really booked or sent.'
+/**
+ * T-220: how she opens a demo call. The line above, always, except while the site's sample call is
+ * being recorded on a developer's own machine (DEMO_RECORDING=true, never in a production build):
+ * that recording is a sample of a REAL call, so she greets as she does on one.
+ */
+export const demoGreeting = (env: Record<string, string | undefined> = process.env): string | null => (env.DEMO_RECORDING === 'true' && env.NODE_ENV !== 'production' ? null : DEMO_GREETING)
 
 /**
  * Who a demo call's tools are told the caller is. Nobody is asked for a name or an address on the

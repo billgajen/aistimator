@@ -153,7 +153,7 @@ export const HANDOVER = {
 } as const
 
 /** T-219: what she is: said this way wherever a business or a customer reads about her */
-export const ASSISTANT_ROLE = 'customer teammate'
+export const ASSISTANT_ROLE = 'always-on assistant'
 /** T-219: her line (the owner's words, 29 Nov 2026) */
 export const ASSISTANT_LINE = `${ASSISTANT_NAME} doesn't just take messages. She takes care of them.`
 

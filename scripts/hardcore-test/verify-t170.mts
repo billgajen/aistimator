@@ -312,7 +312,8 @@ if (!process.env.PLAYWRIGHT_DIR) {
       check(`${width}: each picture is the same size`, add.pictures.length === 5 && same(add.pictures.map((x) => x.width)) && same(add.pictures.map((x) => x.height)), add.pictures)
     }
     const upcomingMarks = await p.locator('[data-testid=add-it-item]').evaluateAll((els) => els.map((el) => [el.getAttribute('data-upcoming'), (el.querySelector('[data-testid=coming-soon]') as HTMLElement | null)?.innerText.trim() ?? null]))
-    check(`${width}: the two ways that are not live yet are marked "${COMING_SOON}"; the three that are live are not`, JSON.stringify(upcomingMarks) === JSON.stringify([[null, null], [null, null], [null, null], ['whatsapp', COMING_SOON], ['app', COMING_SOON]]), upcomingMarks)
+    // T-220: the app is live (in both stores), so its tile carries no mark; quotes inside WhatsApp still do
+    check(`${width}: the one way that is not live yet (quotes inside WhatsApp) is marked "${COMING_SOON}"; the four that are live, the app among them, are not`, JSON.stringify(upcomingMarks) === JSON.stringify([[null, null], [null, null], [null, null], ['whatsapp', COMING_SOON], ['app', null]]), upcomingMarks)
     const link = `${cfg.appUrl.replace(/\/$/, '')}/quote/${DEMO_SLUG}`
     const m = qrMatrix(link)
     const expectedPath = m.flatMap((row, y) => row.map((dark, x) => (dark ? `M${x + 2} ${y + 2}h1v1h-1z` : ''))).join('')
@@ -447,8 +448,9 @@ if (!process.env.PLAYWRIGHT_DIR) {
       main.querySelectorAll('[data-testid=compare-group][data-group=soon]').forEach((el) => el.remove())
       return (main.textContent ?? '').replace(/\s+/g, ' ')
     })
-    const promised = pricingText.match(/by text|\bSMS\b|WhatsApp|on[- ]site|LiDAR|team members|priority support|Most popular/gi)
-    check(`${width} Pricing: outside those marked lines the page promises none of them (no text messages, WhatsApp, on-site app, LiDAR, team members, priority support or "Most popular")`, promised === null, promised)
+    // T-220: the on-site app is live, so "on-site quotes in the app" is a promise the page may make
+    const promised = pricingText.match(/by text|\bSMS\b|WhatsApp|LiDAR|team members|priority support|Most popular/gi)
+    check(`${width} Pricing: outside those marked lines the page promises none of them (no text messages, WhatsApp, LiDAR, team members, priority support or "Most popular")`, promised === null, promised)
     check(`${width} Pricing: nothing scrolls sideways`, (await sideways(p)) <= 0)
     if (width === 390 || width === 1440) await p.screenshot({ path: path.join(outDir, `pricing-${width}.png`), fullPage: true })
 

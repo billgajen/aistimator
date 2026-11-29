@@ -152,7 +152,7 @@ const ANSWERS = [{ questionId: 'wall_area', value: '400' }, { questionId: 'trim_
 section('D. Made-up free times, and the tools that only pretend')
 {
   const session = sessionFor(one.tenantId)
-  const free = await tool(session, 'get_free_times', {})
+  const free = await tool(session, 'get_free_times', { why: 'caller_asked' })
   const times = free.json?.response as { freeTimes?: Array<{ id: string; when: string }>; timeZone?: string }
   const weekday = (id: string) => new Date(`${id.slice(0, 10)}T12:00:00Z`).getUTCDay()
   check('she is given the first eight free times: weekdays, two-hour windows', free.json?.ok === true && times?.freeTimes?.length === 8 && times.freeTimes.every((t) => weekday(t.id) >= 1 && weekday(t.id) <= 5) && new Set(times.freeTimes.map((t) => t.id.slice(11))).size === 4, times)

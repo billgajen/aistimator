@@ -340,7 +340,7 @@ try {
     check("a customer's page is sent what it needs to connect and draw the screen: never her instructions, the typical prices, what a call costs us, or a count of other visitors", typeof sent.token === 'string' && sent.instruction === '' && JSON.stringify(sent.typical) === '[]' && !('prices' in sent) && !('minutePrice' in sent) && !('tuning' in sent) && (sent.guard as Json)?.deviceCallsToday === null, Object.keys(sent))
     check('the notice names the business twice', sent.notice === assistantNotice(a.name), sent.notice)
     const told = tokens[0]
-    check('the engine was locked, by our server, to her instructions, the voice the business chose and her nine tools (T-219: taking a message is one)', tokens.length === 1 && told!.voice === String(sent.voice) && told!.tools.length === 9 && told!.tools.includes('note_for_team') && told!.tools.includes('take_message') && told!.instruction.length > 2000, { voice: told?.voice, tools: told?.tools })
+    check('the engine was locked, by our server, to her instructions, the voice the business chose and her eleven tools (T-219: taking a message; T-220: finding and changing a visit)', tokens.length === 1 && told!.voice === String(sent.voice) && told!.tools.length === 11 && told!.tools.includes('find_visit') && told!.tools.includes('change_visit') && told!.tools.includes('note_for_team') && told!.tools.includes('take_message') && told!.instruction.length > 2000, { voice: told?.voice, tools: told?.tools })
     const text = told!.instruction
     check('she knows the estimate the caller is looking at: its service, its total in words and each line', /Exterior wall painting/.test(text) && /eight hundred and sixty-seven dollars/i.test(text) && /Exterior walls/.test(text) && /Trim and sills/.test(text), text.slice(text.indexOf('ESTIMATE'), text.indexOf('ESTIMATE') + 600))
     check("she is never given the caller's name, email or phone: there is nowhere in her instructions for them", !/Dana|Reyes|dana\.reyes|201-3434/.test(text))
@@ -424,7 +424,7 @@ try {
   section('E. A booked visit lands in the calendar and cannot be double-booked')
   {
     mails.length = 0
-    const times = await tool(first, 'get_free_times', { kind: 'visit' })
+    const times = await tool(first, 'get_free_times', { kind: 'visit', why: 'caller_asked' })
     const slots = (times.json?.card?.slots ?? []) as Array<{ id: string; when: string }>
     check("free times come from the business's own calendar, with a card of times to tap", times.json?.ok === true && times.json.card?.type === 'times' && slots.length > 0 && /^\d+-\d+$/.test(slots[0]!.id) && /Eastern|ET|New York/i.test(String(times.json.card.zone)), times.json?.card)
     const slot = slots[0]!
@@ -444,7 +444,7 @@ try {
     const taken = await tool(second, 'book_time', { slot: slot.id, kind: 'visit' })
     check('the same time a second time is refused as taken, and nothing more is booked', taken.json?.ok === true ? /taken|no longer|gone/i.test(JSON.stringify(taken.json.response)) : true, taken.json)
     check('…the calendar still holds the one visit', (await rows('bookings', `tenant_id=eq.${a.tenantId}&kind=eq.visit&select=id`)).length === 1)
-    const fresh = await tool(second, 'get_free_times', { kind: 'visit' })
+    const fresh = await tool(second, 'get_free_times', { kind: 'visit', why: 'caller_asked' })
     check('and it is no longer among the free times', !((fresh.json?.card?.slots ?? []) as Array<{ id: string }>).some((s) => s.id === slot.id))
 
     // two callers, one free time, the same moment
@@ -463,7 +463,7 @@ try {
     const job = await tool(third, 'book_time', { slot: race.id, kind: 'job' })
     check('she cannot book the job itself: only a visit or a call back', job.json?.ok === false && (await rows('bookings', `tenant_id=eq.${a.tenantId}&kind=eq.job&select=id`)).length === 0, job.json)
     await save(a, { bookings: false })
-    const offSwitch = await tool(third, 'get_free_times', { kind: 'visit' })
+    const offSwitch = await tool(third, 'get_free_times', { kind: 'visit', why: 'caller_asked' })
     check('with "Bookings" switched off she is given no times and takes the time that suits them instead', !offSwitch.json?.card || offSwitch.json.card.type !== 'times', offSwitch.json)
     await save(a, { bookings: true })
     await end(second)
@@ -475,7 +475,7 @@ try {
   const qB = await quoteFor(shopB, 'Sam Okafor')
   {
     const call = await startOk({ quoteId: qB.id, token: qB.token })
-    const none = await tool(call, 'get_free_times', { kind: 'visit' })
+    const none = await tool(call, 'get_free_times', { kind: 'visit', why: 'caller_asked' })
     check('a business with no calendar: no times, and she is told to take the time that suits them', none.json?.ok === true && !none.json.card && /preferred|suits|note_for_team/i.test(JSON.stringify(none.json.response)), none.json?.response)
     const when = await tool(call, 'note_for_team', { kind: 'preferred_time', text: 'Thursday afternoon for a visit.' })
     check('the preferred time is recorded for the business, and nothing is booked', when.json?.ok === true && (await rows('bookings', `tenant_id=eq.${b.tenantId}&select=id`)).length === 0 && ((await callRow(call.callId)).events_json as Array<{ kind: string; text: string }>).some((e) => e.kind === 'preferred_time' && e.text === 'Thursday afternoon for a visit.'), when.json)
@@ -978,7 +978,7 @@ try {
         const estimate = await o.p.locator('[data-testid=card-estimate]').innerText().catch(() => '')
         check(`${width}: the estimate card shows the total and each line`, /7,347\.00/.test(estimate) && /Exterior walls/.test(estimate) && /Trim and sills/.test(estimate), estimate)
         // she offers times: tappable, and a tap books for real
-        live.send({ toolCall: { functionCalls: [{ id: 'c2', name: 'get_free_times', args: { kind: 'visit' } }] } })
+        live.send({ toolCall: { functionCalls: [{ id: 'c2', name: 'get_free_times', args: { kind: 'visit', why: 'caller_asked' } }] } })
         await o.p.locator('[data-testid=card-time]').first().waitFor({ timeout: 15_000 }).catch(() => undefined)
         const timeButtons = o.p.locator('[data-testid=card-time]')
         check(`${width}: the free times are buttons, each at least 44 px tall`, (await timeButtons.count()) > 0 && ((await timeButtons.first().boundingBox())?.height ?? 0) >= 44, await timeButtons.count())

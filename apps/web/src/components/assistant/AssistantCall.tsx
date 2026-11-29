@@ -1,7 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ASSISTANT_NAME, assistantNotice, formatMoney } from '@qolumns/shared'
+import { Card } from './CallCards'
+import { ASSISTANT_NAME, assistantNotice } from '@qolumns/shared'
 import { useTurnstile } from '@/components/embed/useTurnstile'
 import { CALL_ROUTES, VoiceCall, deviceId, type CallStart } from '@/lib/assistant/call-client'
 import { DEMO_WORDS } from '@/lib/assistant/demo-words'
@@ -59,6 +60,9 @@ interface Props {
 }
 
 type Stage = 'idle' | 'details' | 'connecting' | 'live' | 'ended' | 'unavailable' | 'sent'
+
+/** T-220: said when a call was taken and the voice engine then closed it before she spoke */
+export const COULD_NOT_CONNECT = 'The call could not connect just now. You can try again in a moment, or ask for a call back instead.'
 
 const field = 'w-full min-h-[48px] rounded-xl border border-field bg-white px-4 py-3 text-base text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-2'
 const main = 'inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-primary px-5 text-base font-semibold text-on-primary transition hover:bg-primary-hover disabled:opacity-50'
@@ -143,14 +147,26 @@ export function AssistantCall({ place, businessName, logoUrl, engine, available,
     setMessage(null)
     setFields({})
     const mine = ++press.current
+    // was she ever heard on this call? (a call the engine closes as it connects never is)
+    let wasLive = false
     const next = new VoiceCall(
       engine,
       () => {
         const now = next.results
         setResults({ ...now })
-        if (now.status === 'live') setStage((s) => (s === 'connecting' ? 'live' : s))
+        if (now.status === 'live') {
+          wasLive = true
+          setStage((s) => (s === 'connecting' ? 'live' : s))
+        }
         if (now.status === 'ended') {
-          setStage((s) => (s === 'live' ? 'ended' : s))
+          // T-220: a call that ended before she was ever heard (the voice engine closed it as it connected)
+          // is not left on "Calling…": the page says it could not start, and offers the other way to reach
+          // the business. Found on 29 Nov 2026, when the engine refused every call for an hour.
+          if (press.current === mine && !wasLive) {
+            setMessage(place.type === 'demo' ? DEMO_WORDS.notNow : COULD_NOT_CONNECT)
+            setStage((s) => (s === 'connecting' ? 'unavailable' : s))
+            if (place.type === 'demo') unavailable.current?.()
+          } else setStage((s) => (s === 'live' ? 'ended' : s))
           ended.current?.()
         }
       },
@@ -446,52 +462,6 @@ function Field({ id, label, value, onChange, error, required, type = 'text', aut
 }
 
 /** What appears on the call screen as she works */
-function Card({ card, locale, picking, onPick }: { card: CallCard; locale: string; picking: string | null; onPick: (slot: string, kind: string) => void }) {
-  if (card.type === 'estimate') {
-    return (
-      <div className="rounded-xl border border-border bg-background p-4 animate-fade-in-up" data-testid="card-estimate">
-        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-text-muted">Estimate</p>
-        <p className="mt-1 text-base font-semibold text-text-primary">{card.service}</p>
-        <ul className="mt-3 space-y-1.5 text-sm">
-          {card.lines.map((line, i) => (
-            <li key={i} className="flex justify-between gap-4">
-              <span className="min-w-0 text-text-secondary">{line.label}</span>
-              <span className="figure shrink-0 text-text-primary">{formatMoney(line.amount, card.currency, locale)}</span>
-            </li>
-          ))}
-        </ul>
-        <p className="mt-3 flex items-baseline justify-between gap-4 border-t border-border pt-3">
-          <span className="text-sm font-semibold text-text-primary">Total</span>
-          <span className="figure text-2xl text-text-primary" data-testid="card-total">{formatMoney(card.total, card.currency, locale)}</span>
-        </p>
-        <p className="mt-1 text-xs text-text-muted">{card.note}</p>
-      </div>
-    )
-  }
-  if (card.type === 'times') {
-    return (
-      <div className="rounded-xl border border-border bg-background p-4 animate-fade-in-up" data-testid="card-times">
-        <p className="text-xs font-semibold uppercase tracking-[0.14em] text-text-muted">{card.kind === 'visit' ? 'Free times for a visit' : 'Free times for a call back'}</p>
-        <p className="mt-1 text-sm text-text-secondary">Tap one to book it, or tell {ASSISTANT_NAME} which you would like.</p>
-        <div className="mt-3 grid gap-2 sm:grid-cols-2">
-          {card.slots.map((slot) => (
-            <button key={slot.id} type="button" disabled={picking !== null} onClick={() => onPick(slot.id, card.kind)} className="min-h-[48px] rounded-xl border border-field bg-white px-4 py-3 text-left text-sm font-semibold text-text-primary transition hover:bg-mint disabled:opacity-50" data-testid="card-time">
-              {picking === slot.id ? 'Booking…' : slot.when}
-            </button>
-          ))}
-        </div>
-        <p className="mt-2 text-xs text-text-muted">Times are in {card.zone}.</p>
-      </div>
-    )
-  }
-  return (
-    <div className="flex gap-3 rounded-xl border border-secondary-line bg-mint p-4 animate-fade-in-up" data-testid="card-done">
-      <span className="font-semibold text-secondary" aria-hidden="true">✓</span>
-      <span className="min-w-0 text-sm"><span className="block font-semibold text-text-primary">{card.title}</span><span className="block text-text-secondary">{card.text}</span></span>
-    </div>
-  )
-}
-
 /** "Request a call-back": what a customer is offered when a call cannot start */
 function CallBackForm({ place, businessName, contact, turnstileToken, onSent, onBack }: { place: CallPlace; businessName: string; contact: { name: string; email: string; phone: string }; turnstileToken: () => Promise<string | null>; onSent: (promise?: string) => void; onBack?: () => void }) {
   const known = place.type === 'estimate'

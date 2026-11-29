@@ -194,19 +194,19 @@ describe('T-215 3: she follows the caller', () => {
 
   it('"when can you do it?" is a request for a time: real free times when she can book, the time that suits when she cannot', async () => {
     const can = buildInstruction(business(), setup({ canBook: true }))
-    expect(can).toContain('ask for a time, not for a price. Call get_free_times and offer two or three of the real times for a visit')
+    expect(can).toContain('ask for a time, not for a price. Call get_free_times (why caller_asked) and offer two or three of the real times for a visit')
     const cannot = buildInstruction(business(), setup({ canBook: false }))
     expect(cannot).toContain('ask for a time, not for a price. We cannot book a time on this call, so ask when would suit them')
-    expect(cannot).not.toContain('Call get_free_times and offer two or three of the real times')
+    expect(cannot).not.toContain('offer two or three of the real times for a visit')
 
     // the calendar is open with availability saved: the business's own free times, and a card to tap
     const slots = [{ id: '1796000000000-1796003600000', when: 'Monday, November 30, 10:00 am to 11:00 am' }, { id: '1796007200000-1796010800000', when: 'Monday, November 30, 12:00 pm to 1:00 pm' }]
     const freeTimes = vi.fn(async () => ({ zone: 'Eastern time', slots }))
-    const offered = await runTool(call(), 'get_free_times', {}, { price: async () => priced(), actions: { freeTimes } as unknown as ToolActions, allow: { estimates: true, bookings: true } })
+    const offered = await runTool(call(), 'get_free_times', { why: 'caller_asked' }, { price: async () => priced(), actions: { freeTimes } as unknown as ToolActions, allow: { estimates: true, bookings: true } })
     expect(freeTimes).toHaveBeenCalledWith('visit', null)
     expect(offered).toMatchObject({ ok: true, card: { type: 'times', slots }, result: { canBook: true, freeTimes: slots } })
     // no calendar to book into: she takes the time that suits, and records it
-    const none = await runTool(call(), 'get_free_times', {}, { price: async () => priced(), actions: { freeTimes: async () => null } as unknown as ToolActions, allow: { estimates: true, bookings: true } })
+    const none = await runTool(call(), 'get_free_times', { why: 'caller_asked' }, { price: async () => priced(), actions: { freeTimes: async () => null } as unknown as ToolActions, allow: { estimates: true, bookings: true } })
     expect(none).toMatchObject({ ok: true, result: { canBook: false } })
     expect(none.ok && String(none.result.whatToDo)).toMatch(/Ask when would suit them, then record it with note_for_team \(kind preferred_time\)/)
   })
@@ -337,7 +337,8 @@ describe('T-215 6: no blank or marker turns', () => {
 
   it('the page keeps a line only once it holds a word, and counts what it dropped; she is told to produce nothing', () => {
     const client = code('apps/web/src/lib/assistant/call-client.ts')
-    expect(client).toContain("const text = who === 'her' ? spokenText(line.raw) : line.raw")
+    // T-220: the caller's words go through heardText (spoken punctuation such as "{comma}" is not kept)
+    expect(client).toContain("const text = who === 'her' ? spokenText(line.raw) : heardText(line.raw)")
     expect(client).toMatch(/if \(hasWords\(text\)\) \{\s*if \(line\.entry\) line\.entry\.text = text\s*else \{\s*line\.entry = \{ who, at: this\.now\(\), text \}\s*this\.results\.transcript\.push\(line\.entry\)/)
     expect(client).toContain('this.results.blanks = (this.results.blanks ?? 0) + 1')
     expect(buildInstruction(business(), setup())).toContain('When you have nothing to say, produce nothing: no dots, no comment, no marker, no tag, no description of silence.')

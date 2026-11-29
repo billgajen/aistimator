@@ -224,11 +224,12 @@ if (!process.env.PLAYWRIGHT_DIR) {
         return { id: el.getAttribute('data-feature'), upcoming: el.getAttribute('data-upcoming'), soon: (el.querySelector('[data-testid=coming-soon]') as HTMLElement | null)?.innerText.trim() ?? null, lines: el.querySelectorAll('[data-testid=feature-lines] > li').length, headline: el.querySelector('h2')!.textContent ?? '', side: `${side} on ${bg}`, described: (el.querySelector('[data-testid=feature-screen]')!.getAttribute('aria-label') ?? '').length > 30, screenWidth: Math.round(screen.width), boxes: el.querySelectorAll('ul > li.rounded-xl').length }
       })
     )
-    const UPCOMING_KEYS = ['whatsapp', 'app', 'roomScan'] as const
-    check(`${width}: seven sections that are live and three on the way, each with its real screen, two or three lines, and no row of text boxes`,
+    // T-220: the app and its room scan are live (sections like any other, with no mark); WhatsApp is the one on the way
+    const UPCOMING_KEYS = ['app', 'roomScan', 'whatsapp'] as const
+    check(`${width}: nine sections that are live and one on the way, each with its real screen, two or three lines, and no row of text boxes`,
       JSON.stringify(steps.map((s) => s.id)) === JSON.stringify([...FEATURE_SECTIONS.map((s) => s.id), ...UPCOMING_KEYS]) && steps.every((s) => s.described && s.screenWidth >= 240 && s.boxes === 0 && s.lines >= 2 && s.lines <= 3) &&
         JSON.stringify(steps.map((s) => s.headline)) === JSON.stringify([...FEATURE_SECTIONS.map((s) => s.title), ...UPCOMING_KEYS.map((k) => UPCOMING[k].heading)]), steps.map((s) => [s.id, s.screenWidth, s.lines]))
-    check(`${width}: what is not live is marked "${COMING_SOON}", and nothing that is live carries the mark`, steps.filter((s) => s.upcoming).length === 3 && steps.every((s) => (s.upcoming ? s.soon === COMING_SOON : s.soon === null)), steps.map((s) => [s.id, s.soon]))
+    check(`${width}: what is not live is marked "${COMING_SOON}", and nothing that is live carries the mark`, steps.filter((s) => s.upcoming).length === 1 && steps.every((s) => (s.upcoming ? s.soon === COMING_SOON : s.soon === null)), steps.map((s) => [s.id, s.soon]))
     const alike = steps.filter((s, i) => i > 0 && s.side === steps[i - 1]!.side).map((s) => s.id)
     check(`${width}: no two neighbouring steps share a layout`, alike.length === 0, steps.map((s) => s.side))
     const featureScreens = await f.locator('[data-testid=feature-screen]').evaluateAll((els) => els.map((el) => [...el.querySelectorAll('[data-testid]')].map((x) => x.getAttribute('data-testid')).filter((id) => /screen|sheet/.test(id ?? '')).join('+')))

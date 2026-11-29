@@ -190,12 +190,15 @@ export function guideText(entries: readonly HelpEntry[], pageNames: Readonly<Rec
 }
 
 /**
- * About 52,000 tokens: the whole guide fits inside it today. T-204 raised it from 160,000: that
+ * About 57,000 tokens: the whole guide fits inside it today. T-204 raised it from 160,000: that
  * ticket's entries took the guide from about 157,000 characters to about 172,000. T-214 raised it
  * from 190,000: the calendar's page (T-213) and the assistant's took the guide to about 193,000.
+ * T-220 raised it from 210,000: with the app live in both stores the guide's "live" answers are the longer
+ * ones, and that ticket's own entries (getting the app, a visit moved on a call, the business phone, the
+ * region) took the guide to about 216,000.
  * Past the budget the assistant is given only the entries that match the question (`selectEntries`).
  */
-export const HELP_GUIDE_BUDGET_CHARS = 210_000
+export const HELP_GUIDE_BUDGET_CHARS = 230_000
 
 const SMALL_WORDS = new Set(
   'the and for you your how what why when where can does did not are was with this that have has from into out get got one all any its our use using about there here will would should could them they then than but too very just also more most much many some such only own same over under after before again once each both few other which who whom whose been being were had having doing done make made need want'.split(

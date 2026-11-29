@@ -14,7 +14,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { ASSISTANT, billedSeconds, type AssistantCallKind } from '@qolumns/shared'
 import { CALL_LIMIT_SECONDS } from './config'
 import type { CallContact } from './session'
-import { hasWords, spokenText } from './turn-rules'
+import { hasWords, heardText, spokenText } from './turn-rules'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the admin client is not typed with the schema
 type Db = SupabaseClient<any, any, any>
@@ -26,6 +26,9 @@ export type CallEventKind =
   | 'estimate' // a price was given
   | 'estimate_sent' // a real request was made and goes out by the business's own approval setting
   | 'visit_booked'
+  // T-220: she moved or cancelled the caller's own visit
+  | 'visit_moved'
+  | 'visit_cancelled'
   | 'call_back_booked'
   | 'call_back' // a person is to call back
   | 'message' // T-219: a message she took for the business
@@ -116,7 +119,7 @@ export function cleanTranscript(raw: unknown): TranscriptLine[] {
   for (const item of raw.slice(0, 600)) {
     const line = item as Partial<TranscriptLine> | null
     if (!line || (line.who !== 'caller' && line.who !== 'her') || typeof line.text !== 'string') continue
-    const text = (line.who === 'her' ? spokenText(line.text) : line.text).replace(/\s+/g, ' ').trim().slice(0, 2000)
+    const text = (line.who === 'her' ? spokenText(line.text) : heardText(line.text)).replace(/\s+/g, ' ').trim().slice(0, 2000)
     if (text && hasWords(text)) out.push({ who: line.who, at: typeof line.at === 'number' && Number.isFinite(line.at) ? Math.max(0, Math.round(line.at * 10) / 10) : 0, text })
   }
   return out
@@ -235,6 +238,8 @@ export function outcomeOf(events: readonly CallEvent[], transcript: readonly Tra
   if (has('call_back') || has('call_back_booked')) return { outcome: 'call_back', needsAction: true }
   if (has('message')) return { outcome: 'message', needsAction: true }
   if (has('visit_booked')) return { outcome: 'visit_booked', needsAction: true }
+  // T-220: a visit she moved or cancelled: the business has its usual notice, and nothing is left to do
+  if (has('visit_moved') || has('visit_cancelled')) return { outcome: 'visit_changed', needsAction: false }
   if (has('estimate_sent')) return { outcome: 'estimate_sent', needsAction: events.some((e) => e.kind === 'estimate_sent' && e.data?.waitsForApproval === true) }
   if (has('change_request')) return { outcome: 'change_request', needsAction: true }
   if (has('question')) return { outcome: 'question', needsAction: false }
@@ -248,6 +253,7 @@ export const OUTCOME_WORDS: Record<string, string> = {
   call_back: 'Call-back wanted',
   message: 'Message taken',
   visit_booked: 'Visit booked',
+  visit_changed: 'Visit changed',
   estimate_sent: 'Estimate sent',
   change_request: 'Change asked for',
   question: 'Asked a question',

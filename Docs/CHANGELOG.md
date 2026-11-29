@@ -15,6 +15,124 @@
 
 ## Issues & Resolutions
 
+### 2026-11-29: T-220 — Store badges, fixes from the first real calls, Murph changes visits, business phone, the home section, the pre-made demo (AD-112)
+
+**Built 29 Nov 2026. Not deployed yet.**
+
+**The owner's decisions (29 Nov 2026, recorded in `Docs/00-v1-scope.md`).** The apps are live in both stores, so the
+app is never "coming soon". Murph is "your always-on assistant" (the wording she had since T-219 is replaced
+everywhere and is in the copy-rules test so it cannot come back). She moves and cancels a customer's own visit.
+The site's demo is a pre-made sample call; the live demo is kept behind a switch, off.
+
+**What was found on production, read before any code (the ticket's item 15 and item 6).**
+- **Why the live demo failed.** Demo calls did start (the route answered, a call row was made) and were ended by
+  the voice engine at 0 seconds, every one from 20:26 UTC. Reproduced locally against the real engine: Google
+  accepted the session and closed it at once, code 1011, "Your project has exceeded its monthly spending
+  cap". Not a fault of the demo: any call would have been refused in that state. An evening of full check runs
+  with the real model on the key this Mac holds is the likely cause (C10 below is the cure). About an hour
+  later the same probe was accepted again.
+- **A second fault behind it.** When the engine closes a call as it connects, the call's page stayed on
+  "Calling Murph…" for ever (the page only moved from "live" to "ended"). A customer would have been left
+  there too. It now says the call could not connect and offers the other way to reach the business.
+- **Why a UK business was quoted in dollars.** Its row says region United States, currency USD, time zone
+  Europe/London. Region is a setting that defaults to United States, and setup's first question starts on
+  whatever is saved, so a business that pressed on through setup stayed American. Every place the ticket
+  names already followed the region; the region was wrong. Two real formatting faults were found as well:
+  the call screen's estimate card wrote money in the CALLER'S browser's way, and a booked demo time was
+  written the US way for every business.
+
+**Decisions (AD-112).**
+1. **The stores are ONE module** (`lib/app-stores.ts`): both addresses, the app's id, the badge files and their
+   sizes, the device rule, the attribution lines. The badges are the stores' own files in `public/badges/`
+   (Apple's SVG from its marketing resources; Google's PNG from play.google.com, which links no SVG): never
+   redrawn. Each is drawn at one height (40 px or more) with a quarter of that height clear round it; Google's
+   file carries its own clear space. `/get-app` sends an iPhone to the App Store, Android to Google Play and
+   anything else to Home's app section. **Not `/app` as the ticket wrote: that is the business portal's home.**
+2. **"The app is live" is still one flag** (`PLAN_CHANNEL_LINES.mobile_app.live`), now true. Every mark, plan
+   line, question and help answer follows it. The room scan's flag is true with it (it is part of the iPhone
+   app, and T-206 makes a store build fail without the scanner): one edit puts its mark back.
+3. **A business's money and dates are its region's, and a new business starts on the region its own time zone
+   belongs to** (`regionForTimeZone`; only where the zone settles it; only before setup's first answer). A
+   saved region is never changed by us: Settings shows a note when the time zone and the region disagree.
+4. **Free times need a reason, and it is checked** (`timesAllowed`): the caller asked, or an estimate has been
+   given on this call, or the caller declined one. With none, she is given no times and NO card is made, and is
+   told to carry on without apologising. This is a server rule, not only a line in her instructions.
+5. **A card never appears while she is speaking** (`CardHold`): it waits for her voice to stop, and is never
+   held more than twelve seconds.
+6. **The engine's "answer when idle" option was not used.** It exists (`behavior: NON_BLOCKING` on a tool,
+   `scheduling: WHEN_IDLE` on its answer) but only for tools declared non-blocking, and a non-blocking tool
+   lets her go on talking while a price is fetched. Her tools stay blocking; 4 and 5 are the fix.
+7. **"What she did" is kept on the call** (`timeline_json`, migration 58): each tool with its time, outcome and
+   card, written by the server; each card's time on screen, sent by the page as the call ends. No argument of
+   a tool and nothing said is in it. The platform's admin reads it on the voice-test page; a business cannot.
+8. **She moves and cancels only the caller's OWN visit** (`visit-change.ts`): the booking's email or phone is
+   the one on this call, filtered on the server (`callersVisits`); `find_visit` takes no argument;
+   `change_visit` refuses without `confirmed: true`. It uses the calendar's own `moveBooking` and
+   `cancelBooking`, the customer's usual email and the business's usual notice. Inside the business's cut-off
+   nothing changes: it is passed on as a handover.
+9. **The business phone is optional and silent when empty** (`tenants.business_phone`, migration 58).
+10. **The tests' own model key** (`GEMINI_API_KEY_TEST`). `pnpm check:full` asks the real model only with it
+    and stops without it; the local worker prefers it and says which key it uses; production ignores it.
+    `pnpm check:full --stand-in` runs everything of the full level that needs no real model.
+11. **The site's demo is a recording** (`lib/marketing/murph-demo`, `public/murph-demo/`): made once by
+    `record-demo-t220.mts` from a real demo call on the local stack, one for each market. The file is asked
+    for only when Play is pressed. The live demo is behind `DEMO_LIVE` (off), with its limits.
+12. **The site's samples follow the visitor's market** (`visitor-region.ts`: time zone, then language), in her
+    section only. **The rest of the site is in dollars for every visitor** (the hero, the price sentence, the
+    plans): the ticket took that to be otherwise. Not changed here.
+
+**What broke along the way.**
+- **Her first dry run filed "could you let the team know…" as a note, not a message**, so nothing was passed
+  on. Her instructions and both tools' descriptions now say it is a message.
+- **She once wrote a tool's arguments into her speech as a block of code.** A fenced block is never speech
+  (`spokenText`), so it is never shown or kept.
+- **`heardText` split a decimal** ("12.5" became "12. 5"). A unit test found it.
+- **The player showed its first line before Play** (a line that starts at 0 seconds has "begun"). The verify
+  script found it.
+- **Twelve older test files and five verify scripts were pinned** to the tool list, the app being "coming
+  soon", the old wording and the old section order. Brought up to date; `verify-t219`'s "character for
+  character" comparison of five pages is retired (the pages changed for everyone).
+- **The help guide passed its budget** once the app's "live" answers were the ones given. Raised from 210,000
+  to 230,000 characters, as T-204 and T-214 did.
+
+**Tests.** `t220.test.ts` (27): the stores, the redirect, the one module, the badges' sizes, "the app is never
+coming soon", a market at a time (money in words, money written, a day), the estimate card's locale, the
+region a new business starts on, the visitor's market, "{comma}", free times and their reason, the card hold,
+the timeline, offers, her visit tools (own only, no yes no change, move, cancel, somebody else's, inside the
+cut-off), the phone, the recordings and the player's moments, `DEMO_LIVE`, Home's order, the tests' key.
+`model-key-t220.test.ts` (worker, 3). `verify-t220` (107 checks): the stores on every page, a call for a UK
+business, her visit tools on the real local calendar with the emails they send, the phone, and in a browser at
+390, 1280 and 1920 px Home's rows, the player, the badges by device, the footer, the portal's panel and her
+page.
+
+**Checks run.** `pnpm check:quick` once: 35 of 41 (33 scripts, 2,351 checks) in 26 min 55 s. The six that
+failed were older site and setup scripts pinned to what this ticket changed (Features' sections and marks, the
+footer's link count, setup now starting on the browser's own region: on this Mac that is the United Kingdom),
+and one real catch: `verify-t170` hung for ten minutes because a lazily loaded badge inside a closed question
+never loads. The badges load eagerly now. `pnpm check:failed`, twice: clean (the last: 3 of 3, 417 checks,
+2 min 42 s).
+
+**The full level could not ask the real model**, by this ticket's own rule: there is no `GEMINI_API_KEY_TEST`
+yet (the owner creates it), and `pnpm check:full` now stops without it. Run instead: `pnpm check:full
+--stand-in`, 53 of 59 (51 scripts, 4,328 checks) in 29 min 16 s. The six that failed (`t173`, `t175` to
+`t179`) stand in for their models by address but need the web app to hold a key at all: those sets are now
+given a placeholder key when no real model is asked (`standInKey`), and `t173`'s one check that is the real
+model's own judgement is left out and says so. `pnpm check:failed`: 5 of 6; `t176` failed one timing check (a
+test message sent a moment after a customer's message arrived) and passed alone, 82 of 82.
+**Not run, and owed once the test key exists:** `t148`, `t153`, `t169`, `t171`, `t172`, `t197`, `t198` (each is
+about the real model), `t173`'s one model check, and the ticket's "rerun t198 once".
+
+**Constraints.**
+- A store address or the app's id is typed only in `lib/app-stores.ts`. A badge is drawn only by `StoreBadges`.
+- Do not type "coming soon" on a page: draw it from a flag (`Soon`, `soonMark`).
+- A new tool of hers that shows a card must not be callable in the middle of an estimate's questions without
+  a rule like `timesAllowed`. Cards reach the screen only through `cardHold`.
+- Anything of another customer's booking must be filtered out on the server before a tool's answer is made.
+- A check that asks a real model uses `GEMINI_API_KEY_TEST`. Never point a check at production's key.
+- The recordings are replaced only by running `record-demo-t220.mts`; `demoProblems` must say they are sound.
+
+---
+
 ### 2026-11-29: T-219 — Murph's proper handover, the website and Murph's own page (AD-111)
 
 **Deployed 29 Nov 2026**, in this order: migration 57 on production (`scripts/deploy-migration-57.sh`; Before

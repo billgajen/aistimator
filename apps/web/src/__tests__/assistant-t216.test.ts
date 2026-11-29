@@ -38,6 +38,8 @@ const setup = (over: Partial<CallSetup> = {}): CallSetup => ({ hasEmail: true, h
 const fact = (over: Partial<Fact> = {}): Fact => ({ id: `fct_${Math.random().toString(36).slice(2, 8)}`, topic: 'policy', body: 'We need two days of notice to cancel.', origin: 'learned', sources: [{ sourceId: 'src_a', label: 'Terms.pdf' }], isPrice: false, confirmed: true, ...over })
 const actions = (lookedUp: LookedUp, asked: string[] = []): ToolActions => ({
   freeTimes: async () => null,
+  findVisits: async () => [],
+  changeVisit: async () => ({ ok: false, why: 'not_theirs' }),
   book: async () => ({ ok: false, why: 'failed' }),
   sendEstimate: async () => ({ ok: false, why: 'failed' }),
   requestPerson: async () => undefined,

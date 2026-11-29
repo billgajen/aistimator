@@ -4,7 +4,8 @@
  * (lib/marketing/launch.ts `launched('assistant')`); until then none of this is on any page.
  *
  * THE OWNER'S RULES (29 Nov 2026), each held by a unit test (murph-t219.test.ts):
- *   - she is the customer teammate, and is called nothing else (the two words the owner ruled out are in the test);
+ *   - she is the always-on assistant (T-220, the owner's wording), and is called nothing else: the words the owner
+ *     ruled out, the wording she had before among them, are in the test;
  *   - she is never said to answer a phone line: customers talk to her on the web;
  *   - "job updates" is only ever something coming, and only on her own page;
  *   - no film references;
@@ -13,6 +14,11 @@
  */
 import { ASSISTANT, ASSISTANT_NAME, ASSISTANT_ROLE, DEMO_BUSINESS_NAME, PRODUCT_NAME, type PlanDefinition } from '@qolumns/shared'
 import { says } from './ai-claims'
+
+/** T-220 (the owner's wording): the line under her heading, on Home and on her own page */
+export const MURPH_LINE = 'She looks after your customers, from the first question to the booked job.'
+/** T-220 (the owner's wording): who she is, in one sentence: the question "Who is …?" and her page's description start with it */
+export const MURPH_WHO = says(['assistant-call'], `${ASSISTANT_NAME} is your ${ASSISTANT_ROLE}: an AI assistant your customers talk to on your quote link, website form and estimate pages.`)
 
 export const MURPH_PATH = '/murph'
 export const MURPH_SECTION_ID = 'murph'
@@ -51,7 +57,26 @@ export const MURPH_HOME = {
   /** The menu item */
   menu: ASSISTANT_NAME,
   heading: `Meet ${ASSISTANT_NAME}, your ${ASSISTANT_ROLE}.`,
-  line: 'She knows your business and handles your customers, from the first question to the booked job.',
+  line: MURPH_LINE,
+  /** T-220: the pre-made sample call (components/marketing/murph/DemoPlayer). The owner's two lines. */
+  hear: {
+    heading: `Hear ${ASSISTANT_NAME} take a call`,
+    line: 'A sample call with a made-up business',
+    player: {
+      play: 'Play',
+      pause: 'Pause',
+      replay: 'Replay',
+      captionsOn: 'Captions on',
+      captionsOff: 'Captions off',
+      soundOn: 'Sound on',
+      soundOff: 'Sound off',
+      before: `Press Play to hear her give a price, book a visit and pass a message on, as ${DEMO_BUSINESS_NAME}. The words appear here as they are said.`,
+      whole: 'The whole call, in writing',
+      caller: 'Caller',
+      ended: 'That was a sample call with a made-up business. Nothing was booked, sent or passed to anyone.',
+    },
+  },
+  /** The live demo (T-219), shown only where a deployment switches DEMO_LIVE on */
   demo: {
     heading: `Talk to ${ASSISTANT_NAME}`,
     line: `Ask her for a price, a visit, or to pass on a message. She answers as ${DEMO_BUSINESS_NAME}, a made-up business.`,
@@ -86,7 +111,7 @@ export const murphSampleGreeting = (businessName: string): string => says(['assi
 export const MURPH_FAQ: ReadonlyArray<{ q: string; a: string; link?: { href: string; label: string } }> = [
   {
     q: `Who is ${ASSISTANT_NAME}?`,
-    a: says(['assistant-call', 'pricing-engine'], `${ASSISTANT_NAME} is your ${ASSISTANT_ROLE}: an AI assistant your customers talk to by voice. She prices the job from your price list, answers questions about your business, books visits into your calendar, and passes on properly what she cannot finish herself. She always says that she is an AI assistant.`),
+    a: says(['assistant-call', 'pricing-engine'], `${MURPH_WHO} She prices the job from your price list, answers questions about your business, books visits into your calendar, and passes on properly what she cannot finish herself. She always says that she is an AI assistant.`),
     link: { href: MURPH_PATH, label: `Meet ${ASSISTANT_NAME}` },
   },
   {
@@ -111,12 +136,12 @@ export function murphMinutes(plans: readonly PlanDefinition[]): { plans: Array<{
 export const MURPH_PAGE = {
   meta: {
     title: `${ASSISTANT_NAME}, your ${ASSISTANT_ROLE} — ${PRODUCT_NAME}`,
-    description: says(['assistant-call', 'pricing-engine'], `${ASSISTANT_NAME} is the AI assistant your customers talk to: she prices the job from your price list, answers questions, books visits and passes on properly what she cannot finish. She doesn't just take messages. She takes care of them.`),
+    description: says(['assistant-call', 'pricing-engine'], `${MURPH_WHO} She prices the job from your price list, answers questions, books and changes visits, and passes on properly what she cannot finish.`),
   },
   hero: {
-    title: `Meet ${ASSISTANT_NAME}.`,
+    title: `Meet ${ASSISTANT_NAME}, your ${ASSISTANT_ROLE}.`,
     line: "She doesn't just take messages. She takes care of them.",
-    lead: `${ASSISTANT_NAME} is your ${ASSISTANT_ROLE}. Your customers talk to her by voice, and she gets them from the first question to the booked job.`,
+    lead: MURPH_LINE,
   },
   does: { heading: 'What she does' },
   learns: {

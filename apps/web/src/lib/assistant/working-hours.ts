@@ -6,8 +6,8 @@
  * otherwise nine to five on weekdays, in the business's time zone (HANDOVER.defaultHours). Pure.
  */
 import { HANDOVER } from '@qolumns/shared'
-import type { Availability, DayHours, DayOff } from '@/lib/calendar/availability'
-import { addDays, weekdayOf, wallClock, zonedToUtc, type CivilDate } from '@/lib/calendar/zone'
+import type { Availability, DayHours, DayOff } from '../calendar/availability'
+import { addDays, weekdayOf, wallClock, zonedToUtc, type CivilDate } from '../calendar/zone'
 
 export interface WorkingHours {
   /** Seven days, Sunday first */

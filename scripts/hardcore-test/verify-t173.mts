@@ -809,7 +809,10 @@ section('K. The home page’s first example is what the product does (live, with
   const q = await submitted(await call('POST', '/api/public/quotes', { ip: newIp(), body: quoteBody(a, aInterior, who, [{ fieldId: '_project_description', value: message }, { fieldId: 'room_count', value: 1 }], { turnstileToken: GOOD_TOKEN, assetIds: await roomPhoto(a) }), timeoutMs: 300_000 }))
   const row = (await sb.select('quotes', `id=eq.${q.id}&select=status,pricing_json,clarification_questions_json`))[0] as { status: string; pricing_json: { breakdown: Array<Row> }; clarification_questions_json: Array<{ question: string; targetSignalKey?: string }> | null }
   const question = (row.clarification_questions_json ?? []).find((c) => c.targetSignalKey === 'room_count')
-  check('the size: answered 1 room and wrote "three bedrooms", so the customer is asked which is right', row.status === 'awaiting_clarification' && !!question && /three|3/i.test(question.question), question?.question)
+  // T-220: this one is the real model's own judgement (it reads the note against the answer). With the stand-in
+  // there is no model to make it, so it is left out and said to be: it is run at the full level, with the tests' key.
+  if (process.env.CHECK_LEVEL === 'full') check('the size: answered 1 room and wrote "three bedrooms", so the customer is asked which is right', row.status === 'awaiting_clarification' && !!question && /three|3/i.test(question.question), question?.question)
+  else console.log('—  not run with the stand-in (it needs the real model): the size: answered 1 room and wrote "three bedrooms", so the customer is asked which is right')
   const trim = row.pricing_json.breakdown.find((l) => l.label === 'Trim, doors & baseboards')
   check('the detail: "the trim too" adds the business’s trim line at its own price ($200)', !!trim && trim.amount === 200 && trim.autoRecommended === true, trim)
   check('the price is the business’s: 1 room at $375 until the customer answers; the AI set no amount', row.pricing_json.breakdown.some((l) => l.label === 'Walls & ceilings' && l.amount === 375), row.pricing_json.breakdown.map((l) => `${l.label}: ${l.amount}`))

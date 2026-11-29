@@ -65,6 +65,9 @@ export function notesFromRecord(events: readonly CallEvent[], contact: CallConta
     ),
     ...of('visit_booked').map((e) => `Visit booked: ${e.text}`),
     ...of('call_back_booked').map((e) => `Call back booked: ${e.text}`),
+    // T-220: a visit of their own that she moved or cancelled
+    ...of('visit_moved').map((e) => `Visit moved: ${e.text}`),
+    ...of('visit_cancelled').map((e) => `Visit cancelled: ${e.text}`),
     ...of('change_request').map((e) => `Change to the estimate asked for: ${e.text}`),
   ]
   const promised = [...of('call_back', 'urgent').map((e) => `Someone will call them back: ${e.text}`), ...of('message').map((e) => `Their message will reach you: ${e.text}`), ...of('preferred_time').map((e) => `The team will confirm a time: ${e.text}`)]
@@ -82,6 +85,8 @@ export function notesFromRecord(events: readonly CallEvent[], contact: CallConta
           ? 'Check the estimate and approve it.'
           : of('visit_booked').length > 0
             ? 'The visit is in your calendar.'
+            : of('visit_moved', 'visit_cancelled').length > 0
+              ? 'Your calendar is up to date.'
             : of('question').length > 0
               ? 'Answer the question they asked, so she can answer it next time.'
               : 'Nothing to do.'
