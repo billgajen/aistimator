@@ -19,8 +19,8 @@
 
 **Deployed 29 Nov 2026**, in this order: migration 58 on production (`scripts/deploy-migration-58.sh`; Before and
 After as its Expected lines say: the two new columns, nothing readable outside the server that was not before,
-13 calls, 3 bookings and 8 businesses unchanged), then the web (`estimator-ew8bq2ebh`, and again as
-`estimator-2pjjywbpz` with the portal's panel put right, below; to go back: `estimator-he3omlfoq`), then the worker (version `dbae61a1`; its only change is which model key a LOCAL worker
+13 calls, 3 bookings and 8 businesses unchanged), then the web (`estimator-ew8bq2ebh`, and twice more, last
+`estimator-90hr4rf93`, with the portal's panel and the player's height put right, below; to go back: `estimator-he3omlfoq`), then the worker (version `dbae61a1`; its only change is which model key a LOCAL worker
 prefers, and it reports `aiKey: "main"` in production; to go back: `c1311b1a`). Checked on the live site, signed
 out and read-only: her section sits after "What homeowners want"; both badges are on Home and link to the two
 store pages, which answer; `/get-app` sends an iPhone to the App Store, an Android phone to Google Play and a
@@ -106,6 +106,9 @@ The site's demo is a pre-made sample call; the live demo is kept behind a switch
   first deploy). The menu slides in with a transform, and a fixed box inside a transformed one is held to it.
   The panel is drawn on the page itself now (a portal), its check measures its width, and the web was
   deployed again.
+- **The player grew when a card came up, and the card beside it stretched to match** (seen on the first picture
+  of the live site playing). Its stage has one height now: a card takes its room from the words above it. Its
+  check measures the player before Play and with a card on screen. Deployed again.
 - **The help guide passed its budget** once the app's "live" answers were the ones given. Raised from 210,000
   to 230,000 characters, as T-204 and T-214 did.
 
