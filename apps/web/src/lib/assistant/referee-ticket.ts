@@ -16,6 +16,8 @@ import { NO_REFEREE_STATE, type RefereeBrief, type RefereeState } from './refere
 export interface RefereeTicket {
   v: 1
   callId: string
+  /** T-221: the call's business, so the public route can read the call's own row. Absent on a ticket made before T-221. */
+  tenantId?: string
   adminId: string
   deviceId: string | null
   ipHash: string | null

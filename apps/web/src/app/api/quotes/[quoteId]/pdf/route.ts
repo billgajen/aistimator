@@ -1,8 +1,9 @@
-import { createClient } from '@/lib/supabase/server'
+import { createAdminClient, createClient } from '@/lib/supabase/server'
 import { canDownloadQuotePdf } from '@qolumns/shared'
 import { NextResponse } from 'next/server'
 import { generateDownloadUrl, isR2Configured } from '@/lib/r2'
 import { makeQuotePdf } from '@/lib/quote-pdf'
+import { ownAssetKey } from '@/lib/tenant-assets'
 
 /**
  * POST /api/quotes/:quoteId/pdf
@@ -69,14 +70,11 @@ export async function POST(
     // Check if PDF already exists
     if (quote.pdf_asset_id) {
       // Return existing PDF download URL
-      const { data: existingAsset } = await supabase
-        .from('assets')
-        .select('r2_key')
-        .eq('id', quote.pdf_asset_id)
-        .single()
+      // T-221: only this business's own PDF; an id pointing anywhere else is treated as no PDF yet
+      const existingKey = await ownAssetKey(supabase, profile.tenant_id, quote.pdf_asset_id, 'pdf')
 
-      if (existingAsset && isR2Configured()) {
-        const downloadUrl = await generateDownloadUrl(existingAsset.r2_key)
+      if (existingKey && isR2Configured()) {
+        const downloadUrl = await generateDownloadUrl(existingKey)
         return NextResponse.json({
           quoteId,
           pdfAssetId: quote.pdf_asset_id,
@@ -86,7 +84,9 @@ export async function POST(
       }
     }
 
-    const made = await makeQuotePdf(supabase, quoteId, profile.tenant_id)
+    // T-221: the PDF is made and recorded by the server's own client (the quote and the business were checked
+    // above): which file is a quote's PDF is no longer something a signed-in account can write
+    const made = await makeQuotePdf(createAdminClient(), quoteId, profile.tenant_id)
     if (!made.ok) {
       return NextResponse.json({ error: { code: made.code, message: made.message } }, { status: made.status })
     }
@@ -178,11 +178,14 @@ export async function GET(
     }
 
     // Get asset and generate download URL
+    // T-221: only this business's own PDF
     const { data: asset } = await supabase
       .from('assets')
       .select('r2_key, file_name')
       .eq('id', quote.pdf_asset_id)
-      .single()
+      .eq('tenant_id', profile.tenant_id)
+      .eq('type', 'pdf')
+      .maybeSingle()
 
     if (!asset) {
       return NextResponse.json(

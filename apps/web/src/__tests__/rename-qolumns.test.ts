@@ -55,9 +55,12 @@ function linesWith(flags: string, text: string, file: string): string[] {
   }
 }
 
+// T-221: the owner's review documents of 30 Nov 2026 quote the infrastructure's names as they were found; they are a record, not product text
+const OWNER_REVIEWS = ['Docs/review-gemini-30-nov.md', 'Docs/review-gemini-efficiency-30-nov.md', 'Docs/review-gemini-30-nov.pdf']
+
 /** History: written at the time, never rewritten */
 const isHistory = (f: string) =>
-  f === 'Docs/CHANGELOG.md' || f === 'OWNER-TODO.md' || f.startsWith('tickets/') || f.startsWith('Docs/design/')
+  f === 'Docs/CHANGELOG.md' || f === 'OWNER-TODO.md' || f.startsWith('tickets/') || f.startsWith('Docs/design/') || OWNER_REVIEWS.includes(f)
 
 describe('T-162: the name people read', () => {
   it('is Qolumns, from one constant', () => {

@@ -46,7 +46,37 @@ export const ASSISTANT = {
   greetingLimit: 160,
   urgentLimit: 400,
   answerLimit: 600,
+  /** T-221: calls one business can have live at once (a customer's, or the owner's own test) */
+  callsAtOnce: 2,
+  /** T-221: calls one estimate page can start in a day */
+  callsPerQuotePerDay: 3,
 } as const
+
+/**
+ * T-221: the most of each thing ONE call can do. Counted on the call's own row in the database and
+ * enforced there, so a page that sends an old session again cannot have a second estimate made,
+ * another visit booked or more passed on. The first four are the owner's (30 Nov 2026); the rest
+ * keep a script that holds one session from filling a business's lists.
+ */
+export const ASSISTANT_CALL_CAPS = {
+  /** send_estimate: real requests made from one call */
+  estimatesSent: 1,
+  /** book_time: visits or call-backs booked */
+  bookings: 2,
+  /** request_person and take_message: things passed to the business */
+  passOns: 3,
+  /** look_up: questions put to the business's own material (each asks a model) */
+  lookUps: 15,
+  /** note_for_team */
+  notes: 8,
+  /** change_visit */
+  visitChanges: 2,
+  /** get_estimate (each asks the pricing engine) */
+  estimates: 15,
+  /** every tool call of the call, whatever it is */
+  tools: 90,
+} as const
+export type AssistantCallCounter = keyof typeof ASSISTANT_CALL_CAPS
 
 /**
  * T-216: what she may be given to learn from, and how much of it she is given on a call. Every

@@ -17,6 +17,17 @@ const session: { supabase: unknown; tenantId: string } = { supabase: null, tenan
 vi.mock('@/lib/auth-tenant', () => ({
   requireTenant: async () => ({ ok: true, supabase: session.supabase, tenantId: session.tenantId, userId: 'usr_1' }),
 }))
+// T-221: the route writes the quote's status with the server's own client. It is the same stand-in database
+// here, so the write is still held to the same filters: the quote, the business, the status guard.
+vi.mock('@/lib/supabase/server', () => ({
+  createAdminClient: () => {
+    if (!session.supabase) throw new Error('no server client was set for this test')
+    return session.supabase
+  },
+  createClient: () => {
+    throw new Error('the answered route is given its signed-in client by requireTenant')
+  },
+}))
 
 import {
   chooseBusinessEmail,

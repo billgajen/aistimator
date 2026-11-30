@@ -142,9 +142,10 @@ export async function classifyPriceIntent(business: IntentBusiness, message: str
   const text = message.trim()
   if (!apiKey || !text || business.services.length === 0) return NO_INTENT
   try {
-    const response = await fetch(`${intentUrl()}?key=${apiKey}`, {
+    const response = await fetch(intentUrl(), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      // T-221: the key goes in a header, never in the address
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       signal: AbortSignal.timeout(TIMEOUT_MS),
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: buildIntentPrompt(business, text) }] }],

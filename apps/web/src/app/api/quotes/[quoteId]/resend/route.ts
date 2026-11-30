@@ -1,5 +1,5 @@
 import { sectionsEmailHtml } from '@/lib/sections-email'
-import { createClient } from '@/lib/supabase/server'
+import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { formatMoney, getRegion, statusAfterResend, QUOTE_SEND_AGAIN_STATUSES } from '@qolumns/shared'
 import { NextResponse } from 'next/server'
 import { generateQuoteToken, getTokenExpiry } from '@/lib/tokens'
@@ -128,7 +128,9 @@ export async function POST(
 
     // Update quote with new token. The status guard makes this safe against
     // a change made since the quote was read.
-    const { data: updated, error: updateError } = await supabase
+    // T-221: a quote's system columns (its status, its link, who approved it) are written by the server's own client:
+    // the database refuses them to a signed-in account, so nothing but this code can set them. The business was checked above.
+    const { data: updated, error: updateError } = await createAdminClient()
       .from('quotes')
       .update({
         quote_token_hash: hash,

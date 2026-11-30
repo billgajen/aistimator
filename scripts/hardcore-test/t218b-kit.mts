@@ -27,6 +27,9 @@ const pcm = (ms: number) => Buffer.from(Int16Array.from({ length: (24_000 * ms) 
 export interface Mail { From: string; To: string; Subject: string; HtmlBody: string; Tag?: string; ReplyTo?: string }
 export const mails: Mail[] = []
 export const pushes: Array<{ to: string; body: string }> = []
+/** T-221: what the chat form's model was sent, and what it answers next */
+export const chatAsked: Json[] = []
+export const chatAnswer = { text: JSON.stringify({ reply: 'Thanks. What is your name?', extractedFields: {}, isComplete: false }) }
 const redis = new Map<string, string>()
 const redisCommand = ([name, key, ...rest]: unknown[]): unknown => {
   const k = String(key)
@@ -75,6 +78,13 @@ const standIn = nodeHttp.createServer((req, res) => {
     }
     if (url.startsWith('/ai/auth_tokens')) return send(200, { name: `auth_tokens/stand-in-${shortId()}` })
     if (url.startsWith('/ai/call_notes')) return model(JSON.stringify({ wanted: 'To ask a question.', jobDetails: [], promised: [], couldNotAnswer: [], complaints: [], nextStep: 'Nothing to do.' }))
+    // T-221: a caller's turn that carries this mark is labelled abusive (to check where the referee's counts are kept)
+    if (url.startsWith('/ai/call_referee') && JSON.stringify(body).includes('[[t221 abusive turn]]')) return model('abusive')
+    // T-221: the chat form's model: what it was sent is kept for the script to read, and a scripted answer comes back
+    if (url.startsWith('/ai/chat_widget')) {
+      chatAsked.push(body as Json)
+      return model(chatAnswer.text)
+    }
     if (url.startsWith('/ai/')) return model('on_topic')
     if (url.startsWith('/upstash')) {
       if (!Array.isArray(body)) return send(400, { error: 'ERR not a command' })

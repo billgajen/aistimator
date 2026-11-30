@@ -145,9 +145,13 @@ Ship a compact SaaS that a business can:
   the website form, an estimate) say nothing of the app: it is for businesses.
 - **Murph is "your always-on assistant".** This replaces the wording of T-219 below, everywhere. The line under
   her heading: "She looks after your customers, from the first question to the booked job."
-- **She moves and cancels a customer's own visit on a call**: only a visit booked with the email or phone on
-  that call, only after saying it back and hearing a yes, and only outside the business's cut-off (inside it,
-  it is passed on).
+- **She moves and cancels a customer's own visit on a call**: ~~only a visit booked with the email or phone on
+  that call~~ only after saying it back and hearing a yes, and only outside the business's cut-off (inside it,
+  it is passed on). **Replaced in part by the owner's decision of 30 Nov 2026 (T-221, AD-113):** she moves or
+  cancels an already-booked visit ONLY on a call started from the customer's own estimate page (the quote's id
+  and its link token prove who they are), and only a visit tied to that quote's customer. On any other call she
+  never looks up, describes, moves or cancels a visit: she offers a handover and the business calls back.
+  Booking a NEW visit is unchanged on every call.
 - **A business may give a phone number** (optional). Customers see it, and she says it, only then.
 - **The site's demo is a pre-made sample call** (a recording, under 90 seconds, with its words and cards). The
   live demo stays in the code behind `DEMO_LIVE`, off.

@@ -16,7 +16,7 @@ import type { VoiceBusiness } from './business'
 import { CALL_LIMIT_SECONDS, SESSION_LIFE_SECONDS, WRAP_UP_SECONDS, callNotice, type Engine } from './config'
 import type { GuardStatus } from './guard'
 import { VOICE_GUARD } from './guard-config'
-import { areaRule, buildBackendInstruction, buildInstruction, buildVoiceInstruction, type CallSetup } from './instructions'
+import { areaRule, buildBackendInstruction, buildInstruction, buildVoiceInstruction, changesVisits, type CallSetup } from './instructions'
 import { LIVE_TUNING, mintLiveToken, slidingWindow } from './live-token'
 import { createLiveSession } from './openai-live'
 import { newTicket, signTicket } from './referee-ticket'
@@ -75,6 +75,8 @@ export async function openCall(input: OpenCall): Promise<OpenCallResult> {
   const instruction = engine === 'gemini' ? buildInstruction(business, setup) : buildVoiceInstruction(business, setup)
   // T-216: look_up is one of her tools only on a real call of a business that has given her something to read
   const lookUp = setup.real === true && setup.canLookUp === true && setup.questions !== false
+  // T-221: find_visit and change_visit are among her tools only on a call from the customer's own estimate page
+  const visits = changesVisits(setup)
 
   let connect: Record<string, unknown>
   let model: string
@@ -83,7 +85,7 @@ export async function openCall(input: OpenCall): Promise<OpenCallResult> {
     const apiKey = assistantAiKey()
     if (!apiKey || route.provider !== 'gemini') return notSetUp
     model = route.model
-    const live = { model, voice, instruction, tools: toolDeclarations({ lookUp }), language: business.speechLanguage }
+    const live = { model, voice, instruction, tools: toolDeclarations({ lookUp, visits }), language: business.speechLanguage }
     // a shorter call has a shorter token: the engine itself stops soon after the page's own limit
     const minted = await mintLiveToken(apiKey, live, { now, ...(input.shorter && { lifeSeconds: input.shorter.callSeconds + 45 }) })
     if (!minted.ok) {
@@ -97,7 +99,7 @@ export async function openCall(input: OpenCall): Promise<OpenCallResult> {
     const backendModel = resolveComparisonModel('voice_call_openai_backend', process.env).model
     if (!apiKey || !input.sdp) return notSetUp
     const backendReasoning = comparisonReasoning('voice_call_openai_backend', process.env)
-    const made = await createLiveSession(apiKey, { model, backendModel, backendReasoning, voice, voiceInstruction: instruction, backendInstruction: buildBackendInstruction(business, setup), tools: functionTools({ lookUp }), sdp: input.sdp })
+    const made = await createLiveSession(apiKey, { model, backendModel, backendReasoning, voice, voiceInstruction: instruction, backendInstruction: buildBackendInstruction(business, setup), tools: functionTools({ lookUp, visits }), sdp: input.sdp })
     if (!made.ok) {
       console.error(`[Assistant] OpenAI did not open a session (status ${made.status})`)
       return { ok: false, status: 502, code: 'NO_SESSION', message: 'The call could not be started. Try again in a moment.' }
@@ -126,7 +128,7 @@ export async function openCall(input: OpenCall): Promise<OpenCallResult> {
     input.secret
   )
   // The referee's own signed record of the call: what it is told of the business, and its counts
-  const referee = signTicket(newTicket({ callId: input.callId, adminId: input.userId, deviceId: input.visitor.deviceId, ipHash: input.visitor.ipHash, brief: { business: business.name, services: business.services.map((s) => s.name) }, exp: nowSeconds + SESSION_LIFE_SECONDS }), input.secret)
+  const referee = signTicket(newTicket({ callId: input.callId, tenantId: business.id, adminId: input.userId, deviceId: input.visitor.deviceId, ipHash: input.visitor.ipHash, brief: { business: business.name, services: business.services.map((s) => s.name) }, exp: nowSeconds + SESSION_LIFE_SECONDS }), input.secret)
   const test = kind === 'admin_test'
   return {
     ok: true,

@@ -29,7 +29,7 @@ import { timeNeededToStore } from '@/lib/calendar/time-needed'
 import { sectionsEmailHtml } from '@/lib/sections-email'
 import { formatMoney, getRegion, repairCustomerWording, businessPhrasesFrom } from '@qolumns/shared'
 import type { QuotePricing, TenantBranding, CustomerWording, WordingRepairRecord, PricingRules, WorkStepConfig } from '@qolumns/shared'
-import type { createClient, createAdminClient } from '@/lib/supabase/server'
+import { createAdminClient, type createClient } from '@/lib/supabase/server'
 import { notifyEstimateReady } from '@/lib/whatsapp-notify'
 import { generateQuoteToken, getTokenExpiry } from '@/lib/tokens'
 import { sendEmail, isPostmarkConfigured, generateCustomerEmailHtml } from '@/lib/postmark'
@@ -158,7 +158,10 @@ export async function approveQuote(opts: {
   const { token, hash } = generateQuoteToken()
   const expiry = getTokenExpiry(30)
   const now = new Date().toISOString()
-  const { data: updated, error: updateError } = await supabase
+  // T-221: approving sets the quote's system columns, so it is written by the server's own client whoever
+  // asked (the signed-in owner, the app, the email link): the database refuses those columns to a signed-in
+  // account. The quote was read above for this business and nothing else.
+  const { data: updated, error: updateError } = await createAdminClient()
     .from('quotes')
     .update({
       status: 'sent',

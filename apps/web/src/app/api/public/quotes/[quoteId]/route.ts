@@ -24,6 +24,7 @@ import type {
   CrossServicePricing,
   SignalRecommendation,
 } from '@qolumns/shared'
+import { ownLogoKey } from '@/lib/tenant-assets'
 
 /**
  * GET /api/public/quotes/:quoteId
@@ -124,9 +125,11 @@ export async function GET(
     let assets: QuoteViewAsset[] = []
 
     if (assetIds.length > 0) {
+      // T-221: only this business's own files are ever listed on its quote
       const { data: assetRecords } = await supabase
         .from('assets')
         .select('id, type, file_name')
+        .eq('tenant_id', quote.tenant_id)
         .in('id', assetIds)
 
       if (assetRecords) {
@@ -180,14 +183,9 @@ export async function GET(
     const brandingJson = tenant.branding_json || {}
     let logoUrl: string | undefined
     if (brandingJson.logoAssetId && isR2Configured()) {
-      const { data: logoAsset } = await supabase
-        .from('assets')
-        .select('r2_key')
-        .eq('id', brandingJson.logoAssetId)
-        .single()
-      if (logoAsset) {
-        logoUrl = await generateDownloadUrl(logoAsset.r2_key)
-      }
+      // T-221: the logo is looked up by this business as well as by its id
+      const logoKey = await ownLogoKey(supabase, quote.tenant_id, brandingJson.logoAssetId)
+      if (logoKey) logoUrl = await generateDownloadUrl(logoKey)
     }
 
     const business: QuoteViewBusiness = {

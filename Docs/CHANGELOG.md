@@ -15,6 +15,197 @@
 
 ## Issues & Resolutions
 
+### 2026-11-30: T-221 — Security fixes from the 30 Nov review (AD-113)
+
+DEPLOY_RECORD_PLACEHOLDER
+
+**The owner's decision (30 Nov 2026).** Murph moves or cancels an already-booked visit ONLY on a call started from
+the customer's own estimate page: the quote's id and its link token prove who they are. On any other call she
+never looks up, describes, moves or cancels a visit: she offers a handover and the business calls back. Booking a
+NEW visit is unchanged on every call. (T-220's decision 8, "the booking's email or phone is the one on this call",
+is replaced: details a caller types or says prove nothing.)
+
+**What the review found, and what was confirmed in the code first.** `Docs/review-gemini-30-nov.md`, sections 1
+and 3. Every item of this ticket was read in the code before anything was changed. Three were already handled and
+were left alone: the chat form and the public "start an upload" route were already rate limited by address and by
+business (`chat`, `uploads`); and an UPDATE rule with no `WITH CHECK` was never a hole (Postgres applies `USING`
+to the new row), so writing each one out changes what is written down, not what is allowed. One thing the review
+did not name was found on the way and closed: the WORKER's fallback read of a request's files by the ids on the
+request, with no business in the question, which then re-linked what it found.
+
+**A. One business must never reach another's data**
+- **Files (Top 10 #1).** A file's storage key is read by its business as well as by its id, through one function
+  (`lib/tenant-assets.ts` `ownAssetKey`, `ownLogoKey`): the branding page, the form's settings, the customer's
+  quote page, the PDF's logo and both PDF routes. Saving a logo refuses an id that is not one of the business's
+  own images. Before, a logo id (or a quote's PDF id) pointing at another business's file was answered with a
+  signed address for it. The public quote page's photo list, the messaging intake's linking and the worker's
+  fallback are held to the business too.
+- **Direct database writes.** A quote's SYSTEM columns (its business, status, link and link history, PDF, test
+  mark, when it was sent, seen, accepted, paid or declined, the acceptance record, the approval, the hold) are
+  refused to a signed-in account by a trigger (`quotes_system_guard`, migration 60); adding or deleting a quote
+  through the database API is refused too. The seven places where the portal set such a column with the signed-in
+  user's own client now write it with the server's client, scoped to the business as before: approve
+  (`quote-approval.ts`), edit and approve (`PATCH /api/quotes/:id`), resend, new link, send by SMS, "answered", and
+  the app's on-site answers; the portal's PDF is made by the server's client. `bookings` and `calendar_settings`
+  take no direct insert or update (every write already went through the server's functions), and the feed's
+  secret is not among the columns a signed-in account may read: the three places that read the calendar with the
+  user's client (Home, the quote page, the quotes list) read it with the server's. `tenants.slug_changed_at` is
+  guarded as `slug` was. **The guard's trigger had been made "BEFORE UPDATE OF slug"**, so a write of
+  `slug_changed_at` alone never reached the function however the function was written: `verify-t221` found it,
+  and the trigger is made again for both columns.
+- **Quote submission (Top 10 #5).** A request's files must be this business's own, a photo or a document, in none
+  of our own folders (a logo, a PDF, the assistant's reading) and held by NO request yet
+  (`lib/request-assets.ts`). A database error refuses the request (503 `ASSETS_UNAVAILABLE`; it used to go ahead
+  unchecked). The linking update names the business and only unlinked rows.
+- `get_current_tenant_id()` has a `search_path`; `tenant_slug_taken()` is the server's alone (nothing a browser or
+  the app runs called it).
+- **The cross-business suite** is `verify-t221` part G: as business B with business A's ids, every signed-in route
+  that takes an id (34 calls to 26 routes), B's own lists, and every table that holds a business's rows through
+  the database API (read, change, add, delete; as B and signed out), with A's rows compared before and after.
+  `DELETE /api/services/:id` answered 200 for another business's service while deleting nothing: it now answers
+  404 (nothing was ever deleted; the answer was wrong).
+
+**B. Murph**
+- **Visits (the decision above, Top 10 #2).** `find_visit` and `change_visit` are offered only when the call is
+  from an estimate page (`toolDeclarations({ visits })`), and with real actions the server refuses both on any
+  other call (`NOT_ON_THIS_CALL`), whatever a page sends. Whose visit: the one booked for that quote, or with
+  exactly the email or phone the QUOTE records (`quoteVisits`, `sameCustomer`); nothing said or corrected on the
+  call is read, so `update_contact` widens nothing. The match on a number's last nine digits is gone: every digit
+  must be the same. Her instructions say so on each kind of call, and the site and the help guide no longer
+  promise that she changes visits on any call ("Books visits").
+- **Call state on the server (Top 10 #6).** What has happened on a call is kept on its own row
+  (`assistant_calls.state_json`, `lib/assistant/call-state.ts`): her notes, the corrected details, the per-call
+  counts, the referee's counts. The signed session only says which call it is; no new session is handed out. A
+  count is taken in the database, in one statement, BEFORE the tool runs, and given back if the tool did nothing.
+  The caps are `ASSISTANT_CALL_CAPS` (shared): 1 sent estimate, 2 bookings, 3 things passed on, 15 look-ups (the
+  owner's), and 8 notes, 2 visit changes, 15 estimates worked out and 90 tool calls in all (so a script holding one
+  session cannot fill a business's lists). A session and a referee ticket work only while the call is live.
+- **Minutes (Top 10 #7).** A call's start is ONE step in the database (`assistant_call_start`): one business's
+  starts wait for each other; it counts the calls live now (2 at once, `ASSISTANT.callsAtOnce`), the minutes used
+  INCLUDING the calls in progress, and makes the row only then. Before it, the business's silent calls are ended
+  at their last sign of life (`sweepStaleCalls`); their notes are written by the daily job or when the business
+  next opens its calls (`leftUnfinished`), never while a customer waits.
+- **Estimate-page calls** stay free of the bot check; one estimate page starts 3 calls in a day
+  (`ASSISTANT.callsPerQuotePerDay`), counted in the same step.
+- **Knowledge.** A look-up's system instruction is fixed rules (`LOOKUP_RULES`); the stored website and document
+  text is fenced data in the user's message. The price filter catches a price in words ("fifty pounds an hour")
+  and something said to be free. The "this text names a tool" check is built from `TOOL_NAMES` (its typed-out list
+  had missed three tools).
+- **The abuse store.** Strikes, blocks and the day's call limits are always kept somewhere: Upstash, and when it
+  fails or is slow our own database; with no Upstash, the database (`abuse_counters`, `lib/abuse-db-store.ts`).
+  The rate limits' off switch no longer reaches them. For the scopes that cost money (`COST_BEARING_SCOPES`: a
+  call's start, a request for a quote, a chat turn, the AI setup routes) a rate limit is counted in the database
+  when Upstash is not set up or does not answer, instead of allowing everything. Every other scope fails open as
+  before (AD-060 stands for them). The platform's own test page keeps its Upstash-or-nothing guard.
+  **On production (names only):** `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are both set and
+  `RATE_LIMITS_OFF` is not, so the limits and the guard run on Upstash there; T-219's note that the strike store
+  was "switched off in production" no longer describes it.
+
+**C. Public endpoints**
+- **Chat form (Top 10 #4).** The instruction is fixed words plus the business's configuration
+  (`lib/widget-chat.ts` `chatSystemPrompt`, which takes nothing else). What the page sends back is held to the
+  configuration (known keys, this service's questions, an active service of this business), cut to length and
+  given as fenced data in the customer's turn; the history is cut to 40 turns and 24,000 characters; the service a
+  request ends on is an active one or the request is not complete.
+- **AI setup routes** (`services/ai-draft/*`, `learning/analyze`): counted for the business and the address, with
+  60 a day for a business with no paid plan (`lib/ai-setup-limit.ts`).
+- **Uploads.** The daily job removes uploads never linked to a request after 24 hours, the stored object first
+  and the row after (`lib/stale-uploads.ts`, `stale_unlinked_uploads`): never a logo, a problem report's
+  screenshot, a PDF, the assistant's reading, or a file a request or a held request names.
+- **The file route** is rate limited and gives ONE answer (404) for a missing file, no token and a wrong token.
+- **Website readers** (`lib/safe-fetch.ts`): every address a name resolves to must be public, on every redirect
+  hop, and the connection is made to the address that was checked; the body is read as a stream and stopped at
+  the size limit.
+- **Quote PDF:** the tax label and the quote id are escaped and the brand colour is checked again where the HTML
+  is built.
+- **Headers:** nosniff, a referrer policy and HSTS everywhere; `/app` and `/admin` may not be framed; `/embed`
+  stays frameable. HSTS carries no `includeSubDomains` or `preload` (they bind every name under the domain: the
+  owner's to decide).
+- **The model's key** travels in a header in every request of the web app and the worker (a repo-wide test holds
+  it). No error object that can carry a customer's row is logged whole (chat, intake, the daily job). The cron
+  secret is compared in constant time.
+
+**What the checks found along the way.**
+- **The slug guard never ran for `slug_changed_at`** (its trigger was "OF slug"): above.
+- **The clean-up's delete named 300 ids in one request's address**, which is too long for the database API: it
+  deletes a hundred at a time.
+- **A date pattern from T-220b matched nothing in the built web app** (`namesADate`: a pattern built from a
+  template string with `\b`, KC-007). The runner's "built-patterns" guard stopped the quick level on it; T-220b
+  had run no quick level, by its ticket. It is a regex literal now. On the live site it only meant that the
+  sample call's "names a date" check could never fire; the recordings hold no date.
+- **With no Upstash, the database fallback rate limited the check stacks themselves** (five requests for a quote a
+  minute from this machine). The runner gives a set with no Upstash stand-in the product's own off switch.
+- **Every made-up customer of the harness has the same phone number**, so "another customer's estimate page"
+  first found the victim's visit, correctly by the rule (same number). The script's other customer has her own.
+
+**Decision (AD-113): the database part is TWO migrations, and the second goes after the web app.** 59 is
+additive plus tightenings the code live before this ticket never trips over; it goes first. 60 (the quotes guard,
+the calendar's grants) would have stopped the web app live before this ticket from approving or resending a quote
+and from drawing Home, so it goes after the new web app. To go back to a web app from before T-221, undo 60
+first (three lines at the top of its file).
+
+**Rejected.** A secret header by which the database could tell our server's use of a user's sign-in from the
+user's own (one wrong value and every portal write fails). Revoking UPDATE on `quotes` altogether (a harmless
+write nobody had moved would fail in production; the trigger names what matters). Reserving a whole call's length
+of minutes for every live call (a business with nine minutes left could then never take two callers at once: a
+live call counts its seconds so far, and "2 at once" bounds the overrun).
+
+**Not changed, on purpose.** How prices are worked out, estimate wording, and sections 2, 4, 5 and 6 of the review
+(T-222, T-223). Her confirmed facts and the business's notes still stand in her instructions on a call (they are
+the business's own approved words, already filtered; the Live engine has nowhere else for them): only the RAW
+stored text was beside the rules, and that is what moved.
+
+**Tests.** Unit: `t221-assets` (11), `t221-murph` (16), `t221-widget-chat` (6), `t221-limits` (16),
+`t221-website-readers` (44), `t221-safe-fetch` (23), `t221-pdf-template` (7), `t221-headers` (7),
+`t221-model-key` (5; worker 2). 33 older tests were pinned to what changed and were brought in line, none
+loosened. `verify-t221` (78 checks, the `t221` set): the Top 10's items 1, 2, 4, 5, 6 and 7 attacked as a
+signed-out visitor and as a second business, and the cross-business suite. `verify-t221db` (6, the `t221db`
+set): with no Upstash, a chat turn is rate limited from the database and a page view is not.
+
+**Checks run.**
+- `pnpm check:quick`, once: stopped after 2 min 14 s by the "built-patterns" guard (7 of 41: the static steps and
+  both builds passed, no script ran), on the T-220b date pattern above. `pnpm check:failed`: **35 of 35** (33
+  scripts, 2,783 checks) in 5 min 41 s.
+- `pnpm check:full --stand-in`: **55 of 61** (53 scripts, 4,321 checks) in 38 min 29 s. The six that failed, and why:
+  `t220` (its visit section used calls from the quote link: rewritten for estimate-page calls, with one new check
+  that a quote-link call looks nothing up); `t216` (its stand-in read the stored text from the system part: it
+  reads the user's message now, and checks that the system part holds none of it; and an order that says "free"
+  was reported as a price: an order is now judged before a price, in the product); `t214` (a second "send it"
+  got the cap's words instead of "that's already on its way": the product answers as before; and an estimate that
+  could NOT be sent must be sendable again, T-215: its count is given back); `t219on` (the demo call's made-up
+  caller was lost because its row keeps no contact: the signed starting contact is used when the row has none);
+  `t218b` and the later starts of `t214`/`t216` (dozens of calls from one estimate page, pages left open: those
+  sets are given room by two settings honoured only outside a production build); `t221` (Cloudflare's test check
+  not reached in its half second: the script asks again). Then all six alone, and every other assistant script
+  once more after the last fix: `t214` 248 of 248, `t221` 78 of 78, and 9 of 9 (`t216` 200, `t217` 147, `t218b`
+  43, `t218bno` 10, `t218bask` 12, `t219` 31, `t219on` 61, `t220` 145, `t221db` 6).
+- **Not run: anything with the real model.** There is still no `GEMINI_API_KEY_TEST`, and the production key is
+  never used for checks. Owed once it exists: `t148`, `t153`, `t169`, `t171`, `t172`, `t197`, `t198`; the real-call
+  script for Murph (`real-call-t214.mts`) and a real-model run of the chat form. The chat form's new prompt and
+  her changed instructions have therefore been checked for what they are SENT, not for how a real model answers.
+- Both deploy scripts were run whole, twice each, against a copy of the local database put back to 58 (then 59),
+  after that copy's catalogue was compared with production's for the tables, triggers, functions and grants the
+  migrations touch (one read-only query on production: columns, triggers, functions and grants identical; three
+  rules differ by name or wording, which the migration's "every rule" loop does not depend on).
+
+**Constraints.**
+- A stored file is read by its business as well as by its id: `ownAssetKey`. Never `.eq('id', …)` alone on
+  `assets` with the server's client.
+- A quote's system columns are written only by the server's client. A new route that sets one with a user's
+  client fails with 42501 (that is the guard working).
+- `bookings` and `calendar_settings` are read with the server's client; a user's client cannot read
+  `calendar_settings` as a whole (`select('*')` is refused).
+- A call's state is its row's. Nothing of a call is trusted from its session but which call it is. A new tool
+  that makes something is given a count in `TOOL_COUNTER`.
+- `find_visit` and `change_visit` exist only on estimate-page calls. Whose visit is decided from the quote's row.
+- Text we did not write (a website, a document, a customer's message, what a page says was collected) goes to a
+  model as fenced data in a user message, never in a system instruction.
+- A scope that costs money to serve is added to `COST_BEARING_SCOPES`.
+- The check runner switches the limits off for a set with no Upstash stand-in (it sends far more than five
+  requests a minute from one address); a set that is about the fallback sets `RATE_LIMITS_OFF` itself.
+
+---
+
 ### 2026-11-30: T-220b — Home and sample-call fixes (no tag, her section after "Set up in minutes", the player holds every card, a re-recorded call with no dates)
 
 **Deployed 30 Nov 2026**: web only (`estimator-gsf8std56`; roll back to `estimator-9czz4kvfg`). No migration, no

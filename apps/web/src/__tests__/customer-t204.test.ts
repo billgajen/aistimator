@@ -181,6 +181,8 @@ describe('T-204 item 10: who may download the PDF, and when', () => {
 const state = vi.hoisted(() => ({
   quote: null as Record<string, unknown> | null,
   asset: null as Record<string, unknown> | null,
+  // T-221: what a stored file was asked for by
+  assetAsked: [] as Array<Record<string, unknown>>,
   limits: [] as Array<{ scope: string; ids: Record<string, string> }>,
   refuse: null as null | 'ip' | 'key',
   made: null as null | Record<string, unknown>,
@@ -190,11 +192,23 @@ const state = vi.hoisted(() => ({
 vi.mock('@/lib/supabase/server', () => ({
   createAdminClient: () => ({
     from: (table: string) => {
+      const asked: Record<string, unknown> = {}
       const builder = {
         select: () => builder,
-        eq: () => builder,
+        eq: (column: string, value: unknown) => {
+          asked[column] = value
+          return builder
+        },
         or: () => builder,
         single: async () => (table === 'quotes' ? { data: state.quote, error: state.quote ? null : { message: 'none' } } : { data: state.asset, error: null }),
+        // T-221: a stored file is read by its business and its kind as well as its id (lib/tenant-assets.ts): the
+        // stand-in answers as the database would, with the row only when every one of them is that row's own
+        maybeSingle: async () => {
+          if (table !== 'assets') return { data: null, error: { message: `unexpected read of ${table}` } }
+          state.assetAsked.push({ ...asked })
+          const row = state.asset
+          return { data: row && Object.entries(asked).every(([column, value]) => row[column] === value) ? row : null, error: null }
+        },
       }
       return builder
     },
@@ -230,7 +244,7 @@ describe('T-204 item 10: the customer’s PDF address', () => {
   }
 
   beforeEach(() => {
-    Object.assign(state, { quote: { ...sent }, asset: null, limits: [], refuse: null, made: { ok: true, pdf: Buffer.from('x'), fileName: 'Quote-qte_1.pdf', assetId: 'ast_new', r2Key: 'tnt_1/pdfs/qte_1-1.pdf' }, makeCalls: 0 })
+    Object.assign(state, { quote: { ...sent }, asset: null, assetAsked: [], limits: [], refuse: null, made: { ok: true, pdf: Buffer.from('x'), fileName: 'Quote-qte_1.pdf', assetId: 'ast_new', r2Key: 'tnt_1/pdfs/qte_1-1.pdf' }, makeCalls: 0 })
   })
 
   it('a final quote with no PDF yet: one is made, and the customer is sent to the file, saved under its name', async () => {
@@ -248,11 +262,25 @@ describe('T-204 item 10: the customer’s PDF address', () => {
 
   it('a PDF already made for this price is handed over as it is: nothing is made, and making is not counted', async () => {
     state.quote = { ...sent, pdf_asset_id: 'ast_old' }
-    state.asset = { r2_key: 'tnt_1/pdfs/qte_1-0.pdf' }
+    state.asset = { id: 'ast_old', tenant_id: 'tnt_1', type: 'pdf', r2_key: 'tnt_1/pdfs/qte_1-0.pdf' }
     const response = await call()
     expect(state.makeCalls).toBe(0)
     expect(response.headers.get('location')).toContain('tnt_1/pdfs/qte_1-0.pdf')
     expect(state.limits).toEqual([{ scope: 'quote_pdf', ids: { ip: '203.0.113.9' } }])
+    // T-221: it was asked for as this quote's business's own PDF, not by its id alone
+    expect(state.assetAsked).toEqual([{ id: 'ast_old', tenant_id: 'tnt_1', type: 'pdf' }])
+  })
+
+  it('T-221: a PDF id that points at another business’s file, or at a file that is not a PDF, is no PDF: that file is never handed over, and this quote’s own is made', async () => {
+    for (const asset of [
+      { id: 'ast_old', tenant_id: 'tnt_2', type: 'pdf', r2_key: 'tnt_2/pdfs/qte_9-0.pdf' },
+      { id: 'ast_old', tenant_id: 'tnt_1', type: 'image', r2_key: 'tnt_1/123-photo.jpg' },
+    ]) {
+      Object.assign(state, { quote: { ...sent, pdf_asset_id: 'ast_old' }, asset, makeCalls: 0 })
+      const response = await call()
+      expect(response.headers.get('location'), asset.r2_key).toBe('https://files.test/tnt_1/pdfs/qte_1-1.pdf?as=Quote-qte_1.pdf')
+      expect(state.makeCalls, asset.r2_key).toBe(1)
+    }
   })
 
   it('held for the business, shown early, or a detail still to confirm: refused, and nothing is made', async () => {

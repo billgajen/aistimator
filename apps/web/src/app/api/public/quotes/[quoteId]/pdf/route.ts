@@ -8,6 +8,7 @@ import { checkRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-lim
 import { makeQuotePdf, quotePdfFileName } from '@/lib/quote-pdf'
 import { PDF_FAILED_LINE } from '@/lib/customer-pdf'
 import { customerCanDownloadPdf, customerSeesNoFigure, isShownEarly, sectionsAwaitingApproval } from '@qolumns/shared'
+import { ownAssetKey } from '@/lib/tenant-assets'
 
 // T-204: the first download makes the document while the customer waits (a few seconds)
 export const maxDuration = 60
@@ -111,14 +112,8 @@ export async function GET(
 
     // The document already made for this price, or a new one
     let r2Key: string | null = null
-    if (quote.pdf_asset_id) {
-      const { data: asset } = await supabase
-        .from('assets')
-        .select('r2_key')
-        .eq('id', quote.pdf_asset_id)
-        .single()
-      r2Key = (asset as { r2_key?: string } | null)?.r2_key ?? null
-    }
+    // T-221: only a PDF that is this quote's business's own. An id pointing anywhere else is treated as no PDF yet.
+    if (quote.pdf_asset_id) r2Key = await ownAssetKey(supabase, (quote as { tenant_id?: string | null }).tenant_id, quote.pdf_asset_id, 'pdf')
     if (!r2Key) {
       const making = await checkRateLimit('quote_pdf', { key: quoteId })
       if (!making.allowed) return rateLimitedResponse(making)

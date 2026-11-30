@@ -2,7 +2,8 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { comparisonVoices, resolveComparisonModel, resolveVoiceEngine } from '@qolumns/shared'
 import { assistantOpen } from '@/lib/assistant-open'
 import { loadVoiceBusiness } from '@/lib/assistant/business'
-import { createCall } from '@/lib/assistant/calls'
+import { startCallRow, sweepStaleCalls } from '@/lib/assistant/calls'
+import { startingState } from '@/lib/assistant/call-state'
 import { resolveContext } from '@/lib/assistant/context'
 import { deviceIdOf, ipHashOf, startCall, guardStatus } from '@/lib/assistant/guard'
 import { CALL_GUARD } from '@/lib/assistant/guard-config'
@@ -12,7 +13,7 @@ import { openAiEnabled } from '@/lib/assistant/openai-live'
 import { readBody } from '@/lib/assistant/route-session'
 import { sessionSecret } from '@/lib/assistant/session'
 import { loadKnowledge } from '@/lib/assistant/knowledge-store'
-import { customerAvailability, loadAssistant } from '@/lib/assistant/settings'
+import { billingMonth, customerAvailability, loadAssistant } from '@/lib/assistant/settings'
 import { openCall } from '@/lib/assistant/start'
 import { calendarOpen } from '@/lib/calendar-open'
 import { loadCalendar } from '@/lib/calendar/store'
@@ -55,6 +56,8 @@ export async function POST(request: NextRequest) {
     const limit = await checkRateLimit('assistant_start', { ip, key: ctx.tenantId })
     if (!limit.allowed) return rateLimitedResponse(limit)
 
+    // T-221: this business's calls that went silent are ended first, so its minutes and its calls at once are right
+    await sweepStaleCalls(db, ctx.tenantId).catch((error) => console.error('[Assistant] the stale calls could not be ended:', error instanceof Error ? error.name : 'unknown error'))
     const state = await loadAssistant(db, ctx.tenantId)
     if (!state) return notThere()
     if (ctx.kind === 'owner_test') {
@@ -101,7 +104,28 @@ export async function POST(request: NextRequest) {
     const setup = { prices: state.switches.prices, bookings: state.switches.bookings, canBook: Boolean(calendar?.saved), questions: state.switches.questions, advice: state.switches.advice, pace: state.pace }
     // T-216: what the business has taught her: its confirmed facts and its notes, and whether there is text to look things up in
     const knowledge = await loadKnowledge(db, ctx.tenantId, state.notes)
-    const callId = await createCall(db, { tenantId: ctx.tenantId, kind: ctx.kind, placedOn: ctx.placedOn, quoteId: ctx.quoteId, engine, voice, contact: ctx.contact, setup })
+    // T-221: the call's start is ONE step in the database: calls live now, minutes used counting the live ones,
+    // and this estimate page's calls today. Parallel starts wait for each other, so none slips through.
+    const minutes = ctx.kind === 'owner_test' ? state.testMinutes : state.minutes
+    const started = await startCallRow(db, {
+      tenantId: ctx.tenantId,
+      kind: ctx.kind,
+      placedOn: ctx.placedOn,
+      quoteId: ctx.quoteId,
+      engine,
+      voice,
+      contact: ctx.contact,
+      setup,
+      state: startingState(ctx.contact),
+      sinceIso: minutes.per === 'month' ? billingMonth(now).startIso : null,
+      limitSeconds: minutes.limitSeconds,
+    })
+    if (!started.ok) {
+      if (ctx.kind === 'owner_test') return started.why === 'busy' ? fail(409, 'BUSY', 'A call is already in progress. Try again when it has ended.') : fail(409, 'NO_TEST_MINUTES', 'You have used this month’s test minutes. They start again next month.')
+      // a visitor is never told about the business's plan or its limits: only that a call cannot start now
+      return fail(409, 'UNAVAILABLE', "Calls aren't available right now", { callBack: true })
+    }
+    const callId = started.id
     const opened = await openCall({
       kind: ctx.kind,
       business,
@@ -127,6 +151,8 @@ export async function POST(request: NextRequest) {
         facts: knowledge.facts,
         notes: knowledge.notes,
         canLookUp: knowledge.canLookUp,
+        // T-221: a booked visit is found, moved or cancelled only on a call from the customer's own estimate page
+        canChangeVisits: ctx.kind === 'customer' && ctx.placedOn === 'estimate' && Boolean(ctx.quoteId),
       },
       quoteId: ctx.quoteId,
       quoteToken: ctx.quoteToken,

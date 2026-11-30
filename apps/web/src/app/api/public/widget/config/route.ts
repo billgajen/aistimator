@@ -6,6 +6,7 @@ import { hasCustomBranding } from '@/lib/plan-features'
 import { startFor } from '@/lib/start-screen-server'
 import { NextResponse } from 'next/server'
 import type { TenantBranding } from '@qolumns/shared'
+import { ownLogoKey } from '@/lib/tenant-assets'
 
 /**
  * GET /api/public/widget/config
@@ -183,14 +184,9 @@ export async function GET(request: Request) {
       // T-153: the example business's logo is a file shipped with the app
       logoUrl = DEMO_LOGO_PATH
     } else if (brandingJson.logoAssetId && isR2Configured()) {
-      const { data: logoAsset } = await supabase
-        .from('assets')
-        .select('r2_key')
-        .eq('id', brandingJson.logoAssetId)
-        .single()
-      if (logoAsset) {
-        logoUrl = await generateDownloadUrl(logoAsset.r2_key)
-      }
+      // T-221: the logo is looked up by this business as well as by its id
+      const logoKey = await ownLogoKey(supabase, tenantId, brandingJson.logoAssetId)
+      if (logoKey) logoUrl = await generateDownloadUrl(logoKey)
     }
 
     const whiteLabel = await hasCustomBranding(supabase, tenantId)

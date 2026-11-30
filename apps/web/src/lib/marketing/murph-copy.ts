@@ -39,9 +39,11 @@ export const MURPH_JOBS: ReadonlyArray<{ id: 'prices' | 'answers' | 'books' | 'p
   },
   {
     id: 'books',
-    title: 'Books and changes visits',
+    // T-221: she moves or cancels a booked visit only on a call from the customer's own estimate page, so the
+    // card promises booking, and says where a change is made
+    title: 'Books visits',
     text: 'Straight into your calendar.',
-    more: 'She offers the times that are free in your calendar and books the one the customer picks. Two customers are never given the same time. The customer gets an invite, and can change or cancel from it up to the cut-off you choose.',
+    more: 'She offers the times that are free in your calendar and books the one the customer picks. Two customers are never given the same time. The customer gets an invite, and can change or cancel from it up to the cut-off you choose. A customer who calls her from their own estimate page can ask her to move or cancel their visit too.',
   },
   {
     id: 'passes',
@@ -134,7 +136,7 @@ export function murphMinutes(plans: readonly PlanDefinition[]): { plans: Array<{
 export const MURPH_PAGE = {
   meta: {
     title: `${ASSISTANT_NAME}, your ${ASSISTANT_ROLE} — ${PRODUCT_NAME}`,
-    description: says(['assistant-call', 'pricing-engine'], `${MURPH_WHO} She prices the job from your price list, answers questions, books and changes visits, and passes on properly what she cannot finish.`),
+    description: says(['assistant-call', 'pricing-engine'], `${MURPH_WHO} She prices the job from your price list, answers questions, books visits, and passes on properly what she cannot finish.`),
   },
   hero: {
     title: `Meet ${ASSISTANT_NAME}, your ${ASSISTANT_ROLE}.`,

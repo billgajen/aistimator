@@ -125,9 +125,9 @@ try {
         const slots = ((free?.output ?? free) as { freeTimes?: Array<{ id: string; when: string }> } | null)?.freeTimes ?? []
         check(`${label}: she is given free times to offer (made up for the demo)`, slots.length >= 2, free)
         engine.send({ toolCall: { functionCalls: [{ id: 't2', name: 'book_time', args: { slot: slots[0]?.id, kind: 'visit' } }] } })
-        await answered('t2')
+        const bookedAnswer = await answered('t2')
         const booked = await o.p.locator('[data-testid=card-done]').first().innerText({ timeout: 10_000 }).catch(() => '')
-        check(`${label}: "booked" on the screen says that nothing was: "${DEMO_NOT_REAL.booked}"`, booked.includes('Visit booked') && booked.includes(DEMO_NOT_REAL.booked), booked)
+        check(`${label}: "booked" on the screen says that nothing was: "${DEMO_NOT_REAL.booked}"`, booked.includes('Visit booked') && booked.includes(DEMO_NOT_REAL.booked), { booked, answer: bookedAnswer })
         engine.send({ toolCall: { functionCalls: [{ id: 't3', name: 'take_message', args: { message: 'Please ring me about the start date.', about: 'the start date' } }] } })
         const passed = await answered('t3')
         await sleep(600)

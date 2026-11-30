@@ -162,9 +162,10 @@ export async function writeNotes(
   const record = notesFromRecord(input.events, input.contact, { currency: input.currency, locale: input.locale })
   if (!apiKey || input.transcript.length === 0) return record
   try {
-    const response = await fetchImpl(`${helperModelUrl('call_notes')}?key=${apiKey}`, {
+    // T-221: the key travels in a header, never in the address
+    const response = await fetchImpl(helperModelUrl('call_notes'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: notesPrompt(input) }] }], generationConfig: { maxOutputTokens: 1500, responseMimeType: 'application/json', ...geminiThinkingConfig('call_notes') } }),
     })

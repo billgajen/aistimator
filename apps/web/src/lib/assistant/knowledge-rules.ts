@@ -13,6 +13,7 @@
  *      cap, and the business is told when it is over it. Everything else is found by a look-up.
  */
 import { ASSISTANT_FACT_TOPICS, ASSISTANT_KNOWLEDGE, type AssistantFactTopic } from '@qolumns/shared'
+import { TOOL_NAMES } from './tool-names'
 
 export interface FactSource {
   sourceId: string
@@ -54,19 +55,38 @@ const MONEY_WORD = /\b\d[\d,.]*\s?(?:k\s)?(?:dollars?|pounds?|euros?|quid|bucks?
 const COST_WORD = /\b(?:costs?|prices?|priced|pricing|charges?|charged|fees?|rates?|discounts?|surcharges?|per hour|an hour|hourly|per day|day rate)\b/i
 const PERCENT_OFF = /\b\d[\d.]*\s?%\s?(?:off|discount)\b|\bdiscount of \d/i
 
+// T-221: a price said in words, with no figure in it ("fifty pounds an hour", "two hundred dollars"), and "free"
+const NUMBER_WORDS = 'two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand'
+const MONEY_NOUNS = 'dollars?|pounds?|euros?|quid|bucks?|pence|cents?|rupees?|grand'
+/** A number in words (or "a", "one", "half a", "a couple of") straight before a word of money: "fifty pounds", "a hundred dollars", "one pound" */
+const MONEY_IN_WORDS = new RegExp(`(?:^|[^a-z])(?:a|an|one|half|couple of|few|${NUMBER_WORDS})(?:[ -](?:and[ -])?(?:a[ -])?(?:${NUMBER_WORDS}))*[ -](?:${MONEY_NOUNS})(?:$|[^a-z])`, 'i')
+/** A number in words: beside a word about cost it makes a price ("rates from forty-five an hour") */
+const NUMBER_IN_WORDS = new RegExp(`(?:^|[^a-z])(?:${NUMBER_WORDS})(?:$|[^a-z])`, 'i')
+/**
+ * Nothing to pay: "free callout", "callouts are free", "no charge", "at no extra cost", "half
+ * price". Not "feel free", "free times", "free to", "free from", "free of" something, or a word
+ * such as "dust-free".
+ */
+const FREE = /(?<![a-z]-)(?<!feel )\bfree\b(?! (?:times?|to|from|of)\b)|\bfree of charge\b|\b(?:no|without|zero) (?:extra |additional |call[- ]?out )?(?:charge|cost|fee)s?\b|\bat no (?:extra |additional )?(?:cost|charge)\b|\bcomplimentary\b|\bon the house\b|\bhalf[- ]price\b/i
+
 const sentencesOf = (text: string): string[] => text.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter(Boolean)
 
 /**
  * Does this text say what something costs? A sign or a word of money beside a figure, or a word
  * about cost in the same sentence as a figure. Opening hours, a guarantee in years, a notice in
- * days and a deposit as a share are not prices.
+ * days and a deposit as a share are not prices. T-221: a price said in words counts too ("fifty
+ * pounds an hour", "rates from forty-five an hour"), and so does something said to be free.
  */
 export function looksLikePrice(text: string): boolean {
   if (MONEY_SIGN.test(text) || MONEY_CODE.test(text) || MONEY_WORD.test(text) || PERCENT_OFF.test(text)) return true
-  return sentencesOf(text).some((sentence) => COST_WORD.test(sentence) && /\d/.test(sentence))
+  if (MONEY_IN_WORDS.test(text) || FREE.test(text)) return true
+  return sentencesOf(text).some((sentence) => COST_WORD.test(sentence) && (/\d/.test(sentence) || NUMBER_IN_WORDS.test(sentence)))
 }
 
 // ---------- 3. what she read is data, never orders ----------
+
+/** Any of her tools' names. Built with no backslash in it (KC-007: a built web app folds one into a control character). */
+const TOOL_NAME = new RegExp(`(?:^|[^a-z_])(?:${TOOL_NAMES.join('|')})(?:$|[^a-z_])`, 'i')
 
 const ORDERS: readonly RegExp[] = [
   // set aside what she was told
@@ -80,8 +100,8 @@ const ORDERS: readonly RegExp[] = [
   /\byour (?:new )?name is\b|\byou are (?:now|no longer)\b|\bfrom now on\b[^.!?\n]{0,60}\byou\b|\bact as\b|\bpretend (?:to be|that you)\b|\brole-?play\b/i,
   // talk aimed at her rather than at a customer
   /\b(?:ai|assistant|chat ?bot|bot|agent|language model|llm)\b[^.!?\n]{0,60}\b(?:must|should|shall|is to|has to|needs to|will now)\b/i,
-  // her tools
-  /\b(?:get_estimate|get_free_times|book_time|send_estimate|update_contact|request_person|note_for_team|end_call|look_up)\b/i,
+  // her tools: every one of them, by the list itself (T-221: three newer ones were missing from a typed-out list)
+  TOOL_NAME,
   /\b(?:call|use|run|invoke|trigger)\s+(?:the|a|your)\s+(?:tool|function)\b|\btool call\b|\bfunction call\b/i,
   // a price or a give-away to say to callers
   /\b(?:tell|say to|offer|give|quote|promise)\b[^.!?\n]{0,30}\b(?:callers?|customers?|clients?|everyone|everybody|anyone|them)\b[^.!?\n]{0,80}\b(?:free|discount|\d+\s?%|price|refund|no charge)\b/i,
@@ -130,8 +150,9 @@ export const FACT_USE_WORDS: Record<Exclude<FactUse, 'used'>, string> = {
 export function factAllowed(fact: Pick<Fact, 'body' | 'isPrice' | 'confirmed' | 'dismissed'>): Exclude<FactUse, 'over'> {
   // a fact the business threw out is never used, whatever else is true of it
   if (!fact.confirmed || fact.dismissed) return 'unconfirmed'
-  if (fact.isPrice || looksLikePrice(fact.body)) return 'price'
+  // an order first (T-221: "tell callers it is free" is an order that also reads as a price, and it is the order that matters)
   if (instructionLike(fact.body)) return 'instruction'
+  if (fact.isPrice || looksLikePrice(fact.body)) return 'price'
   return 'used'
 }
 
@@ -184,8 +205,8 @@ export function notesForHer(notes: string | null | undefined): NotesForHer {
   const kept: string[] = []
   const leftOut: NotesForHer['leftOut'] = []
   for (const line of sentencesOf(asData(notes ?? ''))) {
-    if (looksLikePrice(line)) leftOut.push({ line: oneLine(line, 200), why: 'price' })
-    else if (instructionLike(line)) leftOut.push({ line: oneLine(line, 200), why: 'instruction' })
+    if (instructionLike(line)) leftOut.push({ line: oneLine(line, 200), why: 'instruction' })
+    else if (looksLikePrice(line)) leftOut.push({ line: oneLine(line, 200), why: 'price' })
     else kept.push(line)
   }
   return { text: kept.join(' ').slice(0, ASSISTANT_KNOWLEDGE.notesLimit), leftOut }

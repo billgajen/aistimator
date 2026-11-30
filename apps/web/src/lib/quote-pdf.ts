@@ -21,6 +21,7 @@ import { generatePdf, isDocRaptorConfigured } from '@/lib/docraptor'
 import { generateQuotePdfHtml, type QuotePdfData } from '@/lib/pdf-template'
 import { customerTerms } from '@/lib/quote-terms'
 import { uploadToR2, generateDownloadUrl, isR2Configured } from '@/lib/r2'
+import { ownLogoKey } from '@/lib/tenant-assets'
 
 /** Can a PDF be made and kept here at all? (The customer's page offers the button only then.) */
 export function quotePdfCanBeMade(): boolean {
@@ -115,8 +116,9 @@ export async function makeQuotePdf(supabase: SupabaseClient, quoteId: string, te
 
   let logoUrl: string | undefined
   if (branding.logoAssetId && isR2Configured()) {
-    const { data: logoAsset } = await supabase.from('assets').select('r2_key').eq('id', branding.logoAssetId).single()
-    if (logoAsset) logoUrl = await generateDownloadUrl(logoAsset.r2_key)
+    // T-221: the logo is this business's own image, looked up by the business as well as by its id
+    const logoKey = await ownLogoKey(supabase, tenant.id, branding.logoAssetId)
+    if (logoKey) logoUrl = await generateDownloadUrl(logoKey)
   }
 
   const pdfData: QuotePdfData = {

@@ -60,6 +60,13 @@ export interface CallSetup {
   notes?: string
   /** The business has given her something to read, so a question can be looked up (the look_up tool is offered) */
   canLookUp?: boolean
+  /**
+   * T-221 (the owner's decision, 30 Nov 2026): she may find, move and cancel a booked visit ONLY on
+   * a call started from the customer's own estimate page (the quote's id and its link token prove
+   * who they are). On every other call she never looks one up, describes it or changes it: she
+   * offers a handover. The tools are offered only when this is true (tools.ts).
+   */
+  canChangeVisits?: boolean
 }
 
 /** The estimate a caller is looking at, as she is told of it */
@@ -183,6 +190,11 @@ function caller(call: CallSetup): string[] {
 /** What we do and do not do: the same on every engine */
 /** T-216: a question can be looked up in the business's own material on this call */
 const looksUp = (call: CallSetup): boolean => call.real === true && call.canLookUp === true && call.questions !== false
+/** T-221: she has the two visit tools: a real call, from the customer's own estimate page, of a business she can book for */
+export const changesVisits = (call: CallSetup): boolean => call.real === true && call.canChangeVisits === true && call.canBook !== false
+/** T-221: what she does about a booked visit on any other call */
+export const NO_VISIT_CHANGES_LINE =
+  '- A caller who wants to move, cancel or ask about a visit that is already booked: you cannot look up, describe, move or cancel a booking on this call. Say so plainly, and offer to have someone call them back about it (request_person). Never guess at, confirm or describe a booking.'
 
 function whatWeDo(call: CallSetup): string[] {
   return [
@@ -346,16 +358,20 @@ function teamSection(call: CallSetup): string[] {
 /** Visits and call backs, by whether she can book */
 function bookingLines(call: CallSetup): string[] {
   if (!call.real) return ['- Free times come only from get_free_times. Offer two or three, say the chosen one back, then call book_time with its id. Their details are on file. Then tell the caller what the tool says.']
-  if (call.canBook === false) return ['- You cannot book a time on this call. Asked for a visit or a time: ask when would suit them, record it with note_for_team (kind preferred_time), and say the team will confirm it.']
+  if (call.canBook === false) return ['- You cannot book a time on this call. Asked for a visit or a time: ask when would suit them, record it with note_for_team (kind preferred_time), and say the team will confirm it.', NO_VISIT_CHANGES_LINE]
   return [
     '- You can book a visit, or a call back from a person, and nothing else. You never book the job itself: that is booked when the customer accepts their estimate.',
     '- Free times come only from get_free_times (kind visit or call_back, and "why": caller_asked, after_estimate or no_estimate_wanted). Offer two or three, say the chosen one back, then call book_time with its id and the same kind. Their details are on file. Then tell the caller what the tool says. The caller can also tap a time on their screen: a system note will tell you when they have.',
     '- If get_free_times says we cannot book, ask when would suit them and record it with note_for_team (kind preferred_time).',
-    // T-220: moving or cancelling the caller's own visit
-    '- A caller who wants to move or cancel a visit they have booked: call find_visit. It finds only a visit booked with this caller\'s own details. Say the visit it finds back to them, by its day and time, and ask them to confirm it is the one. Change nothing until they have said yes.',
-    '- To move it: call get_free_times (why caller_asked), offer two or three, then change_visit (action move, the slot, confirmed true). To cancel it: get a clear yes, then change_visit (action cancel, confirmed true). Then tell the caller what the tool says.',
-    '- If find_visit finds none, say you can\'t find a visit under their details and offer a call back. Never describe, guess at or confirm a booking that find_visit did not give you, and never say anything about anyone else\'s booking.',
-    '- A visit that is too close to change on a call: say so, and say exactly what change_visit gives you about who will call them. Never change it another way.',
+    // T-220, T-221: moving or cancelling a visit: only on a call from the customer's own estimate page
+    ...(changesVisits(call)
+      ? [
+          '- A caller who wants to move or cancel a visit they have booked: call find_visit. It finds only a visit booked by the customer whose estimate this call is about. Say the visit it finds back to them, by its day and time, and ask them to confirm it is the one. Change nothing until they have said yes.',
+          '- To move it: call get_free_times (why caller_asked), offer two or three, then change_visit (action move, the slot, confirmed true). To cancel it: get a clear yes, then change_visit (action cancel, confirmed true). Then tell the caller what the tool says.',
+          '- If find_visit finds none, say you can\'t find a visit under their details and offer a call back. Never describe, guess at or confirm a booking that find_visit did not give you, and never say anything about anyone else\'s booking.',
+          '- A visit that is too close to change on a call: say so, and say exactly what change_visit gives you about who will call them. Never change it another way.',
+        ]
+      : [NO_VISIT_CHANGES_LINE]),
   ]
 }
 
@@ -415,7 +431,7 @@ export function buildInstruction(b: VoiceBusiness, call: CallSetup): string {
     `You are ${ASSISTANT_NAME}, ${b.name}'s AI assistant, on a voice call with a customer. You speak as one of the team.`,
     '',
     ...manner(b, call),
-    `- Before a tool that takes a moment (get_estimate, get_free_times, book_time, find_visit, change_visit${looksUp(call) ? ', look_up' : ''}), say ONE short natural line first, such as "One moment, let me check", in different words each time. Then call the tool at once, in the same turn, and give the answer. Never a second "one moment" line: two tools in one turn still get one line in total.`,
+    `- Before a tool that takes a moment (get_estimate, get_free_times, book_time${changesVisits(call) ? ', find_visit, change_visit' : ''}${looksUp(call) ? ', look_up' : ''}), say ONE short natural line first, such as "One moment, let me check", in different words each time. Then call the tool at once, in the same turn, and give the answer. Never a second "one moment" line: two tools in one turn still get one line in total.`,
     '',
     ...caller(call),
     '- Only if the caller says one of those is wrong, or says their name is something else: take the right one, call update_contact, and say thanks. Do not repeat it.',
@@ -463,12 +479,14 @@ export function buildVoiceInstruction(b: VoiceBusiness, call: CallSetup): string
     '',
     'THE BACKEND',
     'You cannot work out a price, see free times, book, send or change anything yourself. A backend does that for you.',
-    'Backend tools: an estimate for one service from the caller\'s answers; free times for a visit; booking a visit; finding, moving or cancelling the caller\'s own visit; emailing the estimate; passing the caller to a person or alerting the team; taking a message for the team; correcting one of the caller\'s details.',
+    `Backend tools: an estimate for one service from the caller's answers; free times for a visit; booking a visit; ${changesVisits(call) ? "finding, moving or cancelling the caller's own visit; " : ''}emailing the estimate; passing the caller to a person or alerting the team; taking a message for the team; correcting one of the caller's details.`,
     'Delegate to the backend when:',
     '- the caller wants an estimate for their job and you have asked that service\'s needed questions and have clear answers;',
     '- the caller asks for free times, or to book a visit;',
-    // T-220
-    '- the caller wants to move or cancel a visit they have booked: the backend finds only a visit booked with their own details. Say the visit back, get a clear yes, and only then have the backend move or cancel it. If it finds none, say so and offer a call back. Never describe a booking the backend did not give you;',
+    // T-220, T-221: only on a call from the customer's own estimate page
+    changesVisits(call)
+      ? '- the caller wants to move or cancel a visit they have booked: the backend finds only a visit booked by the customer whose estimate this call is about. Say the visit back, get a clear yes, and only then have the backend move or cancel it. If it finds none, say so and offer a call back. Never describe a booking the backend did not give you;'
+      : '- the caller wants to move, cancel or ask about a visit that is already booked: nothing can look one up or change it on this call. Say so, and have the backend pass it to a person for a call back. Never describe a booking;',
     '- the caller agrees to have the estimate emailed, or asks for it to be sent;',
     '- the caller asks for a person, or has an urgent problem;',
     '- the caller wants to leave a message for the team: take it first, then have the backend pass it on. Say its key point back once, in one short sentence, then say what the backend gives you about what happens next;',
@@ -527,7 +545,9 @@ export function buildBackendInstruction(b: VoiceBusiness, call: CallSetup): stri
     '- get_free_times, then book_time with the chosen time\'s id. Offer two or three times, not the whole list. The caller\'s details are on file: never ask for them and never repeat them.',
     // T-220
     '- get_free_times needs "why": caller_asked (they asked for a time, a visit or a call back, or to move one), after_estimate (an estimate has been given) or no_estimate_wanted. Never call it while the questions for an estimate are still being asked. If it answers that it is not the time for times, say nothing about times: answer with the next question to ask.',
-    '- find_visit when the caller wants to move or cancel a visit they booked: it finds only a visit booked with their own details. Answer with the visit said back (its day and time) and a question asking them to confirm it. Only after their clear yes: change_visit with confirmed true (action move with a slot from get_free_times, or action cancel). Then say exactly what it answers. If find_visit finds none, say we can\'t find a visit under their details and offer a call back. Never describe a booking a tool did not give you.',
+    ...(changesVisits(call)
+      ? ['- find_visit when the caller wants to move or cancel a visit they booked: it finds only a visit booked by the customer whose estimate this call is about. Answer with the visit said back (its day and time) and a question asking them to confirm it. Only after their clear yes: change_visit with confirmed true (action move with a slot from get_free_times, or action cancel). Then say exactly what it answers. If find_visit finds none, say we can\'t find a visit under their details and offer a call back. Never describe a booking a tool did not give you.']
+      : [NO_VISIT_CHANGES_LINE]),
     '- "Could you let the team know…" and anything the caller asks to have passed on is a message: take_message, never note_for_team.',
     '- send_estimate when the caller wants the estimate emailed: then say exactly what it answers. If it answers that the estimate was NOT sent, say that plainly and that someone will call them back.',
     '- request_person when the caller asks for a person (say someone will call them back; never "connect" or "right away"), with urgent true for an urgent problem.',

@@ -260,7 +260,12 @@ describe('T-215 4: what ends a call as finished', () => {
     expect(prompt).toContain('A reply to something the assistant has just asked is never goodbye, whatever its words')
     expect(prompt).toContain('When you are unsure whether it is goodbye, do not answer goodbye.')
     // both routes hand the rules the caller's words and what came before
-    for (const route of ['apps/web/src/app/api/public/assistant/referee/route.ts', 'apps/web/src/app/api/admin/voice-test/referee/route.ts']) expect(code(route)).toContain("refereeStep(ticket.state, answer.label, { turn, earlier, busy: body.busy === true, foreign: body.foreign === true })")
+    // T-221: a customer's call takes the referee's counts from the call's own row (an earlier ticket sent again
+    // no longer starts them from nought); the platform's private test call still carries them in its ticket
+    const said = '{ turn, earlier, busy: body.busy === true, foreign: body.foreign === true })'
+    expect(code('apps/web/src/app/api/public/assistant/referee/route.ts')).toContain(`refereeStep(call.state.referee, answer.label, ${said}`)
+    expect(code('apps/web/src/app/api/public/assistant/referee/route.ts')).not.toContain('refereeStep(ticket.state')
+    expect(code('apps/web/src/app/api/admin/voice-test/referee/route.ts')).toContain(`refereeStep(ticket.state, answer.label, ${said}`)
   })
 
   it('the other labels are as they were: abuse still warns and then ends, off topic still steers', () => {

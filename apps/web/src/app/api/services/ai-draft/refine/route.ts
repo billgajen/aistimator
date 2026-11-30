@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { type NextRequest, NextResponse } from 'next/server'
 import type { ServiceDraftConfig } from '@qolumns/shared'
 import { validateAndNormalizeDraft, callGemini, parseGeminiJson, loadTenantRegionBlock } from '../shared'
+import { limitAiSetup } from '@/lib/ai-setup-limit'
 
 /**
  * POST /api/services/ai-draft/refine
@@ -69,6 +70,13 @@ export async function POST(request: NextRequest) {
         { status: 404 }
       )
     }
+
+    // T-221: every call here asks a model: counted for the business and the address, with a day's number for an account with no paid plan
+
+    const limited = await limitAiSetup(request, profile.tenant_id)
+
+    if (limited) return limited
+
 
     const body: RefineRequest = await request.json()
 

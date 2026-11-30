@@ -19,6 +19,19 @@ vi.mock('@/lib/postmark', () => ({
   },
 }))
 
+// T-221: approving writes the quote's system columns with the server's own client, whoever asked. The
+// stand-in below is that client too, so the same filters (id, business, the status guard) are still proven.
+let serverDb: unknown = null
+vi.mock('@/lib/supabase/server', () => ({
+  createAdminClient: () => {
+    if (!serverDb) throw new Error('no server client was set for this test')
+    return serverDb
+  },
+  createClient: () => {
+    throw new Error('the approval link never uses a signed-in client')
+  },
+}))
+
 import {
   generateApprovalToken,
   hashApprovalToken,
@@ -154,10 +167,14 @@ async function withLink(db: FakeDb, over: Row = {}, quote: Row = {}) {
   return token
 }
 
-const admin = (db: FakeDb) => db as never
+const admin = (db: FakeDb) => {
+  serverDb = db
+  return db as never
+}
 
 beforeEach(() => {
   sent.length = 0
+  serverDb = null
 })
 
 describe('T-156: the token', () => {

@@ -27,9 +27,10 @@ export async function askReferee(prompt: string, apiKey: string | undefined = as
   const none = (): RefereeAnswer => ({ label: null, ms: Date.now() - began, tokensIn: 0, tokensOut: 0, usd: null })
   if (!apiKey) return none()
   try {
-    const response = await fetchImpl(`${helperModelUrl('call_referee')}?key=${apiKey}`, {
+    // T-221: the key travels in a header, never in the address
+    const response = await fetchImpl(helperModelUrl('call_referee'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 200, ...geminiThinkingConfig('call_referee') } }),
     })

@@ -24,7 +24,7 @@ import { currencyWord, moneyWords, numberWords } from '@/lib/assistant/money-wor
 import { BROWSER_MAY_SEND, OPENAI_LIVE_URL, createLiveSession, liveSessionRequest, openAiEnabled } from '@/lib/assistant/openai-live'
 import { NO_NOTES, readSession, signSession } from '@/lib/assistant/session'
 import { spokenAmounts } from '@/lib/assistant/spoken'
-import { FREE_TIMES_GIVEN, TOOLS, TOOL_NAMES, functionTools, notesForHer, runTool, toolDeclarations, toolResponse, type ToolOutcome } from '@/lib/assistant/tools'
+import { FREE_TIMES_GIVEN, TOOLS, TOOL_NAMES, VISIT_TOOLS, functionTools, notesForHer, runTool, toolDeclarations, toolResponse, type ToolOutcome } from '@/lib/assistant/tools'
 import { TYPICAL_PRICE_CALLS, basisOf, minimumOf, typicalPlan, typicalPrice } from '@/lib/assistant/typical'
 import { testSlots } from '@/lib/assistant/slots'
 import { NOW, business, call, priced, session } from './voice-fixture'
@@ -42,9 +42,11 @@ const ROUTES = [SESSION_ROUTE, TOOL_ROUTE, GUARD_ROUTE, REFEREE_ROUTE]
 const START = `${VOICE_DIR}/start.ts`
 /** T-214: the modules of the engine that write a row (a real call is kept; the test page passes none of them) */
 // T-216: knowledge-store.ts keeps what a business gives her to read (its sources, their text, its facts)
-const WRITERS = ['calls.ts', 'handover-store.ts', 'knowledge-store.ts', 'notify.ts', 'questions.ts', 'settings.ts', 'timeline.ts']
+// T-221: call-state.ts keeps what has happened on a real call on that call's own row (its counts, notes and the referee's counts)
+const WRITERS = ['call-state.ts', 'calls.ts', 'handover-store.ts', 'knowledge-store.ts', 'notify.ts', 'questions.ts', 'settings.ts', 'timeline.ts']
 /** T-216: the tools every call is given; look_up is added only for a business that has given her something to read */
-const ALWAYS = TOOL_NAMES.filter((name) => name !== 'look_up')
+// T-221: and the two that touch a booked visit only on a call from the customer's own estimate page
+const ALWAYS = TOOL_NAMES.filter((name) => name !== 'look_up' && !VISIT_TOOLS.includes(name))
 const PAGE = 'apps/web/src/app/admin/voice-test/page.tsx'
 const COMPONENT = 'apps/web/src/components/voice-test/VoiceTest.tsx'
 const code = (path: string) => read(path).replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1')
@@ -260,7 +262,7 @@ describe('T-211 B5: who is counted. The raw address is never stored', () => {
     expect(code(START)).toContain('deviceId: input.visitor.deviceId,\n      ipHash: input.visitor.ipHash,')
     expect(code(`${VOICE_DIR}/session.ts`)).not.toMatch(/\bip:\s|rawIp|clientIp/)
     // the strike is kept for the session's device and hash: the tool route never reads an address for it
-    expect(code(TOOL_ROUTE)).toContain('strikeOnce(guardStore(), session.callId, { deviceId: session.deviceId, ipHash: session.ipHash }, nowSeconds)')
+    expect(code(TOOL_ROUTE)).toContain('strikeOnce(testPageGuardStore(), session.callId, { deviceId: session.deviceId, ipHash: session.ipHash }, nowSeconds)')
   })
 
   it('the page keeps its device id in localStorage and in a cookie', () => {
@@ -288,7 +290,7 @@ describe('T-211 A1: a call does not start without a passed check', () => {
     expect(code(SESSION_ROUTE)).toContain('ip, HUMAN_CHECK_TIMEOUT_MS))')
     expect(code('apps/web/src/lib/turnstile.ts')).toContain('timeoutMs: number = SITEVERIFY_TIMEOUT_MS')
     // T-214: the last step, opening the call, is the one shared module's (lib/assistant/start.ts)
-    const order = ['checkContact({', 'humanCheckOf(await verifyTurnstileToken(', 'await startCall(guardStore(), visitor, business.id, nowSeconds)', 'await openCall({'].map((mark) => route.indexOf(mark))
+    const order = ['checkContact({', 'humanCheckOf(await verifyTurnstileToken(', 'await startCall(testPageGuardStore(), visitor, business.id, nowSeconds)', 'await openCall({'].map((mark) => route.indexOf(mark))
     expect(order.every((at) => at > 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     const start = code(START)
@@ -324,8 +326,15 @@ describe('T-211 her tools: the business and the caller are the session\'s', () =
     // T-216: look_up is one of her tools only for a business that has given her something to read
     expect(gemini.map((d) => d.name)).toEqual(ALWAYS)
     expect(open.map((d) => d.name)).toEqual(ALWAYS)
-    expect(toolDeclarations({ lookUp: true }).map((d) => d.name)).toEqual([...TOOL_NAMES])
-    expect(functionTools({ lookUp: true }).map((d) => d.name)).toEqual([...TOOL_NAMES])
+    // T-221: find_visit and change_visit are hers only on a call from the customer's own estimate page
+    expect([...VISIT_TOOLS]).toEqual(['find_visit', 'change_visit'])
+    expect(ALWAYS).toEqual(['get_estimate', 'get_free_times', 'book_time', 'send_estimate', 'update_contact', 'request_person', 'take_message', 'note_for_team', 'end_call'])
+    for (const tools of [toolDeclarations, functionTools]) {
+      expect(tools({ lookUp: true }).map((d) => d.name)).toEqual(TOOL_NAMES.filter((name) => !VISIT_TOOLS.includes(name)))
+      expect(tools({ visits: true }).map((d) => d.name)).toEqual(TOOL_NAMES.filter((name) => name !== 'look_up'))
+      expect(tools({ lookUp: true, visits: false }).map((d) => d.name)).toEqual(TOOL_NAMES.filter((name) => !VISIT_TOOLS.includes(name)))
+      expect(tools({ lookUp: true, visits: true }).map((d) => d.name)).toEqual([...TOOL_NAMES])
+    }
     for (const d of gemini) expect(d.behavior, d.name).toBe('BLOCKING')
     expect(gemini.find((d) => d.name === 'end_call')!.parameters).toEqual({ type: 'OBJECT', properties: { reason: { type: 'STRING', enum: ['finished', 'off_topic', 'abusive', 'silent'], description: expect.any(String) } }, required: ['reason'] })
     expect(open.find((d) => d.name === 'end_call')).toMatchObject({ type: 'function', parameters: { type: 'object', properties: { reason: { type: 'string', enum: ['finished', 'off_topic', 'abusive', 'silent'] } } } })
@@ -735,6 +744,8 @@ describe('T-211 the page is still private and off by default', () => {
     const writes = /\.(insert|upsert|rpc)\(|\.from\('[a-z_]+'\)\s*\.(update|delete)\(/
     for (const file of [...ROUTES, PAGE, COMPONENT]) expect(code(file), file).not.toMatch(writes)
     expect(VOICE_FILES.filter((file) => writes.test(code(file))).map((file) => file.slice(VOICE_DIR.length + 1)).sort()).toEqual(WRITERS)
+    // T-221: a real call's state is kept on its row; the test page's routes and page never reach that module
+    for (const file of [...ROUTES, PAGE, COMPONENT]) expect(code(file), file).not.toMatch(/call-state/)
     for (const file of [TOOL_ROUTE, REFEREE_ROUTE]) expect(code(file), file).not.toMatch(/callActions|actions:/)
   })
 })

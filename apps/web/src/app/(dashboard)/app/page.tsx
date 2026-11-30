@@ -101,7 +101,7 @@ export default async function DashboardPage() {
       .eq('id', profile.tenant_id)
       .single(),
     checkPlanLimit(supabase, profile.tenant_id),
-    calendarOpen(profile.tenant_id) ? homeCalendar(supabase, profile.tenant_id) : null,
+    calendarOpen(profile.tenant_id) ? homeCalendar(createAdminClient(), profile.tenant_id) : null,
     // T-214: has the owner tried the assistant? Asked only for a business she is open for.
     assistantOpen(profile.tenant_id)
       ? supabase.from('assistant_settings').select('tried_at').eq('tenant_id', profile.tenant_id).maybeSingle().then(({ data }) => Boolean((data as { tried_at?: string | null } | null)?.tried_at))

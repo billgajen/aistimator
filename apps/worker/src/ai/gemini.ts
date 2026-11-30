@@ -175,7 +175,8 @@ export class GeminiClient implements AiClient {
     },
     options?: GenerationOptions
   ): Promise<string> {
-    const url = `${this.baseUrl}/${this.model}:generateContent?key=${this.apiKey}`
+    // T-221: the key goes in a header, never in the address (an address is what a proxy or a log line keeps)
+    const url = `${this.baseUrl}/${this.model}:generateContent`
 
     const generationConfig: Record<string, unknown> = {
       maxOutputTokens: options?.maxOutputTokens ?? this.maxTokens,
@@ -201,6 +202,7 @@ export class GeminiClient implements AiClient {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        'x-goog-api-key': this.apiKey,
       },
       body: JSON.stringify(body),
       signal: options?.signal,

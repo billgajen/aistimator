@@ -51,11 +51,11 @@ import { END_REASONS, type EndReason } from './guard-config'
 import { moneyWords } from './money-words'
 import type { CallContact, CallNotes, CallSession } from './session'
 import { isTestSlot, parseCivilDate, testSlots } from './slots'
+import { TOOL_NAMES, type ToolName } from './tool-names'
 import { typicalPrice } from './typical'
-import { VISIT_ACTIONS, VISIT_FOUND_WHAT_TO_DO, VISIT_NONE_WHAT_TO_DO, VISIT_NONE_WORDS, VISIT_NOT_CONFIRMED, VISIT_NOT_THEIRS, VISIT_TOO_LATE_WORDS, type VisitAction } from './visit-change'
+import { VISIT_NOT_ON_THIS_CALL, VISIT_ACTIONS, VISIT_FOUND_WHAT_TO_DO, VISIT_NONE_WHAT_TO_DO, VISIT_NONE_WORDS, VISIT_NOT_CONFIRMED, VISIT_NOT_THEIRS, VISIT_TOO_LATE_WORDS, type VisitAction } from './visit-change'
 
-export const TOOL_NAMES = ['get_estimate', 'get_free_times', 'book_time', 'find_visit', 'change_visit', 'send_estimate', 'update_contact', 'request_person', 'take_message', 'note_for_team', 'look_up', 'end_call'] as const
-export type ToolName = (typeof TOOL_NAMES)[number]
+export { TOOL_NAMES, type ToolName }
 
 interface ToolSpec {
   name: ToolName
@@ -110,10 +110,10 @@ export interface ToolActions {
   freeTimes(kind: Bookable, fromDate: string | null): Promise<{ zone: string; slots: Array<{ id: string; when: string }> } | null>
   /** Book one of them. `taken` = it went a moment ago. */
   book(kind: Bookable, slotId: string, contact: CallContact): Promise<{ ok: true; when: string } | { ok: false; why: 'taken' | 'unknown' | 'no_calendar' | 'failed' }>
-  /** T-220: the caller's OWN visits still to come (booked with the email or phone on this call); null when there is no calendar */
-  findVisits(contact: CallContact): Promise<Array<{ id: string; when: string; canChange: boolean }> | null>
+  /** T-220, T-221: the visits still to come of THIS CALL'S QUOTE'S customer (the server reads who that is from the quote); null when there is no calendar */
+  findVisits(): Promise<Array<{ id: string; when: string; canChange: boolean }> | null>
   /** T-220: move or cancel one of them. Inside the business's cut-off nothing changes: it is passed on, and the promise comes back. */
-  changeVisit(visitId: string, action: VisitAction, slotId: string | null, contact: CallContact): Promise<{ ok: true; did: 'moved' | 'cancelled'; when: string; was: string } | { ok: false; why: 'not_theirs' | 'too_late' | 'taken' | 'unknown_slot' | 'no_calendar' | 'failed'; promise?: string }>
+  changeVisit(visitId: string, action: VisitAction, slotId: string | null): Promise<{ ok: true; did: 'moved' | 'cancelled'; when: string; was: string } | { ok: false; why: 'not_theirs' | 'too_late' | 'taken' | 'unknown_slot' | 'no_calendar' | 'failed'; promise?: string }>
   /** Make a real request from the estimate just given, through the pipeline the form uses */
   sendEstimate(estimate: NonNullable<CallNotes['last']>, contact: CallContact): Promise<{ ok: true; how: 'sent' | 'shown' | 'held'; photosWanted?: boolean } | { ok: false; why: 'no_contact' | 'failed'; promise?: string }>
   /** A person is to call back; urgent alerts the business at once. T-219: it is passed on properly, and what the caller is promised comes back. */
@@ -170,7 +170,7 @@ export const TOOLS: readonly ToolSpec[] = [
     },
   },
   { name: 'book_time', description: 'Book a visit or a call back at one of the free times.', parameters: { type: 'object', properties: { slot: { ...text, description: 'The free time\'s id.' }, kind: { type: 'string', enum: [...BOOKABLE], description: 'visit (the default) or call_back.' } }, required: ['slot'] } },
-  { name: 'find_visit', description: "Find the caller's own booked visit, when they want to move or cancel it. It looks only for a visit booked with this caller's own details.", parameters: { type: 'object', properties: {} } },
+  { name: 'find_visit', description: "Find the caller's own booked visit, when they want to move or cancel it. It looks only for a visit booked by the customer whose estimate this call is about.", parameters: { type: 'object', properties: {} } },
   {
     name: 'change_visit',
     description: "Move or cancel the caller's own visit, after you have said it back to them and they have said yes.",
@@ -203,8 +203,12 @@ const upper = (schema: unknown): unknown => {
 /** T-216: which tools a call is given. look_up is one only when the business has given her something to read. */
 export interface ToolsOffered {
   lookUp?: boolean
+  /** T-221: find_visit and change_visit, only on a call from the customer's own estimate page */
+  visits?: boolean
 }
-const offered = (with_: ToolsOffered) => TOOLS.filter((tool) => tool.name !== 'look_up' || with_.lookUp === true)
+/** T-221: the two tools that touch a booked visit */
+export const VISIT_TOOLS: readonly ToolName[] = ['find_visit', 'change_visit']
+const offered = (with_: ToolsOffered) => TOOLS.filter((tool) => (tool.name !== 'look_up' || with_.lookUp === true) && (!VISIT_TOOLS.includes(tool.name) || with_.visits === true))
 
 /** The tools as the Gemini Live API is told of them. `BLOCKING`: she waits for the answer before she speaks again. */
 export function toolDeclarations(with_: ToolsOffered = {}) {
@@ -216,7 +220,7 @@ export function functionTools(with_: ToolsOffered = {}) {
   return offered(with_).map((tool) => ({ type: 'function', name: tool.name, description: tool.description, parameters: tool.parameters }))
 }
 
-export type ToolErrorCode = 'UNKNOWN_TOOL' | 'INVALID_ARGUMENT' | 'UNKNOWN_SERVICE' | 'MISSING_ANSWERS' | 'NO_PRICE' | 'ESTIMATE_UNAVAILABLE' | 'UNKNOWN_SLOT' | 'MISSING_CONTACT' | 'NOTHING_TO_SEND' | 'UNKNOWN_VISIT' | 'NOT_CONFIRMED'
+export type ToolErrorCode = 'UNKNOWN_TOOL' | 'NOT_ON_THIS_CALL' | 'CALL_LIMIT' | 'INVALID_ARGUMENT' | 'UNKNOWN_SERVICE' | 'MISSING_ANSWERS' | 'NO_PRICE' | 'ESTIMATE_UNAVAILABLE' | 'UNKNOWN_SLOT' | 'MISSING_CONTACT' | 'NOTHING_TO_SEND' | 'UNKNOWN_VISIT' | 'NOT_CONFIRMED'
 
 export interface EngineFiguresOut {
   currency: string
@@ -253,7 +257,7 @@ export interface ToolDeps {
   /** T-214: the real things, for a customer's call or the owner's own. Absent: every tool only says what it would do. */
   actions?: ToolActions
   /** T-214: what the business has switched off for her (T-216: `lookUp` goes with "Answering questions") */
-  allow?: { estimates: boolean; bookings: boolean; lookUp?: boolean }
+  allow?: { estimates: boolean; bookings: boolean; lookUp?: boolean; /** T-221: this is a call from the customer's own estimate page */ visits?: boolean }
 }
 
 /** Whose call it is: the business and the session, both from the server */
@@ -480,19 +484,21 @@ async function bookTime({ business: b, session }: ToolCall, args: unknown, now: 
 }
 
 /** T-220: find the caller's own visit. Only theirs: nothing here can name another customer's booking. */
-async function findVisit({ session }: ToolCall, args: unknown, deps: ToolDeps): Promise<ToolOutcome> {
-  if (!only(args, [])) return refuse('INVALID_ARGUMENT', "find_visit takes nothing: it uses the caller's details on file.")
+async function findVisit(args: unknown, deps: ToolDeps): Promise<ToolOutcome> {
+  // T-221: only on a call from the customer's own estimate page; on any other, the server refuses whatever the page sends
+  if (deps.actions && deps.allow?.visits !== true) return refuse('NOT_ON_THIS_CALL', VISIT_NOT_ON_THIS_CALL)
+  if (!only(args, [])) return refuse('INVALID_ARGUMENT', "find_visit takes nothing: it uses the customer's details on file.")
   const none: ToolOutcome = { ok: true, result: { status: 'none', tellTheCaller: VISIT_NONE_WORDS, whatToDo: VISIT_NONE_WHAT_TO_DO } }
   if (!deps.actions) return { ...none, wouldDo: "would look for a visit booked with the caller's own details" }
   if (deps.allow?.bookings === false) return { ok: true, result: { status: 'cannot', whatToDo: WHEN_SUITS } }
-  if (!session.contact.email && !session.contact.phone) return none
-  const visits = await deps.actions.findVisits(session.contact)
+  const visits = await deps.actions.findVisits()
   if (!visits || visits.length === 0) return none
   return { ok: true, result: { status: 'found', visits: visits.slice(0, 3).map((v) => ({ id: v.id, when: v.when, canChangeOnThisCall: v.canChange })), whatToDo: VISIT_FOUND_WHAT_TO_DO } }
 }
 
 /** T-220: move or cancel it, after her read-back and the caller's yes */
 async function changeVisit({ session }: ToolCall, args: unknown, deps: ToolDeps): Promise<ToolOutcome> {
+  if (deps.actions && deps.allow?.visits !== true) return refuse('NOT_ON_THIS_CALL', VISIT_NOT_ON_THIS_CALL)
   const given = only(args, ['visit', 'action', 'slot', 'confirmed'])
   if (!given) return refuse('INVALID_ARGUMENT', 'change_visit takes visit, action, slot and confirmed only.')
   const action = (VISIT_ACTIONS as readonly unknown[]).includes(given.action) ? (given.action as VisitAction) : null
@@ -503,7 +509,7 @@ async function changeVisit({ session }: ToolCall, args: unknown, deps: ToolDeps)
   const slotId = action === 'move' ? shortText(given.slot, 80) : null
   if (!deps.actions) return { ok: true, result: { status: 'noted', tellTheCaller: 'The team will confirm that change.' }, wouldDo: `would ${action} the caller's visit` }
   if (deps.allow?.bookings === false) return refuse('UNKNOWN_VISIT', WHEN_SUITS)
-  const done = await deps.actions.changeVisit(visitId, action, slotId, session.contact)
+  const done = await deps.actions.changeVisit(visitId, action, slotId)
   if (!done.ok) {
     if (done.why === 'too_late') {
       return { ok: true, change: { notes: { ...session.notes, callBack: true } }, card: { type: 'done', title: 'Passed to the team', text: done.promise ?? "Someone will call you back about your visit." }, result: { status: 'passed_on', changed: false, tellTheCaller: `${VISIT_TOO_LATE_WORDS} ${done.promise ?? "I'll ask someone to call you back."}` } }
@@ -713,7 +719,7 @@ export async function runTool(call: ToolCall, name: unknown, args: unknown, deps
     case 'book_time':
       return bookTime(call, args, now, deps)
     case 'find_visit':
-      return findVisit(call, args, deps)
+      return findVisit(args, deps)
     case 'change_visit':
       return changeVisit(call, args, deps)
     case 'send_estimate':

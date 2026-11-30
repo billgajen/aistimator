@@ -8,10 +8,11 @@ import {
   getClientIp,
   getScopeWindows,
   rateLimitedResponse,
+  setRateLimitFallbackForTesting,
   setRateLimitStoreForTesting,
   type RateLimitStore,
 } from '@/lib/rate-limit'
-import { RATE_LIMITS, RATE_LIMIT_TIMEOUT_MS, blockedMessage, type RateLimitScope } from '@/lib/rate-limit-config'
+import { COST_BEARING_SCOPES, RATE_LIMITS, RATE_LIMIT_TIMEOUT_MS, blockedMessage, type RateLimitScope } from '@/lib/rate-limit-config'
 
 type Keys = Array<{ key: string; ttlSeconds: number }>
 
@@ -40,8 +41,18 @@ function countingStore(): RateLimitStore {
   }
 }
 
+/** A store that is down */
+const downStore: RateLimitStore = {
+  async incrementWithExpiry() {
+    throw new Error('redis down')
+  },
+}
+/** T-221: the scopes that cost nothing to serve: these fail open, as every scope did */
+const FREE_SCOPES = (Object.keys(RATE_LIMITS) as RateLimitScope[]).filter((scope) => !(COST_BEARING_SCOPES as readonly string[]).includes(scope))
+
 afterEach(() => {
   setRateLimitStoreForTesting(undefined)
+  setRateLimitFallbackForTesting(undefined)
   vi.unstubAllEnvs()
   vi.useRealTimers()
   vi.restoreAllMocks()
@@ -192,19 +203,84 @@ describe('checkRateLimit', () => {
     vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', '')
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     setRateLimitStoreForTesting(undefined)
-    expect((await checkRateLimit('quotes', { ip: '1.2.3.4', key: 'tk_a' })).allowed).toBe(true)
-    expect(warn.mock.calls.flat().join(' ')).toMatch(/PROTECTION OFF.*UPSTASH_REDIS_REST_URL/)
+    // T-221: a scope that costs nothing to serve (what costs money is counted in the database then: see below)
+    expect(FREE_SCOPES).toContain('leads')
+    expect((await checkRateLimit('leads', { ip: '1.2.3.4', key: 'tk_a' })).allowed).toBe(true)
+    expect(warn.mock.calls.flat().join(' ')).toMatch(/PROTECTION REDUCED.*UPSTASH_REDIS_REST_URL.*only what costs money is rate limited/)
   })
 
   it('fails open and logs when the store throws', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-    setRateLimitStoreForTesting({
+    setRateLimitStoreForTesting(downStore)
+    // T-221: every scope that costs nothing to serve, exactly as before and with the same line. No other store is asked.
+    const fallback = fakeStore((keys) => keys.map(() => 9999))
+    setRateLimitFallbackForTesting(fallback)
+    expect(FREE_SCOPES.length).toBeGreaterThan(5)
+    for (const scope of FREE_SCOPES) {
+      error.mockClear()
+      expect((await checkRateLimit(scope, { ip: '1.2.3.4', key: 'tk_a' })).allowed, scope).toBe(true)
+      expect(error.mock.calls.flat().join(' '), scope).toMatch(new RegExp(`FAILING OPEN: Upstash did not answer for ${scope} .*redis down`))
+    }
+    expect(fallback.calls).toEqual([])
+    // and what costs money, when there is no second store to count in: as before
+    setRateLimitFallbackForTesting(null)
+    error.mockClear()
+    expect((await checkRateLimit('quotes', { ip: '1.2.3.4', key: 'tk_a' })).allowed).toBe(true)
+    expect(error.mock.calls.flat().join(' ')).toMatch(/quotes.*redis down/)
+  })
+
+  it('T-221: what costs money is not let through when the store throws: the count is taken in the second store, and it decides', async () => {
+    expect([...COST_BEARING_SCOPES]).toEqual(['quotes', 'chat', 'assistant_start', 'ai_setup', 'ai_setup_free_day'])
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    setRateLimitStoreForTesting(downStore)
+    for (const scope of COST_BEARING_SCOPES) {
+      // under the limit: allowed, and counted once, under the same keys the first store was asked for
+      const under = fakeStore((keys) => keys.map(() => 1))
+      setRateLimitFallbackForTesting(under)
+      expect((await checkRateLimit(scope, { ip: '1.2.3.4', key: 'tk_a' })).allowed, scope).toBe(true)
+      expect(under.calls, scope).toHaveLength(1)
+      expect(under.calls[0]!.map((k) => k.key), scope).toEqual(buildCounters(scope, { ip: '1.2.3.4', key: 'tk_a' }, Math.floor(Date.now() / 1000)).map((c) => c.key))
+      // over it: refused
+      setRateLimitFallbackForTesting(fakeStore((keys) => keys.map(() => 999_999)))
+      expect((await checkRateLimit(scope, { ip: '1.2.3.4', key: 'tk_a' })).allowed, scope).toBe(false)
+    }
+    const logged = error.mock.calls.flat().join(' ')
+    expect(logged).toMatch(/Upstash did not answer for quotes .*counted in the database instead.*redis down/)
+    expect(logged).not.toContain('FAILING OPEN')
+    expect(warn.mock.calls.flat().join(' ')).toMatch(/Blocked quotes request, counted in the database/)
+
+    // a business is still held to its own count, and another is untouched
+    setRateLimitFallbackForTesting(countingStore())
+    const perKey = RATE_LIMITS.quotes[0].perKey
+    for (let i = 0; i < perKey; i++) expect((await checkRateLimit('quotes', { ip: `10.0.0.${i}`, key: 'tk_attacked' })).allowed).toBe(true)
+    expect(await checkRateLimit('quotes', { ip: '10.0.1.1', key: 'tk_attacked' })).toMatchObject({ allowed: false, limitType: 'key' })
+    expect((await checkRateLimit('quotes', { ip: '10.0.1.1', key: 'tk_other' })).allowed).toBe(true)
+  })
+
+  it('T-221: with Upstash not configured, what costs money is counted in the second store too; RATE_LIMITS_OFF still turns it off', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    setRateLimitStoreForTesting(null)
+    const over = fakeStore((keys) => keys.map(() => 999_999))
+    setRateLimitFallbackForTesting(over)
+    expect((await checkRateLimit('quotes', { ip: '1.2.3.4', key: 'tk_a' })).allowed).toBe(false)
+    expect((await checkRateLimit('leads', { ip: '1.2.3.4', key: 'tk_a' })).allowed).toBe(true)
+    expect(over.calls).toHaveLength(1)
+    vi.stubEnv('RATE_LIMITS_OFF', 'true')
+    expect((await checkRateLimit('quotes', { ip: '1.2.3.4', key: 'tk_a' })).allowed).toBe(true)
+    expect(over.calls).toHaveLength(1)
+  })
+
+  it('T-221: only when neither store can count does a request that costs money go ahead, and the log says so', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    setRateLimitStoreForTesting(downStore)
+    setRateLimitFallbackForTesting({
       async incrementWithExpiry() {
-        throw new Error('redis down')
+        throw new Error('database down')
       },
     })
     expect((await checkRateLimit('quotes', { ip: '1.2.3.4', key: 'tk_a' })).allowed).toBe(true)
-    expect(error.mock.calls.flat().join(' ')).toMatch(/FAILING OPEN.*quotes.*redis down/)
+    expect(error.mock.calls.flat().join(' ')).toMatch(/FAILING OPEN: neither Upstash nor the database could count a quotes request.*database down/)
   })
 
   it('fails open when the store does not answer in time', async () => {
@@ -213,10 +289,18 @@ describe('checkRateLimit', () => {
     setRateLimitStoreForTesting({
       incrementWithExpiry: () => new Promise<number[]>(() => undefined),
     })
-    const pending = checkRateLimit('quotes', { ip: '1.2.3.4', key: 'tk_a' })
+    // T-221: a scope that costs nothing to serve; one that costs money is then counted in the second store (above)
+    const pending = checkRateLimit('leads', { ip: '1.2.3.4', key: 'tk_a' })
     await vi.advanceTimersByTimeAsync(RATE_LIMIT_TIMEOUT_MS + 10)
     expect((await pending).allowed).toBe(true)
-    expect(error.mock.calls.flat().join(' ')).toMatch(/FAILING OPEN/)
+    expect(error.mock.calls.flat().join(' ')).toMatch(/FAILING OPEN: Upstash did not answer for leads/)
+    // what costs money: after the same wait the second store is asked, and it decides
+    error.mockClear()
+    setRateLimitFallbackForTesting(fakeStore((keys) => keys.map(() => 999_999)))
+    const costly = checkRateLimit('quotes', { ip: '1.2.3.4', key: 'tk_a' })
+    await vi.advanceTimersByTimeAsync(RATE_LIMIT_TIMEOUT_MS + 10)
+    expect((await costly).allowed).toBe(false)
+    expect(error.mock.calls.flat().join(' ')).not.toContain('FAILING OPEN')
   })
 
   it('never logs the address, the business or the email', async () => {

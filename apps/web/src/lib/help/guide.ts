@@ -92,6 +92,9 @@ export function helpFacts(plans: PlanDefinition[] = offeredPlans()): HelpFacts {
     'assistant.free': String(ASSISTANT.freeMinutesTotal),
     'assistant.testMinutes': String(ASSISTANT.ownerTestMinutes),
     'assistant.keepDays': String(ASSISTANT.keepDays),
+    // T-221: the limits on calls
+    'assistant.callsAtOnce': String(ASSISTANT.callsAtOnce),
+    'assistant.callsPerQuote': String(ASSISTANT.callsPerQuotePerDay),
     // T-216: what the menu item and her page are called, and the limits on what she is taught
     'assistant.menu': ASSISTANT_MENU_LABEL,
     'assistant.pages': String(ASSISTANT_KNOWLEDGE.websitePages),

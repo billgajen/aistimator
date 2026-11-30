@@ -143,7 +143,27 @@ export const RATE_LIMITS = {
     { seconds: MINUTE, perIp: 3, perKey: 2 },
     { seconds: HOUR, perIp: 8, perKey: 3 },
   ],
+  // T-221: the AI setup routes (signed in; the key is the business): drafting a service, reading a website or a
+  // price list, compiling and refining pricing, analysing past quotes. Each asks a model, some read other servers.
+  // A whole setup is a few dozen calls; these stop a script on a signed-in account running up model cost.
+  ai_setup: [
+    { seconds: MINUTE, perIp: 20, perKey: 20 },
+    { seconds: HOUR, perIp: 150, perKey: 150 },
+    { seconds: DAY, perIp: 500, perKey: 500 },
+  ],
+  // T-221: the same routes for an account with no paid plan, for a day (the key is the business). A free account
+  // needs no card, so anyone can make one: this is what one may ask of the models in a day.
+  ai_setup_free_day: [{ seconds: DAY, perIp: 1000, perKey: 60 }],
+  // T-221: a customer's photo or document, opened from their estimate page with its link token (the key is the file)
+  public_asset: [{ seconds: MINUTE, perIp: 120, perKey: 120 }],
 } as const satisfies Record<string, readonly LimitWindow[]>
+
+/**
+ * T-221: the scopes that cost money to serve (a model is asked, or a call is opened). For these, a
+ * count is kept in our own database when Upstash is not set up or does not answer, instead of
+ * allowing everything (lib/rate-limit.ts). Every other scope still fails open.
+ */
+export const COST_BEARING_SCOPES = ['quotes', 'chat', 'assistant_start', 'ai_setup', 'ai_setup_free_day'] as const satisfies ReadonlyArray<keyof typeof RATE_LIMITS>
 
 export type RateLimitScope = keyof typeof RATE_LIMITS
 

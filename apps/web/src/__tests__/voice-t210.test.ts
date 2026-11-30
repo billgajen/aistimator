@@ -46,10 +46,15 @@ describe('T-210 get_estimate writes nothing', () => {
     // The TEST PAGE still writes nothing: its routes and page, and every module of the engine but those four.
     // T-216: and a fifth, knowledge-store.ts, keeps what a business gives her to read
     // T-219: and a sixth, handover-store.ts, keeps what she passes on
-    const writers = ['calls.ts', 'handover-store.ts', 'knowledge-store.ts', 'notify.ts', 'questions.ts', 'settings.ts', 'timeline.ts'].map((f) => `${VOICE_DIR}/${f}`)
+    // T-221: and a seventh, call-state.ts, keeps what has happened on a real call on that call's own row. The test
+    // page's routes and page never reach it (checked below), so the test page still writes nothing.
+    const writers = ['call-state.ts', 'calls.ts', 'handover-store.ts', 'knowledge-store.ts', 'notify.ts', 'questions.ts', 'settings.ts', 'timeline.ts'].map((f) => `${VOICE_DIR}/${f}`)
+    for (const file of [...ROUTES, PAGE, 'apps/web/src/components/voice-test/VoiceTest.tsx']) expect(code(file), file).not.toMatch(/call-state/)
     for (const file of [...VOICE_FILES.filter((f) => !writers.includes(f)), ...ROUTES, PAGE, 'apps/web/src/components/voice-test/VoiceTest.tsx']) {
       // (the `.update(` in these files is a signature or a hash being computed, over a template string; strikes and
-      // call counts go to Upstash with an expiry, through guard-store.ts, and are not rows)
+      // call counts go to Upstash with an expiry, through guard-store.ts, and are not rows. T-221: when Upstash is
+      // not set up or does not answer, the same counts go to our own counters table instead (lib/abuse-db-store.ts,
+      // outside this folder): a hashed key, a count and an expiry, and nothing of a call or a caller)
       expect(code(file), file).not.toMatch(/\.(insert|upsert|delete|rpc)\(|\.update\((?!`qolumns:voice-)/)
     }
     const loader = code(`${VOICE_DIR}/business.ts`)

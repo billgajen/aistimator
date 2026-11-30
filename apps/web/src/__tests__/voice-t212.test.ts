@@ -18,14 +18,14 @@ import { THINGS_TO_TRY } from '@/lib/assistant/config'
 import { NO_MINUTES } from '@/lib/assistant/cost'
 import { guardStatus, strikeOnce, type GuardStore } from '@/lib/assistant/guard'
 import { VOICE_GUARD } from '@/lib/assistant/guard-config'
-import { areaRule, buildBackendInstruction, buildInstruction, buildVoiceInstruction, type CallSetup } from '@/lib/assistant/instructions'
+import { NO_VISIT_CHANGES_LINE, areaRule, buildBackendInstruction, buildInstruction, buildVoiceInstruction, type CallSetup } from '@/lib/assistant/instructions'
 import { moneyWords } from '@/lib/assistant/money-words'
 import { BACKEND_MAX_OUTPUT_TOKENS, BROWSER_MAY_SEND, liveSessionRequest } from '@/lib/assistant/openai-live'
 import { ALREADY_STEERED, ALREADY_WARNED, CLOSING_NOTE, CLOSING_SAY, NO_REFEREE_STATE, STEER_NOTE, WARN_NOTE, isFinalGoodbye, readRefereeAnswer, refereePrompt, refereeStep, type RefereeState } from '@/lib/assistant/referee'
 import { askReferee } from '@/lib/assistant/referee-model'
 import { newTicket, readTicket, signTicket } from '@/lib/assistant/referee-ticket'
 import { endingSeconds, forTheTeam, moneySaid, notOffered, priceChecks, repeatedSentences, resultsText, validAmounts, type CallResults } from '@/lib/assistant/results'
-import { TOOL_NAMES, functionTools, typicalPrices } from '@/lib/assistant/tools'
+import { TOOL_NAMES, VISIT_TOOLS, functionTools, typicalPrices } from '@/lib/assistant/tools'
 import { business, priced } from './voice-fixture'
 import type { RefereeLabel } from '@/lib/assistant/guard-config'
 
@@ -98,7 +98,7 @@ describe('T-212 A2: the referee\'s rules', () => {
   it('only an off-topic or an abusive ending is a strike; the route keeps it once a call', async () => {
     expect(VOICE_GUARD.strikeReasons).toEqual(['off_topic', 'abusive'])
     const route = code(REFEREE_ROUTE)
-    expect(route).toContain("const guard = step.action.kind === 'end' && isStrike(step.action.reason) ? await strikeOnce(guardStore(), ticket.callId, { deviceId: ticket.deviceId, ipHash: ticket.ipHash }, nowSeconds) : undefined")
+    expect(route).toContain("const guard = step.action.kind === 'end' && isStrike(step.action.reason) ? await strikeOnce(testPageGuardStore(), ticket.callId, { deviceId: ticket.deviceId, ipHash: ticket.ipHash }, nowSeconds) : undefined")
     // the referee and her own end_call can both end the same call: it is one strike
     const data = new Map<string, string>()
     const store: GuardStore = {
@@ -558,10 +558,23 @@ describe('T-212 B2: typical prices are worked out as the call opens, and are the
 describe('T-212 B: the second engine is told when to hand work to its backend', () => {
   const voice = buildVoiceInstruction(business(), setup())
   const backend = buildBackendInstruction(business(), setup())
+  // T-221: a call started from the customer's own estimate page, the only call on which a booked visit is found, moved or cancelled
+  const fromEstimatePage = setup({ real: true, canChangeVisits: true })
 
   it('the voice model has the list of what the backend does and exactly when to delegate (round two gave it none)', () => {
     expect(voice).toContain('You cannot work out a price, see free times, book, send or change anything yourself. A backend does that for you.')
-    expect(voice).toContain("Backend tools: an estimate for one service from the caller's answers; free times for a visit; booking a visit; finding, moving or cancelling the caller's own visit; emailing the estimate; passing the caller to a person or alerting the team; taking a message for the team; correcting one of the caller's details.")
+    // T-221: the list holds the visit changes only on a call from the customer's own estimate page; on every other
+    // call it is the same list without them, and the voice is told to say so and have it passed to a person
+    expect(voice).toContain("Backend tools: an estimate for one service from the caller's answers; free times for a visit; booking a visit; emailing the estimate; passing the caller to a person or alerting the team; taking a message for the team; correcting one of the caller's details.")
+    expect(voice).toContain('- the caller wants to move, cancel or ask about a visit that is already booked: nothing can look one up or change it on this call. Say so, and have the backend pass it to a person for a call back. Never describe a booking;')
+    expect(voice).not.toMatch(/finding, moving or cancelling|have the backend move or cancel it/)
+    const onEstimatePage = buildVoiceInstruction(business(), fromEstimatePage)
+    expect(onEstimatePage).toContain("Backend tools: an estimate for one service from the caller's answers; free times for a visit; booking a visit; finding, moving or cancelling the caller's own visit; emailing the estimate; passing the caller to a person or alerting the team; taking a message for the team; correcting one of the caller's details.")
+    expect(onEstimatePage).toContain('- the caller wants to move or cancel a visit they have booked: the backend finds only a visit booked by the customer whose estimate this call is about. Say the visit back, get a clear yes, and only then have the backend move or cancel it.')
+    expect(onEstimatePage).not.toContain('nothing can look one up or change it on this call')
+    for (const name of TOOL_NAMES) expect(onEstimatePage, name).not.toContain(name)
+    // an estimate-page call of a business she cannot book for, and the platform's test page: without them
+    for (const other of [setup({ real: true, canChangeVisits: true, canBook: false }), setup({ real: false, canChangeVisits: true }), setup({ real: true })]) expect(buildVoiceInstruction(business(), other)).not.toContain('finding, moving or cancelling')
     expect(voice).toContain('Delegate to the backend when:')
     expect(voice).toContain('Do not delegate when:')
     expect(voice).toContain('Delegate to the backend before giving any answer that depends on backend work. Do not guess the result while waiting.')
@@ -575,7 +588,21 @@ describe('T-212 B: the second engine is told when to hand work to its backend', 
     expect(backend).toContain('You do not talk to the caller: you use the tools and answer with what Murph should tell them')
     expect(backend).toContain('Use a tool for every request that needs one.')
     // T-216: look_up is named only for a business that has given her something to read (assistant-t216.test.ts)
-    for (const name of TOOL_NAMES.filter((n) => n !== 'end_call' && n !== 'look_up')) expect(backend, name).toContain(name)
+    // T-221: nor the two visit tools, unless the call is from the customer's own estimate page: on any other the
+    // backend is told what to do instead (a handover), and neither tool is named to it
+    for (const name of TOOL_NAMES.filter((n) => n !== 'end_call' && n !== 'look_up' && !VISIT_TOOLS.includes(n))) expect(backend, name).toContain(name)
+    for (const name of VISIT_TOOLS) expect(backend, name).not.toContain(name)
+    expect(backend).toContain(NO_VISIT_CHANGES_LINE)
+    expect(NO_VISIT_CHANGES_LINE).toContain('you cannot look up, describe, move or cancel a booking on this call. Say so plainly, and offer to have someone call them back about it (request_person).')
+    const onEstimatePage = buildBackendInstruction(business(), fromEstimatePage)
+    for (const name of TOOL_NAMES.filter((n) => n !== 'end_call' && n !== 'look_up')) expect(onEstimatePage, name).toContain(name)
+    expect(onEstimatePage).toContain('- find_visit when the caller wants to move or cancel a visit they booked: it finds only a visit booked by the customer whose estimate this call is about.')
+    expect(onEstimatePage).toContain('Only after their clear yes: change_visit with confirmed true')
+    expect(onEstimatePage).not.toContain(NO_VISIT_CHANGES_LINE)
+    for (const other of [setup({ real: true, canChangeVisits: true, canBook: false }), setup({ real: false, canChangeVisits: true }), setup({ real: true })]) {
+      expect(buildBackendInstruction(business(), other)).toContain(NO_VISIT_CHANGES_LINE)
+      expect(buildBackendInstruction(business(), other)).not.toMatch(/find_visit|change_visit/)
+    }
     expect(backend).toContain('Question size (number, needed for a price): How large is it?')
     // the manner is the voice's, not the backend's
     expect(backend).not.toContain('HOW YOU TALK')

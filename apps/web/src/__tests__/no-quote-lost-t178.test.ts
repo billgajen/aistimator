@@ -55,22 +55,33 @@ function fakeDb(opts: { generalInquiryEnabled?: boolean; questions?: boolean } =
     services: [ALPHA, BETA].map((s) => ({ id: s.id, tenant_id: 'tnt_fixture', active: true, name: s.name, description: s.description, scope_includes: s.scopeIncludes, scope_excludes: s.scopeExcludes, document_type_default: 'instant_estimate', media_config: { minPhotos: 0 } })),
     tenants: [{ id: 'tnt_fixture', name: 'Fixture Business', currency: 'USD', tax_enabled: false, service_area_mode: 'none', service_area_values: [], service_match_mode: 'medium', general_inquiry_enabled: opts.generalInquiryEnabled ?? true }],
     widget_configs: opts.questions === false ? [] : [{ tenant_id: 'tnt_fixture', service_id: 'svc_alpha', config_json: { fields: [{ fieldId: 'size', label: 'How big is it?', required: false }] } }],
-    assets: [{ id: 'ast_1', tenant_id: 'tnt_fixture' }, { id: 'ast_2', tenant_id: 'tnt_fixture' }],
+    // T-221: a request's files are checked as this business's own photos or documents that no request holds yet
+    // (lib/request-assets.ts), so the stand-in's files are that: an upload's key, a kind, and no request
+    assets: [
+      { id: 'ast_1', tenant_id: 'tnt_fixture', type: 'image', quote_request_id: null, r2_key: 'tnt_fixture/123-photo.jpg' },
+      { id: 'ast_2', tenant_id: 'tnt_fixture', type: 'image', quote_request_id: null, r2_key: 'tnt_fixture/124-photo.jpg' },
+    ],
   }
+  // T-221: every write to a row that is already there, with what it was asked by
+  const updates: Array<{ table: string; values: Row; by: Array<[string, string, unknown]> }> = []
   const db = {
     from(table: string) {
       const filters: Row = {}
-      let inList: { col: string; values: unknown[] } | null = null
+      const inLists: Array<{ col: string; values: unknown[] }> = []
       const rows = () =>
-        (tables[table] ?? []).filter((r) => Object.entries(filters).every(([k, v]) => r[k] === v) && (!inList || inList.values.includes(r[inList.col])))
+        (tables[table] ?? []).filter((r) => Object.entries(filters).every(([k, v]) => (r[k] ?? null) === v) && inLists.every((list) => list.values.includes(r[list.col])))
       const q = {
         select: () => q,
         eq: (col: string, value: unknown) => {
           filters[col] = value
           return q
         },
+        is: (col: string, value: null) => {
+          filters[col] = value
+          return q
+        },
         in: (col: string, values: unknown[]) => {
-          inList = { col, values }
+          inLists.push({ col, values })
           return q
         },
         single: async () => ({ data: rows()[0] ?? null, error: rows()[0] ? null : { message: 'no row' } }),
@@ -80,13 +91,22 @@ function fakeDb(opts: { generalInquiryEnabled?: boolean; questions?: boolean } =
           const id = table === 'quotes' ? 'qte_new' : 'qr_new'
           return { select: () => ({ single: async () => ({ data: { id, ...values }, error: null }) }) }
         },
-        update: () => ({ eq: async () => ({ error: null }), in: async () => ({ error: null }) }),
+        update: (values: Row) => {
+          const write = { table, values, by: [] as Array<[string, string, unknown]> }
+          updates.push(write)
+          const asked = (how: string) => (col: string, value: unknown) => {
+            write.by.push([how, col, value])
+            return u
+          }
+          const u = { eq: asked('eq'), is: asked('is'), in: asked('in'), then: (resolve: (v: { error: null }) => unknown) => resolve({ error: null }) }
+          return u
+        },
         delete: () => ({ eq: async () => ({ error: null }) }),
       }
       return q
     },
   }
-  return { db: db as never, inserts }
+  return { db: db as never, inserts, updates }
 }
 
 const base = (job: QuoteIntakeInput['job'], assetIds: string[] = []): QuoteIntakeInput => ({
@@ -109,12 +129,15 @@ beforeEach(() => {
 
 describe('a customer is never stopped at submit for what they wrote', () => {
   it('answers and photos for the chosen service, and a note asking for another offered service → made for the chosen service, matcher never asked', async () => {
-    const { db, inserts } = fakeDb()
+    const { db, inserts, updates } = fakeDb()
     validateServiceMatch.mockResolvedValue(anotherService)
     const result = await createQuoteSubmission(
       db,
       base({ answers: [{ fieldId: 'size', value: '12' }, { fieldId: DESCRIPTION_FIELD, value: 'I would also like some beta work done please' }] }, ['ast_1', 'ast_2'])
     )
+    // T-221: the photos go with the request, and are tied to it as this business's own files that no request holds yet
+    expect(inserts.find((i) => i.table === 'quote_requests')!.values.asset_ids).toEqual(['ast_1', 'ast_2'])
+    expect(updates.filter((u) => u.table === 'assets')).toEqual([{ table: 'assets', values: { quote_request_id: 'qr_new' }, by: [['eq', 'tenant_id', 'tnt_fixture'], ['is', 'quote_request_id', null], ['in', 'id', ['ast_1', 'ast_2']]] }])
     expect(result.status).toBe(200)
     expect(result.json.status).toBe('queued')
     expect(result.json.isGeneralInquiry).toBe(false)

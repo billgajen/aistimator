@@ -183,6 +183,11 @@ async function startServers(serverId, level, dir, record) {
     if (value === undefined) delete webEnv[name]
     else webEnv[name] = value
   }
+  // T-221: with Upstash not set up, what costs money is now rate limited in the database (five requests for a quote
+  // a minute from one address). The scripts of a set with no Upstash stand-in send far more than that from this
+  // machine, and always ran with no limit at all: such a set is given the product's own off switch. A set that is
+  // ABOUT that fallback says RATE_LIMITS_OFF itself (manifest.mjs `t221db`).
+  if (!webEnv.UPSTASH_REDIS_REST_URL && webEnv.RATE_LIMITS_OFF === undefined) webEnv.RATE_LIMITS_OFF = 'true'
   if (!asksModel(level)) {
     // (a set whose scripts stand in for its models by address is given a key that is not one: manifest.mjs `standInKey`)
     webEnv.GEMINI_API_KEY = set.standInKey ? 'not-a-key-stand-ins-only' : ''

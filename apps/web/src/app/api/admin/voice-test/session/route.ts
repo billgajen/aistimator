@@ -9,7 +9,7 @@ import { notThere, voiceTestAdmin } from '@/lib/assistant/access'
 import { loadVoiceBusiness } from '@/lib/assistant/business'
 import { ENGINES, type Engine } from '@/lib/assistant/config'
 import { deviceIdOf, ipHashOf, startCall } from '@/lib/assistant/guard'
-import { guardStore } from '@/lib/assistant/guard-store'
+import { testPageGuardStore } from '@/lib/assistant/guard-store'
 import { HUMAN_CHECK_MESSAGE, HUMAN_CHECK_TIMEOUT_MS, humanCheckOf, mayStartCall } from '@/lib/assistant/human-check'
 import { openAiEnabled } from '@/lib/assistant/openai-live'
 import { sessionSecret } from '@/lib/assistant/session'
@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
     const visitor = { deviceId: deviceIdOf(body.deviceId), ipHash: ipHashOf(ip, secret) }
     const now = new Date()
     const nowSeconds = Math.floor(now.getTime() / 1000)
-    const start = await startCall(guardStore(), visitor, business.id, nowSeconds)
+    const start = await startCall(testPageGuardStore(), visitor, business.id, nowSeconds)
     if (!start.allowed) return fail(403, 'CALLS_UNAVAILABLE', start.message, { why: start.why, guard: start.status })
 
     // 4. Her instructions, and the call itself: opened the one way every call is (lib/assistant/start.ts).

@@ -57,9 +57,10 @@ async function ask(task: KnowledgeTask, request: { system?: string; parts: Part[
   const apiKey = deps.apiKey ?? assistantAiKey()
   if (!apiKey) return none()
   try {
-    const response = await (deps.fetchImpl ?? fetch)(`${helperModelUrl(task)}?key=${apiKey}`, {
+    // T-221: the key travels in a header, never in the address (an address ends up in logs)
+    const response = await (deps.fetchImpl ?? fetch)(helperModelUrl(task), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       signal: AbortSignal.timeout(request.timeoutMs),
       body: JSON.stringify({
         ...(request.system && { systemInstruction: { parts: [{ text: request.system }] } }),
@@ -90,14 +91,15 @@ export async function drawFacts(input: { business: string; what: string; section
 }
 
 /**
- * One look-up on a call. The stored text is the system part and comes first, the same for every
- * question of a business; the question is last. A model that cannot be asked, or is slow, is
- * "not found": she then says the team will confirm, as she always has.
+ * One look-up on a call. T-221: the system part is the fixed rules only; the business's stored
+ * text is fenced data in the user message, first and the same for every question of a business,
+ * and the question is last. A model that cannot be asked, or is slow, is "not found": she then
+ * says the team will confirm, as she always has.
  */
 export async function lookUp(corpus: Corpus, question: string, deps: Deps = {}): Promise<{ answer: LookupAnswer; use: ModelUse; asked: boolean }> {
   if (corpus.sections.length === 0) return { answer: { found: false, why: 'not_found', about: 'other' }, use: usageOf('knowledge_lookup', null, 0), asked: false }
   const prompt = lookupPrompt(corpus, question)
-  const asked = await ask('knowledge_lookup', { system: prompt.stored, parts: [{ text: prompt.ask }], maxOutputTokens: 600, json: true, timeoutMs: LOOKUP_TIMEOUT_MS }, deps)
+  const asked = await ask('knowledge_lookup', { system: prompt.rules, parts: [{ text: prompt.stored }, { text: prompt.ask }], maxOutputTokens: 600, json: true, timeoutMs: LOOKUP_TIMEOUT_MS }, deps)
   return { answer: asked.ok ? readLookup(asked.text, corpus) : { found: false, why: 'not_found', about: 'other' }, use: asked.use, asked: asked.ok }
 }
 

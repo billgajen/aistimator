@@ -33,7 +33,7 @@ import { isTestSlot } from '@/lib/assistant/slots'
 import { cardTimes, timelineOf, timelineRows } from '@/lib/assistant/timeline'
 import { TIMES_NOT_NOW, TOOL_NAMES, runTool, timesAllowed, type ToolActions } from '@/lib/assistant/tools'
 import { heardText, spokenText } from '@/lib/assistant/turn-rules'
-import { VISIT_NOT_CONFIRMED, VISIT_NOT_THEIRS, VISIT_TOO_LATE_WORDS, phoneDigits, sameCustomer, tooLateForTheTeam } from '@/lib/assistant/visit-change'
+import { VISIT_NOT_CONFIRMED, VISIT_NOT_ON_THIS_CALL, VISIT_NOT_THEIRS, VISIT_TOO_LATE_WORDS, phoneDigits, sameCustomer, tooLateForTheTeam } from '@/lib/assistant/visit-change'
 import { BUSINESS_PHONE_ERROR, businessPhoneOf } from '@/lib/business-phone'
 import { generateBookingEmailHtml } from '@/lib/calendar/email-templates'
 import { dayLabel } from '@/lib/calendar/words'
@@ -359,27 +359,59 @@ describe('T-220 B9: she offers only what the business has written', () => {
 describe('T-220 C11: she moves and cancels the caller’s own visit', () => {
   const visit = { id: 'bkg_1', when: 'Tuesday 1 December, 2 to 4 pm', canChange: true }
   const actions = (over: Partial<ToolActions> = {}): ToolActions => ({ findVisits: async () => [visit], changeVisit: async () => ({ ok: true, did: 'moved', when: 'Thursday 3 December, 10 am to 12 pm', was: visit.when }), ...over }) as ToolActions
-  const deps = (over: Partial<ToolActions> = {}) => ({ price: async () => priced(), actions: actions(over), allow: { estimates: true, bookings: true } })
+  // T-221: as on a call started from the customer's own estimate page (`visits`), the only call on which she has these two tools
+  const deps = (over: Partial<ToolActions> = {}) => ({ price: async () => priced(), actions: actions(over), allow: { estimates: true, bookings: true, visits: true } })
 
-  it('only the caller’s own: matched by the email or the phone on this call, however either was typed', () => {
+  // T-221 (the owner's decision): it was "matched by the email or the phone on this call, however either was typed"
+  it('only the customer’s own: booked for this call’s quote, or with exactly the email or the phone that quote records', () => {
     const booking = { contact_email: 'Dana@Example.com ', contact_phone: '+1 (555) 201-3434' }
     expect(sameCustomer(booking, { email: 'dana@example.com', phone: null })).toBe(true)
-    expect(sameCustomer(booking, { email: null, phone: '555 201 3434' })).toBe(true)
-    expect(sameCustomer({ contact_email: null, contact_phone: '07700 900123' }, { email: null, phone: '+44 7700 900123' })).toBe(true)
+    // the same number however its spaces, brackets and dashes were typed: every digit the same
+    expect(sameCustomer(booking, { email: null, phone: '1 555 201 3434' })).toBe(true)
+    expect(sameCustomer(booking, { email: null, phone: '+1-555-201-3434' })).toBe(true)
+    // T-221: a number that only ENDS alike is another number: no match on the last digits
+    expect(sameCustomer(booking, { email: null, phone: '555 201 3434' })).toBe(false)
+    expect(sameCustomer({ contact_email: null, contact_phone: '07700 900123' }, { email: null, phone: '+44 7700 900123' })).toBe(false)
+    expect(sameCustomer({ contact_email: null, contact_phone: '+1 212 555 0199' }, { email: null, phone: '312-555-0199' })).toBe(false)
+    expect(phoneDigits('+1 (555) 201-3434')).toBe('15552013434')
+    // T-221: or the visit was booked for that very quote, whatever details it was booked with
+    expect(sameCustomer({ quote_id: 'qte_1', contact_email: 'partner@example.com', contact_phone: null }, { quoteId: 'qte_1', email: 'dana@example.com', phone: null })).toBe(true)
+    expect(sameCustomer({ quote_id: 'qte_2', contact_email: 'partner@example.com', contact_phone: null }, { quoteId: 'qte_1', email: 'dana@example.com', phone: null })).toBe(false)
+    expect(sameCustomer({ quote_id: null, contact_email: null, contact_phone: null }, { quoteId: null, email: null, phone: null })).toBe(false)
     // somebody else's
     expect(sameCustomer(booking, { email: 'someone@example.com', phone: '(555) 201-9999' })).toBe(false)
-    // a caller with no details matches nothing, and neither does a booking with none
+    // a customer with no details matches nothing, and neither does a booking with none
     expect(sameCustomer(booking, { email: null, phone: null })).toBe(false)
     expect(sameCustomer({ contact_email: null, contact_phone: null }, { email: '', phone: '' })).toBe(false)
     expect(phoneDigits('12345')).toBe('')
-    // the filter is on the server, in the one place visits are read for her
+    // the filter is on the server, in the one place visits are read for her; T-221: who the customer is comes from
+    // the quote's own row for this business, and nothing typed or said on the call is handed to it
     const code = read(`${WEB}/lib/assistant/actions.ts`)
-    expect(code).toContain("return ((data ?? []) as BookingRow[]).filter((b) => sameCustomer(b, contact))")
-    expect(code).toContain("const booking = (await callersVisits(db, tenantId, contact)).find((b) => b.id === visitId)\n        if (!booking) return { ok: false, why: 'not_theirs' }")
+    expect(code).toContain('export async function quoteVisits(db: Db, tenantId: string, quoteId: string | null | undefined, now: Date = new Date()): Promise<BookingRow[]> {\n  if (!quoteId) return []')
+    expect(code).toContain("await db.from('quotes').select('id, customer_json').eq('id', quoteId).eq('tenant_id', tenantId).maybeSingle()")
+    expect(code).toContain('return ((data ?? []) as BookingRow[]).filter((b) => sameCustomer(b, { quoteId, email: on.email, phone: on.phone }))')
+    expect(code).toContain("const booking = (await quoteVisits(db, tenantId, session.quoteId)).find((b) => b.id === visitId)\n        if (!booking) return { ok: false, why: 'not_theirs' }")
+    expect(code).not.toMatch(/callersVisits|sameCustomer\(b, contact\)/)
+  })
+
+  it('T-221: on a call that is not from the customer’s own estimate page she has neither tool: both are refused before anything is looked up', async () => {
+    const findVisits = vi.fn(async () => [visit])
+    const changeVisit = vi.fn(async () => ({ ok: true as const, did: 'cancelled' as const, when: visit.when, was: visit.when }))
+    for (const allow of [{ estimates: true, bookings: true }, { estimates: true, bookings: true, visits: false }]) {
+      const elsewhere = { ...deps({ findVisits, changeVisit }), allow }
+      expect(await runTool(call(), 'find_visit', {}, elsewhere)).toMatchObject({ ok: false, code: 'NOT_ON_THIS_CALL', message: VISIT_NOT_ON_THIS_CALL })
+      expect(await runTool(call(), 'change_visit', { visit: 'bkg_1', action: 'cancel', confirmed: true }, elsewhere)).toMatchObject({ ok: false, code: 'NOT_ON_THIS_CALL', message: VISIT_NOT_ON_THIS_CALL })
+    }
+    expect(findVisits).not.toHaveBeenCalled()
+    expect(changeVisit).not.toHaveBeenCalled()
+    expect(VISIT_NOT_ON_THIS_CALL).toContain('offer to have someone call them back about it (request_person). Never describe a booking.')
   })
 
   it('she finds it, says it back, and changes nothing without a yes', async () => {
-    const found = await runTool(call(), 'find_visit', {}, deps())
+    const findVisits = vi.fn(async () => [visit])
+    const found = await runTool(call(), 'find_visit', {}, deps({ findVisits }))
+    // T-221: the look-up is handed nothing of the caller's: whose visits they are is the server's to read from the quote
+    expect(findVisits.mock.calls).toEqual([[]])
     expect(found).toMatchObject({ ok: true, result: { status: 'found', visits: [{ id: 'bkg_1', when: visit.when, canChangeOnThisCall: true }] } })
     expect(JSON.stringify(found)).toMatch(/Say the visit back to the caller, by its day and time, and ask them to confirm it is the one, before changing anything\./)
     const changeVisit = vi.fn(async () => ({ ok: true as const, did: 'moved' as const, when: 'x', was: 'y' }))
@@ -400,10 +432,11 @@ describe('T-220 C11: she moves and cancels the caller’s own visit', () => {
   it('move and cancel: through the calendar, with a card and the words to say', async () => {
     const changeVisit = vi.fn(async (_id: string, action: 'move' | 'cancel') => (action === 'move' ? { ok: true as const, did: 'moved' as const, when: 'Thursday 3 December, 10 am to 12 pm', was: visit.when } : { ok: true as const, did: 'cancelled' as const, when: visit.when, was: visit.when }))
     const moved = await runTool(call(), 'change_visit', { visit: 'bkg_1', action: 'move', slot: '1796000000000-1796007200000', confirmed: true }, deps({ changeVisit }))
-    expect(changeVisit).toHaveBeenLastCalledWith('bkg_1', 'move', '1796000000000-1796007200000', expect.objectContaining({ email: 'dana@example.com' }))
+    // T-221: the visit, what to do and the new time, and nothing else: no caller's details go with it
+    expect(changeVisit.mock.calls.at(-1)).toEqual(['bkg_1', 'move', '1796000000000-1796007200000'])
     expect(moved).toMatchObject({ ok: true, card: { type: 'done', title: 'Visit moved', text: 'Thursday 3 December, 10 am to 12 pm' }, result: { status: 'moved', tellTheCaller: "That's moved: Thursday 3 December, 10 am to 12 pm. You'll get an email to confirm it." } })
     const cancelled = await runTool(call(), 'change_visit', { visit: 'bkg_1', action: 'cancel', confirmed: true }, deps({ changeVisit }))
-    expect(changeVisit).toHaveBeenLastCalledWith('bkg_1', 'cancel', null, expect.anything())
+    expect(changeVisit.mock.calls.at(-1)).toEqual(['bkg_1', 'cancel', null])
     expect(cancelled).toMatchObject({ ok: true, card: { type: 'done', title: 'Visit cancelled', text: visit.when }, result: { status: 'cancelled' } })
     // the call's record of it: under "Booked or sent", and the business has nothing left to do
     const events = [{ at: '', kind: 'visit_moved' as const, text: 'Thursday 3 December, 10 am to 12 pm (it was Tuesday 1 December, 2 to 4 pm)' }, { at: '', kind: 'visit_cancelled' as const, text: 'Friday 4 December, 8 to 10 am' }]
@@ -428,8 +461,10 @@ describe('T-220 C11: she moves and cancels the caller’s own visit', () => {
     expect(code).toContain('if (!customerCanChange(booking, state.availability.cutoffHours)) {')
     expect(code).toContain("const passed = await pass({ kind: 'call_back', text, about: 'their visit' })")
     // a business that has switched bookings off: she changes nothing
-    const off = await runTool(call(), 'change_visit', { visit: 'bkg_1', action: 'cancel', confirmed: true }, { ...deps(), allow: { estimates: true, bookings: false } })
-    expect(off.ok).toBe(false)
+    const changeVisit = vi.fn(async () => ({ ok: true as const, did: 'cancelled' as const, when: visit.when, was: visit.when }))
+    const off = await runTool(call(), 'change_visit', { visit: 'bkg_1', action: 'cancel', confirmed: true }, { ...deps({ changeVisit }), allow: { estimates: true, bookings: false, visits: true } })
+    expect(off).toMatchObject({ ok: false, code: 'UNKNOWN_VISIT' })
+    expect(changeVisit).not.toHaveBeenCalled()
   })
 })
 

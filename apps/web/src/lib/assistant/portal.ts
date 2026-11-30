@@ -14,7 +14,7 @@ import { loadCalendar } from '@/lib/calendar/store'
 import { requireTenant } from '@/lib/auth-tenant'
 import { emailProblem } from '@/lib/postmark'
 import { createAdminClient } from '@/lib/supabase/server'
-import { CALL_COLUMNS_FOR_BUSINESS, OUTCOME_WORDS, abandonedCalls, endCall, type CallRow, type CallSetupRecord } from './calls'
+import { CALL_COLUMNS_FOR_BUSINESS, OUTCOME_WORDS, abandonedCalls, endCall, leftUnfinished, type CallRow, type CallSetupRecord } from './calls'
 import { countNew, newFirst, statusOf } from './call-status'
 import { handoverOf } from './handover'
 import { knowledgeView } from './knowledge-portal'
@@ -133,6 +133,8 @@ export async function recentCalls(db: Db, tenantId: string, limit = 60): Promise
     const ended = await endCall(db, tenantId, stale.id, { reason: 'left', at: new Date(stale.last_seen_at) })
     if (ended) await afterCall(db, ended)
   }
+  // T-221: and the ones a new call's start ended a moment's work ago: their notes are written now
+  for (const left of await leftUnfinished(db, new Date(), tenantId)) await afterCall(db, left)
   const { data, error } = await db.from('assistant_calls').select(CALL_COLUMNS_FOR_BUSINESS).eq('tenant_id', tenantId).order('started_at', { ascending: false }).limit(limit)
   if (error) throw new Error(`assistant calls: ${error.message}`)
   // T-216: New first, then the rest, newest first within each

@@ -22,6 +22,7 @@ import { DESCRIPTION_FIELD, decideServiceMatch, requestHasOwnContent } from '@/l
 import { getRegion, withinServiceArea } from '@qolumns/shared'
 import type { ServiceSuggestion } from '@qolumns/shared'
 import type { createAdminClient } from '@/lib/supabase/server'
+import { checkRequestAssets } from './request-assets'
 
 export interface CustomerInput {
   name: string
@@ -371,23 +372,22 @@ export async function createQuoteSubmission(
     }
   }
 
-  // 7. Validate assetIds belong to this tenant (if provided)
-  if (input.assetIds && input.assetIds.length > 0) {
-    const { data: assets, error: assetsError } = await supabase
-      .from('assets')
-      .select('id')
-      .eq('tenant_id', tenantId)
-      .in('id', input.assetIds)
-
-    if (assetsError) {
-      console.error('Failed to validate assets:', assetsError)
-    } else if (!assets || assets.length !== input.assetIds.length) {
-      return respond(
-        { error: { code: 'INVALID_ASSETS', message: 'One or more asset IDs are invalid' } },
-        { status: 400 }
-      )
+  // 7. The files of a request (T-221). Each must be this business's own, a photo or a document, and
+  // held by no request yet: a file that another customer's request already holds is theirs, and an id
+  // sent again must not move it. When the check itself cannot be made the request is refused (it used
+  // to go ahead unchecked).
+  const assetCheck = await checkRequestAssets(supabase, tenantId, input.assetIds)
+  if (!assetCheck.ok) {
+    if (assetCheck.why === 'unavailable') {
+      console.error('[Quotes] The files of a request could not be checked:', assetCheck.code)
+      return respond({ error: { code: 'ASSETS_UNAVAILABLE', message: 'Your files could not be checked. Please try again.' } }, { status: 503 })
     }
+    return respond(
+      { error: { code: 'INVALID_ASSETS', message: 'One or more asset IDs are invalid' } },
+      { status: 400 }
+    )
   }
+  const assetIds = assetCheck.ids
 
   // 8. Create quote_request record
   const { data: quoteRequest, error: qrError } = await supabase
@@ -402,7 +402,7 @@ export async function createQuoteSubmission(
       job_address: input.job?.address || null,
       job_quantity: input.job?.quantity || null,
       job_answers: input.job?.answers || [],
-      asset_ids: input.assetIds || [],
+      asset_ids: assetIds,
       // T-178: a suggested service travels with the request; the worker reads it and holds the quote
       source_json: serviceSuggestion ? { ...input.source, serviceSuggestion } : input.source,
     })
@@ -410,7 +410,8 @@ export async function createQuoteSubmission(
     .single()
 
   if (qrError || !quoteRequest) {
-    console.error('Failed to create quote request:', qrError)
+    // by its code only (T-221): an error object can carry the row, and the row has the customer's details
+    console.error('Failed to create quote request:', qrError?.code ?? 'unknown')
     return respond(
       { error: { code: 'CREATE_FAILED', message: 'Failed to create quote request' } },
       { status: 500 }
@@ -478,7 +479,7 @@ export async function createQuoteSubmission(
     .single()
 
   if (quoteError || !quote) {
-    console.error('Failed to create quote:', quoteError)
+    console.error('Failed to create quote:', quoteError?.code ?? 'unknown')
     // The quote was counted but could not be saved: give the count back
     if (claim) await releasePlanQuote(supabase, tenantId, claim)
     // Clean up quote request
@@ -489,18 +490,19 @@ export async function createQuoteSubmission(
     )
   }
 
-  // 11. Update assets to link to this quote request
-  if (input.assetIds && input.assetIds.length > 0) {
+  // 11. Update assets to link to this quote request. T-221: only this business's own files, and only
+  // ones no request holds yet (a file linked in the moment since the check stays where it is).
+  if (assetIds.length > 0) {
     const { error: linkError } = await supabase
       .from('assets')
       .update({ quote_request_id: quoteRequest.id })
-      .in('id', input.assetIds)
+      .eq('tenant_id', tenantId)
+      .is('quote_request_id', null)
+      .in('id', assetIds)
 
     if (linkError) {
-      console.error(
-        `[Quotes] Failed to link assets to quote request ${quoteRequest.id}:`,
-        linkError
-      )
+      // by its code only: an error object can carry the row
+      console.error(`[Quotes] Failed to link assets to quote request ${quoteRequest.id}:`, linkError.code ?? 'unknown')
       // Don't fail the request — asset_ids are also stored on quote_request as a fallback
     }
   }

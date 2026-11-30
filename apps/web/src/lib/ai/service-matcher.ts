@@ -138,9 +138,10 @@ export async function validateServiceMatch(
   if (!projectDescription || projectDescription.trim().length < 10) return pass('Description too short to judge')
 
   try {
-    const response = await fetch(`${matchUrl()}?key=${apiKey}`, {
+    const response = await fetch(matchUrl(), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      // T-221: the key goes in a header, never in the address
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
       signal: AbortSignal.timeout(TIMEOUT_MS),
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: buildMatchPrompt(projectDescription.trim(), selectedService, availableServices) }] }],

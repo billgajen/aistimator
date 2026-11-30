@@ -463,8 +463,17 @@ describe('T-214 a call never changes a business it is not pinned to', () => {
     }
     for (const name of TOOL_NAMES) {
       for (const extra of ['tenantId', 'tenant_id', 'businessId', 'callId', 'quoteId', 'customerId']) {
-        const outcome = await runTool(call(), name, { ...good[name], [extra]: 'tnt_two' }, { price: async () => priced(), actions })
+        // T-221: as on a call from the customer's own estimate page, the one call on which the two visit tools
+        // are hers at all: so it is the argument that turns each of them away here, not the kind of call
+        const outcome = await runTool(call(), name, { ...good[name], [extra]: 'tnt_two' }, { price: async () => priced(), actions, allow: { estimates: true, bookings: true, lookUp: true, visits: true } })
         expect(outcome, `${name} ${extra}`).toMatchObject({ ok: false, code: 'INVALID_ARGUMENT' })
+      }
+    }
+    expect(done).toEqual([])
+    // T-221: and on any other call the two visit tools are turned away whatever they are sent, before anything is done
+    for (const allow of [undefined, { estimates: true, bookings: true, lookUp: true }, { estimates: true, bookings: true, lookUp: true, visits: false }]) {
+      for (const [name, args] of [['find_visit', {}], ['find_visit', { tenantId: 'tnt_two' }], ['change_visit', { visit: 'bkg_1', action: 'cancel', confirmed: true }], ['change_visit', { visit: 'bkg_1', action: 'cancel', confirmed: true, quoteId: 'qte_two' }]] as const) {
+        expect(await runTool(call(), name, args, { price: async () => priced(), actions, allow }), `${name} ${JSON.stringify(allow)}`).toMatchObject({ ok: false, code: 'NOT_ON_THIS_CALL' })
       }
     }
     expect(done).toEqual([])
@@ -474,7 +483,11 @@ describe('T-214 a call never changes a business it is not pinned to', () => {
     const route = code('apps/web/src/app/api/public/assistant/tool/route.ts')
     expect(route).toContain('loadVoiceBusiness(db, session.tenantId)')
     // T-219: the website's demo call is the one call whose tools do nothing (lib/assistant/demo.ts); every other is real
-    expect(route).toContain('actions: demo ? demoActions(business) : callActions({ db, business, session, kind }),')
+    // T-221: the business and the call are still the session's; the quote a call is about is the one on the call's
+    // own row (written by the server when the call began), never one the page sends
+    expect(route).toContain('actions: demo ? demoActions(business) : callActions({ db, business, session: { ...session, quoteId }, kind }),')
+    expect(route).toContain('const call = await liveCall(db, session.tenantId, session.callId)')
+    expect(route).toContain("const quoteId = kind === 'customer' && !demo ? call.quoteId : null")
     expect(route).not.toMatch(/body\.(tenantId|tenant_id|businessId|callId|quoteId)/)
     const actions = code('apps/web/src/lib/assistant/actions.ts')
     expect(actions).toContain('const tenantId = session.tenantId')

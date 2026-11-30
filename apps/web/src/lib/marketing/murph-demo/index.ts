@@ -55,9 +55,13 @@ export const DEMO_MAX_SECONDS = 90
 /** T-220b: the most free times the sample call's card shows (she offers two or three) */
 export const DEMO_CARD_TIMES = 3
 
-const MONTH = 'January|February|March|April|June|July|August|September|October|November|December'
-/** A date of the month in words or figures ("30 November", "December 1st", "May 4", "2026-12-01"): the recording must hold none, so it never goes out of date */
-const A_DATE = new RegExp(`\\b(?:${MONTH})\\b|\\bMay \\d|\\b\\d{1,2}(?:st|nd|rd|th)?(?: of)? May\\b|\\b\\d{1,2}(?:st|nd|rd|th)\\b|\\d{4}-\\d{2}-\\d{2}`, 'i')
+/**
+ * A date of the month in words or figures ("30 November", "December 1st", "May 4", "2026-12-01"): the recording must
+ * hold none, so it never goes out of date. A regex literal, never built from a template string: the production build
+ * folds a template of constants into one string and turns its "\b" into a backspace character (KC-007; found by
+ * the checks' "built-patterns" guard in T-221: in the built web app this pattern matched nothing).
+ */
+const A_DATE = /\b(?:January|February|March|April|June|July|August|September|October|November|December)\b|\bMay \d|\b\d{1,2}(?:st|nd|rd|th)?(?: of)? May\b|\b\d{1,2}(?:st|nd|rd|th)\b|\d{4}-\d{2}-\d{2}/i
 /** Whether a piece of the sample call names a date. Pure. */
 export const namesADate = (text: string): boolean => A_DATE.test(text)
 /** Every word a card shows (and its ids), as one text */

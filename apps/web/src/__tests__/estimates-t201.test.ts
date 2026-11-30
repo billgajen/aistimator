@@ -471,7 +471,11 @@ describe('T-201 item 27: "Default Terms & Conditions" are printed, when filled i
     // T-204: the PDF is made in one place, for the business's download and the customer's
     const pdfMaker = read('apps/web/src/lib/quote-pdf.ts')
     expect(pdfMaker).toContain('terms: customerTerms(tenant.default_terms_text)')
-    expect(read('apps/web/src/app/api/quotes/[quoteId]/pdf/route.ts')).toContain('makeQuotePdf(supabase, quoteId, profile.tenant_id)')
+    // T-221: still the one maker, still for the signed-in account's own business; it is now handed the server's
+    // own client (which file is a quote's PDF is no longer a signed-in account's to write)
+    const ownPdf = read('apps/web/src/app/api/quotes/[quoteId]/pdf/route.ts')
+    expect(ownPdf).toContain('makeQuotePdf(createAdminClient(), quoteId, profile.tenant_id)')
+    expect(ownPdf.match(/makeQuotePdf\(/g)).toHaveLength(1)
   })
 
   it('the customer’s page prints them below the price and the notes, with the business’s line breaks', () => {

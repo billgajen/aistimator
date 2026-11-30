@@ -64,7 +64,9 @@ export async function POST(request: NextRequest) {
   const to = normalizePhone(rawPhone, getRegion(tenantRow?.region).callingCode)
 
   const { token, hash } = generateQuoteToken()
-  await supabase
+  // T-221: a quote's system columns (its status, its link, who approved it) are written by the server's own client:
+  // the database refuses them to a signed-in account, so nothing but this code can set them. The business was checked above.
+  await createAdminClient()
     .from('quotes')
     .update({
       quote_token_hash: hash,

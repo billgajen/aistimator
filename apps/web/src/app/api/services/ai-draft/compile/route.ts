@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { callGemini } from '../shared'
 import { COMPILE_SYSTEM_PROMPT, compileUserPrompt, finishCompile, type CompileRequest } from '@/lib/pricing-compile'
 import { resolveRegionContext, regionPromptBlock } from '@qolumns/shared'
+import { limitAiSetup } from '@/lib/ai-setup-limit'
 
 // Vercel function budget: this route runs the full AI pipeline synchronously
 // (Cloudflare Queues needs the paid Workers plan - revisit post-launch)
@@ -51,6 +52,13 @@ export async function POST(request: NextRequest) {
         { status: 404 }
       )
     }
+
+    // T-221: every call here asks a model: counted for the business and the address, with a day's number for an account with no paid plan
+
+    const limited = await limitAiSetup(request, profile.tenant_id)
+
+    if (limited) return limited
+
 
     const body: CompileRequest = await request.json()
 

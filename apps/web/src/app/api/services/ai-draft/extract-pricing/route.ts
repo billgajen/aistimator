@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from 'next/server'
 import type { ServiceDraftConfig } from '@qolumns/shared'
 import { validateAndNormalizeDraft, callGemini, parseGeminiJson, loadTenantRegionBlock } from '../shared'
 import { generateDownloadUrl, isR2Configured } from '@/lib/r2'
+import { limitAiSetup } from '@/lib/ai-setup-limit'
 
 /**
  * POST /api/services/ai-draft/extract-pricing
@@ -53,6 +54,13 @@ export async function POST(request: NextRequest) {
         { status: 404 }
       )
     }
+
+    // T-221: every call here asks a model: counted for the business and the address, with a day's number for an account with no paid plan
+
+    const limited = await limitAiSetup(request, profile.tenant_id)
+
+    if (limited) return limited
+
 
     const body: ExtractPricingRequest = await request.json()
 

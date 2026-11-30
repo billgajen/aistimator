@@ -770,9 +770,12 @@ export async function createQuoteFromIntake(
 
     // Link assets to quote request
     if (data.assetIds && data.assetIds.length > 0) {
+      // T-221: only this business's own files, and only ones no request holds yet
       await supabase
         .from('assets')
         .update({ quote_request_id: quoteRequest.id })
+        .eq('tenant_id', tenantId)
+        .is('quote_request_id', null)
         .in('id', data.assetIds)
     }
 

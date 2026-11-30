@@ -5,7 +5,7 @@ import { checkRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-lim
 import { notThere, voiceTestAdmin } from '@/lib/assistant/access'
 import { loadVoiceBusiness } from '@/lib/assistant/business'
 import { isStrike, strikeOnce } from '@/lib/assistant/guard'
-import { guardStore } from '@/lib/assistant/guard-store'
+import { testPageGuardStore } from '@/lib/assistant/guard-store'
 import { readSession, sessionSecret, signSession, type CallSession } from '@/lib/assistant/session'
 import { runTool, toolResponse } from '@/lib/assistant/tools'
 
@@ -59,7 +59,7 @@ export async function POST(request: NextRequest) {
     const next: CallSession = outcome.change ? { ...session, contact: outcome.change.contact ?? session.contact, notes: outcome.change.notes ?? session.notes } : session
     // An off-topic or abusive ending is a strike for the device and the address the call started from: one a call,
     // whether it is her end_call or the referee that ends it (T-212)
-    const guard = outcome.end && isStrike(outcome.end) ? await strikeOnce(guardStore(), session.callId, { deviceId: session.deviceId, ipHash: session.ipHash }, nowSeconds) : undefined
+    const guard = outcome.end && isStrike(outcome.end) ? await strikeOnce(testPageGuardStore(), session.callId, { deviceId: session.deviceId, ipHash: session.ipHash }, nowSeconds) : undefined
     return NextResponse.json({
       ok: true,
       response: toolResponse(outcome, next.notes),

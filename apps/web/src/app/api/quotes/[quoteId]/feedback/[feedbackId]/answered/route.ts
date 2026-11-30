@@ -17,6 +17,7 @@ import { NextResponse } from 'next/server'
 import { statusAfterQuestionAnswered } from '@qolumns/shared'
 import type { MarkFeedbackAnsweredResponse, QuoteStatus } from '@qolumns/shared'
 import { requireTenant } from '@/lib/auth-tenant'
+import { createAdminClient } from '@/lib/supabase/server'
 
 export const dynamic = 'force-dynamic'
 
@@ -88,7 +89,9 @@ export async function POST(
     if (nextStatus !== quoteStatus) {
       // The status guard: a quote the customer accepted or declined a moment
       // ago is never moved back
-      const { data: moved } = await supabase
+      // T-221: a quote's system columns (its status, its link, who approved it) are written by the server's own client:
+      // the database refuses them to a signed-in account, so nothing but this code can set them. The business was checked above.
+      const { data: moved } = await createAdminClient()
         .from('quotes')
         .update({ status: nextStatus })
         .eq('id', quoteId)

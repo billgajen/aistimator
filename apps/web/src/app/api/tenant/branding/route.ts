@@ -5,6 +5,7 @@ import type { TenantBranding, TenantTemplate } from '@qolumns/shared'
 import { DEFAULT_PRIMARY_COLOR, badgeLineFor, canUse, formatMoney, resolveRegionContext } from '@qolumns/shared'
 import { loadAccess } from '@/lib/access'
 import { brandingSample, type PreviewServiceRow, type PreviewTax } from '@/lib/branding-preview'
+import { ownLogoKey } from '@/lib/tenant-assets'
 
 const DEFAULT_BRANDING: TenantBranding = {
   logoAssetId: null,
@@ -84,14 +85,9 @@ export async function GET() {
     // Resolve a short-lived viewable URL for the logo, if one is set
     let logoUrl: string | null = null
     if (branding.logoAssetId && isR2Configured()) {
-      const { data: logoAsset } = await supabase
-        .from('assets')
-        .select('r2_key')
-        .eq('id', branding.logoAssetId)
-        .single()
-      if (logoAsset) {
-        logoUrl = await generateDownloadUrl(logoAsset.r2_key)
-      }
+      // T-221: only this business's own image is ever given an address
+      const logoKey = await ownLogoKey(supabase, profile.tenant_id, branding.logoAssetId)
+      if (logoKey) logoUrl = await generateDownloadUrl(logoKey)
     }
 
     // T-204: what the preview needs to show this business's own look: its currency, its tax (or
@@ -206,6 +202,17 @@ export async function PUT(request: NextRequest) {
         if (!/^#[0-9A-Fa-f]{6}$/.test(branding.primaryColor)) {
           return NextResponse.json(
             { error: { code: 'INVALID_INPUT', message: 'Primary color must be a valid hex color (e.g., #2563eb)' } },
+            { status: 400 }
+          )
+        }
+      }
+
+      // T-221: a logo is one of this business's OWN images, or none. Any other id (another business's
+      // photo, document or PDF) was once saved as given and then served with a signed address.
+      if (branding.logoAssetId !== undefined && branding.logoAssetId !== null) {
+        if (!(await ownLogoKey(supabase, profile.tenant_id, branding.logoAssetId))) {
+          return NextResponse.json(
+            { error: { code: 'INVALID_INPUT', message: 'That logo could not be found. Upload it again.' } },
             { status: 400 }
           )
         }

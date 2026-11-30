@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/server'
 import { quoteTokenFilter } from '@/lib/tokens'
 import { NextResponse } from 'next/server'
+import { checkRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
 import { createHash } from 'crypto'
 import { generateDownloadUrl, isR2Configured } from '@/lib/r2'
 import { photoKeyToServe, photoSizeOf } from '@/lib/small-photo-server'
@@ -22,12 +23,16 @@ export async function GET(
     const url = new URL(request.url)
     const token = url.searchParams.get('token')
 
-    if (!token) {
-      return NextResponse.json(
-        { error: { code: 'MISSING_TOKEN', message: 'Token is required' } },
-        { status: 401 }
-      )
-    }
+    // T-221: one answer for "no such file", "no token" and "not your token": which ids exist is not something
+    // this route says. (It used to answer 404 for a file that is not there and 403 for one that is.)
+    const notFound = () => NextResponse.json({ error: { code: 'ASSET_NOT_FOUND', message: 'Asset not found' } }, { status: 404 })
+
+    // T-221: counted for the address before anything is read, and for the file once it is known
+    const ip = getClientIp(request)
+    const byAddress = await checkRateLimit('public_asset', { ip })
+    if (!byAddress.allowed) return rateLimitedResponse(byAddress)
+
+    if (!token) return notFound()
 
     // Hash the token to compare with stored hash
     const tokenHash = createHash('sha256').update(token).digest('hex')
@@ -39,29 +44,24 @@ export async function GET(
       .from('assets')
       .select('id, tenant_id, quote_request_id, type, file_name, content_type, r2_key')
       .eq('id', assetId)
-      .single()
+      .maybeSingle()
 
-    if (assetError || !asset) {
-      return NextResponse.json(
-        { error: { code: 'ASSET_NOT_FOUND', message: 'Asset not found' } },
-        { status: 404 }
-      )
-    }
+    if (assetError || !asset || !asset.quote_request_id) return notFound()
 
-    // Validate token by checking if there's a quote with this token that references this asset
+    // Validate token by checking if there's a quote with this token that references this asset.
+    // T-221: and that quote is the same business's as the file.
     const { data: quote, error: quoteError } = await supabase
       .from('quotes')
       .select('id, quote_request_id')
       .or(quoteTokenFilter(tokenHash))
+      .eq('tenant_id', asset.tenant_id)
       .eq('quote_request_id', asset.quote_request_id)
-      .single()
+      .maybeSingle()
 
-    if (quoteError || !quote) {
-      return NextResponse.json(
-        { error: { code: 'UNAUTHORIZED', message: 'Invalid token for this asset' } },
-        { status: 403 }
-      )
-    }
+    if (quoteError || !quote) return notFound()
+
+    const byFile = await checkRateLimit('public_asset', { key: asset.id })
+    if (!byFile.allowed) return rateLimitedResponse(byFile)
 
     // If R2 is configured, redirect to signed download URL
     if (isR2Configured()) {
@@ -80,7 +80,7 @@ export async function GET(
       message: 'R2 not configured - configure R2 environment variables to serve files',
     })
   } catch (error) {
-    console.error('Asset view error:', error)
+    console.error('Asset view error:', error instanceof Error ? error.name : 'unknown error')
     return NextResponse.json(
       { error: { code: 'INTERNAL_ERROR', message: 'Internal server error' } },
       { status: 500 }

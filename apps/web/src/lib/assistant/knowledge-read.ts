@@ -6,6 +6,9 @@
  * and so is every redirect, which must also stay on the site. robots.txt is read first and obeyed
  * (site-rules.ts). At most ASSISTANT_KNOWLEDGE.websitePages pages, a few at a time, each within a
  * time and a size.
+ * T-221: "public" is also checked of what the name RESOLVES to, at every hop, and the connection
+ * is made to the addresses that were checked (lib/safe-fetch.ts); a page is read as it arrives and
+ * counted, so nothing past its size is ever held.
  *
  * A DOCUMENT. Its real kind is read from its bytes (file-rules.ts), and must be what it claims.
  * A PDF's text is taken out by a PDF reader, a Word document's from its own XML (a .docx is a
@@ -16,6 +19,7 @@
  */
 import { inflateRawSync } from 'node:zlib'
 import { ASSISTANT_KNOWLEDGE } from '@qolumns/shared'
+import { dropBody, readBodyCapped, safeFetch, type HostLookup, type SafeFetchInit } from '@/lib/safe-fetch'
 import { htmlToText, validatePublicUrl } from '@/lib/website-extract'
 import { siteAddress } from './ai-endpoint'
 import { docxText, keptText, notWhatItSays, sniffKind, tooThin, type DocumentKind } from './file-rules'
@@ -44,13 +48,34 @@ export type SiteRead = { ok: true; pages: SitePage[]; found: number } | { ok: fa
 
 type Fetched = { status: number; type: string; body: Uint8Array | null; url: URL } | null
 
+/** What reaches the network: both are a test's to give; the product gives neither */
+interface Network {
+  fetchImpl?: typeof fetch
+  lookup?: HostLookup
+}
+
+/**
+ * One request to the site (T-221). The product's goes through `safeFetch`: the name is resolved,
+ * every address it has must be public (or it throws, and nothing is asked), and the connection is
+ * made to those addresses. Two cases have no name service to ask, and neither exists in a
+ * production build: a local check's stand-in for made-up sites (`siteAddress` then gives another
+ * address than the page's own, and gives the page's own in production: ai-endpoint.ts), and a unit
+ * test that gives a `fetchImpl` and no `lookup`, which is that test's whole network.
+ */
+function ask(url: URL, init: SafeFetchInit, { fetchImpl, lookup }: Network): Promise<Response> {
+  const address = siteAddress(url)
+  if (address !== url.toString() || (fetchImpl && !lookup)) return (fetchImpl ?? fetch)(address, { redirect: 'manual', ...init })
+  return safeFetch(url, init, { fetchImpl, lookup })
+}
+
 /** One address of the site, fetched: redirects are followed by hand, each checked and kept on the site */
-async function fetchOnSite(start: URL, site: URL, accept: string, timeoutMs: number, fetchImpl: typeof fetch): Promise<Fetched> {
+async function fetchOnSite(start: URL, site: URL, accept: string, timeoutMs: number, network: Network): Promise<Fetched> {
   let current = start
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     try {
-      const response = await fetchImpl(siteAddress(current), { redirect: 'manual', signal: AbortSignal.timeout(timeoutMs), headers: { 'User-Agent': READER_USER_AGENT, Accept: accept } })
+      const response = await ask(current, { signal: AbortSignal.timeout(timeoutMs), headers: { 'User-Agent': READER_USER_AGENT, Accept: accept } }, network)
       if (response.status >= 300 && response.status < 400) {
+        dropBody(response)
         const location = response.headers.get('location')
         if (!location) return null
         const next = validatePublicUrl(new URL(location, current).toString())
@@ -60,9 +85,12 @@ async function fetchOnSite(start: URL, site: URL, accept: string, timeoutMs: num
         continue
       }
       const length = Number(response.headers.get('content-length') ?? 0)
-      if (length > MAX_PAGE_BYTES) return { status: response.status, type: '', body: null, url: current }
-      const buffer = response.ok ? new Uint8Array(await response.arrayBuffer()) : null
-      return { status: response.status, type: response.headers.get('content-type') ?? '', body: buffer && buffer.byteLength <= MAX_PAGE_BYTES ? buffer : null, url: current }
+      if (length > MAX_PAGE_BYTES || !response.ok) {
+        dropBody(response)
+        return { status: response.status, type: length > MAX_PAGE_BYTES ? '' : (response.headers.get('content-type') ?? ''), body: null, url: current }
+      }
+      // read as it arrives and counted: past the size the rest is never read (null, as a page too large always was)
+      return { status: response.status, type: response.headers.get('content-type') ?? '', body: await readBodyCapped(response, MAX_PAGE_BYTES), url: current }
     } catch {
       return null
     }
@@ -76,16 +104,16 @@ const decode = (bytes: Uint8Array): string => new TextDecoder('utf-8', { fatal: 
  * What the site's robots.txt says. As the standard has it: no such file (a 4xx) means everything
  * may be read; a server that is failing (a 5xx), or that cannot be reached, means nothing may.
  */
-async function robotsOf(site: URL, fetchImpl: typeof fetch): Promise<{ text: string | null; blocked: boolean }> {
-  const got = await fetchOnSite(new URL('/robots.txt', site), site, 'text/plain,*/*', ROBOTS_TIMEOUT_MS, fetchImpl)
+async function robotsOf(site: URL, network: Network): Promise<{ text: string | null; blocked: boolean }> {
+  const got = await fetchOnSite(new URL('/robots.txt', site), site, 'text/plain,*/*', ROBOTS_TIMEOUT_MS, network)
   if (!got) return { text: null, blocked: true }
   if (got.status >= 500) return { text: null, blocked: true }
   if (got.status >= 400 || !got.body) return { text: null, blocked: false }
   return { text: decode(got.body).slice(0, 200_000), blocked: false }
 }
 
-async function pageOf(url: URL, site: URL, fetchImpl: typeof fetch): Promise<{ html: string; url: URL } | null> {
-  const got = await fetchOnSite(url, site, 'text/html,application/xhtml+xml', PAGE_TIMEOUT_MS, fetchImpl)
+async function pageOf(url: URL, site: URL, network: Network): Promise<{ html: string; url: URL } | null> {
+  const got = await fetchOnSite(url, site, 'text/html,application/xhtml+xml', PAGE_TIMEOUT_MS, network)
   if (!got || got.status !== 200 || !got.body || !/text\/html|xhtml/i.test(got.type)) return null
   return { html: decode(got.body), url: got.url }
 }
@@ -93,19 +121,20 @@ async function pageOf(url: URL, site: URL, fetchImpl: typeof fetch): Promise<{ h
 /**
  * Read a business's website. `onProgress` is told how many pages are read of how many are to be,
  * as it goes. Never throws: a site that cannot be read is answered with the reason, in words for
- * the business.
+ * the business. `fetchImpl` and `lookup` are for tests only (see `ask`).
  */
-export async function readSite(input: string, { onProgress, fetchImpl = fetch, now = Date.now, budgetMs = SITE_BUDGET_MS }: { onProgress?: (done: number, total: number) => void | Promise<void>; fetchImpl?: typeof fetch; now?: () => number; budgetMs?: number } = {}): Promise<SiteRead> {
+export async function readSite(input: string, { onProgress, fetchImpl, lookup, now = Date.now, budgetMs = SITE_BUDGET_MS }: { onProgress?: (done: number, total: number) => void | Promise<void>; fetchImpl?: typeof fetch; lookup?: HostLookup; now?: () => number; budgetMs?: number } = {}): Promise<SiteRead> {
   const checked = validatePublicUrl(input.trim())
   if (!checked.ok) return { ok: false, reason: 'That does not look like a website address. Type it as it appears in a browser, such as www.yourbusiness.com.' }
   const site = checked.url
+  const network: Network = { fetchImpl, lookup }
   const started = now()
-  const robots = await robotsOf(site, fetchImpl)
+  const robots = await robotsOf(site, network)
   if (robots.blocked) return { ok: false, reason: 'We could not reach your website. Check the address, and that the site is up, then try again.' }
   const allowed = (url: URL) => robotsAllows(robots.text, `${url.pathname}${url.search}`)
   if (!allowed(site)) return { ok: false, reason: 'Your website asks robots not to read it (its robots.txt), so we have not. You can upload documents or type notes instead.' }
 
-  const first = await pageOf(site, site, fetchImpl)
+  const first = await pageOf(site, site, network)
   if (!first) return { ok: false, reason: 'We could not read that page. Check the address is right and that anyone can open it, then try again.' }
 
   const pages: SitePage[] = []
@@ -133,7 +162,7 @@ export async function readSite(input: string, { onProgress, fetchImpl = fetch, n
       if (now() - started > budgetMs) break
       const batch = wanted.slice(at, at + AT_ONCE)
       for (const url of batch) seen.add(pageKey(new URL(url)))
-      const got = await Promise.all(batch.map((url) => pageOf(new URL(url), site, fetchImpl)))
+      const got = await Promise.all(batch.map((url) => pageOf(new URL(url), site, network)))
       for (const page of got) {
         if (!page || pages.length >= ASSISTANT_KNOWLEDGE.websitePages) continue
         seen.add(pageKey(page.url))

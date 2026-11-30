@@ -10,13 +10,21 @@
  * Fail-open by design (same decision as plan-limits): with Upstash not
  * configured, slow or returning errors, the request goes ahead and the
  * failure is logged. A limiter must never take the product down with it.
+ *
+ * T-221: except for what costs money. For the scopes in COST_BEARING_SCOPES
+ * (a call with the assistant, a request for a quote, a chat turn, the AI
+ * setup routes) a count is kept in our own database when Upstash is not set
+ * up or does not answer (lib/abuse-db-store.ts), instead of allowing
+ * everything. Only when the database cannot be asked either does such a
+ * request go ahead unchecked (it could not be served without the database
+ * anyway). The one switch, RATE_LIMITS_OFF, still turns every limit off.
  */
 
 import { Redis } from '@upstash/redis'
 import { createHash } from 'node:crypto'
 import { NextResponse } from 'next/server'
 import { addressProxyCaller } from '@qolumns/shared'
-import { RATE_LIMIT_TIMEOUT_MS, blockedMessage, rateLimitsSwitchedOff, type LimitWindow, type RateLimitScope } from './rate-limit-config'
+import { COST_BEARING_SCOPES, RATE_LIMIT_TIMEOUT_MS, blockedMessage, rateLimitsSwitchedOff, type LimitWindow, type RateLimitScope } from './rate-limit-config'
 import { buildCounters, evaluateCounters, getScopeWindows, type RateLimitResult, type WindowCounter } from './rate-limit-counters'
 
 export type { RateLimitScope, LimitWindow, RateLimitResult, WindowCounter }
@@ -58,7 +66,7 @@ function getStore(): RateLimitStore | null {
   const url = process.env.UPSTASH_REDIS_REST_URL
   const token = process.env.UPSTASH_REDIS_REST_TOKEN
   if (!url || !token) {
-    console.warn('[RateLimit] PROTECTION OFF: Upstash Redis is not configured (UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN), so no public rate limit applies')
+    console.warn('[RateLimit] PROTECTION REDUCED: Upstash Redis is not configured (UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN): only what costs money is rate limited, counted in the database; no other public rate limit applies')
     cachedStore = null
     return cachedStore
   }
@@ -75,6 +83,43 @@ export function rateLimitingConfigured(): boolean {
 /** Test hook: inject a fake store (pass undefined to reset to env-based). */
 export function setRateLimitStoreForTesting(store: RateLimitStore | null | undefined): void {
   cachedStore = store
+}
+
+// T-221: the database store behind what costs money. Loaded only when it is needed (the admin
+// client is not something the limiter's every caller should pull in).
+let fallbackStore: RateLimitStore | null | undefined
+
+async function getFallbackStore(): Promise<RateLimitStore | null> {
+  if (fallbackStore !== undefined) return fallbackStore
+  try {
+    fallbackStore = (await import('./abuse-db-store')).dbRateLimitStore()
+  } catch {
+    fallbackStore = null
+  }
+  return fallbackStore
+}
+
+/** Test hook: the store used when Upstash is off or fails (undefined puts back the database's) */
+export function setRateLimitFallbackForTesting(store: RateLimitStore | null | undefined): void {
+  fallbackStore = store
+}
+
+const costBearing = (scope: RateLimitScope): boolean => (COST_BEARING_SCOPES as readonly string[]).includes(scope)
+
+/** The database's count for a scope that costs money. Any failure lets the request through, and says so. */
+async function countInDatabase(scope: RateLimitScope, counters: WindowCounter[]): Promise<RateLimitResult> {
+  try {
+    const store = await getFallbackStore()
+    if (!store) return { allowed: true, retryAfterSeconds: 0 }
+    // the database is ours and near: it is given longer than Upstash is
+    const counts = await withTimeout(store.incrementWithExpiry(counters), RATE_LIMIT_TIMEOUT_MS * 4)
+    const result = evaluateCounters(counters, counts)
+    if (!result.allowed) console.warn(`[RateLimit] Blocked ${scope} request, counted in the database (${result.limitType} limit, ${result.retryAfterSeconds}s left)`)
+    return result
+  } catch (error) {
+    console.error(`[RateLimit] FAILING OPEN: neither Upstash nor the database could count a ${scope} request; it went ahead unchecked:`, error instanceof Error ? error.message : 'unknown error')
+    return { allowed: true, retryAfterSeconds: 0 }
+  }
 }
 
 function withTimeout<T>(work: Promise<T>, ms: number): Promise<T> {
@@ -103,12 +148,16 @@ export async function checkRateLimit(
   identifiers: { ip?: string; key?: string }
 ): Promise<RateLimitResult> {
   const store = getStore()
-  if (!store) return { allowed: true, retryAfterSeconds: 0 }
+  const nowSeconds = Math.floor(Date.now() / 1000)
+  const counters = buildCounters(scope, identifiers, nowSeconds)
+  if (counters.length === 0) return { allowed: true, retryAfterSeconds: 0 }
+  if (!store) {
+    // T-221: Upstash is not set up: what costs money is counted in the database (unless every limit is switched off)
+    if (costBearing(scope) && !rateLimitsSwitchedOff()) return countInDatabase(scope, counters)
+    return { allowed: true, retryAfterSeconds: 0 }
+  }
 
   try {
-    const nowSeconds = Math.floor(Date.now() / 1000)
-    const counters = buildCounters(scope, identifiers, nowSeconds)
-    if (counters.length === 0) return { allowed: true, retryAfterSeconds: 0 }
     const counts = await withTimeout(store.incrementWithExpiry(counters), RATE_LIMIT_TIMEOUT_MS)
     const result = evaluateCounters(counters, counts)
     if (!result.allowed) {
@@ -117,6 +166,10 @@ export async function checkRateLimit(
     }
     return result
   } catch (error) {
+    if (costBearing(scope)) {
+      console.error(`[RateLimit] Upstash did not answer for ${scope} (${RATE_LIMIT_TIMEOUT_MS} ms limit); the request is counted in the database instead:`, error instanceof Error ? error.message : 'unknown error')
+      return countInDatabase(scope, counters)
+    }
     console.error(`[RateLimit] FAILING OPEN: Upstash did not answer for ${scope} (${RATE_LIMIT_TIMEOUT_MS} ms limit); the request went ahead unchecked:`, error instanceof Error ? error.message : 'unknown error')
     return { allowed: true, retryAfterSeconds: 0 }
   }

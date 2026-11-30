@@ -3,6 +3,7 @@ import { type NextRequest, NextResponse } from 'next/server'
 import type { ServiceDraftConfig } from '@qolumns/shared'
 import { validateAndNormalizeDraft, parseGeminiJson, loadTenantRegionBlock } from './shared'
 import { geminiThinkingConfig, geminiUrlFor } from '@/lib/ai/models'
+import { limitAiSetup } from '@/lib/ai-setup-limit'
 
 /**
  * POST /api/services/ai-draft
@@ -82,6 +83,10 @@ export async function POST(request: NextRequest) {
     }
 
     // Parse request body
+    // T-221: every call here asks a model: counted for the business and the address, with a day's number for an account with no paid plan
+    const limited = await limitAiSetup(request, profile.tenant_id)
+    if (limited) return limited
+
     const body: DraftRequest = await request.json()
 
     if (!body.serviceName || body.serviceName.trim().length === 0) {
@@ -134,11 +139,12 @@ async function generateServiceDraft(
 ): Promise<ServiceDraftConfig> {
   const prompt = `${regionBlock}\n\n${buildDraftPrompt(request)}`
 
-  const url = `${geminiUrlFor('compile')}?key=${apiKey}` // T-135 registry
+  const url = geminiUrlFor('compile') // T-135 registry
 
   const response = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    // T-221: the key goes in a header, never in the address
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
     body: JSON.stringify({
       contents: [
         {

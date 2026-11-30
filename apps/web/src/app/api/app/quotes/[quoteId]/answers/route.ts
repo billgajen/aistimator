@@ -67,7 +67,9 @@ export async function POST(request: Request, { params }: { params: { quoteId: st
     return NextResponse.json({ error: { code: 'VALIDATION_ERROR', message: 'No answer matches an open question' } }, { status: 400 })
   }
 
-  const { error: updateError } = await supabase
+  // T-221: a quote's system columns (its status, its link, who approved it) are written by the server's own client:
+  // the database refuses them to a signed-in account, so nothing but this code can set them. The business was checked above.
+  const { error: updateError } = await createAdminClient()
     .from('quotes')
     .update({ clarification_answers_json: valid, clarification_count: 1, status: 'queued' })
     .eq('id', quote.id)

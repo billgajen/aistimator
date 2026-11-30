@@ -41,6 +41,17 @@ export interface QuotePdfData {
   terms?: string | null
 }
 
+/** The colour used when a business has set none, or one that is not a plain colour */
+const DEFAULT_PRIMARY_COLOR = '#2563eb'
+
+/**
+ * T-221: the brand colour is written into `style` attributes, so it is checked again here, where
+ * the HTML is built, whatever checked it when it was saved: a six-digit hex, or the default.
+ */
+function safePrimaryColor(value: unknown): string {
+  return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value) ? value : DEFAULT_PRIMARY_COLOR
+}
+
 function formatCurrency(amount: number, currency: string, locale: string): string {
   return formatMoney(amount, currency, locale)
 }
@@ -71,7 +82,7 @@ export function generateQuotePdfHtml(data: QuotePdfData): string {
     validUntil,
   } = data
 
-  const primaryColor = branding.primaryColor || '#2563eb'
+  const primaryColor = safePrimaryColor(branding.primaryColor)
 
   // Build sections based on template settings
   const sections: string[] = []
@@ -171,7 +182,7 @@ export function generateQuotePdfHtml(data: QuotePdfData): string {
               ? `
             <tr>
               <td style="padding: 8px 0; color: #6b7280;">
-                ${pricing.taxLabel || 'Tax'}${pricing.taxRate ? ` (${pricing.taxRate}%)` : ''}
+                ${escapeHtml(String(pricing.taxLabel || 'Tax'))}${pricing.taxRate ? ` (${escapeHtml(String(pricing.taxRate))}%)` : ''}
               </td>
               <td style="padding: 8px 0; text-align: right; color: #111827;">${formatCurrency(pricing.taxAmount, pricing.currency, locale)}</td>
             </tr>
@@ -318,7 +329,7 @@ export function generateQuotePdfHtml(data: QuotePdfData): string {
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Quote ${quoteId} - ${escapeHtml(businessName)}</title>
+  <title>Quote ${escapeHtml(String(quoteId))} - ${escapeHtml(businessName)}</title>
   <style>
     @page {
       size: A4;
@@ -345,7 +356,7 @@ export function generateQuotePdfHtml(data: QuotePdfData): string {
       </div>
       <div style="text-align: right;">
         <p style="margin: 0 0 4px 0; font-size: 12px; color: #6b7280;">Quote reference</p>
-        <p style="margin: 0; font-weight: 600; color: #111827;">${escapeHtml(quoteId)}</p>
+        <p style="margin: 0; font-weight: 600; color: #111827;">${escapeHtml(String(quoteId))}</p>
         <p style="margin: 8px 0 0 0; font-size: 12px; color: #6b7280;">Date: ${formatDate(createdAt, locale)}</p>
         ${validUntil ? `<p style="margin: 4px 0 0 0; font-size: 12px; color: #6b7280;">Valid until: ${formatDate(validUntil, locale)}</p>` : ''}
       </div>

@@ -149,6 +149,76 @@ export async function createCall(
   return (data as { id: string }).id
 }
 
+/**
+ * T-221: one real call's start, decided and recorded in ONE step in the database
+ * (`assistant_call_start`, migration 59). A business's starts happen one at a time there, so
+ * calls started at the same instant cannot each see "there is room": it counts the calls live
+ * now, the minutes used INCLUDING the calls that are live, and the calls this estimate page has
+ * started today, and only then makes the row.
+ *   busy         the business already has as many calls live as it may have at once
+ *   no_minutes   its minutes are used, counting the calls in progress
+ *   quote_limit  this estimate page has started its share of calls today
+ */
+export type StartRefusal = 'busy' | 'no_minutes' | 'quote_limit'
+
+export interface CallStart {
+  tenantId: string
+  kind: AssistantCallKind | 'demo'
+  placedOn: PlacedOn
+  quoteId?: string | null
+  engine: string
+  voice: string
+  contact: CallContact | null
+  setup: CallSetupRecord
+  /** The state the call starts with (call-state.ts) */
+  state: unknown
+  /** Minutes are counted from here; null = for the life of the account */
+  sinceIso: string | null
+  limitSeconds: number
+}
+
+/**
+ * The two limits of a start. In production they are the configuration's and nothing can change
+ * them. Outside a production build (like every stand-in address) a local check can raise them:
+ * the scripts of earlier tickets make dozens of calls from one estimate page and leave pages
+ * open, which is exactly what the limits stop. T-221's own script runs with the real ones.
+ */
+export function startLimits(env: Record<string, string | undefined> = process.env): { atOnce: number; perQuotePerDay: number } {
+  const raised = (name: string, usual: number): number => {
+    const value = env.NODE_ENV !== 'production' ? Number(env[name]) : NaN
+    return Number.isInteger(value) && value > 0 ? value : usual
+  }
+  return { atOnce: raised('ASSISTANT_CHECKS_CALLS_AT_ONCE', ASSISTANT.callsAtOnce), perQuotePerDay: raised('ASSISTANT_CHECKS_CALLS_PER_QUOTE', ASSISTANT.callsPerQuotePerDay) }
+}
+
+export async function startCallRow(db: Db, call: CallStart): Promise<{ ok: true; id: string } | { ok: false; why: StartRefusal }> {
+  const limits = startLimits()
+  const { data, error } = await db.rpc('assistant_call_start', {
+    p_tenant_id: call.tenantId,
+    p_kind: call.kind,
+    p_placed_on: call.placedOn,
+    p_quote_id: call.quoteId ?? null,
+    p_engine: call.engine,
+    p_voice: call.voice,
+    p_contact: call.contact,
+    p_cost: { setup: call.setup },
+    p_state: call.state,
+    p_since: call.sinceIso,
+    p_limit_seconds: call.limitSeconds,
+    p_call_seconds: CALL_LIMIT_SECONDS,
+    p_stale_seconds: ASSISTANT.abandonedAfterSeconds,
+    p_max_live: limits.atOnce,
+    // the cap is the customer's estimate page's: the owner's own test has no quote
+    p_per_quote_day: call.kind === 'customer' && call.quoteId ? limits.perQuotePerDay : null,
+  })
+  if (error) throw new Error(`assistant call: ${error.message}`)
+  const answer = data as { ok?: boolean; id?: string; why?: string } | null
+  if (answer?.ok && typeof answer.id === 'string') return { ok: true, id: answer.id }
+  const why = answer?.why
+  if (why === 'busy' || why === 'no_minutes' || why === 'quote_limit') return { ok: false, why }
+  throw new Error('assistant call: not made')
+}
+
 export async function loadCall(db: Db, tenantId: string, callId: string): Promise<CallRow | null> {
   const { data } = await db.from('assistant_calls').select('*').eq('id', callId).eq('tenant_id', tenantId).maybeSingle()
   return (data as CallRow | null) ?? null
@@ -225,6 +295,36 @@ export async function endCall(db: Db, tenantId: string, callId: string, end: Cal
 /** Calls that stopped sending anything: each is ended at its last sign of life. The daily job and each new call's start ask this. */
 export async function abandonedCalls(db: Db, now: Date = new Date(), tenantId?: string): Promise<CallRow[]> {
   let query = db.from('assistant_calls').select('*').eq('status', 'live').lt('last_seen_at', new Date(now.getTime() - ASSISTANT.abandonedAfterSeconds * 1000).toISOString()).limit(50)
+  if (tenantId) query = query.eq('tenant_id', tenantId)
+  const { data } = await query
+  return (data ?? []) as CallRow[]
+}
+
+/**
+ * T-221: a business's calls that stopped sending anything are ended as a new call of its starts,
+ * each at its last sign of life, so its minutes and its "calls at once" are right. Only the row is
+ * ended here (a moment's work): the notes and the business's email are written by the daily job or
+ * when the business next opens its calls (`leftUnfinished`), never while a customer waits.
+ */
+export async function sweepStaleCalls(db: Db, tenantId: string, now: Date = new Date()): Promise<number> {
+  let ended = 0
+  for (const stale of await abandonedCalls(db, now, tenantId)) {
+    if (await endCall(db, tenantId, stale.id, { reason: 'left', at: new Date(stale.last_seen_at) })) ended++
+  }
+  return ended
+}
+
+/** T-221: calls ended by `sweepStaleCalls` whose notes are still to be written */
+export async function leftUnfinished(db: Db, now: Date = new Date(), tenantId?: string): Promise<CallRow[]> {
+  let query = db
+    .from('assistant_calls')
+    .select('*')
+    .eq('status', 'ended')
+    .eq('end_reason', 'left')
+    .is('notes_sent_at', null)
+    .in('kind', ['customer', 'owner_test'])
+    .gt('started_at', new Date(now.getTime() - 7 * 86_400_000).toISOString())
+    .limit(50)
   if (tenantId) query = query.eq('tenant_id', tenantId)
   const { data } = await query
   return (data ?? []) as CallRow[]

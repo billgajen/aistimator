@@ -74,9 +74,13 @@ describe('T-219 the owner’s copy rules', () => {
     expect(MURPH_JOBS.map((job) => [job.title, job.text])).toEqual([
       ['Prices the job', 'In your prices, on the call.'],
       ['Answers questions', 'From your website, documents and notes.'],
-      ['Books and changes visits', 'Straight into your calendar.'],
+      // T-221: the card promises booking; a change to a booked visit is hers only from the customer's own estimate page
+      ['Books visits', 'Straight into your calendar.'],
       ['Passes it on properly', 'You get who, what and what to do next.'],
     ])
+    expect(MURPH_JOBS.find((job) => job.id === 'books')!.more).toMatch(/ A customer who calls her from their own estimate page can ask her to move or cancel their visit too\.$/)
+    expect(MURPH_PAGE.meta.description).toContain('answers questions, books visits, and passes on properly what she cannot finish.')
+    expect(JSON.stringify([MURPH_JOBS.map((job) => [job.title, job.text]), MURPH_PAGE.meta])).not.toMatch(/changes visits/i)
     expect(MURPH_FAQ.map((item) => item.q)).toEqual(['Who is Murph?', 'Does she answer my phone?', 'Can she get prices wrong?'])
     // honest: not yet, and where customers do talk to her
     expect(MURPH_FAQ[1]!.a).toMatch(/^Not yet\./)
@@ -262,7 +266,10 @@ describe('T-219 the demo call: nothing of it is real', () => {
     // every tool call of a demo session is the do-nothing kind, and its cards say so
     const tool = read(`${WEB}/app/api/public/assistant/tool/route.ts`)
     expect(tool).toContain("const demo = kindOf(session) === 'demo'")
-    expect(tool).toContain('actions: demo ? demoActions(business) : callActions({ db, business, session, kind }),')
+    // T-221: the real actions are now given the quote on the call's own row; a demo call's are still the do-nothing kind
+    expect(tool).toContain('actions: demo ? demoActions(business) : callActions({ db, business, session: { ...session, quoteId }, kind }),')
+    expect(tool).toContain("const quoteId = kind === 'customer' && !demo ? call.quoteId : null")
+    expect(tool).toContain('allow: demo ? { estimates: true, bookings: true, lookUp: false, visits: false } :')
     expect(tool).toContain('card: demo ? demoCard(outcome.card) : outcome.card')
     // after a demo call: no notes, no email, no unfinished request, no minutes warning
     expect(read(`${WEB}/lib/assistant/notify.ts`)).toContain("if (call.status !== 'ended' || call.kind === 'call_back_form' || call.kind === 'demo') return { notes: null, emailed: false }")

@@ -450,9 +450,14 @@ describe('T-207 part C: where the guides are shown', () => {
 
 describe('T-207: the files are reached without a sign-in check', () => {
   it('nothing sets a content security policy that could block them', () => {
-    for (const file of ['apps/web/next.config.js', 'apps/web/src/middleware.ts', 'apps/web/vercel.json', 'apps/web/src/app/layout.tsx']) {
+    for (const file of ['apps/web/src/middleware.ts', 'apps/web/vercel.json', 'apps/web/src/app/layout.tsx']) {
       expect(read(file), file).not.toMatch(/Content-Security-Policy|media-src/i)
     }
+    // T-221: the one policy there is says who may FRAME the portal and the admin pages, and names no source
+    // of anything: it cannot block a video (t221-headers.test.ts holds its value and its paths)
+    const config = read('apps/web/next.config.js')
+    expect(config).not.toMatch(/media-src|default-src/i)
+    expect([...config.matchAll(/Content-Security-Policy'?,\s*value:\s*"([^"]*)"/g)].every((m) => m[1] === "frame-ancestors 'none'")).toBe(true)
   })
 
   it('the middleware leaves a video alone, as it does an image', () => {

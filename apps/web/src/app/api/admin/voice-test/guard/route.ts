@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { checkRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
 import { notThere, voiceTestAdmin } from '@/lib/assistant/access'
 import { clearGuard, deviceIdOf, guardStatus, ipHashOf } from '@/lib/assistant/guard'
-import { guardStore } from '@/lib/assistant/guard-store'
+import { testPageGuardStore } from '@/lib/assistant/guard-store'
 import { sessionSecret } from '@/lib/assistant/session'
 
 export const dynamic = 'force-dynamic'
@@ -27,7 +27,7 @@ export async function POST(request: NextRequest) {
   const visitor = { deviceId: deviceIdOf(body?.deviceId), ipHash: ipHashOf(ip, secret) }
   const tenantId = typeof body?.tenantId === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(body.tenantId) ? body.tenantId : null
   const now = Math.floor(Date.now() / 1000)
-  const store = guardStore()
+  const store = testPageGuardStore()
   const cleared = body?.clear === true ? await clearGuard(store, visitor, tenantId, now) : undefined
   return NextResponse.json({ guard: await guardStatus(store, visitor, tenantId, now), ...(cleared !== undefined && { cleared }) })
 }

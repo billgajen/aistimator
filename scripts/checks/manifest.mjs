@@ -22,6 +22,14 @@ const STANDARD_WEB = {
   VOICE_TEST_ENABLED: 'true',
 }
 
+/**
+ * T-221: a business takes 2 calls at once and an estimate page starts 3 a day. The scripts of T-214 to T-220 make
+ * dozens of calls from one estimate page and leave pages open (a call stays live for 90 seconds after its page
+ * goes), so their sets are given room, with two settings the web app honours only outside a production build.
+ * `t221` has neither: its script checks the real limits.
+ */
+const MANY_CALLS = { ASSISTANT_CHECKS_CALLS_AT_ONCE: '50', ASSISTANT_CHECKS_CALLS_PER_QUOTE: '500' }
+
 const DEMO_AND_CRON = { CRON_SECRET: 'local-cron-t153', DEMO_DAILY_CAP: '8', DEMO_IP_LIMIT_PER_HOUR: '3' }
 
 /**
@@ -113,6 +121,7 @@ export const SERVERS = {
   t214: {
     web: {
       ...STANDARD_WEB,
+      ...MANY_CALLS,
       ASSISTANT_OPEN: 'tnt_t214assistantopen00000a,tnt_t214assistantopen00000b',
       CALENDAR_OPEN: 'tnt_t214assistantopen00000a',
       ASSISTANT_AI_BASE_URL: 'http://127.0.0.1:8798/ai',
@@ -136,6 +145,7 @@ export const SERVERS = {
   t216: {
     web: {
       ...STANDARD_WEB,
+      ...MANY_CALLS,
       ASSISTANT_OPEN: 'tnt_t216assistantopen00000a,tnt_t216assistantopen00000b,tnt_t216assistantopen00000c,tnt_t216assistantopen00000d',
       CALENDAR_OPEN: 'tnt_t216assistantopen00000a,tnt_t216assistantopen00000c',
       ASSISTANT_AI_BASE_URL: 'http://127.0.0.1:8802/ai',
@@ -160,6 +170,7 @@ export const SERVERS = {
   t217: {
     web: {
       ...STANDARD_WEB,
+      ...MANY_CALLS,
       ASSISTANT_OPEN: 'tnt_t217startopen0000000a',
       CALENDAR_OPEN: 'tnt_t217startopen0000000a',
       ASSISTANT_AI_BASE_URL: 'http://127.0.0.1:8803/ai',
@@ -186,6 +197,7 @@ export const SERVERS = {
   t218b: {
     web: {
       ...STANDARD_WEB,
+      ...MANY_CALLS,
       ASSISTANT_OPEN: 'tnt_t218bhumancheck00000a',
       CALENDAR_OPEN: 'tnt_t218bhumancheck00000a',
       ASSISTANT_AI_BASE_URL: 'http://127.0.0.1:8804/ai',
@@ -207,6 +219,7 @@ export const SERVERS = {
   t218bno: {
     web: {
       ...STANDARD_WEB,
+      ...MANY_CALLS,
       ASSISTANT_OPEN: 'tnt_t218bhumancheck00000a',
       CALENDAR_OPEN: 'tnt_t218bhumancheck00000a',
       ASSISTANT_AI_BASE_URL: 'http://127.0.0.1:8804/ai',
@@ -228,6 +241,7 @@ export const SERVERS = {
   t218bask: {
     web: {
       ...STANDARD_WEB,
+      ...MANY_CALLS,
       ASSISTANT_OPEN: 'tnt_t218bhumancheck00000a',
       CALENDAR_OPEN: 'tnt_t218bhumancheck00000a',
       ASSISTANT_AI_BASE_URL: 'http://127.0.0.1:8804/ai',
@@ -251,6 +265,7 @@ export const SERVERS = {
   t219: {
     web: {
       ...STANDARD_WEB,
+      ...MANY_CALLS,
       ASSISTANT_OPEN: 'tnt_t219handover00000000a',
       CALENDAR_OPEN: 'tnt_t219handover00000000a',
       ASSISTANT_AI_BASE_URL: 'http://127.0.0.1:8804/ai',
@@ -273,6 +288,7 @@ export const SERVERS = {
   t219on: {
     web: {
       ...STANDARD_WEB,
+      ...MANY_CALLS,
       ASSISTANT_OPEN: 'all',
       CALENDAR_OPEN: 'all',
       ASSISTANT_AI_BASE_URL: 'http://127.0.0.1:8804/ai',
@@ -298,6 +314,7 @@ export const SERVERS = {
   t220: {
     web: {
       ...STANDARD_WEB,
+      ...MANY_CALLS,
       ASSISTANT_OPEN: 'all',
       CALENDAR_OPEN: 'all',
       ASSISTANT_AI_BASE_URL: 'http://127.0.0.1:8804/ai',
@@ -314,6 +331,33 @@ export const SERVERS = {
     worker: { EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8804/push' },
     devOnly: true,
   },
+  // T-221: as t220 (her and the calendar open to everyone, the same stand-ins on port 8804), and the chat form's
+  // model is a stand-in too, so the script can read what the chat route sends for a hostile request. Its script
+  // attacks the local stack as a signed-out visitor and as a second business, and expects every attack refused.
+  t221: {
+    web: {
+      ...STANDARD_WEB,
+      ASSISTANT_OPEN: 'all',
+      CALENDAR_OPEN: 'all',
+      ASSISTANT_AI_BASE_URL: 'http://127.0.0.1:8804/ai',
+      CHAT_WIDGET_BASE_URL: 'http://127.0.0.1:8804/ai',
+      AI_VOICE_ENGINE: 'gemini',
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
+      TURNSTILE_SECRET_KEY: '1x0000000000000000000000000000000AA',
+      POSTMARK_API_TOKEN: 'local-postmark-t221',
+      POSTMARK_FROM_EMAIL: 'quotes@example.test',
+      POSTMARK_API_BASE_URL: 'http://127.0.0.1:8804/postmark',
+      EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8804/push',
+      UPSTASH_REDIS_REST_URL: 'http://127.0.0.1:8804/upstash',
+      UPSTASH_REDIS_REST_TOKEN: 'local-upstash-t221',
+    },
+    worker: { EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8804/push' },
+    devOnly: true,
+    standInKey: true,
+  },
+  // T-221: NO Upstash at all, and the limits NOT switched off: what costs money must then be counted in the
+  // database (the runner switches the limits off for every other set that has no Upstash stand-in: run.mjs).
+  t221db: { web: { ...STANDARD_WEB, RATE_LIMITS_OFF: 'false', UPSTASH_REDIS_REST_URL: undefined, UPSTASH_REDIS_REST_TOKEN: undefined }, worker: false, devOnly: true },
 }
 
 /**
@@ -446,6 +490,11 @@ export const SCRIPTS = [
   // screen at 390, 1280 and 1920 px. Real Cloudflare (test keys): it needs the internet.
   { id: 't219on', server: 't219on', model: 'none', browser: true, minutes: 20 },
   { id: 't220', server: 't220', model: 'none', browser: true, minutes: 20 },
+  // T-221: the 30 Nov review's Top 10 attacks (1, 2, 4, 5, 6, 7) as a signed-out visitor and as a second business, and
+  // business B against business A through every signed-in route that takes an id and through the database API.
+  { id: 't221', server: 't221', model: 'none', minutes: 15 },
+  // T-221: with no Upstash, a chat turn (it costs a model call) is rate limited from the database; a page view is not.
+  { id: 't221db', server: 't221db', model: 'none', minutes: 5 },
 ]
 
 /** Lint, typecheck and unit tests: every level runs these first */

@@ -2924,9 +2924,11 @@ async function loadQuoteData(
     .single()
 
   // Load assets for quote request (primary: by quote_request_id foreign key)
+  // T-221: every read of a request's files is held to the quote's own business
   let { data: assets } = await supabase
     .from('assets')
     .select('id, type, content_type, r2_key')
+    .eq('tenant_id', quote.tenant_id)
     .eq('quote_request_id', quote.quote_request_id)
 
   // Fallback: if no assets found via foreign key, try using asset_ids stored on quote_request
@@ -2934,9 +2936,14 @@ async function loadQuoteData(
   const quoteReq = quote.quote_requests as { asset_ids?: string[] } | null
   if ((!assets || assets.length === 0) && quoteReq?.asset_ids && quoteReq.asset_ids.length > 0) {
     console.warn(`[Processor] No assets found via quote_request_id, falling back to asset_ids: ${quoteReq.asset_ids.join(', ')}`)
+    // T-221: the ids on a request are only a list somebody wrote: a file is read from it only when it is
+    // this business's own and no other request holds it. (Read by id alone, an id of another business's
+    // photo was priced from, and then linked to this request for its customer to open.)
     const { data: fallbackAssets } = await supabase
       .from('assets')
       .select('id, type, content_type, r2_key')
+      .eq('tenant_id', quote.tenant_id)
+      .is('quote_request_id', null)
       .in('id', quoteReq.asset_ids)
 
     if (fallbackAssets && fallbackAssets.length > 0) {
@@ -2947,7 +2954,9 @@ async function loadQuoteData(
       await supabase
         .from('assets')
         .update({ quote_request_id: quote.quote_request_id })
-        .in('id', quoteReq.asset_ids)
+        .eq('tenant_id', quote.tenant_id)
+        .is('quote_request_id', null)
+        .in('id', fallbackAssets.map((asset) => asset.id as string))
     }
   }
 

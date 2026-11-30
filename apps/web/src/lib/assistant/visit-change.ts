@@ -1,9 +1,15 @@
 /**
  * T-220: she moves and cancels a visit on a call. The rules, in one place. Pure.
  *
- *   WHOSE   only a visit booked by the caller themselves: its email or its phone number is the one
- *           on this call. She is never shown, and never told of, anyone else's booking: a visit
- *           that is not theirs is, to her, not there.
+ *   WHERE   T-221 (the owner's decision, 30 Nov 2026): only on a call started from the customer's
+ *           own estimate page. The quote's id and its link token prove who they are; details a
+ *           caller types or says prove nothing. On every other call the two tools are not offered
+ *           and the server refuses them: she offers a handover and the business calls back.
+ *   WHOSE   only a visit tied to THAT QUOTE'S customer, as the quote itself records them: the
+ *           visit was booked for that quote, or with exactly that customer's email or phone
+ *           number. Nothing said or corrected on the call (update_contact) is read for this. She
+ *           is never shown, and never told of, anyone else's booking: a visit that is not theirs
+ *           is, to her, not there.
  *   WHEN    the business's own cut-off, the one its customers have on their booking page. Inside
  *           it nothing is changed on a call: it is passed to the business as a handover, and the
  *           caller is told when someone will call them.
@@ -14,19 +20,31 @@ export const VISIT_ACTIONS = ['move', 'cancel'] as const
 export type VisitAction = (typeof VISIT_ACTIONS)[number]
 
 const emailOf = (value: string | null | undefined): string => (value ?? '').trim().toLowerCase()
-/** A phone number's digits, without a leading country code or trunk 0, so the same number matches however it was typed */
+/**
+ * A phone number's digits, ALL of them. T-221: the match on the last nine digits is gone: it took
+ * two different numbers that end alike (two area codes) for one customer. A number matches only
+ * when every digit is the same, and one too short to be a number matches nothing.
+ */
 export function phoneDigits(value: string | null | undefined): string {
   const digits = (value ?? '').replace(/\D/g, '')
-  return digits.length >= 7 ? digits.slice(-9) : ''
+  return digits.length >= 7 ? digits : ''
 }
 
-/** Is this booking the caller's own? The email or the phone on the call is the one it was booked with. */
-export function sameCustomer(booking: { contact_email?: string | null; contact_phone?: string | null }, caller: { email?: string | null; phone?: string | null }): boolean {
-  const email = emailOf(caller.email)
+/**
+ * Is this booking the quote's customer's own? It was booked for that quote, or with exactly the
+ * email or the phone number the QUOTE records for its customer. `customer` is read from the quote
+ * by the server (actions.ts), never from what the caller typed or said.
+ */
+export function sameCustomer(booking: { quote_id?: string | null; contact_email?: string | null; contact_phone?: string | null }, customer: { quoteId?: string | null; email?: string | null; phone?: string | null }): boolean {
+  if (customer.quoteId && booking.quote_id === customer.quoteId) return true
+  const email = emailOf(customer.email)
   if (email && email === emailOf(booking.contact_email)) return true
-  const phone = phoneDigits(caller.phone)
+  const phone = phoneDigits(customer.phone)
   return phone !== '' && phone === phoneDigits(booking.contact_phone)
 }
+
+/** T-221: what she is told when a visit tool is called on a call that is not from an estimate page */
+export const VISIT_NOT_ON_THIS_CALL = 'A booked visit cannot be looked up or changed on this call. Say so, and offer to have someone call them back about it (request_person). Never describe a booking.'
 
 /** What she is told to do with a visit she found */
 export const VISIT_FOUND_WHAT_TO_DO =

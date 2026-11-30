@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { checkRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
 import { notThere, voiceTestAdmin } from '@/lib/assistant/access'
 import { isStrike, strikeOnce } from '@/lib/assistant/guard'
-import { guardStore } from '@/lib/assistant/guard-store'
+import { testPageGuardStore } from '@/lib/assistant/guard-store'
 import { refereePrompt, refereeStep, type RefereeTurn } from '@/lib/assistant/referee'
 import { askReferee } from '@/lib/assistant/referee-model'
 import { readTicket, signTicket } from '@/lib/assistant/referee-ticket'
@@ -56,6 +56,6 @@ export async function POST(request: NextRequest) {
   // T-215: the rules are given the caller's own words and what came before them: a label alone ends nothing
   const step = refereeStep(ticket.state, answer.label, { turn, earlier, busy: body.busy === true, foreign: body.foreign === true })
   // An off-topic or abusive ending is a strike, once for the call, for the device and the address it started from
-  const guard = step.action.kind === 'end' && isStrike(step.action.reason) ? await strikeOnce(guardStore(), ticket.callId, { deviceId: ticket.deviceId, ipHash: ticket.ipHash }, nowSeconds) : undefined
+  const guard = step.action.kind === 'end' && isStrike(step.action.reason) ? await strikeOnce(testPageGuardStore(), ticket.callId, { deviceId: ticket.deviceId, ipHash: ticket.ipHash }, nowSeconds) : undefined
   return NextResponse.json({ label: answer.label, action: step.action, ticket: signTicket({ ...ticket, state: step.state }, secret), ms: answer.ms, tokensIn: answer.tokensIn, tokensOut: answer.tokensOut, usd: answer.usd, guard })
 }

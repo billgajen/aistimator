@@ -62,6 +62,24 @@ async function startCall(contact: Json): Promise<Call> {
   if (res.status !== 200 || !session) throw new Error(`a call could not be started: ${res.status} ${JSON.stringify(res.json).slice(0, 200)}`)
   return { session, id: String((await callsOf(OPEN)).find((c) => !before.includes(c.id))?.id) }
 }
+/** T-221: a call from the customer's own estimate page (the only kind of call on which she finds, moves or cancels a visit) */
+async function startFromEstimate(quote: { id: string; token: string }): Promise<Call> {
+  const before = (await callsOf(OPEN)).map((c) => c.id)
+  const res = await http('POST', `${app}/api/public/assistant/start`, { body: { quoteId: quote.id, token: quote.token, deviceId: `device-t220-${shortId()}-000002` }, timeoutMs: 90_000 })
+  const session = String((res.json as Json | null)?.session ?? '')
+  if (res.status !== 200 || !session) throw new Error(`a call from an estimate page could not be started: ${res.status} ${JSON.stringify(res.json).slice(0, 200)}`)
+  return { session, id: String((await callsOf(OPEN)).find((c) => !before.includes(c.id))?.id) }
+}
+/** T-221: a customer's own estimate at the business, with their own email and phone, sent */
+async function estimateFor(customer: { name: string; email: string; phone: string }): Promise<{ id: string; token: string }> {
+  const posted = h.expectOk('a request', await http('POST', `${app}/api/public/quotes`, {
+    body: { tenantKey: biz.key, serviceId: biz.service, customer, job: { postcodeOrZip: '63021', answers: [{ fieldId: '_project_description', value: 'Paint the outside walls and the trim' }, { fieldId: 'wall_area', value: 40 }, { fieldId: 'trim_length', value: 20 }] }, source: { type: 'widget' } },
+    timeoutMs: 150_000,
+  })) as { quoteId: string; quoteViewUrl?: string; token?: string }
+  const quote = { id: posted.quoteId, token: posted.token ?? new URL(String(posted.quoteViewUrl), app).searchParams.get('token') ?? '' }
+  await h.waitForQuote(quote.id, (r) => ['sent', 'viewed'].includes(String(r.status)))
+  return quote
+}
 async function tool(call: Call, name: string, args: Json = {}) {
   const res = await http('POST', `${app}/api/public/assistant/tool`, { body: { session: call.session, name, args }, timeoutMs: 120_000 })
   if (typeof (res.json as Json | null)?.session === 'string') call.session = (res.json as Json).session as string
@@ -155,20 +173,31 @@ try {
     check('a visit is booked on a call (the thing to move)', booked?.ok === true && bookingId.length > 0, booked?.response)
     await endCall(first, [{ who: 'caller', at: 3, text: 'A visit please.' }])
 
-    // Tomas rings: he is shown nothing of Megan's, and cannot change it even with its id
-    const other = await startCall(tomas)
+    // T-221 (the owner's decision, 30 Nov 2026): a visit is found, moved or cancelled only on a call from the customer's
+    // own estimate page. Each of the two has an estimate of their own at this business.
+    const megansEstimate = await estimateFor(megan)
+    const tomasEstimate = await estimateFor(tomas)
+
+    // on a call from the quote link, even Megan giving her own details is told nothing of a booking
+    const linkCall = await startCall(megan)
+    const notHere = await tool(linkCall, 'find_visit')
+    check('on a call from the quote link she looks up no visit, even for the details it was booked with (T-221)', notHere?.ok === false && notHere.code === 'NOT_ON_THIS_CALL' && !JSON.stringify(notHere).includes(bookingId), notHere)
+    await endCall(linkCall, [{ who: 'caller', at: 3, text: 'About my visit.' }])
+
+    // Tomas, from HIS estimate page: he is shown nothing of Megan's, and cannot change it even with its id
+    const other = await startFromEstimate(tomasEstimate)
     const none = await tool(other, 'find_visit')
-    check("another caller finds no visit: nothing of anyone else's booking is in the answer", none?.ok === true && none.response?.status === 'none' && !JSON.stringify(none).includes(bookingId) && !JSON.stringify(none).includes(offered[0]!.when), none?.response)
+    check("another customer finds no visit: nothing of anyone else's booking is in the answer", none?.ok === true && none.response?.status === 'none' && !JSON.stringify(none).includes(bookingId) && !JSON.stringify(none).includes(offered[0]!.when), none?.response)
     const stolen = await tool(other, 'change_visit', { visit: bookingId, action: 'cancel', confirmed: true })
     check("…and given its id all the same, somebody else's booking is refused and is not touched", stolen?.ok === false && stolen.code === 'UNKNOWN_VISIT' && (await booking(bookingId)).status === 'booked', stolen)
     check('find_visit takes no argument: a caller cannot be looked up by a name, a number or an id', (await tool(other, 'find_visit', { email: megan.email }))?.ok === false)
     await endCall(other, [{ who: 'caller', at: 3, text: 'Never mind.' }])
 
-    // Megan rings back, by her phone number written another way
-    const again = await startCall({ ...megan, email: `megan.other.${shortId()}@example.com`, phone: '+44 7700 900123' })
+    // Megan, from HER estimate page: the visit was booked with the email her estimate records
+    const again = await startFromEstimate(megansEstimate)
     const found = await tool(again, 'find_visit')
     const visits = (found?.response?.visits ?? []) as Array<{ id: string; when: string; canChangeOnThisCall: boolean }>
-    check('the caller finds her own visit (matched by her phone number, however it was typed), with the words to say back', found?.ok === true && found.response?.status === 'found' && visits.length === 1 && visits[0]!.id === bookingId && visits[0]!.when === offered[0]!.when && visits[0]!.canChangeOnThisCall === true && /ask them to confirm it is the one, before changing anything/.test(String(found.response?.whatToDo)), found?.response)
+    check("the customer finds her own visit (booked with the email her estimate records), with the words to say back", found?.ok === true && found.response?.status === 'found' && visits.length === 1 && visits[0]!.id === bookingId && visits[0]!.when === offered[0]!.when && visits[0]!.canChangeOnThisCall === true && /ask them to confirm it is the one, before changing anything/.test(String(found.response?.whatToDo)), found?.response)
     const noYes = await tool(again, 'change_visit', { visit: bookingId, action: 'move', slot: offered[2]!.id })
     check('nothing changes without the caller\'s yes', noYes?.ok === false && noYes.code === 'NOT_CONFIRMED' && Date.parse(String((await booking(bookingId)).window_start)) === Number(offered[0]!.id.split('-')[0]), noYes)
     mails.length = 0
@@ -196,17 +225,19 @@ try {
     const lateId = String((await row(late.id)).booking_id)
     const soon = new Date(Date.now() + 5 * 3_600_000)
     await patch('bookings', `id=eq.${lateId}`, { window_start: soon.toISOString(), window_end: new Date(soon.getTime() + 3_600_000).toISOString(), busy_until: new Date(soon.getTime() + 3_600_000).toISOString() })
-    const tooClose = await tool(late, 'find_visit')
+    await endCall(late, [{ who: 'caller', at: 3, text: 'Another visit please.' }])
+    const lateCall = await startFromEstimate(megansEstimate)
+    const tooClose = await tool(lateCall, 'find_visit')
     check('a visit inside the business\'s cut-off is found, and marked as one a call cannot change', ((tooClose?.response?.visits ?? []) as Array<{ id: string; canChangeOnThisCall: boolean }>).some((v) => v.id === lateId && v.canChangeOnThisCall === false), tooClose?.response)
     mails.length = 0
     pushes.length = 0
-    const passed = await tool(late, 'change_visit', { visit: lateId, action: 'cancel', confirmed: true })
+    const passed = await tool(lateCall, 'change_visit', { visit: lateId, action: 'cancel', confirmed: true })
     await sleep(1500)
-    const lateRow = await row(late.id)
+    const lateRow = await row(lateCall.id)
     const handover = lateRow.handover_json as { kind?: string; wants?: string; promise?: string } | null
     check('INSIDE THE CUT-OFF: nothing is changed; she says it is too close and who will call; a handover is made', passed?.ok === true && passed.response?.status === 'passed_on' && passed.response.changed === false && /too close to the visit/.test(String(passed.response.tellTheCaller)) && (await booking(lateId)).status === 'booked' && handover?.kind === 'call_back' && /inside your cut-off/.test(String(handover.wants)) && String(passed.response.tellTheCaller).endsWith(String(handover.promise)), { response: passed?.response, handover })
     check('…and the business is told at once, as for anything passed on: one email and one push', mailsTo(biz.email, 'assistant-handover').length === 1 && pushes.length === 1 && /^Call Megan back about their visit/.test(pushes[0]!.body), { mails: mails.map((m) => [m.Tag, m.Subject]), pushes: pushes.map((p) => p.body) })
-    await endCall(late, [{ who: 'caller', at: 3, text: 'Can I cancel it?' }])
+    await endCall(lateCall, [{ who: 'caller', at: 3, text: 'Can I cancel it?' }])
     await fetch(`${cfg.supabaseUrl}/rest/v1/bookings?id=eq.${lateId}`, { method: 'DELETE', headers: admin })
   }
 

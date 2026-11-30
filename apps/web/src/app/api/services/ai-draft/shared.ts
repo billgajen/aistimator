@@ -364,7 +364,8 @@ export async function callGemini(opts: {
   maxOutputTokens?: number
 }): Promise<string> {
   // T-135: model from the registry ('compile' route covers all config-time drafting)
-  const url = `${geminiUrlFor('compile')}?key=${opts.apiKey}`
+  // T-221: the key goes in a header, never in the address (an address is what a proxy or a log line keeps)
+  const url = geminiUrlFor('compile')
 
   const userParts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = []
   if (opts.imageParts) {
@@ -374,7 +375,7 @@ export async function callGemini(opts: {
 
   const response = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': opts.apiKey },
     body: JSON.stringify({
       contents: [
         {

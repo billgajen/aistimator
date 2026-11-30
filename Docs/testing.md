@@ -328,6 +328,31 @@ what `pnpm check:failed` reads. The exit code is 0 only when everything passed.
   wrote in `brand/icons-made.json`; `apps/mobile/src/__tests__/icons-t202.test.ts` fails when the drawing and
   the record disagree. To look at old against new: `python3 scripts/make-icons.py --compare out.png <revision>`.
 
+## T-221: two scripts, and what the runner now does about rate limits
+
+- **`verify-t221` (full level, no model; the `t221` set):** attacks the local stack as a signed-out visitor and as
+  a second business, and expects every attack refused: the review's Top 10 items 1, 2, 4, 5, 6 and 7, then
+  business B against business A through every signed-in route that takes an id and through the database API
+  (every table that holds a business's rows: read, change, add, delete), then B's own system columns, the file
+  route, the headers, the daily clean-up, the website readers and the cron secret. It uploads no file: files are
+  rows with made-up keys, and what is checked is whether an address for one is ever handed to the wrong business.
+  Alone: `node scripts/checks/run.mjs quick --only t221 --sets t221` (about two minutes).
+- **`verify-t221db` (full level, no model; the `t221db` set):** a web app with NO Upstash and the limits not
+  switched off: a chat turn is rate limited from the database, a page view is not.
+- **The chat form's model has a stand-in address** (`CHAT_WIDGET_BASE_URL`, honoured only outside a production
+  build): the kit on port 8804 keeps what the route sent, so a script can read the instruction and the turns a
+  hostile request produces without a model being asked.
+- **The runner switches the rate limits off for a set with no Upstash stand-in** (`RATE_LIMITS_OFF=true`, the
+  product's own switch). Since T-221 a web app with no Upstash counts what costs money in the database: five
+  requests for a quote a minute from one address, which every older script passes at once. A set that is about
+  that fallback says `RATE_LIMITS_OFF` itself.
+- **A call ended as abusive is a strike for this machine's address**, and two block it: a script that checks the
+  referee's ending does it last (the stand-in store counts every strike, where the real one counts one a call).
+- **The local database carries every earlier run's unlinked uploads**: the daily job removes 300 a run, oldest
+  first, so `verify-t221` runs it until the backlog is through.
+- **The deploy scripts for migrations 59 and 60** are tried against a copy of the local database put back to 58
+  (then 59), as for every migration since 44.
+
 ## T-201: one script, five sections
 
 - **`verify-t201` (quick, no model, a browser for one section):** `scripts/hardcore-test/verify-t201.mts` runs the

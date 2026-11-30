@@ -156,6 +156,18 @@ You get one email when most of the minutes are used. When they run out, a call t
 
 The "Settings" tab of the "{{assistant.menu}}" page and the "Billing" tab both show how many minutes are used.
 
+## Is there a limit to how many calls she takes?
+<!-- id: assistant-call-limits; page: /app/assistant -->
+
+Yes. The limits are there so that nobody can use up your minutes or fill your calls list:
+
+- She takes up to {{assistant.callsAtOnce}} calls at the same time for your business. A customer who presses "Talk to {{assistant}}" while those are under way sees "Request a call-back" instead.
+- A call that is under way counts towards your minutes as it goes, so calls started together cannot go past what you have left.
+- One estimate page can start {{assistant.callsPerQuote}} calls in a day. After that the customer sees "Request a call-back" on that page until the next day.
+- On one call she sends one estimate, books up to two times, and passes on up to three things. Past that she tells the caller the team will be in touch.
+
+You do not set these, and a customer is never told about them: they only see that a call cannot start right now, with the form to ask for a call back.
+
 ## How do I choose what she is allowed to do?
 <!-- id: assistant-what-she-does; page: /app/assistant -->
 
@@ -246,9 +258,10 @@ The customer's email has what was passed on, the same promise, your email addres
 ## Can she move or cancel a customer's visit?
 <!-- id: assistant-change-visit; page: /app/assistant; section: Calls -->
 
-Yes, when the visit is the caller's own.
+Yes, on a call the customer starts from their own estimate page, and only for that customer's own visit.
 
-- She looks for a visit booked with the same email address or phone number as the caller gave for this call. She never finds, mentions or changes anybody else's booking.
+- The estimate's own link is what proves who is calling. A call started anywhere else (your quote link, the form on your website) proves nothing about the caller, so on those calls she never looks up, describes, moves or cancels a booking: she offers to have you call them back, and it comes to you as something passed on. She still books a new visit on every call.
+- On a call from an estimate page she looks for a visit booked for that estimate, or booked with exactly the email address or phone number on that estimate. Nothing the caller says on the call changes whose visits she can see. She never finds, mentions or changes anybody else's booking.
 - She says the visit back ("Tuesday 1 December, 2 to 4 pm") and waits for the customer to say yes before she changes anything.
 - To move it she offers two or three free times from your calendar. To cancel it she asks for a clear yes.
 - Your cut-off applies, the one under "Calendar", "Availability" ("Customers can change or cancel up to"). Inside it she changes nothing: she tells the customer someone will call them, and it comes to you as something passed on.

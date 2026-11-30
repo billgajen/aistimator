@@ -13,7 +13,10 @@ import { businessReplyTo } from '@/lib/business-email'
 import { checkWhatsAppTokens } from '@/lib/whatsapp-renewal'
 import { dueReminders } from '@/lib/quote-reminders'
 import { sendBookingReminders } from '@/lib/calendar/reminders'
-import { abandonedCalls, emptyOldCalls, endCall } from '@/lib/assistant/calls'
+import { abandonedCalls, emptyOldCalls, endCall, leftUnfinished } from '@/lib/assistant/calls'
+import { emptyExpiredCounters } from '@/lib/abuse-db-store'
+import { sameSecret } from '@/lib/secret-compare'
+import { cleanUpStaleUploads } from '@/lib/stale-uploads'
 import { assistantOpen } from '@/lib/assistant-open'
 import { remindDue } from '@/lib/assistant/handover-store'
 import { afterCall, rereadDueWebsites, retryRefusedEmails } from '@/lib/assistant/notify'
@@ -58,7 +61,8 @@ export async function GET(request: Request) {
       { status: 503 }
     )
   }
-  if (request.headers.get('authorization') !== `Bearer ${cronSecret}`) {
+  // T-221: compared in the same time whatever was sent
+  if (!sameSecret(request.headers.get('authorization'), `Bearer ${cronSecret}`)) {
     return NextResponse.json(
       { error: { code: 'UNAUTHORIZED', message: 'Invalid cron secret' } },
       { status: 401 }
@@ -186,7 +190,8 @@ export async function GET(request: Request) {
         }
       } catch (rowError) {
         remindersFailed++
-        console.error('[Lifecycle] Reminder failed for a quote:', rowError)
+        // by its name only (T-221): an error here can carry the quote's row, and the row has the customer's details
+        console.error('[Lifecycle] Reminder failed for a quote:', rowError instanceof Error ? rowError.name : 'unknown error')
       }
     }
   }
@@ -200,6 +205,21 @@ export async function GET(request: Request) {
     })
   } catch (demoError) {
     console.error('[Lifecycle] Demo clean-up failed:', demoError)
+  }
+
+  // ---- 3b. T-221: uploads never linked to a request go after 24 hours (row and stored object), and the
+  // counters that have run out are emptied. Logos, problem reports' screenshots and PDFs are never touched.
+  let uploads = { found: 0, rows: 0, objects: 0 }
+  let countersEmptied = 0
+  try {
+    uploads = await cleanUpStaleUploads(supabase, { deleteObjects: isR2Configured() ? deleteFromR2 : null })
+  } catch (uploadsError) {
+    console.error('[Lifecycle] Unlinked uploads clean-up failed:', uploadsError instanceof Error ? uploadsError.message : 'unknown error')
+  }
+  try {
+    countersEmptied = await emptyExpiredCounters(supabase)
+  } catch (countersError) {
+    console.error('[Lifecycle] Counters clean-up failed:', countersError instanceof Error ? countersError.message : 'unknown error')
   }
 
   // ---- 4. T-175: WhatsApp connections close to running out -----------------
@@ -234,6 +254,8 @@ export async function GET(request: Request) {
           await afterCall(supabase, ended)
         }
       }
+      // T-221: calls a new call's start ended (a moment's work, as the customer waited): their notes are written here
+      for (const left of await leftUnfinished(supabase)) await afterCall(supabase, left)
       assistant.emptied = await emptyOldCalls(supabase)
       // T-216, T-217: a business's website is read again once a month. The sites that are due are handed to the
       // worker's queue, one job a business; what is new waits for the business to confirm it.
@@ -252,5 +274,5 @@ export async function GET(request: Request) {
   console.log(
     `[Lifecycle] Done: expired=${expiredCount} remindersSent=${remindersSent} remindersFailed=${remindersFailed} demoDeleted=${demo.quotes} whatsappRenewed=${whatsapp.renewed} whatsappWarned=${whatsapp.warned}`
   )
-  return NextResponse.json({ expired: expiredCount, remindersSent, remindersFailed, demoDeleted: demo, whatsapp, ...(bookingReminders && { bookingReminders }), ...(assistant && { assistant }) })
+  return NextResponse.json({ expired: expiredCount, remindersSent, remindersFailed, demoDeleted: demo, uploadsDeleted: uploads, countersEmptied, whatsapp, ...(bookingReminders && { bookingReminders }), ...(assistant && { assistant }) })
 }

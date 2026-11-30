@@ -81,14 +81,20 @@ export function refusalWords(code: string | undefined, message: string | undefin
 }
 
 /**
- * T-220: the visits this caller booked themselves that are still to come, soonest first. A booking
- * counts only when its own email or phone is the one on the call (`sameCustomer`): it is filtered
- * HERE, on the server, so nothing about another customer's booking can reach her.
+ * T-220, T-221: the visits still to come of ONE QUOTE'S customer, soonest first. Who that customer
+ * is comes from the quote's own row (the call was started from that quote's page, with its link
+ * token), never from details typed or said on a call: a booking counts only when it was made for
+ * that quote, or with exactly the email or phone the quote records (`sameCustomer`). It is filtered
+ * HERE, on the server, so nothing about another customer's booking can reach her. With no quote
+ * there is no customer to look for, and nothing is found.
  */
-export async function callersVisits(db: Db, tenantId: string, contact: { email?: string | null; phone?: string | null }, now: Date = new Date()): Promise<BookingRow[]> {
-  if (!contact.email && !contact.phone) return []
+export async function quoteVisits(db: Db, tenantId: string, quoteId: string | null | undefined, now: Date = new Date()): Promise<BookingRow[]> {
+  if (!quoteId) return []
+  const { data: quote } = await db.from('quotes').select('id, customer_json').eq('id', quoteId).eq('tenant_id', tenantId).maybeSingle()
+  if (!quote) return []
+  const on = ((quote as { customer_json?: { email?: string | null; phone?: string | null } | null }).customer_json ?? {}) as { email?: string | null; phone?: string | null }
   const { data } = await db.from('bookings').select(BOOKING_COLUMNS).eq('tenant_id', tenantId).eq('kind', 'visit').eq('status', 'booked').gt('window_start', now.toISOString()).order('window_start', { ascending: true }).limit(200)
-  return ((data ?? []) as BookingRow[]).filter((b) => sameCustomer(b, contact))
+  return ((data ?? []) as BookingRow[]).filter((b) => sameCustomer(b, { quoteId, email: on.email, phone: on.phone }))
 }
 
 export interface CallActionsInput {
@@ -149,20 +155,21 @@ export function callActions({ db, business, session, kind }: CallActionsInput): 
       }
     },
 
-    async findVisits(contact) {
+    async findVisits() {
       const state = calendarOpen(tenantId) ? await loadCalendar(db, tenantId) : null
       if (!state || !state.saved) return null
-      const mine = await callersVisits(db, tenantId, contact)
+      // the customer is the quote's (the session names the quote; the server reads who they are)
+      const mine = await quoteVisits(db, tenantId, session.quoteId)
       const when = (b: BookingRow) => `${dayLabel(windowDate({ start: b.window_start }, state.timeZone), state.locale)}, ${windowLabel({ start: b.window_start, end: b.window_end }, state.timeZone)}`
       return mine.map((b) => ({ id: b.id, when: when(b), canChange: customerCanChange(b, state.availability.cutoffHours) }))
     },
 
-    async changeVisit(visitId, action, newSlot, contact) {
+    async changeVisit(visitId, action, newSlot) {
       const state = calendarOpen(tenantId) ? await loadCalendar(db, tenantId) : null
       if (!state || !state.saved) return { ok: false, why: 'no_calendar' }
       try {
         // the visit must be the caller's own, still booked and still to come: anything else is, to her, not there
-        const booking = (await callersVisits(db, tenantId, contact)).find((b) => b.id === visitId)
+        const booking = (await quoteVisits(db, tenantId, session.quoteId)).find((b) => b.id === visitId)
         if (!booking) return { ok: false, why: 'not_theirs' }
         const label = (w: { start: string; end: string }) => `${dayLabel(windowDate(w, state.timeZone), state.locale)}, ${windowLabel(w, state.timeZone)}`
         const was = label({ start: booking.window_start, end: booking.window_end })

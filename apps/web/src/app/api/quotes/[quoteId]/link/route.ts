@@ -1,4 +1,4 @@
-import { createClient } from '@/lib/supabase/server'
+import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
 import { generateQuoteToken, getTokenExpiry } from '@/lib/tokens'
 import { canCopyQuoteLink } from '@qolumns/shared'
@@ -101,7 +101,9 @@ export async function POST(
     const tokenExpiry = getTokenExpiry(30) // 30 days
 
     // Update quote with new token
-    const { error: updateError } = await supabase
+    // T-221: a quote's system columns (its status, its link, who approved it) are written by the server's own client:
+    // the database refuses them to a signed-in account, so nothing but this code can set them. The business was checked above.
+    const { error: updateError } = await createAdminClient()
       .from('quotes')
       .update({
         quote_token_hash: hash,

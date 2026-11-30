@@ -437,11 +437,17 @@ export async function DELETE(
     }
 
     // Delete service (pricing rules will cascade)
-    const { error: deleteError } = await supabase
+    const { data: deleted, error: deleteError } = await supabase
       .from('services')
       .delete()
       .eq('id', id)
       .eq('tenant_id', profile.tenant_id)
+      .select('id')
+
+    // T-221: a service that is not this business's (or is not there) was never deleted, and the answer no longer says it was
+    if (!deleteError && (deleted ?? []).length === 0) {
+      return NextResponse.json({ error: { code: 'NOT_FOUND', message: 'Service not found' } }, { status: 404 })
+    }
 
     if (deleteError) {
       console.error('Error deleting service:', deleteError)

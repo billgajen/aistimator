@@ -288,7 +288,9 @@ export async function GET(
     }
     // T-213: "Time needed" and the booked time. Nothing is read for a business the calendar is not open for.
     if (calendarOpen(auth.tenantId)) {
-      const calendar = await quoteCalendar(supabase, auth.tenantId, quoteId)
+      // T-221: the calendar is read by the server's own client (a signed-in account can no longer read
+      // calendar_settings itself: it holds the feed's secret). The business is the signed-in one's.
+      const calendar = await quoteCalendar(createAdminClient(), auth.tenantId, quoteId)
       if (calendar) response.calendar = calendar
     }
 
@@ -649,7 +651,9 @@ export async function PATCH(
     }
 
     // Update quote
-    const { error: updateError } = await supabase
+    // T-221: a quote's system columns (its status, its link, who approved it) are written by the server's own client:
+    // the database refuses them to a signed-in account, so nothing but this code can set them. The business was checked above.
+    const { error: updateError } = await createAdminClient()
       .from('quotes')
       .update(updatePayload)
       .eq('id', quoteId)
