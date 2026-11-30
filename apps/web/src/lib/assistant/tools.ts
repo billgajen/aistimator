@@ -98,7 +98,8 @@ export type CallCard =
   // T-220 `locale`: the BUSINESS'S own, so its money is written its way whatever the caller's browser is set to
   | { type: 'estimate'; service: string; currency: string; locale?: string; total: number; lines: Array<{ label: string; amount: number }>; note: string }
   | { type: 'times'; kind: Bookable; zone: string; slots: Array<{ id: string; when: string }> }
-  | { type: 'done'; title: string; text: string }
+  // T-220b `note`: a second line of its own under the text (a demo call's "In a real call this would be booked.")
+  | { type: 'done'; title: string; text: string; note?: string }
 
 /**
  * T-214: the real things a tool does for a customer's call. Given by the route, bound to the

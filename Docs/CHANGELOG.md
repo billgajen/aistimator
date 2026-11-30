@@ -15,6 +15,56 @@
 
 ## Issues & Resolutions
 
+### 2026-11-30: T-220b — Home and sample-call fixes (no tag, her section after "Set up in minutes", the player holds every card, a re-recorded call with no dates)
+
+**Deployed 30 Nov 2026**: web only (DEPLOY_LINE). No migration, no worker change.
+
+**What changed**
+- **Home.** The tag above the hero's headline ("New: Murph. She doesn't just take messages...") is gone, with its
+  words (`MURPH_HOME.tag`). Her whole section moved from after "What homeowners want" to straight after "Set up in
+  minutes": it now sits before "Add it anywhere", the app and the plans. Nothing else moved. The order of `main`'s
+  sections is pinned in the unit tests and in verify-t220: hero, homeowners, notices, control, setup, murph,
+  add-it-section, app, plans, questions, closing.
+- **The player never lets a card out.** What broke: the free-times card held eight times, taller than the player's
+  stage, so it ran out of the player (worst at 390 px, where the times are one column). Root cause: the stage has
+  ONE height (T-220, so the row never changes size) and the card's box could not shrink. Now: a free-times card in
+  the sample shows three times at most (`DEMO_CARD_TIMES`, `demoCardShown`, and the recording holds three); the
+  stage clips; the words keep at least a few lines and scroll in their own box; a card taller than the room left
+  would scroll in ITS own box. The stage is a little taller (26 / 23 / 22 rem at phone / tablet / desktop).
+- **The recording never goes out of date.** While the sample is recorded (`DEMO_RECORDING=true`, never in a
+  production build: `demoRecording()`), her demo tools give a time as a day and a time ("Tuesday, 8 to 10 am",
+  `sampleWhen`), three of them (`DEMO_SAMPLE.slots`), and the times' ids are kept in the file as `time-1..3`, so
+  the file holds no date at all. `demoProblems` now refuses a recording that says or shows a date
+  (`namesADate`), that offers more than three times, whose booking card lacks its own "nothing was booked" line,
+  or in which the caller says goodbye before she has asked whether there is anything else.
+- **The missing turn.** The general rule is "ask ONCE whether there is anything else", and she had asked after the
+  booking, so after the message she said the promise and stopped: the caller's "No, that's everything" answered
+  nothing. For the recording only, the demo's `take_message` promise ends with the question
+  (`DEMO_SAMPLE.anythingElse`), which she says because the tool tells her to say exactly what it gives. Real
+  calls and the live demo are unchanged (no prompt was changed). What the business is sent (the handover card)
+  does not carry the question.
+- **"Visit booked".** A `done` card can carry a `note`, drawn on a line of its own (`card-note`). A demo call's
+  card now reads "Tuesday, 8 to 10 am." and, under it, "In a real call this would be booked." (`demoCard`: it
+  ran on from the time on one line; this also applies to the live demo's cards, which is behind `DEMO_LIVE`).
+- **Re-recorded once each**, 30 Nov 2026, with `record-demo-t220.mts`: US 70.6 s (about $0.106), UK 69.4 s
+  (about $0.103), both sound on the first run; the existing local key was used (there is still no
+  `GEMINI_API_KEY_TEST`).
+
+**Checks** (the ticket's own short list, no check:quick or check:full): lint, typecheck, the web unit suite
+(101 files, 2,683 tests), and verify-t220's part E alone (`T220_PART=E`, 98 checks: the order and the missing tag
+at 390, 1280 and 1920 px; each of the four cards whole inside the player at 390, 1280 and 1920 px for the US
+recording and 390 and 1280 px for the UK one; three times with no date; the new turn; no date anywhere).
+verify-t219on's two checks about the tag and the order were brought in line and NOT run.
+
+**Constraints**
+- A recording must hold no date: `demoProblems` enforces it. Record with `DEMO_RECORDING=true` or the tools give
+  dated times and the run is refused.
+- The player's stage keeps one height; a card must fit in it or scroll in its own box. Do not make the cards'
+  box `shrink-0` again.
+- A check of the player that must move through the call uses the page's own clock: refuse the sound file
+  (`ctx.route('**/murph-demo/*.m4a', abort)`) and install Playwright's clock; with the file playing, the sound's
+  own clock is in charge and cannot be moved on.
+
 ### 2026-11-29: T-220 — Store badges, fixes from the first real calls, Murph changes visits, business phone, the home section, the pre-made demo (AD-112)
 
 **Deployed 29 Nov 2026**, in this order: migration 58 on production (`scripts/deploy-migration-58.sh`; Before and

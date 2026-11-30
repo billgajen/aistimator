@@ -52,6 +52,21 @@ export interface DemoCall {
 
 /** The longest the sample call may be (the owner's limit) */
 export const DEMO_MAX_SECONDS = 90
+/** T-220b: the most free times the sample call's card shows (she offers two or three) */
+export const DEMO_CARD_TIMES = 3
+
+const MONTH = 'January|February|March|April|June|July|August|September|October|November|December'
+/** A date of the month in words or figures ("30 November", "December 1st", "May 4", "2026-12-01"): the recording must hold none, so it never goes out of date */
+const A_DATE = new RegExp(`\\b(?:${MONTH})\\b|\\bMay \\d|\\b\\d{1,2}(?:st|nd|rd|th)?(?: of)? May\\b|\\b\\d{1,2}(?:st|nd|rd|th)\\b|\\d{4}-\\d{2}-\\d{2}`, 'i')
+/** Whether a piece of the sample call names a date. Pure. */
+export const namesADate = (text: string): boolean => A_DATE.test(text)
+/** Every word a card shows (and its ids), as one text */
+const cardText = (card: DemoCard): string => JSON.stringify(card)
+
+/** A card as the player draws it: a free-times card shows at most `DEMO_CARD_TIMES`. Pure. */
+export function demoCardShown(card: DemoCard): DemoCard {
+  return card.type === 'times' && card.slots.length > DEMO_CARD_TIMES ? { ...card, slots: card.slots.slice(0, DEMO_CARD_TIMES) } : card
+}
 
 const RECORDINGS = recordings as unknown as Partial<Record<RegionCode, DemoCall>>
 
@@ -101,6 +116,16 @@ export function demoProblems(call: DemoCall): string[] {
   call.cards.forEach((c, i) => {
     if (c.at < 0 || c.at > call.duration) out.push(`card ${i + 1} is outside the recording`)
     if (i > 0 && c.at < call.cards[i - 1]!.at) out.push(`card ${i + 1} is out of order`)
+    // T-220b: three times at most, and no date anywhere (said or shown)
+    if (c.card.type === 'times' && c.card.slots.length > DEMO_CARD_TIMES) out.push(`card ${i + 1} offers ${c.card.slots.length} times: over ${DEMO_CARD_TIMES}`)
+    if (namesADate(cardText(c.card))) out.push(`card ${i + 1} names a date`)
+    if (c.card.type === 'done' && /booked/i.test(c.card.title) && !c.card.note) out.push(`card ${i + 1} (the booking) does not say, on a line of its own, that nothing was booked`)
   })
+  call.lines.forEach((line, i) => {
+    if (namesADate(line.text)) out.push(`line ${i + 1} names a date`)
+  })
+  // T-220b: the caller's last line answers a question she asked
+  const last = call.lines.map((line) => line.who).lastIndexOf('caller')
+  if (last > 0 && !(call.lines[last - 1]!.who === 'her' && /anything else/i.test(call.lines[last - 1]!.text))) out.push('the caller says they are finished before she has asked whether there is anything else')
   return out
 }

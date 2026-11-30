@@ -52,8 +52,6 @@ export const MURPH_JOBS: ReadonlyArray<{ id: 'prices' | 'answers' | 'books' | 'p
 ]
 
 export const MURPH_HOME = {
-  /** Above the hero's headline, linking to the section */
-  tag: `New: ${ASSISTANT_NAME}. She doesn't just take messages. She takes care of them.`,
   /** The menu item */
   menu: ASSISTANT_NAME,
   heading: `Meet ${ASSISTANT_NAME}, your ${ASSISTANT_ROLE}.`,

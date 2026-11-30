@@ -87,6 +87,12 @@ to start the web app for it (`DEMO_LIVE=true DEMO_RECORDING=true`, no stand-in f
 worker must be running (a price comes from it). About 10 cents a run. `--dry` keeps the result out of the site.
 It refuses to write a recording `demoProblems` does not call sound.
 
+T-220b: the recording must never go out of date. With `DEMO_RECORDING=true` her demo tools give a day and a time
+with no date ("Tuesday, 8 to 10 am"), three of them, and she asks whether there is anything else after the message
+is passed on; `demoProblems` refuses a recording that says or shows a date. To check a change to the home page or
+the player alone, run verify-t220's part E: `T220_PART=E node scripts/checks/run.mjs quick --only t220 --sets t220`
+(about a minute and a half).
+
 ## The built web app, and why it matters
 
 The local development server (`next dev`) compiles each page the first time it is asked for, and it is one

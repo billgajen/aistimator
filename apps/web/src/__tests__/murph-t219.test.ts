@@ -62,7 +62,8 @@ describe('T-219 the owner’s copy rules', () => {
     expect(ASSISTANT_LINE).toBe("Murph doesn't just take messages. She takes care of them.")
     expect(MURPH_HOME.heading).toBe('Meet Murph, your always-on assistant.')
     expect(MURPH_HOME.line).toBe('She looks after your customers, from the first question to the booked job.')
-    expect(MURPH_HOME.tag).toBe("New: Murph. She doesn't just take messages. She takes care of them.")
+    // T-220b: the tag above the hero's headline is gone
+    expect('tag' in MURPH_HOME).toBe(false)
     expect(MURPH_HOME.mission).toBe(`${PRODUCT_NAME} runs the customer side of your business. Murph is the one your customers talk to.`)
     expect(`${MURPH_PAGE.hero.title} ${MURPH_PAGE.hero.line}`).toBe("Meet Murph, your always-on assistant. She doesn't just take messages. She takes care of them.")
     expect(MURPH_HOME.pickTime.heading).toBe('Then they pick a time. No phone tag.')
@@ -161,22 +162,21 @@ describe('T-219 the site says nothing of her until she is open to every business
     expect(read(`${WEB}/components/marketing/MobileMenu.tsx`)).toContain('links = NAV_LINKS')
   })
 
-  it('Home: the tag, her section, her tile, her questions and the mission line are each drawn only when launched', () => {
+  it('Home: her section, her tile, her questions and the mission line are each drawn only when launched (T-220b: no tag above the headline)', () => {
     const home = read(`${WEB}/app/page.tsx`)
     expect(home).toContain("const murph = launched('assistant')")
-    expect(home).toMatch(/\{murph && \(\s*<p className="mb-5">\s*<a href=\{`#\$\{MURPH_SECTION_ID\}`\}[^>]*data-testid="murph-tag">/)
+    expect(home).not.toContain('murph-tag')
+    expect(home).not.toMatch(/New: /)
     expect(home).toMatch(/\{murph && \(\s*<section id=\{MURPH_SECTION_ID\}[^>]*data-testid="murph">/)
     expect(home).toContain('voice={murph ? { ...MURPH_HOME.tile, picture: <CallScreenPicture businessName={DEMO_BUSINESS_NAME} /> } : null}')
     expect(home).toContain('...(murph ? MURPH_FAQ : [])')
     expect(home).toContain('{murph && <p className="mt-4 max-w-2xl text-lg font-semibold text-white" data-testid="closing-mission">{MURPH_HOME.mission}</p>}')
     // the time picker under her section needs the calendar launched too
     expect(home).toMatch(/\{launched\('calendar'\) && \(\s*<div[^>]*data-testid="murph-pick-time">/)
-    // the hero is unchanged: the tag is above the headline. T-220: her section is straight after "What homeowners
-    // want", and before "what it notices"
-    const order = ['data-testid="murph-tag"', '{HERO.headline}</h1>', 'data-testid="hero"', 'data-testid="statistics"', 'data-testid="murph"', 'data-testid="notices"'].map((mark) => home.indexOf(mark))
+    // T-220b: her section is straight after "Set up in minutes", and before "Add it anywhere" (and so before the plans)
+    const order = ['{HERO.headline}</h1>', 'data-testid="hero"', 'data-testid="statistics"', 'data-testid="notices"', 'data-testid="control"', 'data-testid="setup"', '<section id={MURPH_SECTION_ID}', 'data-testid="add-it-section"', 'data-testid="plans"'].map((mark) => home.indexOf(mark))
     expect(order.every((place) => place > 0)).toBe(true)
-    expect(home.indexOf('data-testid="statistics"')).toBeLessThan(home.indexOf('<section id={MURPH_SECTION_ID}'))
-    expect(home.indexOf('<section id={MURPH_SECTION_ID}')).toBeLessThan(home.indexOf('data-testid="notices"'))
+    expect([...order].sort((a, b) => a - b)).toEqual(order)
     // still two yellow buttons on Home, and none added by her section
     expect(home.match(/className=\{MAIN_CTA\}/g)).toHaveLength(2)
   })
@@ -232,10 +232,12 @@ describe('T-219 the demo call: nothing of it is real', () => {
   })
 
   it('the call screen says so on each thing she "does", and the visitor is told before and after', () => {
-    expect(demoCard({ type: 'done', title: 'Visit booked', text: 'Tuesday, 9 to 11 am' })).toEqual({ type: 'done', title: 'Visit booked', text: `Tuesday, 9 to 11 am ${DEMO_NOT_REAL.booked}` })
+    // T-220b: on a line of its own (`note`), under the text, which ends with a full stop
+    expect(demoCard({ type: 'done', title: 'Visit booked', text: 'Tuesday, 9 to 11 am' })).toEqual({ type: 'done', title: 'Visit booked', text: 'Tuesday, 9 to 11 am.', note: DEMO_NOT_REAL.booked })
     expect(DEMO_NOT_REAL.booked).toBe('In a real call this would be booked.')
-    expect(demoCard({ type: 'done', title: 'Estimate on its way', text: 'x' })!.type === 'done' && (demoCard({ type: 'done', title: 'Estimate on its way', text: 'x' }) as { text: string }).text).toBe(`x ${DEMO_NOT_REAL.sent}`)
-    expect((demoCard({ type: 'done', title: 'Message passed on', text: 'x' }) as { text: string }).text).toBe(`x ${DEMO_NOT_REAL.told}`)
+    expect(demoCard({ type: 'done', title: 'Estimate on its way', text: 'x' })).toEqual({ type: 'done', title: 'Estimate on its way', text: 'x.', note: DEMO_NOT_REAL.sent })
+    expect(demoCard({ type: 'done', title: 'Message passed on', text: 'Someone will ring.' })).toEqual({ type: 'done', title: 'Message passed on', text: 'Someone will ring.', note: DEMO_NOT_REAL.told })
+    expect(read(`${WEB}/components/assistant/CallCards.tsx`)).toContain('{card.note ? <span className="mt-1 block text-text-secondary" data-testid="card-note">{card.note}</span> : null}')
     const estimate = { type: 'estimate' as const, service: 's', currency: 'USD', total: 1, lines: [], note: 'n' }
     expect(demoCard(estimate)).toBe(estimate)
     expect(DEMO_WORDS.notice).toMatch(/made-up business.*two minutes.*transcribed, not recorded.*nothing you say books or sends anything/)

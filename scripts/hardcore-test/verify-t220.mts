@@ -22,6 +22,8 @@
 //      footer; the portal's "Get the app" panel; her own page; the live demo off
 //
 // Run by the checks:  node scripts/checks/run.mjs quick --only t220 --sets t220
+// T-220b: with T220_PART=E in the environment only part E is run (Home, the player, her page): the
+// quick way to check a change to the home page or the sample call.
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { h } from './t201/harness.mts'
@@ -29,6 +31,7 @@ import { ROOT, http, shortId } from './lib.mjs'
 import { callsOf, done, mails, openBusiness, pushes, sleep, type Json } from './t218b-kit.mts'
 import { APP_STORES, GET_APP_PATH, STORE_ATTRIBUTION } from '../../apps/web/src/lib/app-stores'
 import { MURPH_HOME } from '../../apps/web/src/lib/marketing/murph-copy'
+import { demoCalls, type DemoCall } from '../../apps/web/src/lib/marketing/murph-demo/index'
 import { ASSISTANT_NAME } from '../../packages/shared/src/assistant'
 
 const { app, cfg, sb, check, section, rows, patch } = h
@@ -69,7 +72,9 @@ const row = async (id: string) => (await rows('assistant_calls', `id=eq.${id}&se
 const booking = async (id: string) => (await rows('bookings', `id=eq.${id}&select=*`))[0] as Json
 const mailsTo = (address: string, tag?: string) => mails.filter((m) => m.To === address && (tag === undefined || m.Tag === tag))
 
+const ONLY_E = process.env.T220_PART === 'E'
 try {
+  if (!ONLY_E) {
   // -------------------------------------------------------------------------
   section('A. The app is in both stores')
   {
@@ -237,6 +242,7 @@ try {
     h.expectOk('the phone is emptied again', await http('PUT', `${app}/api/tenant`, { headers: biz.cookie, body: { businessPhone: '' } }))
     check('sent empty, it is none again', ((await rows('tenants', `id=eq.${OPEN}&select=business_phone`))[0] as Json).business_phone === null)
   }
+  }
 
   // -------------------------------------------------------------------------
   section('E. In a browser, at 390, 1280 and 1920 px')
@@ -255,8 +261,10 @@ try {
   try {
     for (const width of [390, 1280, 1920]) {
       const { ctx, p } = await open(width, '/')
-      const order = (await p.evaluate(`['hero','homeowners','murph','notices'].map((id) => document.querySelector('[data-testid="' + id + '"]').getBoundingClientRect().top + window.scrollY)`)) as number[]
-      check(`${width}: her section is straight after "What homeowners want", and before what follows it`, order[0]! < order[1]! && order[1]! < order[2]! && order[2]! < order[3]! && (await p.evaluate(`document.querySelector('[data-testid="homeowners"]').nextElementSibling.getAttribute('data-testid')`)) === 'murph', order)
+      // T-220b: it moved again: straight after "Set up in minutes" (and so before "Add it anywhere", the app and the plans); nothing else moved
+      const sections = (await p.evaluate(`[...document.querySelectorAll('main > section')].map((el) => el.getAttribute('data-testid'))`)) as string[]
+      check(`${width}: her section is straight after "Set up in minutes", and nothing else has moved`, sections.join() === 'hero,homeowners,notices,control,setup,murph,add-it-section,app,plans,questions,closing', sections)
+      check(`${width}: there is no tag above the hero's headline`, (await p.locator('[data-testid=murph-tag]').count()) === 0 && !(await p.locator('[data-testid=hero]').innerText()).includes('New:') && (await p.evaluate(`document.querySelector('[data-testid=hero] h1').parentElement.firstElementChild.tagName`)) === 'H1')
       check(`${width}: its heading and line are the owner's`, (await p.locator('[data-testid=murph] h2').first().innerText()) === 'Meet Murph, your always-on assistant.' && (await p.locator('[data-testid=murph-line]').innerText()) === 'She looks after your customers, from the first question to the booked job.')
       const player = await box(p, '[data-testid=murph-player]')
       const notes = await box(p, '[data-testid=murph-sample-notes]')
@@ -332,6 +340,73 @@ try {
       await player.screenshot({ path: path.join(outDir, 'player-1280.png') })
       await ctx.close()
     }
+    // T-220b: no card ever spills out of the player, at any width, at any moment of either recording. The
+    // sound file is refused here, so the player runs silently on the page's own clock (as it does for a
+    // visitor whose browser will not play it), and that clock is moved on to each card's moment.
+    for (const [width, zone, locale, region] of [[390, 'America/Chicago', 'en-US', 'US'], [1280, 'America/Chicago', 'en-US', 'US'], [1920, 'America/Chicago', 'en-US', 'US'], [390, 'Europe/London', 'en-GB', 'GB'], [1280, 'Europe/London', 'en-GB', 'GB']] as const) {
+      const demo = demoCalls()[region] as DemoCall
+      const ctx = await browser.newContext({ viewport: { width, height: width < 500 ? 844 : 900 }, reducedMotion: 'reduce', timezoneId: zone, locale })
+      const p = await ctx.newPage()
+      p.on('pageerror', (e) => pageErrors.push(e.message))
+      await p.clock.install()
+      await ctx.route('**/murph-demo/*.m4a', (r) => r.abort())
+      await p.goto(`${app}/`, { waitUntil: 'networkidle' })
+      const player = p.locator('[data-testid=murph-player]')
+      await player.scrollIntoViewIfNeeded()
+      const before = (await player.boundingBox())!
+      await player.locator('[data-testid=murph-player-play]').click()
+      await p.waitForFunction(`document.querySelector('[data-testid=murph-player]').getAttribute('data-state') === 'playing'`, undefined, { timeout: 20_000 }).catch(() => undefined)
+      const seconds = async () => { const [m, s] = (await player.locator('[data-testid=murph-player-time]').innerText()).split('/')[0]!.trim().split(':').map(Number); return m! * 60 + s! }
+      const inside: Array<Record<string, unknown>> = []
+      let shownTimes: string[] = []
+      for (const { at, card } of demo.cards) {
+        // on to a second and a half after the card comes up
+        await p.clock.fastForward(Math.max(0, Math.round((at + 1.5 - (await seconds())) * 1000)))
+        const testId = `card-${card.type}`
+        await player.locator(`[data-testid=${testId}]`).waitFor({ timeout: 10_000 }).catch(() => undefined)
+        // (a card comes up with a short movement where motion is allowed: measured once it is at rest)
+        await sleep(500)
+        inside.push((await p.evaluate(`(() => {
+          const r = (el) => { const b = el.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right, height: b.height } }
+          const player = document.querySelector('[data-testid=murph-player]')
+          const stage = player.querySelector('[data-testid=murph-player-stage]')
+          const cards = player.querySelector('[data-testid=murph-player-cards]')
+          const card = player.querySelector('[data-testid=${testId}]')
+          const words = player.querySelector('[data-testid=murph-player-words]')
+          if (!card || !cards || !words) return { card: '${card.type}', drawn: false }
+          const [P, S, C, K, W] = [r(player), r(stage), r(cards), r(card), r(words)]
+          return {
+            card: '${card.type}', drawn: true,
+            // the card is wholly inside its box, its box inside the stage, the stage inside the player
+            inPlayer: K.top >= P.top - 0.5 && K.bottom <= P.bottom + 0.5 && K.left >= P.left - 0.5 && K.right <= P.right + 0.5,
+            inStage: C.top >= S.top - 0.5 && C.bottom <= S.bottom + 0.5 && K.bottom <= C.bottom + 0.5,
+            // shown whole: nothing of it is left to scroll to
+            whole: cards.scrollHeight <= cards.clientHeight + 1,
+            words: Math.round(W.height), playerHeight: Math.round(P.height), times: card.querySelectorAll('[data-testid=card-time-shown]').length,
+            sideways: document.documentElement.scrollWidth > window.innerWidth + 1,
+          }
+        })()`)) as Record<string, unknown>)
+        if (card.type === 'times') shownTimes = await player.locator('[data-testid=card-time-shown]').allInnerTexts()
+        if (card.type === 'done') {
+          const note = await p.evaluate(`(() => { const c = document.querySelector('[data-testid=murph-player] [data-testid=card-done]'); if (!c) return null; const n = c.querySelector('[data-testid=card-note]'); const lines = c.innerText.split('\\n').map((x) => x.trim()).filter(Boolean); return { lines, below: n ? n.getBoundingClientRect().top >= n.previousElementSibling.getBoundingClientRect().bottom - 0.5 : false } })()`) as { lines: string[]; below: boolean } | null
+          check(`${width} ${region}: "Visit booked" says the day and time, then on a line of its own that nothing was booked`, !!note && note.below && note.lines.slice(-3).join(' | ') === 'Visit booked | Tuesday, 8 to 10 am. | In a real call this would be booked.', note)
+        }
+        if (width === 390 && region === 'US') await player.screenshot({ path: path.join(outDir, `player-390-${card.type}.png`) })
+        if (width === 1280 && region === 'US' && card.type === 'times') await player.screenshot({ path: path.join(outDir, 'player-1280-times.png') })
+      }
+      check(`${width} ${region}: each of the four cards is drawn whole inside the player (nothing spills, nothing is cut off), and the words keep their own box`, inside.length === 4 && inside.every((x) => x.drawn === true && x.inPlayer === true && x.inStage === true && x.whole === true && Number(x.words) >= 80 && x.sideways === false), inside)
+      check(`${width} ${region}: the free-times card shows three times, each a day and a time with no date`, shownTimes.length === 3 && shownTimes.every((when) => /^(Mon|Tues|Wednes|Thurs|Fri)day, \d{1,2}( am| pm)? to \d{1,2} (am|pm)$/.test(when)), shownTimes)
+      check(`${width} ${region}: the player is the height it was before Play, with every card`, inside.every((x) => Math.abs(Number(x.playerHeight) - Math.round(before.height)) <= 1), { before: Math.round(before.height), with: inside.map((x) => x.playerHeight) })
+      // to the end: the new turn before the goodbye, and no date anywhere in what was shown
+      await p.clock.fastForward(Math.round((demo.duration + 2 - (await seconds())) * 1000))
+      await p.waitForFunction(`document.querySelector('[data-testid=murph-player]').getAttribute('data-state') === 'ended'`, undefined, { timeout: 10_000 }).catch(() => undefined)
+      const lines = await player.locator('[data-testid=murph-player-line]').evaluateAll((els) => els.map((el) => `${el.getAttribute('data-who')}: ${(el.lastElementChild as HTMLElement).innerText.trim()}`))
+      const bye = lines.lastIndexOf("caller: No, that's everything. Thanks, bye.")
+      check(`${width} ${region}: after "Someone from Example Home Services will get back to you today." she asks "Is there anything else I can help with?", and only then does the caller say goodbye`, (await player.getAttribute('data-state')) === 'ended' && bye > 1 && /^her: .*Is there anything else I can help with\?$/.test(lines[bye - 1]!) && lines.slice(0, bye).join(' ').includes('Someone from Example Home Services will get back to you today.') && lines.slice(0, bye).join(' ').indexOf('will get back to you today.') < lines.slice(0, bye).join(' ').lastIndexOf('Is there anything else I can help with?'), lines.slice(-5))
+      check(`${width} ${region}: no date is said or shown anywhere in the call (days and times only)`, !/January|February|March|April|June|July|August|September|October|November|December|\d(st|nd|rd|th)\b/.test(`${lines.join(' ')} ${await player.locator('[data-testid=murph-player-stage]').innerText()}`) && /Tuesday/.test(lines.join(' ')), lines.filter((l) => /day/.test(l)))
+      await ctx.close()
+    }
+
     // a visitor in the United Kingdom: their own recording, their own money and dates
     {
       const { ctx, p } = await open(1280, '/', { timezoneId: 'Europe/London', locale: 'en-GB' })
@@ -339,7 +414,7 @@ try {
       check('a UK visitor: the sample of what a business is sent is in pounds, never dollars', (await p.locator('[data-testid=murph-sample-notes]').getAttribute('data-region')) === 'GB' && did.includes('£1,200.00') && !did.includes('$'), did)
       await p.locator('[data-testid=murph-player-whole] summary').click()
       const written = await p.locator('[data-testid=murph-player-whole]').innerText()
-      check('…the player has the UK recording, and its written call says pounds and a UK date', (await p.locator('[data-testid=murph-player]').getAttribute('data-region')) === 'GB' && /pounds/.test(written) && /Monday,? 30 November/.test(written) && !/dollars/.test(written), written.slice(0, 200))
+      check('…the player has the UK recording, and its written call says pounds, and a day and time with no date', (await p.locator('[data-testid=murph-player]').getAttribute('data-region')) === 'GB' && /pounds/.test(written) && /Tuesday/.test(written) && !/November|December|dollars/.test(written), written.slice(0, 200))
       await p.locator('[data-testid=murph-pick-time]').scrollIntoViewIfNeeded()
       const day = await p.locator('[data-testid=launch-picture-times]').innerText()
       check('…and the time picker writes a day the UK way ("Tuesday 1 December")', /[A-Z][a-z]+day \d{1,2} [A-Z][a-z]+/.test(day) && !/[A-Z][a-z]+day, [A-Z][a-z]+ \d/.test(day), day.slice(0, 120))

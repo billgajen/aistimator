@@ -23,7 +23,7 @@ import { GET as getApp } from '@/app/get-app/route'
 import { APP_SECTION_HREF, APP_STORES, BADGE_MIN_HEIGHT, GET_APP_PATH, IOS_APP_ID, STORE_ATTRIBUTION, badgeBox, deviceOf, getAppTarget, showsQr, storeOrder } from '@/lib/app-stores'
 import { cleanTranscript, outcomeOf } from '@/lib/assistant/calls'
 import { CardHold } from '@/lib/assistant/card-hold'
-import { DEMO_GREETING, demoActions, demoGreeting, demoLive } from '@/lib/assistant/demo'
+import { DEMO_GREETING, DEMO_SAMPLE, demoActions, demoGreeting, demoLive, demoRecording, sampleWhen } from '@/lib/assistant/demo'
 import { generateHandoverCustomerEmailHtml } from '@/lib/assistant/email-templates'
 import { didFromEvents } from '@/lib/assistant/handover'
 import { buildBackendInstruction, buildInstruction, buildVoiceInstruction, type CallSetup } from '@/lib/assistant/instructions'
@@ -38,7 +38,7 @@ import { BUSINESS_PHONE_ERROR, businessPhoneOf } from '@/lib/business-phone'
 import { generateBookingEmailHtml } from '@/lib/calendar/email-templates'
 import { dayLabel } from '@/lib/calendar/words'
 import { MURPH_HOME } from '@/lib/marketing/murph-copy'
-import { DEMO_MAX_SECONDS, demoAt, demoCallFor, demoCalls, demoProblems, type DemoCall } from '@/lib/marketing/murph-demo'
+import { DEMO_CARD_TIMES, DEMO_MAX_SECONDS, demoAt, demoCallFor, demoCalls, demoCardShown, demoProblems, namesADate, type DemoCall } from '@/lib/marketing/murph-demo'
 import { COMING_SOON, PLAN_APP, PLAN_CHANNEL_LINES, UPCOMING, appAvailability, isLive, soonMark, upcomingFaq } from '@/lib/marketing/plan-claims'
 import { sampleFormat, visitorRegion } from '@/lib/marketing/visitor-region'
 import { testModelKeys } from '../../../../scripts/checks/model-key.mjs'
@@ -477,10 +477,9 @@ describe('T-220 E: the pre-made sample call, and the live demo off by default', 
       const said = demo.lines.map((line) => line.text).join(' ')
       expect(said).not.toMatch(/receptionist|\badmin\b|teammate|phone line/i)
     }
-    // each market's money and dates, as she said them and as the cards write them
+    // each market's money, as she said it and as the cards write it
     expect(JSON.stringify(calls.GB)).toMatch(/pounds/)
-    expect(JSON.stringify(calls.GB)).not.toMatch(/dollars|\$|November 30/)
-    expect(JSON.stringify(calls.GB)).toContain('Monday 30 November')
+    expect(JSON.stringify(calls.GB)).not.toMatch(/dollars|\$/)
     expect(JSON.stringify(calls.US)).toMatch(/dollars/)
     expect(JSON.stringify(calls.US)).not.toMatch(/pounds|£/)
     expect(demoCallFor('GB')!.region).toBe('GB')
@@ -488,6 +487,73 @@ describe('T-220 E: the pre-made sample call, and the live demo off by default', 
     // a market with no recording of its own hears the default one; with none at all there is no player
     expect(demoCallFor('GB', { US: calls.US! })!.region).toBe('US')
     expect(demoCallFor('GB', {})).toBeNull()
+  })
+
+  it('T-220b: nothing in a recording goes out of date, its card shows three times, and she asks before the goodbye', () => {
+    for (const demo of Object.values(calls) as DemoCall[]) {
+      // no date said, and none shown (not in a card's words, and not in a time's id)
+      const everything = JSON.stringify({ lines: demo.lines, cards: demo.cards })
+      expect(everything, demo.region).not.toMatch(/January|February|March|April|June|July|August|September|October|November|December|\d{4}-\d{2}-\d{2}|\d(st|nd|rd|th)\b/)
+      const times = demo.cards.find((c) => c.card.type === 'times')!.card as { slots: Array<{ id: string; when: string }> }
+      expect(times.slots.length, demo.region).toBeGreaterThanOrEqual(2)
+      expect(times.slots.length, demo.region).toBeLessThanOrEqual(DEMO_CARD_TIMES)
+      // a day and a time: "Tuesday, 8 to 10 am"
+      for (const slot of times.slots) expect(slot.when, demo.region).toMatch(/^(Mon|Tues|Wednes|Thurs|Fri)day, \d{1,2}( am| pm)? to \d{1,2} (am|pm)$/)
+      // "Visit booked": the time with a full stop, then on its own line that nothing was booked
+      const booked = demo.cards.find((c) => c.card.type === 'done')!.card as { title: string; text: string; note?: string }
+      expect(booked.title).toBe('Visit booked')
+      expect(booked.text, demo.region).toBe(`${times.slots[0]!.when}.`)
+      expect(booked.note).toBe('In a real call this would be booked.')
+      // the turn before the goodbye: the promise, her question, then the caller's last line
+      const texts = demo.lines.map((line) => `${line.who}: ${line.text}`)
+      const lastCaller = demo.lines.map((line) => line.who).lastIndexOf('caller')
+      expect(texts[lastCaller], demo.region).toBe("caller: No, that's everything. Thanks, bye.")
+      expect(texts[lastCaller - 1], demo.region).toMatch(/^her: .*Is there anything else I can help with\?$/)
+      expect(texts.slice(0, lastCaller).join(' '), demo.region).toContain('Someone from Example Home Services will get back to you today.')
+      // what the business is sent does not carry her question
+      expect(JSON.stringify(demo.cards.find((c) => c.card.type === 'handover')), demo.region).not.toMatch(/anything else/i)
+    }
+    expect(DEMO_CARD_TIMES).toBe(3)
+    // the rules a recording is held to, each caught
+    const us = calls.US!
+    const wrong = (change: (demo: DemoCall) => void) => { const copy = JSON.parse(JSON.stringify(us)) as DemoCall; change(copy); return demoProblems(copy) }
+    expect(wrong((d) => { d.lines[2]!.text = 'We can come on Monday, November 30th.' })).toContain('line 3 names a date')
+    expect(wrong((d) => { const t = d.cards.find((c) => c.card.type === 'times')!.card as { slots: Array<{ id: string; when: string }> }; t.slots = [1, 2, 3, 4].map((n) => ({ id: `time-${n}`, when: 'Tuesday, 8 to 10 am' })) })).toContain('card 2 offers 4 times: over 3')
+    expect(wrong((d) => { const t = d.cards.find((c) => c.card.type === 'times')!.card as { slots: Array<{ id: string; when: string }> }; t.slots[0]!.id = '2026-12-01T08:00' })).toContain('card 2 names a date')
+    expect(wrong((d) => { delete (d.cards.find((c) => c.card.type === 'done')!.card as { note?: string }).note })).toContain('card 3 (the booking) does not say, on a line of its own, that nothing was booked')
+    expect(wrong((d) => { const i = d.lines.map((l) => l.who).lastIndexOf('caller'); d.lines[i - 1]!.text = 'Someone will get back to you today.' })).toContain('the caller says they are finished before she has asked whether there is anything else')
+    for (const text of ['Monday, November 30', 'the 1st', '1 December', 'May 4', '4th of May', '2026-12-01T08:00']) expect(namesADate(text), text).toBe(true)
+    for (const text of ['Tuesday, 8 to 10 am', 'How may I help you today?', 'The first one works for me.', 'one thousand two hundred dollars']) expect(namesADate(text), text).toBe(false)
+    // the player never draws more than three, whatever a file holds
+    const eight = { type: 'times' as const, kind: 'visit' as const, zone: 'Eastern Time', slots: Array.from({ length: 8 }, (_, n) => ({ id: `time-${n}`, when: 'Tuesday, 8 to 10 am' })) }
+    expect((demoCardShown(eight) as typeof eight).slots).toHaveLength(3)
+    expect(read(`${WEB}/components/marketing/murph/DemoPlayer.tsx`)).toContain('moment.cards.slice(-1).map(demoCardShown)')
+  })
+
+  it('T-220b: while the sample is recorded her demo tools give a day and a time, three of them, and she is given the question to ask', async () => {
+    expect(demoRecording({})).toBe(false)
+    expect(demoRecording({ DEMO_RECORDING: 'true', NODE_ENV: 'development' })).toBe(true)
+    expect(demoRecording({ DEMO_RECORDING: 'true', NODE_ENV: 'production' })).toBe(false)
+    expect(sampleWhen({ weekday: 'Tuesday', start: '08:00', end: '10:00' })).toBe('Tuesday, 8 to 10 am')
+    expect(sampleWhen({ weekday: 'Wednesday', start: '10:00', end: '12:00' })).toBe('Wednesday, 10 am to 12 pm')
+    expect(sampleWhen({ weekday: 'Tuesday', start: '13:00', end: '15:00' })).toBe('Tuesday, 1 to 3 pm')
+    // Monday 30 November 2026: the first made-up day is the Tuesday
+    const now = () => new Date('2026-11-30T15:00:00Z')
+    for (const business of [{ timeZone: 'America/New_York', locale: 'en-US', name: 'Example Home Services' }, { timeZone: 'Europe/London', locale: 'en-GB', name: 'Example Home Services' }]) {
+      const sample = demoActions(business, now, true)
+      const free = await sample.freeTimes('visit', null)
+      expect(free!.slots.map((s) => s.when)).toEqual(['Tuesday, 8 to 10 am', 'Tuesday, 1 to 3 pm', 'Wednesday, 10 am to 12 pm'])
+      expect(await sample.book('visit', free!.slots[0]!.id, { name: '', email: null, phone: null })).toEqual({ ok: true, when: 'Tuesday, 8 to 10 am' })
+      expect(await sample.takeMessage('The gate is locked.')).toEqual({ promise: `Someone from Example Home Services will get back to you today. ${DEMO_SAMPLE.anythingElse}` })
+      // a live demo call (not the recording) is as it was: every time, with its date, and no question added
+      const live = demoActions(business, now, false)
+      expect((await live.freeTimes('visit', null))!.slots.length).toBeGreaterThan(8)
+      expect((await live.freeTimes('visit', null))!.slots[0]!.when).toMatch(/December/)
+      expect(await live.takeMessage('x')).toEqual({ promise: 'Someone from Example Home Services will get back to you today.' })
+    }
+    expect(DEMO_SAMPLE.anythingElse).toBe('Is there anything else I can help with?')
+    // the route is not told: the tools read the switch themselves, and a production build never has it
+    expect(read(`${WEB}/lib/assistant/demo.ts`)).toContain('sample: boolean = demoRecording()')
   })
 
   it('the player’s moments: the words begun, who is speaking, and the cards that have come up', () => {
@@ -546,9 +612,9 @@ describe('T-220 E: the pre-made sample call, and the live demo off by default', 
     expect(demoGreeting({ DEMO_RECORDING: 'true', NODE_ENV: 'production' })).toBe(DEMO_GREETING)
   })
 
-  it('Home: her section is straight after "What homeowners want", in two rows, with the way to her page a button', () => {
+  it('Home: her section is straight after "Set up in minutes" (T-220b), in two rows, with the way to her page a button', () => {
     const home = read(`${WEB}/app/page.tsx`)
-    const order = ['data-testid="homeowners"', 'data-testid="murph"', 'data-testid="murph-row-hear"', 'data-testid="murph-pick-time"', 'data-testid="murph-more"', 'data-testid="notices"'].map((mark) => home.indexOf(mark))
+    const order = ['data-testid="homeowners"', 'data-testid="notices"', 'data-testid="control"', 'data-testid="setup"', 'data-testid="murph"', 'data-testid="murph-row-hear"', 'data-testid="murph-pick-time"', 'data-testid="murph-more"', 'data-testid="add-it-section"', 'data-testid="app"', 'data-testid="plans"'].map((mark) => home.indexOf(mark))
     expect(order.every((place) => place > 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     // row 1: the two headings share a row and the two cards share the next, so the cards start and end level
@@ -558,8 +624,9 @@ describe('T-220 E: the pre-made sample call, and the live demo off by default', 
     // row 2: centred on each other
     expect(home).toMatch(/className="mt-16 grid items-center gap-10 sm:mt-20 lg:grid-cols-2 lg:gap-12" data-testid="murph-pick-time"/)
     expect(home).toMatch(/<Link href=\{MURPH_PATH\} className=\{QUIET_BUTTON\} data-testid="murph-more">/)
-    // the tag above the headline still jumps to it
-    expect(home).toContain('<a href={`#${MURPH_SECTION_ID}`}')
+    // T-220b: the tag above the headline is gone, and her section still has its own address (#murph)
+    expect(home).not.toContain('<a href={`#${MURPH_SECTION_ID}`}')
+    expect(home).toContain('<section id={MURPH_SECTION_ID}')
   })
 })
 

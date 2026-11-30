@@ -26,7 +26,7 @@ import { zoneLabel } from '../calendar/words'
 import type { VoiceBusiness } from './business'
 import { DEMO_CALL_LIMITS } from './guard-config'
 import type { CallContact } from './session'
-import { isTestSlot, testSlots } from './slots'
+import { isTestSlot, testSlots, type TestSlot } from './slots'
 import type { CallCard, ToolActions } from './tools'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the admin client is not typed with the schema
@@ -90,17 +90,20 @@ export async function demoCallCounts(db: Db, ipHash: string | null, now: Date = 
  * written from here, no email is sent, nobody is told. (The route keeps the price she gave on the
  * demo call's own row, as it does for any call.)
  */
-export function demoActions(business: Pick<VoiceBusiness, 'timeZone' | 'locale' | 'name'>, now: () => Date = () => new Date()): ToolActions {
+export function demoActions(business: Pick<VoiceBusiness, 'timeZone' | 'locale' | 'name'>, now: () => Date = () => new Date(), sample: boolean = demoRecording()): ToolActions {
   const promise = (verb: string, when: string) => ({ promise: `Someone from ${business.name} will ${verb} ${when}.` })
   return {
     async freeTimes(_kind, fromDate) {
       const free = testSlots({ fromDate, timeZone: business.timeZone, locale: business.locale, now: now() })
       // the zone by its everyday name ("Eastern Time"), as a real call's card gives it
-      return { zone: zoneLabel(free.timeZone, business.locale, now()), slots: free.slots.map((s) => ({ id: s.id, when: s.label })) }
+      const zone = zoneLabel(free.timeZone, business.locale, now())
+      // T-220b, the site's sample call: three times, each a day and a time with no date
+      if (sample) return { zone, slots: DEMO_SAMPLE.slots.flatMap((i) => (free.slots[i] ? [{ id: free.slots[i]!.id, when: sampleWhen(free.slots[i]!) }] : [])) }
+      return { zone, slots: free.slots.map((s) => ({ id: s.id, when: s.label })) }
     },
     async book(_kind, slotId) {
       const slot = isTestSlot(slotId, { timeZone: business.timeZone, locale: business.locale, now: now() })
-      return slot ? { ok: true, when: slot.label } : { ok: false, why: 'unknown' }
+      return slot ? { ok: true, when: sample ? sampleWhen(slot) : slot.label } : { ok: false, why: 'unknown' }
     },
     // a demo call has no caller on file and no bookings: there is never a visit of theirs to find or change
     async findVisits() {
@@ -116,7 +119,9 @@ export function demoActions(business: Pick<VoiceBusiness, 'timeZone' | 'locale' 
       return promise('call you back', urgent ? 'as soon as they can' : 'today')
     },
     async takeMessage() {
-      return promise('get back to you', 'today')
+      const told = promise('get back to you', 'today')
+      // T-220b, the site's sample call: she then asks, so the caller's "No, that's everything" answers a question
+      return sample ? { promise: `${told.promise} ${DEMO_SAMPLE.anythingElse}` } : told
     },
     async note(kind, _text, more) {
       return kind === 'complaint' ? promise('call you back', 'today') : kind === 'question' && more?.needsAnswer ? promise('get back to you', 'today') : undefined
@@ -135,11 +140,12 @@ export const DEMO_NOT_REAL = {
   told: 'In a real call the business would be told now.',
 } as const
 
-/** A demo call's cards say that nothing happened. Pure. */
+/** A demo call's cards say that nothing happened, on a line of their own (T-220b: it ran on from the text). Pure. */
 export function demoCard(card: CallCard | undefined): CallCard | undefined {
   if (!card || card.type !== 'done') return card
   const note = /booked/i.test(card.title) ? DEMO_NOT_REAL.booked : /estimate|with the team/i.test(card.title) ? DEMO_NOT_REAL.sent : DEMO_NOT_REAL.told
-  return { ...card, text: `${card.text} ${note}` }
+  const text = card.text.trim()
+  return { ...card, text: /[.!?]$/.test(text) ? text : `${text}.`, note }
 }
 
 /**
@@ -161,7 +167,32 @@ export const DEMO_GREETING = 'Hello, and thanks for trying this demo. Nothing he
  * being recorded on a developer's own machine (DEMO_RECORDING=true, never in a production build):
  * that recording is a sample of a REAL call, so she greets as she does on one.
  */
-export const demoGreeting = (env: Record<string, string | undefined> = process.env): string | null => (env.DEMO_RECORDING === 'true' && env.NODE_ENV !== 'production' ? null : DEMO_GREETING)
+export const demoGreeting = (env: Record<string, string | undefined> = process.env): string | null => (demoRecording(env) ? null : DEMO_GREETING)
+
+/** T-220b: is the site's sample call being recorded, on a developer's own machine? Never in a production build. */
+export function demoRecording(env: Record<string, string | undefined> = process.env): boolean {
+  return env.DEMO_RECORDING === 'true' && env.NODE_ENV !== 'production'
+}
+
+/**
+ * T-220b: what is different while the site's sample call is recorded. The recording is played for
+ * months, so nothing in it may go out of date: her tools give a time as a day and a time
+ * ("Tuesday, 8 to 10 am"), never a date, and three of them (she offers two or three; the card shows
+ * the same three). And once a message is passed on she asks whether there is anything else.
+ */
+export const DEMO_SAMPLE = {
+  /** Which of the made-up times (their places in slots.ts's list): two on the first day, one on the next */
+  slots: [0, 2, 5],
+  anythingElse: 'Is there anything else I can help with?',
+} as const
+
+const hour12 = (hour: number) => (hour % 12 === 0 ? 12 : hour % 12)
+const half = (hour: number) => (hour < 12 ? 'am' : 'pm')
+/** A made-up time as a day and a time, with no date: "Tuesday, 8 to 10 am", "Wednesday, 10 am to 12 pm". Pure. */
+export function sampleWhen(slot: Pick<TestSlot, 'weekday' | 'start' | 'end'>): string {
+  const [from, to] = [Number(slot.start.slice(0, 2)), Number(slot.end.slice(0, 2))]
+  return half(from) === half(to) ? `${slot.weekday}, ${hour12(from)} to ${hour12(to)} ${half(to)}` : `${slot.weekday}, ${hour12(from)} ${half(from)} to ${hour12(to)} ${half(to)}`
+}
 
 /**
  * Who a demo call's tools are told the caller is. Nobody is asked for a name or an address on the

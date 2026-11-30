@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ASSISTANT_NAME, getRegion, type RegionCode } from '@qolumns/shared'
 import { Card } from '@/components/assistant/CallCards'
 import { useVisitorRegion } from '@/components/marketing/useVisitorRegion'
-import { demoAt, demoCallFor, type DemoCall, type DemoCard } from '@/lib/marketing/murph-demo'
+import { demoAt, demoCallFor, demoCardShown, type DemoCall, type DemoCard } from '@/lib/marketing/murph-demo'
 
 /**
  * T-220: "Hear Murph take a call". A player for the site's ONE pre-made sample call: a sound
@@ -134,8 +134,8 @@ export function DemoPlayer({ calls, words, className = '' }: { calls: Partial<Re
 
   if (!call || !moment) return null
   const ended = started && !playing && time >= duration
-  // one card at a time: the newest (the stage has room for one beside the words)
-  const shownCards: DemoCard[] = moment.cards.slice(-1)
+  // one card at a time: the newest (the stage has room for one beside the words); a free-times card shows three times at most
+  const shownCards: DemoCard[] = moment.cards.slice(-1).map(demoCardShown)
 
   return (
     <div className={`flex h-full flex-col rounded-3xl border border-border bg-white p-5 shadow-warm-lg sm:p-6 ${className}`} data-testid="murph-player" data-region={call.region} data-state={ended ? 'ended' : playing ? 'playing' : started ? 'paused' : 'ready'}>
@@ -193,10 +193,12 @@ export function DemoPlayer({ calls, words, className = '' }: { calls: Partial<Re
       </div>
 
       {/* the stage keeps ONE height from the first moment to the last: a card that comes up takes its room from
-          the words above it, never from the page (the player, and the row it stands in, never change size) */}
-      <div className="mt-4 flex h-[22rem] min-h-0 flex-col gap-3 lg:h-[20rem]" data-testid="murph-player-stage">
+          the words above it, never from the page (the player, and the row it stands in, never change size).
+          T-220b: nothing ever spills out of it. The words keep a few lines and scroll inside their own box; a
+          card taller than the room that is left scrolls inside ITS own box, and the stage clips the rest. */}
+      <div className="mt-4 flex h-[26rem] min-h-0 flex-col gap-3 overflow-hidden sm:h-[23rem] lg:h-[22rem]" data-testid="murph-player-stage">
         {captions ? (
-          <div ref={list} className="min-h-0 flex-1 overflow-y-auto rounded-2xl border border-border bg-background p-3 text-sm" data-testid="murph-player-words" tabIndex={0} aria-label="What is said on the sample call">
+          <div ref={list} className="min-h-[5.5rem] flex-1 overflow-y-auto rounded-2xl border border-border bg-background p-3 text-sm" data-testid="murph-player-words" tabIndex={0} aria-label="What is said on the sample call">
             {moment.lines.length === 0 ? (
               <p className="text-text-secondary" data-testid="murph-player-before">{words.before}</p>
             ) : (
@@ -215,7 +217,7 @@ export function DemoPlayer({ calls, words, className = '' }: { calls: Partial<Re
         ) : null}
 
         {shownCards.length > 0 ? (
-          <div className="shrink-0 space-y-2.5" data-testid="murph-player-cards">
+          <div className="min-h-0 space-y-2.5 overflow-y-auto" data-testid="murph-player-cards">
             {shownCards.map((card, i) => (card.type === 'handover' ? <Handover key={`h-${i}`} action={card.action} promise={card.promise} /> : <Card key={`${card.type}-${moment.cards.length - shownCards.length + i}`} card={card} locale={getRegion(call.region).locale} picking={null} onPick={() => undefined} still />))}
           </div>
         ) : null}

@@ -55,11 +55,12 @@ try {
     const html = await (await fetch(`${app}/`)).text()
     const words = text(html)
     const at = (mark: string) => html.indexOf(mark)
-    check('the tag is above the headline, and links to her section', at('data-testid="murph-tag"') > 0 && at('data-testid="murph-tag"') < at('<h1') && /href="#murph"[^>]*data-testid="murph-tag"/.test(html) && words.includes(MURPH_HOME.tag))
+    // T-220b: the tag above the headline was removed
+    check('there is no tag above the headline', at('data-testid="murph-tag"') < 0 && !words.includes('New: '))
     const menu = [...html.slice(at('<nav'), at('</nav>')).matchAll(/href="(\/[a-z]*)"/g)].map((m) => m[1])
     check('the menu has her page between Features and Pricing', menu.indexOf('/murph') === menu.indexOf('/features') + 1 && menu.indexOf('/pricing') === menu.indexOf('/murph') + 1, menu)
-    // T-220: it moved: straight after "What homeowners want" now (the tag above the headline still jumps to it)
-    check('her section is straight after "What homeowners want", before what the product notices', at('data-testid="hero"') < at('data-testid="statistics"') && at('data-testid="statistics"') < at('data-testid="murph"') && at('data-testid="murph"') < at('data-testid="notices"') && words.includes(MURPH_HOME.heading) && words.includes(MURPH_HOME.line))
+    // T-220b: it moved again: straight after "Set up in minutes", before "Add it anywhere"
+    check('her section is straight after "Set up in minutes", before "Add it anywhere"', at('data-testid="hero"') < at('data-testid="statistics"') && at('data-testid="statistics"') < at('data-testid="notices"') && at('data-testid="setup"') < at('data-testid="murph"') && at('data-testid="murph"') < at('data-testid="add-it-section"') && words.includes(MURPH_HOME.heading) && words.includes(MURPH_HOME.line))
     check('four cards, outcomes only, in the owner’s words', (html.match(/data-testid="murph-card"/g) ?? []).length === 4 && MURPH_JOBS.every((job) => words.includes(`${job.title} ${job.text}`)), MURPH_JOBS.filter((job) => !words.includes(`${job.title} ${job.text}`)).map((job) => job.title))
     check(`the live demo ("Talk to ${ASSISTANT_NAME}", as the example business) is beside a sample of what a business is sent`, at('data-testid="murph-demo"') > 0 && at('data-testid="talk-to-assistant"') > 0 && at('data-testid="murph-sample-notes"') > at('data-testid="murph-demo"') && words.includes(DEMO_WORDS.notice) && /Call \w+ back about when the work can start, today/.test(words))
     check('under it: "Then they pick a time. No phone tag.", with the time picker', at('data-testid="murph-pick-time"') > at('data-testid="murph-sample-notes"') && words.includes(MURPH_HOME.pickTime.heading) && at('data-testid="launch-picture-times"') > 0)

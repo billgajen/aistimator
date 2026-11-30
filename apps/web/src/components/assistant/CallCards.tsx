@@ -40,7 +40,7 @@ export function Card({ card, locale: pageLocale, picking, onPick, still = false 
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
           {card.slots.map((slot) =>
             still ? (
-              <span key={slot.id} className="flex min-h-[48px] items-center rounded-xl border border-field bg-white px-4 py-3 text-left text-sm font-semibold text-text-primary">{slot.when}</span>
+              <span key={slot.id} className="flex min-h-[48px] items-center rounded-xl border border-field bg-white px-4 py-3 text-left text-sm font-semibold text-text-primary" data-testid="card-time-shown">{slot.when}</span>
             ) : (
               <button key={slot.id} type="button" disabled={picking !== null} onClick={() => onPick(slot.id, card.kind)} className="min-h-[48px] rounded-xl border border-field bg-white px-4 py-3 text-left text-sm font-semibold text-text-primary transition hover:bg-mint disabled:opacity-50" data-testid="card-time">
                 {picking === slot.id ? 'Booking…' : slot.when}
@@ -55,7 +55,7 @@ export function Card({ card, locale: pageLocale, picking, onPick, still = false 
   return (
     <div className="flex gap-3 rounded-xl border border-secondary-line bg-mint p-4 animate-fade-in-up" data-testid="card-done">
       <span className="font-semibold text-secondary" aria-hidden="true">✓</span>
-      <span className="min-w-0 text-sm"><span className="block font-semibold text-text-primary">{card.title}</span><span className="block text-text-secondary">{card.text}</span></span>
+      <span className="min-w-0 text-sm"><span className="block font-semibold text-text-primary">{card.title}</span><span className="block text-text-secondary">{card.text}</span>{card.note ? <span className="mt-1 block text-text-secondary" data-testid="card-note">{card.note}</span> : null}</span>
     </div>
   )
 }

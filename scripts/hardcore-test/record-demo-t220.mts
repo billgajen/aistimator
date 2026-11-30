@@ -9,6 +9,12 @@
 //   apps/web/src/lib/marketing/murph-demo/recordings.json   what was said and shown, with the moment of each
 // Nothing is made when a page opens: the site plays these files.
 //
+// T-220b: the recording is played for months, so NOTHING IN IT MAY GO OUT OF DATE. While it is
+// recorded (DEMO_RECORDING=true, below) her demo tools give a time as a day and a time ("Tuesday,
+// 8 to 10 am"), never a date, and three of them; and once the message is passed on she asks whether
+// there is anything else, so the caller's last line answers a question. The run says "NOT USABLE"
+// if a date is said or shown anywhere, or if that question is missing (demoProblems).
+//
 // The caller's lines are spoken by the same engine in another of its voices (told to read the
 // line exactly), so the caller sounds like a person and not like a computer's reading voice. The
 // call's sound is then put together from the pieces in order (her turn, a short gap, the caller's
@@ -36,7 +42,8 @@ import { resolveModelRoute, getLivePrice } from '../../packages/shared/src/ai-mo
 import { LIVE_TOKEN_URL, liveSocketUrl } from '../../apps/web/src/lib/assistant/config'
 import { aboutOf, actionLine } from '../../apps/web/src/lib/assistant/handover'
 import { spokenText } from '../../apps/web/src/lib/assistant/turn-rules'
-import { demoProblems, type DemoCall, type DemoCard, type DemoLine } from '../../apps/web/src/lib/marketing/murph-demo/index'
+import { DEMO_CARD_TIMES, demoProblems, type DemoCall, type DemoCard, type DemoLine } from '../../apps/web/src/lib/marketing/murph-demo/index'
+import { DEMO_SAMPLE } from '../../apps/web/src/lib/assistant/demo'
 
 const { app, rows, patch } = h
 const market = (process.argv[2] ?? 'us').toLowerCase()
@@ -210,12 +217,14 @@ try {
     const json = (await r.json().catch(() => null)) as { response?: Record<string, unknown>; card?: DemoCard } | null
     toolAnswers.push({ name: String(sent.name), response: json?.response ?? {}, card: json?.card ?? null })
     // (a message's own small confirmation is left out: what the business is sent is shown in its place, below)
-    if (json?.card && sent.name !== 'take_message') pieces.push({ seg, kind: 'card', card: json.card })
+    // (a free time's id is the made-up slot's date: the file keeps a plain one, so that it holds no date at all)
+    const shown = (card: DemoCard): DemoCard => (card.type === 'times' ? { ...card, slots: card.slots.slice(0, DEMO_CARD_TIMES).map((slot, i) => ({ id: `time-${i + 1}`, when: slot.when })) } : card)
+    if (json?.card && sent.name !== 'take_message') pieces.push({ seg, kind: 'card', card: shown(json.card) })
     // what she passes on is drawn in the player as the thing the business is sent
     if (sent.name === 'take_message' && json?.response) {
       const promise = String((json.response as { tellTheCaller?: unknown; whatHappensNext?: unknown }).tellTheCaller ?? (json.response as { whatHappensNext?: unknown }).whatHappensNext ?? '')
       pieces.push({ seg, kind: 'card', card: { type: 'handover', action: actionLine({ kind: 'message', // (a demo call's promise is always "today": the line the business reads says the same)
-          urgency: 'today', about: aboutOf(sent.args?.about), who: { name: '' } }), promise: promise.replace(/^.*?(Someone from)/, '$1') } })
+          urgency: 'today', about: aboutOf(sent.args?.about), who: { name: '' } }), promise: promise.replace(/^.*?(Someone from)/, '$1').replace(DEMO_SAMPLE.anythingElse, '').trim() } })
     }
   })
 

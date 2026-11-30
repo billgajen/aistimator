@@ -88,7 +88,7 @@ export default function HomePage() {
     { customer: hvac.customerName, service: hvac.serviceName, total: hvac.total, status: 'viewed' as const, when: 'yesterday' },
   ]
   const appQuote = { customer: demo.customerName, service: demo.serviceName, total: demo.total, lines: appQuoteLines(), receivedOn: shortDate(new Date().toISOString(), { locale: 'en-US' }) ?? '' }
-  // T-219: the assistant's part of this page (the tag, her section, her tile, her questions, the mission line) is
+  // T-219: the assistant's part of this page (her section, her tile, her questions, the mission line) is
   // drawn only once she is open to every business. Until then the page is, character for character, what it was.
   const murph = launched('assistant')
   const murphExample = { businessName: DEMO_BUSINESS_NAME, customerName: demo.customerName, serviceName: demo.serviceName, question: demo.question, answer: demo.answer, total: demo.total }
@@ -98,14 +98,6 @@ export default function HomePage() {
   const heroBody = (
     <>
       <div className="max-w-3xl">
-        {murph && (
-          <p className="mb-5">
-            <a href={`#${MURPH_SECTION_ID}`} className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-border bg-white px-4 py-2 text-sm font-semibold text-text-primary shadow-warm transition-colors hover:border-primary" data-testid="murph-tag">
-              {MURPH_HOME.tag}
-              <svg viewBox="0 0 12 12" className="h-3 w-3 shrink-0" fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-            </a>
-          </p>
-        )}
         <h1 className="font-display text-display-sm font-extrabold text-text-primary sm:text-display-md lg:text-display-lg">{HERO.headline}</h1>
         <p className="mt-4 max-w-2xl text-base text-text-secondary sm:text-lg">{HERO.subline}</p>
         <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center" data-testid="hero-actions">
@@ -181,59 +173,6 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 2b. Murph, the second big story (the hero stays on the instant quote). T-220: straight after "What
-          homeowners want"; the tag above the headline still jumps here. Who she is, the four things she does, then
-          two rows: the sample call in its player beside what a business is sent (level, the same height), and the
-          time a customer picks beside its picture; then the way to her own page. Only once she is open to every
-          business. */}
-      {murph && (
-        <section id={MURPH_SECTION_ID} className="scroll-mt-20 bg-mint py-16 sm:py-20" data-testid="murph">
-          <div className={WRAP}>
-            <h2 className={H2}>{MURPH_HOME.heading}</h2>
-            <p className="mt-3 max-w-2xl text-lg text-text-secondary" data-testid="murph-line">{MURPH_HOME.line}</p>
-            <div className="mt-10">
-              <MurphCards />
-            </div>
-            {/* row 1: on a desktop two columns whose headings share one row and whose cards share the next, so the
-                cards start level and end level; on a phone the four stack in reading order */}
-            <div className="mt-14 grid gap-x-12 gap-y-5 lg:grid-cols-2 lg:grid-rows-[auto_1fr]" data-testid="murph-row-hear">
-              <div className="lg:col-start-1 lg:row-start-1">
-                <h3 className="font-display text-2xl font-bold text-text-primary">{MURPH_HOME.hear.heading}</h3>
-                <p className="mt-2 text-text-secondary">{MURPH_HOME.hear.line}</p>
-              </div>
-              <div className="min-w-0 lg:col-start-1 lg:row-start-2">
-                <MurphHear example={murphExample} />
-              </div>
-              <div className="mt-9 lg:col-start-2 lg:row-start-1 lg:mt-0">
-                <h3 className="font-display text-2xl font-bold text-text-primary">{MURPH_HOME.notes.heading}</h3>
-                <p className="mt-2 text-text-secondary">{MURPH_HOME.notes.line}</p>
-              </div>
-              <div className="min-w-0 lg:col-start-2 lg:row-start-2">
-                <SampleNotes example={murphExample} label={MURPH_HOME.notes.label} />
-              </div>
-            </div>
-            {/* row 2: the words and the picture, centred on each other */}
-            {launched('calendar') && (
-              <div className="mt-16 grid items-center gap-10 sm:mt-20 lg:grid-cols-2 lg:gap-12" data-testid="murph-pick-time">
-                <div>
-                  <h3 className={H2}>{MURPH_HOME.pickTime.heading}</h3>
-                  <p className="mt-3 max-w-xl text-lg text-text-secondary">{MURPH_HOME.pickTime.line}</p>
-                </div>
-                <div>
-                  <PickTimePicture />
-                  <p className="sr-only">{MURPH_HOME.pickTime.screen}</p>
-                </div>
-              </div>
-            )}
-            <p className="mt-12 sm:mt-14">
-              <Link href={MURPH_PATH} className={QUIET_BUTTON} data-testid="murph-more">
-                {MURPH_HOME.more}
-              </Link>
-            </p>
-          </div>
-        </section>
-      )}
-
       {/* 3. What it notices: the message, and four real examples each with its real screen (T-167) */}
       <section className={`${WRAP} py-16 sm:py-24`} data-testid="notices">
         <div className="max-w-3xl">
@@ -289,6 +228,59 @@ export default function HomePage() {
         />
       </section>
 
+      {/* 5b. Murph, the second big story (the hero stays on the instant quote). T-220b: straight after "Set up in
+          minutes" (it was after "What homeowners want"), and no tag above the hero's headline. Who she is, the four
+          things she does, then two rows: the sample call in its player beside what a business is sent (level, the
+          same height), and the time a customer picks beside its picture; then the way to her own page. Only once
+          she is open to every business. */}
+      {murph && (
+        <section id={MURPH_SECTION_ID} className="scroll-mt-20 bg-mint py-16 sm:py-20" data-testid="murph">
+          <div className={WRAP}>
+            <h2 className={H2}>{MURPH_HOME.heading}</h2>
+            <p className="mt-3 max-w-2xl text-lg text-text-secondary" data-testid="murph-line">{MURPH_HOME.line}</p>
+            <div className="mt-10">
+              <MurphCards />
+            </div>
+            {/* row 1: on a desktop two columns whose headings share one row and whose cards share the next, so the
+                cards start level and end level; on a phone the four stack in reading order */}
+            <div className="mt-14 grid gap-x-12 gap-y-5 lg:grid-cols-2 lg:grid-rows-[auto_1fr]" data-testid="murph-row-hear">
+              <div className="lg:col-start-1 lg:row-start-1">
+                <h3 className="font-display text-2xl font-bold text-text-primary">{MURPH_HOME.hear.heading}</h3>
+                <p className="mt-2 text-text-secondary">{MURPH_HOME.hear.line}</p>
+              </div>
+              <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+                <MurphHear example={murphExample} />
+              </div>
+              <div className="mt-9 lg:col-start-2 lg:row-start-1 lg:mt-0">
+                <h3 className="font-display text-2xl font-bold text-text-primary">{MURPH_HOME.notes.heading}</h3>
+                <p className="mt-2 text-text-secondary">{MURPH_HOME.notes.line}</p>
+              </div>
+              <div className="min-w-0 lg:col-start-2 lg:row-start-2">
+                <SampleNotes example={murphExample} label={MURPH_HOME.notes.label} />
+              </div>
+            </div>
+            {/* row 2: the words and the picture, centred on each other */}
+            {launched('calendar') && (
+              <div className="mt-16 grid items-center gap-10 sm:mt-20 lg:grid-cols-2 lg:gap-12" data-testid="murph-pick-time">
+                <div>
+                  <h3 className={H2}>{MURPH_HOME.pickTime.heading}</h3>
+                  <p className="mt-3 max-w-xl text-lg text-text-secondary">{MURPH_HOME.pickTime.line}</p>
+                </div>
+                <div>
+                  <PickTimePicture />
+                  <p className="sr-only">{MURPH_HOME.pickTime.screen}</p>
+                </div>
+              </div>
+            )}
+            <p className="mt-12 sm:mt-14">
+              <Link href={MURPH_PATH} className={QUIET_BUTTON} data-testid="murph-more">
+                {MURPH_HOME.more}
+              </Link>
+            </p>
+          </div>
+        </section>
+      )}
+
       {/* 6. Add it anywhere: five ways, two of them still to come (T-187) */}
       <section id={ADD_IT.id} className="scroll-mt-20 border-y border-border bg-surface py-16 sm:py-20" data-testid="add-it-section">
         <div className={WRAP}>
@@ -309,7 +301,7 @@ export default function HomePage() {
       {/* 6b. T-217: the AI Assistant and the calendar. Drawn only once each is open to every business
           (lib/marketing/launch.ts): until then there is no section here, and no "coming soon". On paper, between
           a grey section and a mint one; words on one side, the real start screen (or time picker) on the other. */}
-      {/* T-219: once the assistant is launched she has her own section after the hero (with the time picker under
+      {/* T-219: once the assistant is launched she has her own section above (with the time picker under
           it), so this one is not drawn as well; with only the calendar launched it is as it was. */}
       {!murph && launchSections(sitePlans()).length > 0 && (
         <section className={`${WRAP} py-16 sm:py-20`} data-testid="launch">
