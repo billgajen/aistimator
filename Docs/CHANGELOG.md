@@ -17,7 +17,12 @@
 
 ### 2026-11-30: T-220b — Home and sample-call fixes (no tag, her section after "Set up in minutes", the player holds every card, a re-recorded call with no dates)
 
-**Deployed 30 Nov 2026**: web only (DEPLOY_LINE). No migration, no worker change.
+**Deployed 30 Nov 2026**: web only (`estimator-gsf8std56`; roll back to `estimator-9czz4kvfg`). No migration, no
+worker change. Checked on the live site, signed out, in real Chrome at 390 and 1280 px for a US and a UK visitor:
+no tag above the headline; her section straight after "Set up in minutes"; each of the four cards whole inside the
+player, which keeps its height; three times, days and times only; "Visit booked" with its own second line; the
+promise, then "Is there anything else I can help with?", then the caller's goodbye; and the new files' sound
+playing (US and UK).
 
 **What changed**
 - **Home.** The tag above the hero's headline ("New: Murph. She doesn't just take messages...") is gone, with its
