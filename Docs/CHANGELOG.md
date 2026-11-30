@@ -17,7 +17,35 @@
 
 ### 2026-11-30: T-221 — Security fixes from the 30 Nov review (AD-113)
 
-DEPLOY_RECORD_PLACEHOLDER
+**Deployed 30 Nov 2026**, in this order (AD-113 below says why the database part is two):
+1. **Migration 59** on production (`scripts/deploy-migration-59.sh`): Before, latest 58, 39 UPDATE rules with no
+   written check, one server function a client could call; After, latest 59, the new column (`state_json jsonb`,
+   not null), six server-only functions, the counters table, the slug guard on both columns, 0 rules without a
+   check, 104 rules before and after. 13 calls, 32 quotes, 62 files and 10 businesses unchanged.
+2. **Worker** `ffed85fb` (to go back: `dbae61a1`): the model's key in a header, and a request's files read by
+   their business. `/health` ok.
+3. **Web** `estimator-apgkw0c7q` (Ready, on qolumns.com).
+4. **Migration 60** (`scripts/deploy-migration-60.sh`): After, latest 60, `quotes_system_guard` on quotes; a
+   signed-in account holds SELECT and UPDATE on quotes (it held all seven), SELECT on bookings, and 18 of the 19
+   columns of calendar_settings to read (never the feed's secret). 32 quotes, 3 bookings, 2 calendar settings and
+   10 businesses unchanged.
+**To go back to the web app before T-221 (`estimator-gsf8std56`), undo migration 60 first** (the three lines at
+the top of its file): that web app writes a quote's status and link with the signed-in user's own client.
+
+**Checked on the live site, signed out, read only (19 checks, all passed):** the headers on every page, and no
+framing of the portal or the admin area; a quote link opens; the form's settings answer and its own page opens
+and may still be framed; the loader is served; the chat form refuses a business that is not one; a call from the
+quote link gets as far as the bot check and is refused there for want of its token (the business was found, she
+is on, it has minutes; nothing is recorded); a tool call with no session opens nothing; a call from an estimate
+page needs the estimate's own token; an estimate and its PDF are not given out without it, and the estimate
+page answers; the file route gives one answer; the daily job and Bookings are closed. Production's log for those
+minutes holds no error and no "counted in the database" line, and `abuse_counters` is empty: Upstash is answering
+there.
+**Not proven on production:** a real estimate page opened with its own link, a real call with Murph (a script may
+not tick Cloudflare's box, and a call costs a business's minutes), and the signed-in portal (approve, resend,
+edit) against the new guard. All three pass on the local stack with both migrations in place (the whole
+regression set ran so); the owner opening one test estimate, pressing "Talk to Murph" on it, and approving one
+test quote would close them.
 
 **The owner's decision (30 Nov 2026).** Murph moves or cancels an already-booked visit ONLY on a call started from
 the customer's own estimate page: the quote's id and its link token prove who they are. On any other call she
