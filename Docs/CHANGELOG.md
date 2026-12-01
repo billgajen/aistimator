@@ -17,8 +17,34 @@
 
 ### 2026-12-01: T-222 — Service setup can never fail silently (AD-114 to AD-117)
 
-**Built, not deployed yet.** Needs migration 61 (`scripts/deploy-migration-61.sh`, additive), then the **worker**, then the
-**web**. T222-DEPLOY-RECORD
+**Deployed 1 Dec 2026**, in the ticket's order:
+1. **Migration 61** on production (`scripts/deploy-migration-61.sh`, additive): Before, latest 60, no `setup_jobs`
+   table, 27 columns on `services`; After, latest 61, the table with row security and one rule (a business reads
+   its own rows), 17 of its 18 columns readable by a signed-in business (never the run's figures), none
+   writable, nothing for a signed-out caller, the two new columns and the create-key index. 29 services (29
+   switched on), 29 pricing rules and 10 businesses unchanged.
+2. **Worker** `c01e7eb0` (to go back: `ffed85fb`). `/health` ok; `/setup/job` answers 401 without the token.
+3. **Web** `estimator-7p1xuozvy` (Ready, on qolumns.com). To go back: `estimator-apgkw0c7q`; the migration can
+   stay (the earlier web app and worker read and write none of it).
+
+**Checked on the live site, signed out, read only (all passed):** Home, the log-in page, the demo and the
+example business's quote page open; that page's form is given its settings through the changed route (200,
+JSON, its three services, no "at least one of"); each of the six setup routes, the two job routes, the
+"mark as used" route and creating a service answers 401 as JSON to a signed-out caller, also for a body that
+is not JSON; the worker-only read route answers 404 without the token; the production report after the deploy
+reads the same as before it, and `setup_jobs` is empty.
+
+**NOT done: the two signed-in checks the ticket asks for** (setup's pricing step with a long list completes;
+a skipped pricing step leaves a "Not priced" service that sends no price). I have no sign-in to a test
+business, a new sign-up on production needs a human check and an email, and the browser on this Mac was
+signed out. They are in OWNER-TODO, step by step. Until one of them is run, **no setup job has gone through
+production's queue**: that path is unit-tested and has the same shape as the jobs already on that queue, and
+is the first thing to watch.
+
+**`AI_THINKING_COMPILE` can be removed from Vercel** (see "Before and after times").
+
+**Two checks fail that are not this ticket's** (`verify-t180`, `verify-t153`): both fail on the code from
+before it. See "Tests and checks".
 
 **What broke (30 Nov 2026, production, two test businesses).** Setup's pricing step
 (`/api/services/ai-draft/compile`) asked the model inside a web request, at the provider's default thinking

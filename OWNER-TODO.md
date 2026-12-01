@@ -5080,7 +5080,8 @@ pushed.
 
 ## T-222 — Service setup can never fail silently
 
-@@DEPLOYED@@
+**Deployed 1 Dec 2026:** migration 61, worker `c01e7eb0`, web `estimator-7p1xuozvy`. Commits are on `main`
+locally, not pushed.
 
 ### For you to do
 
@@ -5102,7 +5103,29 @@ pushed.
 
 ### For you to try (signed in, on production)
 
-@@TRY@@
+I could not do these two: I have no sign-in to a test business, and the browser on this Mac was signed out.
+They are the ticket's own deploy checks, and the first is also the first setup job to go through production's
+queue, so please do it soon and tell me what you see.
+
+- [ ] **A long price list completes.** Signed in as a test business: "Services", "Edit" on any service (or
+  "Add Service"), "Pricing Setup", and in "Describe your pricing" paste a price list of 40 lines or more.
+  Press "Compile Pricing". You should see the three steps ("Reading your prices…", "Making questions…",
+  "Checking…"), then the review within about a minute: "Here's what your pricing will do:", a note naming the
+  lines left out past ten, and "Two examples, priced with these rules". Reload the page while it works: it
+  should come back to the result. Press "Discard" if you do not want to keep it.
+  - If instead you see "This is not available right now" at once, the web app could not hand the job to the
+    worker. If you see "We lost track of this" after seven minutes, the queue took the job and nothing ran
+    it. Either way tell me which.
+- [ ] **A skipped pricing step leaves a "Not priced" service.** With a new test business (setup opens by
+  itself): "Something else", "I'll describe it", describe one service with no price, "Continue", "Looks right —
+  continue", then "Skip for now" on the pricing question (the line under it says what that means). Finish
+  setup. The last screen should list the service as "Not priced" with "Set prices"; on "Services" it should
+  show "Inactive" and "Not priced"; and your quote link should not offer it. Open it with "Set prices": what
+  you typed should be under "What you told us".
+- [ ] **(When you re-enter Bliva's Window Cleaning.)** Before you change it, it is the live case of the other
+  half: it is switched on with no prices. Send it one test request from its quote link. It should arrive as
+  "Needs your approval" with "Held because: This service has no prices set, so no price was sent to the
+  customer", and the customer's page should show no price.
 
 ### What you will notice
 
@@ -5118,7 +5141,14 @@ pushed.
 
 ### Not proven
 
-@@NOTPROVEN@@
+- **The two signed-in checks above, on production.** Everything they cover passed on the local stack (136
+  checks, and 31 with the real model), and the signed-out side of production was checked after the deploy.
+- **A setup job through production's queue** (the first check above is it).
+- **A scanned document or a photo of a price list**, end to end.
+- **Two checks fail that are not this ticket's**, both also on the code before it: `verify-t180` (the Stripe
+  sandbox does not mark a failed renewal "past due" within the script's wait) and `verify-t153` (the public
+  demo's "one photo at most" check sends the same file twice, and since T-221 that is one photo). Each wants
+  a look of its own.
 
 ### Later (not built)
 
