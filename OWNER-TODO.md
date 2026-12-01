@@ -5145,7 +5145,8 @@ queue, so please do it soon and tell me what you see.
   checks, and 31 with the real model), and the signed-out side of production was checked after the deploy.
 - **A setup job through production's queue** (the first check above is it).
 - **A scanned document or a photo of a price list**, end to end.
-- **Two checks fail that are not this ticket's**, both also on the code before it: `verify-t180` (the Stripe
+- **Two checks fail that are not this ticket's** (the first was run on the commit before and fails the same
+  way; the second I only read: the code it trips on is T-221's and untouched here): `verify-t180` (the Stripe
   sandbox does not mark a failed renewal "past due" within the script's wait) and `verify-t153` (the public
   demo's "one photo at most" check sends the same file twice, and since T-221 that is one photo). Each wants
   a look of its own.

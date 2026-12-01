@@ -43,8 +43,8 @@ is the first thing to watch.
 
 **`AI_THINKING_COMPILE` can be removed from Vercel** (see "Before and after times").
 
-**Two checks fail that are not this ticket's** (`verify-t180`, `verify-t153`): both fail on the code from
-before it. See "Tests and checks".
+**Two checks fail that are not this ticket's** (`verify-t180`, `verify-t153`): `verify-t180` fails the same way on
+the commit before; `verify-t153` trips on T-221's code, which this ticket does not touch (read, not run there). See "Tests and checks".
 
 **What broke (30 Nov 2026, production, two test businesses).** Setup's pricing step
 (`/api/services/ai-draft/compile`) asked the model inside a web request, at the provider's default thinking
@@ -341,7 +341,8 @@ again in a minute").
 - **`verify-t180` fails, before and after this ticket.** It fails the same four checks on the commit before
   (be1a74d), run the same hour: the Stripe sandbox does not mark the failed renewal "past due" within the
   script's wait. Billing code is untouched here. It needs its own look.
-- **`verify-t153` (the public demo, real model) fails, and did before this ticket.** Its "one photo at most"
+- **`verify-t153` (the public demo, real model) fails; by the code, not this ticket's (I did not run it on the
+  commit before).** Its "one photo at most"
   check sends the same file id twice; since T-221 a request's file ids are de-duplicated, so that is one photo
   and is accepted, and the request then uses up the demo's hourly allowance for the next step. Not run with the
   stand-in (it is a real-model script), which is why T-221's run did not see it.
