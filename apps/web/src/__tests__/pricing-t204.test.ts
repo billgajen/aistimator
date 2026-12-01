@@ -480,31 +480,36 @@ describe('T-204 item 7: "Photos required" (0 to 8) is shown and kept', () => {
     expect(photosRequired(12)).toBe(8)
     expect(photosRequired(-1)).toBe(0)
     expect(photosRequired(2.9)).toBe(2)
-    expect(photosRequired(undefined)).toBe(1)
+    // T-223 (B1): the fallback is 0 now (photos are optional unless a price needs one)
+    expect(photosRequired(undefined)).toBe(0)
+    expect(photosRequired(undefined, 1)).toBe(1)
     expect(photosRequired('', 0)).toBe(0)
   })
 
   it('a business’s 0 stays 0: on save, and when the pricing is described again (it was turned back into 1)', () => {
     expect(serviceInsertRow('t', { name: 'S', mediaConfig: { minPhotos: 0, maxPhotos: 8, photoGuidance: null } as never }).media_config).toMatchObject({ minPhotos: 0 })
     expect(serviceInsertRow('t', { name: 'S', mediaConfig: { minPhotos: 20, maxPhotos: 8, photoGuidance: null } as never }).media_config).toMatchObject({ minPhotos: 8 })
-    expect(serviceInsertRow('t', { name: 'S' }).media_config).toMatchObject({ minPhotos: 1 })
+    // T-223 (B1): a new service that names no photo settings asks for none
+    expect(serviceInsertRow('t', { name: 'S' }).media_config).toMatchObject({ minPhotos: 0 })
     expect(validateAndNormalizeDraft({ media: { minPhotos: 0 } } as never).media.minPhotos).toBe(0)
     expect(validateAndNormalizeDraft({ media: { minPhotos: 6 } } as never).media.minPhotos).toBe(6)
-    expect(validateAndNormalizeDraft({} as never).media.minPhotos).toBe(1)
+    expect(validateAndNormalizeDraft({} as never).media.minPhotos).toBe(0)
     expect(code('app/api/services/[id]/route.ts')).toContain('minPhotos: photosRequired((mediaConfig as { minPhotos?: unknown }).minPhotos)')
   })
 
-  it('every template that asks for a photo still asks for the number it did', () => {
+  it('T-223 (B4): a template asks for a photo only when a price needs one (these no longer do; photos-t223 holds every template to the rule)', () => {
     const required = listPacks().flatMap((pack) => pack.services.map((svc) => `${pack.id} / ${svc.name}: ${svc.draft.media?.minPhotos}`))
-    for (const line of required.filter((l) => l.startsWith('hvac-us') || l.startsWith('water-heater-us'))) expect(line).toMatch(/: 1$/)
+    for (const line of required.filter((l) => l.startsWith('hvac-us') || l.startsWith('water-heater-us'))) expect(line).toMatch(/: 0$/)
   })
 
-  it('the editor shows it by that name, with what 0 means', () => {
+  it('T-223 (B2): the editor shows one choice, Optional or Required, with how many and what each means', () => {
     const page = code('app/(dashboard)/app/services/page.tsx')
-    expect(page).toContain('Photos required')
+    expect(page).toContain('<PhotoChoice')
     expect(page).not.toContain('Minimum Photos Required')
-    expect(page).toContain('max={MAX_PHOTOS_REQUIRED}')
-    expect(page).toContain('Photos are optional: a customer can send a request without any.')
+    const choice = code('components/services/PhotoChoice.tsx')
+    expect(choice).toContain('max={MAX_PHOTOS_REQUIRED}')
+    expect(choice).toContain('Photos are optional: a customer can send a request without any')
+    expect(choice).toContain('data-testid="photos-required"')
   })
 })
 

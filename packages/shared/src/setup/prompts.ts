@@ -19,15 +19,17 @@
  */
 import type { ServiceDraftConfig } from '../database.types'
 import { ensureQuantities } from '../pricing-match'
+import { settleDraftPhotos } from '../photo-need'
 import { parseGeminiJson, validateAndNormalizeDraft, validateAndNormalizeDraftBulk } from './draft-normalize'
 
 /**
  * T-222 (item 14): a price per unit that arrived with nothing to multiply by is given its own
  * required "how many?" question, so no line of a draft is left pointing at nothing.
  */
-function withQuantities<D extends Pick<ServiceDraftConfig, 'pricing' | 'suggestedFields'>>(draft: D): D {
+function withQuantities<D extends Pick<ServiceDraftConfig, 'pricing' | 'suggestedFields' | 'media' | 'expectedSignals'>>(draft: D, chosenPhotos?: unknown): D {
   const { workSteps, fields } = ensureQuantities(draft.pricing.workSteps, draft.suggestedFields)
-  return { ...draft, pricing: { ...draft.pricing, workSteps }, suggestedFields: fields as ServiceDraftConfig['suggestedFields'] }
+  // T-223 (B5): the model proposed a number of photos; the service's own prices and questions decide it
+  return settleDraftPhotos({ ...draft, pricing: { ...draft.pricing, workSteps }, suggestedFields: fields as ServiceDraftConfig['suggestedFields'] }, chosenPhotos)
 }
 
 export interface SetupPart {
@@ -80,7 +82,7 @@ Identify every service this business offers and return JSON:
       "description": "One-sentence description from the site's own wording",
       "draft": {
         "scope": { "included": ["..."], "excluded": ["..."], "assumptions": ["..."] },
-        "media": { "minPhotos": 1, "maxPhotos": 8, "photoGuidance": "..." },
+        "media": { "minPhotos": 0, "maxPhotos": 8, "photoGuidance": "..." },
         "pricing": {
           "pricingModel": "fixed",
           "unitType": null,
@@ -144,7 +146,7 @@ Return JSON:
       "description": "One-sentence description",
       "draft": {
         "scope": { "included": ["what this service includes"], "excluded": ["not included"], "assumptions": ["standard assumptions"] },
-        "media": { "minPhotos": 1, "maxPhotos": 8, "photoGuidance": "Upload relevant photos" },
+        "media": { "minPhotos": 0, "maxPhotos": 8, "photoGuidance": "Upload relevant photos" },
         "pricing": {
           "pricingModel": "fixed",
           "unitType": null,
@@ -368,9 +370,9 @@ Return a JSON object with this exact structure:
     "assumptions": ["list of 3-6 assumptions for accurate pricing"]
   },
   "media": {
-    "minPhotos": 1,
+    "minPhotos": 0,
     "maxPhotos": 8,
-    "photoGuidance": "Brief guidance on what photos to take",
+    "photoGuidance": "Brief guidance on what photos would help",
     "requiredAngles": [
       { "id": "angle_id", "label": "What to photograph", "guidance": "How to take the photo" }
     ]
@@ -512,7 +514,7 @@ export function finishRefine(responseText: string, input: RefineInput): RefineRe
   const result = parseGeminiJson<{ updatedConfig?: Partial<ServiceDraftConfig>; explanation?: string }>(responseText)
   const explanation = result.explanation || 'Configuration updated.'
   return {
-    updatedConfig: withQuantities(validateAndNormalizeDraft(result.updatedConfig || input.currentConfig)),
+    updatedConfig: withQuantities(validateAndNormalizeDraft(result.updatedConfig || input.currentConfig), input.currentConfig?.media?.minPhotos),
     explanation,
     conversationHistory: [...(input.conversationHistory || []), { role: 'user', content: input.message }, { role: 'assistant', content: explanation }],
   }

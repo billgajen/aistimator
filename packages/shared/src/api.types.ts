@@ -207,6 +207,11 @@ export interface QuoteViewResponse {
    * Only what is in the quote; never an amount. Absent when there is nothing.
    */
   read?: string[]
+  /**
+   * T-223 (B3): the request came with no photos and nothing was read or measured, so the price is
+   * from the customer's own answers. The page says so where the readings would be.
+   */
+  pricedFromAnswers?: boolean
   /** T-122: human-facing estimate reference (EST-2026-XXXXXX) */
   reference?: string
   breakdown: Array<{
@@ -570,6 +575,12 @@ export interface BillingResponse {
   availablePlans: PlanInfo[]
   /** T-150: the plan picked on the pricing page before signup (pre-selected; never starts checkout) */
   selectedPlanId?: string | null
+  /**
+   * T-223 (C1, C2): the mark beside the WhatsApp plan line, worked out on the server (the setting that
+   * opens WhatsApp to every business is not known to the browser): its release date until the day, then
+   * "Coming soon"; null once it is open (the line then has a tick).
+   */
+  whatsappMark?: string | null
   /** T-180: may this business start Checkout? (no plan now, and not a test account) */
   canCheckout?: boolean
   /** T-180: may it open the Stripe portal? (it has a Stripe customer) */

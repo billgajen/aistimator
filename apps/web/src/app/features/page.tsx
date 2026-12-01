@@ -15,12 +15,20 @@ import { StoreBadges } from '@/components/stores/StoreBadges'
 import { AppQr } from '@/components/stores/AppQr'
 import { launchSections, launched } from '@/lib/marketing/launch'
 import { PickTimePicture, StartScreenPicture } from '@/components/marketing/screens/LaunchScreens'
-import { FEATURES_META, FEATURES_HERO, FEATURE_SECTIONS, FEATURES_PRICE_EXAMPLE, FEATURES_UPCOMING_HEADING, FEATURES_CLOSING, type FeatureId } from '@/lib/marketing/features-copy'
+import { FEATURES_HERO, FEATURE_SECTIONS, FEATURES_PRICE_EXAMPLE, FEATURES_UPCOMING_HEADING, FEATURES_CLOSING, type FeatureId } from '@/lib/marketing/features-copy'
+import { Faq } from '@/components/marketing/Faq'
+import { JsonLd } from '@/components/marketing/JsonLd'
+import { ANSWERS_HEADING, featuresAnswers } from '@/lib/marketing/answers'
+import { pageMetadata } from '@/lib/marketing/site-pages'
+import { faqLd } from '@/lib/marketing/structured-data'
 
-export const metadata: Metadata = {
-  title: FEATURES_META.title,
-  description: FEATURES_META.description,
-}
+// T-223: the title and description are FEATURES_META's; the canonical address and social tags come with them
+// from the one list of pages
+export const metadata: Metadata = pageMetadata('/features')
+
+// T-223: WhatsApp's mark changes with the day (its release date), so the page is made again at most once an
+// hour and can never stay as it was built past that date
+export const revalidate = 3600
 
 const WRAP = 'mx-auto max-w-container px-4 sm:px-6'
 
@@ -48,7 +56,9 @@ const UPCOMING_GROUNDS = [PAPER, GREY, PAPER]
  *
  * The live ones come first. The three that are not live follow under their
  * own heading, each marked from its one flag in lib/marketing/plan-claims.ts,
- * which also holds their words.
+ * which also holds their words. Then the page's direct questions (T-223:
+ * lib/marketing/answers.ts, also its FAQPage structured data), before the
+ * closing band.
  *
  * No two neighbouring sections share a layout or a ground: the picture
  * changes side from one section to the next, and the ground turns through
@@ -148,6 +158,12 @@ export default function FeaturesPage() {
   const nowLive = upcoming.filter((item) => isLive(item.key))
   const onTheWay = upcoming.filter((item) => !isLive(item.key))
   const launchCount = launchSections(sitePlans()).length
+  // T-223: the page's direct questions. Their ground is never the ground of the section before them:
+  // grey, or paper when that section is grey.
+  const answers = featuresAnswers()
+  const liveCount = FEATURE_SECTIONS.length + launchCount + nowLive.length
+  const lastGround = onTheWay.length > 0 ? UPCOMING_GROUNDS[(onTheWay.length - 1) % UPCOMING_GROUNDS.length]! : LIVE_GROUNDS[(liveCount - 1) % LIVE_GROUNDS.length]!
+  const answersGround = lastGround === GREY ? PAPER : GREY
 
   return (
     <main className="min-h-screen overflow-x-clip bg-background">
@@ -216,6 +232,11 @@ export default function FeaturesPage() {
         </div>
       )}
 
+      {/* T-223: the direct questions, each answered in two or three plain sentences */}
+      <section className={`${answersGround} py-16 sm:py-20`} data-testid="questions">
+        <Faq heading={ANSWERS_HEADING.features} items={answers} testId="features-faq" />
+      </section>
+
       {/* The closing band: one yellow button and one quiet link */}
       <section className="bg-primary py-16 text-white" data-testid="closing">
         <div className="mx-auto max-w-3xl px-4 text-center sm:px-6">
@@ -233,6 +254,9 @@ export default function FeaturesPage() {
       </section>
 
       <SiteFooter />
+      {/* T-223: this page's questions as structured data. Nothing a person sees; last in the page so the
+          navigation stays the first thing in it. */}
+      <JsonLd id="faq" data={faqLd(answers)} />
     </main>
   )
 }

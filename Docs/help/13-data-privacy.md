@@ -55,7 +55,7 @@ AI reads the photos and the words of a request to work out the job's details and
 - Upstash: counting requests by network address for a few minutes, to stop abuse.
 - Stripe: payment for your own subscription. Stripe never gets your customers' details.
 
-{{#soon whatsapp}}Meta is on the list too, only for a business that connects its WhatsApp number: it carries the WhatsApp messages to and from that number. Quotes inside WhatsApp are {{soon}}, so this does not apply to your business today.{{/soon}}
+{{#soon whatsapp}}Meta is on the list too, only for a business that connects its WhatsApp number: it carries the WhatsApp messages to and from that number. Quotes inside WhatsApp are {{whatsapp.when}}, so this does not apply to your business today.{{/soon}}
 {{#live whatsapp}}Meta, only for a business that connects its WhatsApp number: the WhatsApp messages to and from that number.{{/live}}
 
 ## How long is the data kept?

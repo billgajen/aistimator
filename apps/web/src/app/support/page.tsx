@@ -4,7 +4,8 @@ import { SiteNav } from '@/components/marketing/SiteNav'
 import { SiteFooter } from '@/components/marketing/SiteFooter'
 import { GuideList } from '@/components/guide/GuideList'
 import { GUIDE_COPY } from '@/lib/guides'
-import { DATA_DELETION_PATH, PRODUCT_NAME, SUPPORT_EMAIL } from '@qolumns/shared'
+import { DATA_DELETION_PATH, PRODUCT_NAME, SUPPORT_EMAIL, SUPPORT_PATH } from '@qolumns/shared'
+import { pageMetadata } from '@/lib/marketing/site-pages'
 
 /**
  * T-205: how to get help, on a page of its own.
@@ -15,10 +16,8 @@ import { DATA_DELETION_PATH, PRODUCT_NAME, SUPPORT_EMAIL } from '@qolumns/shared
  * guide, the Privacy Policy and the Terms do not already say: it points to
  * them.
  */
-export const metadata: Metadata = {
-  title: `Support — ${PRODUCT_NAME}`,
-  description: `How to get help with ${PRODUCT_NAME}: email us, ask in the Help panel, and where to find the Help guide, the Privacy Policy, the Terms and account deletion.`,
-}
+// T-223: the title, description, canonical address and social tags come from the one list of pages
+export const metadata: Metadata = pageMetadata(SUPPORT_PATH)
 
 const LINK = 'font-semibold text-primary underline underline-offset-2 hover:text-primary-hover'
 

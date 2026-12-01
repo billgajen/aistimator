@@ -105,7 +105,7 @@ describe('T-202 item 4: "Clear" asks first, and says exactly what it empties', (
   it('lists the scope lists, the photo settings, the questions and the price lines, with how many of each', () => {
     expect(clearEmpties(form)).toEqual([
       'What’s included (2 items now), what’s excluded (1) and your assumptions (3)',
-      'The photo settings, back to 1 to 8 photos with no guidance (2 to 6 photos now, your photo guidance, 1 required photo)',
+      'The photo settings, back to optional photos, up to 8 with no guidance (2 to 6 photos now, your photo guidance, 1 required photo)',
       'Your questions (1 question now)',
       'Your price lines, and what each one measures from the photos (2 lines now)',
     ])
@@ -115,7 +115,7 @@ describe('T-202 item 4: "Clear" asks first, and says exactly what it empties', (
     const empty = { ...form, scopeIncludes: [], scopeExcludes: [], defaultAssumptions: [], workSteps: [], suggestedFields: [], mediaConfig: { ...CLEARED_MEDIA } }
     expect(clearEmpties(empty)).toEqual([
       'What’s included (0 items now), what’s excluded (0) and your assumptions (0)',
-      'The photo settings, back to 1 to 8 photos with no guidance (1 to 8 photos now)',
+      'The photo settings, back to optional photos, up to 8 with no guidance (optional photos, up to 8 now)',
       'Your questions (0 questions now)',
       'Your price lines, and what each one measures from the photos (0 lines now)',
     ])
@@ -141,7 +141,8 @@ describe('T-202 item 4: "Clear" asks first, and says exactly what it empties', (
     const emptied = [...handler.matchAll(/^\s{6}(\w+): /gm)].map((m) => m[1])
     expect(emptied.sort()).toEqual(['defaultAssumptions', 'expectedSignals', 'mediaConfig', 'scopeExcludes', 'scopeIncludes', 'suggestedFields', 'workSteps'])
     expect(handler).toContain('mediaConfig: { ...CLEARED_MEDIA }')
-    expect(CLEARED_MEDIA).toEqual({ minPhotos: 1, maxPhotos: 8, photoGuidance: null })
+    // T-223 (B1): photos are optional on an emptied setup
+    expect(CLEARED_MEDIA).toEqual({ minPhotos: 0, maxPhotos: 8, photoGuidance: null })
     // what the confirmation says stays is not touched
     for (const kept of ['name:', 'description:', 'baseFee:', 'minimumCharge:', 'addons:', 'multipliers:']) expect(handler).not.toContain(kept)
   })

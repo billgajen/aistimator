@@ -209,6 +209,21 @@ async function PUT(request: NextRequest, { params }: { params: Promise<{ id: str
       )
     }
 
+    // T-223 (A1): a service is priced from its OWN lines whenever it has any (priced-steps.ts), so
+    // lines written here are written to the service too. Without this a change made through this
+    // route was saved and never priced from (the 30 Nov 2026 review, finding 8).
+    if (Array.isArray((rules as { workSteps?: unknown }).workSteps)) {
+      const { error: stepsError } = await supabase
+        .from('services')
+        .update({ work_steps: (rules as { workSteps: unknown[] }).workSteps })
+        .eq('id', id)
+        .eq('tenant_id', profile.tenant_id)
+      if (stepsError) {
+        console.error('Error keeping the service lines in step with its rules:', stepsError.code)
+        return NextResponse.json({ error: { code: 'DB_ERROR', message: 'Failed to save pricing rules' } }, { status: 500 })
+      }
+    }
+
     return NextResponse.json({ rules: pricingRule.rules_json, id: pricingRule.id })
   } catch (error) {
     console.error('Pricing PUT error:', error)

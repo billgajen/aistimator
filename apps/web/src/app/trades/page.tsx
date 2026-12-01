@@ -5,7 +5,8 @@ import { SiteNav } from '@/components/marketing/SiteNav'
 import { SiteFooter } from '@/components/marketing/SiteFooter'
 import { MAIN_CTA } from '@/lib/marketing/cta'
 import { TRADES, tradeHref } from '@/lib/marketing/trades'
-import { TEMPLATE_CARDS, cardServiceLine, WHO_CLOSING, WHO_FITS, WHO_HERO, WHO_META, WHO_OTHER, WHO_TEMPLATES } from '@/lib/marketing/who-its-for'
+import { TEMPLATE_CARDS, cardServiceLine, WHO_CLOSING, WHO_FITS, WHO_HERO, WHO_OTHER, WHO_TEMPLATES } from '@/lib/marketing/who-its-for'
+import { pageMetadata } from '@/lib/marketing/site-pages'
 import { getPack } from '@/lib/vertical-packs'
 
 /**
@@ -13,7 +14,8 @@ import { getPack } from '@/lib/vertical-packs'
  * head start. Every word is data in lib/marketing/who-its-for.ts; a template's services are read from its
  * pack, and its card links to its trade page when it has one, otherwise to sign-up.
  */
-export const metadata: Metadata = { title: WHO_META.title, description: WHO_META.description }
+// T-223: its words are WHO_META's; the canonical address and social tags come with them from the one list of pages
+export const metadata: Metadata = pageMetadata('/trades')
 
 const WRAP = 'mx-auto max-w-container px-4 sm:px-6'
 const CARD_LINK =

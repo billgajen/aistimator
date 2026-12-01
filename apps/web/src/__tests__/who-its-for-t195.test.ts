@@ -20,8 +20,9 @@ const angles = (packId: string) => getPack(packId)!.services.flatMap((s) => (s.d
 
 describe('T-195: the page', () => {
   it('its title, description and words are the ticket’s', () => {
-    expect(WHO_META.title).toBe('Instant Estimates for Any Business That Prices Jobs | Qolumns')
-    expect(WHO_META.description).toBe('Your customer fills in a short form, adds photos and sees an estimate in your prices. Start from a ready-made template or add your own services and prices.')
+    // T-223: a title is under 60 characters and a description under 155, so each lost a few words ("Instant"; "and prices")
+    expect(WHO_META.title).toBe('Estimates for Any Business That Prices Jobs | Qolumns')
+    expect(WHO_META.description).toBe('Your customer fills in a short form, adds photos and sees an estimate in your prices. Start from a ready-made template or add your own services.')
     expect(WHO_HERO.heading).toBe('For any business that prices jobs.')
     expect(WHO_FITS.points).toHaveLength(3)
     expect(WHO_OTHER.id).toBe('other')
@@ -98,7 +99,8 @@ describe('T-195: "Trades" becomes "Who it’s for"', () => {
 describe('T-195: the HVAC page', () => {
   it('its title and the mini-split feature', () => {
     const hvac = getTrade('hvac')!
-    expect(hvac.metaTitle).toBe('Instant AC, Heat Pump, Furnace & Mini-Split Estimates | Qolumns')
+    // T-223: a title is under 60 characters; the mini-split is still a feature of the page (next line)
+    expect(hvac.metaTitle).toBe('Instant AC, Heat Pump & Furnace Estimates | Qolumns')
     expect(hvac.features).toContainEqual({ title: 'Mini-splits by the room', text: 'The customer says how many rooms. Your per-room prices set the estimate.' })
     const caps = read('Docs/design/ai-capabilities.md')
     expect(caps).toContain('Mini-splits are priced from the customer’s answers.')

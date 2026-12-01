@@ -8,6 +8,7 @@
  * wording is the provisional `content_json` shown with the range.
  */
 
+import type { CalibrationUsed } from './ai/measurement'
 import type {
   AiUsageSummary,
   CrossServicePricing,
@@ -32,9 +33,11 @@ export interface RepriceSnapshot {
   crossServicePricing: CrossServicePricing[]
   /** First-pass validation demanded business review — the reprice honours it */
   validationRequiresReview: boolean
+  /** T-223 (A2): why the checker held the quote (a critical finding), in one sentence for the business; absent when it did not */
+  checkerHoldReason?: string
   /** The first pass's AI spend and timings: the reprice adds none, and the
    * quote's AI cost record must survive it */
-  firstPass?: { aiUsage: AiUsageSummary; timings: StageTimings }
+  firstPass?: { aiUsage: AiUsageSummary; timings: StageTimings; measurementCalibration?: CalibrationUsed[] }
 }
 
 export interface RepriceInputs extends RepriceSnapshot {

@@ -4,6 +4,7 @@ import { verifyTurnstileToken, HUMAN_CHECK_FAILED_MESSAGE } from '@/lib/turnstil
 import { BUSINESS_NAME_MAX_LENGTH, EMAIL_NOT_SENT_MESSAGE, passwordProblem, siteOrigin, startSignup, validEmail } from '@/lib/auth-flow'
 import { authError, readJson } from '@/lib/auth-route'
 import { cleanSignupSource } from '@/lib/signup-source'
+import { cleanHeardFrom } from '@/lib/signup-heard'
 import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
@@ -51,6 +52,8 @@ async function POST(request: Request) {
     selectedPlan,
     // T-189: how they found us (campaign tags, the site they came from, the first page), cleaned here
     signupSource: cleanSignupSource(body.source),
+    // T-223: the optional answer to "How did you hear about us?": one of the six choices, or nothing
+    heardFrom: cleanHeardFrom(body.heardFrom),
     origin: siteOrigin(request),
   })
   if (!result.ok) {

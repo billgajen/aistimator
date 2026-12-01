@@ -122,7 +122,7 @@ const miniSplit: VerticalPack['services'][number] = {
       assumptions: ['Indoor units go on an outside wall', 'An adequate circuit is available for the outdoor unit'],
     },
     media: {
-      minPhotos: 1,
+      minPhotos: 0, // T-223 (B1): optional. No price here can only come from a photo.
       maxPhotos: 8,
       photoGuidance: 'The spot for the outdoor unit, then the wall in each room where an indoor unit goes. When replacing, the label on the old outdoor unit.',
       requiredAngles: [
@@ -296,7 +296,7 @@ export const hvacPackUS: VerticalPack = {
           ],
         },
         media: {
-          minPhotos: 1,
+          minPhotos: 0, // T-223 (B1): optional. No price here can only come from a photo.
           maxPhotos: 6,
           photoGuidance:
             'First, a close, sharp photo of the data label on the side of the outdoor unit (model number readable). Then the whole outdoor unit, and the indoor unit if you can reach it.',
@@ -366,7 +366,7 @@ export const hvacPackUS: VerticalPack = {
           ],
         },
         media: {
-          minPhotos: 1,
+          minPhotos: 0, // T-223 (B1): optional. No price here can only come from a photo.
           maxPhotos: 6,
           photoGuidance:
             'First, a close, sharp photo of the data label on the side of the outdoor unit (model number readable). Then the whole outdoor unit and the indoor unit.',
@@ -433,7 +433,7 @@ export const hvacPackUS: VerticalPack = {
           ],
         },
         media: {
-          minPhotos: 1,
+          minPhotos: 0, // T-223 (B1): optional. No price here can only come from a photo.
           maxPhotos: 6,
           photoGuidance:
             'First, a close, sharp photo of the rating plate (usually inside the front panel door; the INPUT BTU/HR line must be readable). Then the whole furnace with its vent pipe.',

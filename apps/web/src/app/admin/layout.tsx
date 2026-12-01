@@ -29,6 +29,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               >
                 Tenants
               </Link>
+              {/* T-223: where each business came from and how far it has got */}
+              <Link
+                href="/admin/signups"
+                className="rounded-xl px-3 py-1 text-sm text-surface/80 hover:bg-white/10 transition-colors"
+                data-testid="admin-signups-link"
+              >
+                Sign-ups
+              </Link>
               <SupportNavLink className="rounded-xl px-3 py-1 text-sm text-surface/80 hover:bg-white/10 transition-colors" />
               <Link
                 href="/admin/activity"

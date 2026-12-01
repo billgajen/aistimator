@@ -28,7 +28,7 @@ export interface SignupSource {
   at?: string
 }
 
-const UTM_KEYS = ['source', 'medium', 'campaign', 'term', 'content'] as const
+export const UTM_KEYS = ['source', 'medium', 'campaign', 'term', 'content'] as const
 export type UtmKey = (typeof UTM_KEYS)[number]
 
 export const FIRST_VISIT_KEY = 'qolumns:first-visit'
@@ -46,6 +46,15 @@ const short = (value: unknown): string | undefined => {
     .trim()
     .slice(0, MAX)
   return cleaned || undefined
+}
+
+/**
+ * A campaign tag. T-223: one that carries an "@" is not kept. A mailing tool can put the
+ * recipient's address in a tag, and nothing kept here may identify a person.
+ */
+const tagOf = (value: unknown): string | undefined => {
+  const text = short(value)
+  return text && !text.includes('@') ? text : undefined
 }
 
 const hostOf = (value: unknown): string | undefined => {
@@ -71,7 +80,7 @@ export function firstVisitSource(input: { url: string; referrer?: string | null;
   }
   const utm: Partial<Record<UtmKey, string>> = {}
   for (const key of UTM_KEYS) {
-    const value = short(url.searchParams.get(`utm_${key}`))
+    const value = tagOf(url.searchParams.get(`utm_${key}`))
     if (value) utm[key] = value
   }
   const from = hostOf(input.referrer)
@@ -94,7 +103,7 @@ export function cleanSignupSource(input: unknown): SignupSource | null {
   const utmIn = typeof raw.utm === 'object' && raw.utm !== null && !Array.isArray(raw.utm) ? (raw.utm as Record<string, unknown>) : {}
   const utm: Partial<Record<UtmKey, string>> = {}
   for (const key of UTM_KEYS) {
-    const value = short(utmIn[key])
+    const value = tagOf(utmIn[key])
     if (value) utm[key] = value
   }
   const referrer = hostOf(raw.referrer)

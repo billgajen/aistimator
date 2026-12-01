@@ -169,7 +169,7 @@ The menu is on the left, in three groups: "Work", "Set up" and "Account". On a p
 - "Analytics": how your quotes are doing, such as how many were created, viewed and accepted.
 - "Services": your services and what you charge for each. Add, edit, disable or delete a service here, or add one from a template.
 - "Quote link": the link you give customers, its QR code, and the code that puts the form on your website.
-- "WhatsApp": {{#soon whatsapp}}quotes inside a WhatsApp chat, on your own business number. {{soon}}. Today you can share your quote link in a WhatsApp chat: see "Use it on WhatsApp" on the "Quote link" page.{{/soon}}{{#live whatsapp}}connect your business number so customers can ask for a quote inside a WhatsApp chat. It comes with {{whatsapp.plans}}, and with a new business's free quotes while some are left.{{/live}}
+- "WhatsApp": {{#soon whatsapp}}quotes inside a WhatsApp chat, on your own business number. {{whatsapp.soon}}. Today you can share your quote link in a WhatsApp chat: see "Use it on WhatsApp" on the "Quote link" page.{{/soon}}{{#live whatsapp}}connect your business number so customers can ask for a quote inside a WhatsApp chat. It comes with {{whatsapp.plans}}, and with a new business's free quotes while some are left.{{/live}}
 - "Settings": four tabs, "Business", "Branding", "Billing" and "Notifications".
 - "Help": at the bottom of the menu. It opens a panel with "Ask {{product}}" (an assistant that answers questions about using {{product}}), "Report a problem", "Suggest a feature" and "Your reports and requests". A "New" mark beside it means we have replied to you.
 - "Sign out": under "Help".

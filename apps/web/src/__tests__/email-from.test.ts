@@ -212,6 +212,8 @@ describe('every sender says who the email is for', () => {
     // told, the caller gets the same promise in writing, and the business gets one reminder
     'apps/web/src/lib/assistant/handover-store.ts': ['business', 'customer', 'business'],
     'apps/web/src/lib/ops-alert.ts': ['business'], // T-189: the owner's alert (the product's own name as sender; the worker's copy is apps/worker/src/ops-alert.ts)
+    // T-223: the owner's reminder that WhatsApp's release date is close or past (the same sender, to the alert address only)
+    'apps/web/src/lib/marketing/whatsapp-release-alert.ts': ['business'],
     // worker: customer quote, business "new quote", review request, customer estimate
     'apps/worker/src/email/index.ts': ['customer', 'business', 'business', 'customer'],
   }

@@ -39,8 +39,10 @@ export function validateAndNormalizeDraft(
 
   // Ensure media
   const media = {
-    // T-204: ?? not ||, so a service whose photos are optional (0) is not given a required photo by a
-    // new draft; the range is the editor's own ("Photos required", 0 to 8)
+    // T-204: a service whose photos are optional (0) is not given a required photo by a new draft; the
+    // range is the editor's own (0 to 8). T-223 (B5): this is only what the model PROPOSED. Whether the
+    // service asks for a photo at all is decided from its prices and questions (photo-need.ts) by every
+    // finisher of a draft; a draft with nothing proposed asks for none.
     minPhotos: photosRequired(draft.media?.minPhotos),
     maxPhotos: Math.max(1, Math.min(10, draft.media?.maxPhotos || 8)),
     photoGuidance: draft.media?.photoGuidance || 'Please upload clear photos of the area or items that need service.',

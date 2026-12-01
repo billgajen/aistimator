@@ -395,20 +395,25 @@ export function clearEmpties(form: Pick<ServiceForm, 'scopeIncludes' | 'scopeExc
   const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
   const required = form.mediaConfig.requiredAngles?.length ?? 0
   const photoParts = [
-    `${form.mediaConfig.minPhotos} to ${form.mediaConfig.maxPhotos} photos now`,
+    `${photoWords(form.mediaConfig.minPhotos, form.mediaConfig.maxPhotos)} now`,
     ...(form.mediaConfig.photoGuidance?.trim() ? ['your photo guidance'] : []),
     ...(required > 0 ? [count(required, 'required photo', 'required photos')] : []),
   ]
   return [
     `What’s included (${count(form.scopeIncludes.length, 'item', 'items')} now), what’s excluded (${form.scopeExcludes.length}) and your assumptions (${form.defaultAssumptions.length})`,
-    `The photo settings, back to ${CLEARED_MEDIA.minPhotos} to ${CLEARED_MEDIA.maxPhotos} photos with no guidance (${photoParts.join(', ')})`,
+    `The photo settings, back to ${photoWords(CLEARED_MEDIA.minPhotos, CLEARED_MEDIA.maxPhotos)} with no guidance (${photoParts.join(', ')})`,
     `Your questions (${count(form.suggestedFields.length, 'question', 'questions')} now)`,
     `Your price lines, and what each one measures from the photos (${count(form.workSteps.length, 'line', 'lines')} now)`,
   ]
 }
 
-/** The photo settings "Clear" leaves behind (the same as a new, empty service) */
-export const CLEARED_MEDIA = { minPhotos: 1, maxPhotos: 8, photoGuidance: null } as const
+/** The photo settings "Clear" leaves behind (the same as a new, empty service). T-223 (B1): photos are optional there. */
+export const CLEARED_MEDIA = { minPhotos: 0, maxPhotos: 8, photoGuidance: null } as const
+
+/** Photo settings in words: "2 to 6 photos", or "optional photos, up to 8" */
+function photoWords(min: number, max: number): string {
+  return min > 0 ? `${min} to ${max} photos` : `optional photos, up to ${max}`
+}
 
 /** What "Clear" leaves alone */
 export const CLEAR_KEEPS = 'Your service name, description, base fee, minimum charge, add-ons and adjustments stay as they are.'

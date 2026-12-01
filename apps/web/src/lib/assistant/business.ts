@@ -10,6 +10,7 @@
  * never given to the model.
  */
 import { getRegion, readAreaEntry } from '@qolumns/shared'
+import { formFieldsOfService, pricedStepsOf } from '@qolumns/shared'
 import type { ExpectedSignalConfig, RegionCode, WidgetField, WorkStepConfig } from '@qolumns/shared'
 import type { createAdminClient } from '@/lib/supabase/server'
 import { businessPhoneOf } from '../business-phone'
@@ -135,14 +136,8 @@ export const neededForAnEstimate = (f: Pick<WidgetField, 'required'> & { critica
  * the shared form would have refused every estimate she tried to send.
  */
 export function fieldsOfService(rows: ReadonlyArray<{ service_id: string | null; config_json: { fields?: WidgetField[] } | null }>, serviceId: string): WidgetField[] {
-  const own = rows.find((c) => c.service_id === serviceId)?.config_json?.fields ?? []
-  const shared = (rows.find((c) => c.service_id === null)?.config_json?.fields ?? []).filter((f) => {
-    const scope = (f as { serviceId?: string | null }).serviceId
-    return !scope || scope === serviceId
-  })
-  const seen = new Set<string>()
-  // the service's own questions first: they are the ones its prices are worked out from
-  return [...own, ...shared].filter((f) => (seen.has(f.fieldId) ? false : (seen.add(f.fieldId), true)))
+  // T-223: the one shared rule (packages/shared/src/service-form-fields.ts)
+  return formFieldsOfService(rows, serviceId)
 }
 
 export const questionsOf = (fields: readonly WidgetField[]): VoiceQuestion[] =>
@@ -183,6 +178,7 @@ export async function loadVoiceBusiness(admin: Admin, tenantId: string): Promise
     phone: businessPhoneOf((t as { business_phone?: string | null }).business_phone).phone,
     services: ((services ?? []) as unknown as Array<Record<string, unknown>>).map((row) => {
       const fields = fieldsFor(String(row.id))
+      const ownRules = ((rules ?? []) as Array<{ service_id: string; rules_json: unknown }>).find((r) => r.service_id === row.id)?.rules_json ?? null
       return {
         id: String(row.id),
         name: String(row.name),
@@ -191,10 +187,10 @@ export async function loadVoiceBusiness(admin: Admin, tenantId: string): Promise
         notIncluded: strings(row.scope_excludes),
         assumptions: strings(row.default_assumptions),
         questions: questionsOf(fields),
-        measurements: measurementsOf((row.work_steps as WorkStepConfig[] | null) ?? [], (row.expected_signals as ExpectedSignalConfig[] | null) ?? [], fields),
+        measurements: measurementsOf(pricedStepsOf(row.work_steps as WorkStepConfig[] | null, (ownRules as { workSteps?: WorkStepConfig[] } | null)?.workSteps), (row.expected_signals as ExpectedSignalConfig[] | null) ?? [], fields),
         typicalJob: typicalJobOf(row.typical_job_json, fields),
         row,
-        rules: ((rules ?? []) as Array<{ service_id: string; rules_json: unknown }>).find((r) => r.service_id === row.id)?.rules_json ?? null,
+        rules: ownRules,
         fields,
       }
     }),

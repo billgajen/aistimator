@@ -28,14 +28,18 @@ import { listPacks } from '@/lib/vertical-packs'
 import { templateTrades, tradeHref } from '@/lib/marketing/trades'
 import { appQuoteLines, marketingExample } from '@/lib/marketing/examples'
 import { MAIN_CTA, QUIET_BUTTON, QUIET_LINK } from '@/lib/marketing/cta'
-import { HERO, HERO_DEMO, HERO_DEMO_FRAMES, MESSAGE_LINE, NOTICES, OTHER_TRADES, SETUP, CONTROL, STATISTICS, ADD_IT, PRICING_HEADING, PLANS_SECTION, FAQ, HOME_FAQ_UPCOMING_AFTER, FINAL_CTA, FINAL_QUIET_LINK, PAGE_META, WATCH } from '@/lib/marketing/home-copy'
+import { HERO, HERO_DEMO, HERO_DEMO_FRAMES, MESSAGE_LINE, NOTICES, OTHER_TRADES, SETUP, CONTROL, STATISTICS, ADD_IT, PRICING_HEADING, PLANS_SECTION, FAQ, HOME_FAQ_UPCOMING_AFTER, FINAL_CTA, FINAL_QUIET_LINK, WATCH } from '@/lib/marketing/home-copy'
+import { pageMetadata } from '@/lib/marketing/site-pages'
+import { organizationLd, websiteLd } from '@/lib/marketing/structured-data'
+import { JsonLd } from '@/components/marketing/JsonLd'
 
-export const metadata: Metadata = {
-  title: PAGE_META.title,
-  description: PAGE_META.description,
-  openGraph: { title: PAGE_META.title, description: PAGE_META.description, type: 'website' },
-  twitter: { card: 'summary_large_image', title: PAGE_META.title, description: PAGE_META.description },
-}
+// T-223: the title and description are PAGE_META's (lib/marketing/home-copy.ts); the canonical address and the
+// Open Graph and Twitter tags come with them from the one helper every marketing page uses
+export const metadata: Metadata = pageMetadata('/')
+
+// T-223: one mark on this page changes with the day (when quotes inside WhatsApp are released), so the page
+// is made again at most once an hour and can never stay as it was built past that date
+export const revalidate = 3600
 
 const H2 = 'font-display text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl'
 const WRAP = 'mx-auto max-w-container px-4 sm:px-6'
@@ -375,6 +379,10 @@ export default function HomePage() {
       </section>
 
       <SiteFooter />
+      {/* T-223: who runs the site and what the site is, as structured data. Nothing a person sees, and last in
+          the page so the navigation stays the first thing in it (the wrapping rule in globals.css looks for that). */}
+      <JsonLd id="organization" data={organizationLd()} />
+      <JsonLd id="website" data={websiteLd()} />
     </main>
   )
 }

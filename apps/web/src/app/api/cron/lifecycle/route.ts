@@ -23,6 +23,7 @@ import { assistantOpen } from '@/lib/assistant-open'
 import { remindDue } from '@/lib/assistant/handover-store'
 import { afterCall, rereadDueWebsites, retryRefusedEmails } from '@/lib/assistant/notify'
 import { jsonRoute } from '@/lib/api-route'
+import { sendReleaseAlert } from '@/lib/marketing/whatsapp-release-alert'
 
 /**
  * GET /api/cron/lifecycle — Vercel Cron (daily, see vercel.json)
@@ -46,6 +47,9 @@ import { jsonRoute } from '@/lib/api-route'
  * 5. T-213: one reminder to the customer for a booking that starts within the
  *    next 36 hours, for a business the calendar is open for with reminders on
  *    (lib/calendar/reminders.ts). Never twice.
+ * 7. T-223: the owner's reminder when WhatsApp's release date is two days away
+ *    or has passed and WhatsApp is still not open to every business
+ *    (lib/marketing/whatsapp-release-alert.ts). To the alert address only.
  *
  * Auth: Vercel sends `Authorization: Bearer ${CRON_SECRET}` automatically.
  * Fails closed if CRON_SECRET is unset.
@@ -280,10 +284,14 @@ async function GET(request: Request) {
     console.log(`[Lifecycle] Assistant: ended=${assistant.ended} emptied=${assistant.emptied}`)
   }
 
+  // ---- 7. T-223: WhatsApp's release date is close or past, and it is not open ----
+  // One email a day at most, to the owner's alert address only. It never throws.
+  const whatsappRelease = await sendReleaseAlert(supabase)
+
   console.log(
     `[Lifecycle] Done: expired=${expiredCount} remindersSent=${remindersSent} remindersFailed=${remindersFailed} demoDeleted=${demo.quotes} whatsappRenewed=${whatsapp.renewed} whatsappWarned=${whatsapp.warned}`
   )
-  return NextResponse.json({ expired: expiredCount, remindersSent, remindersFailed, demoDeleted: demo, uploadsDeleted: uploads, countersEmptied, whatsapp, ...(bookingReminders && { bookingReminders }), ...(assistant && { assistant }) })
+  return NextResponse.json({ expired: expiredCount, remindersSent, remindersFailed, demoDeleted: demo, uploadsDeleted: uploads, countersEmptied, whatsapp, ...(bookingReminders && { bookingReminders }), ...(assistant && { assistant }), ...(whatsappRelease !== 'not_due' && { whatsappRelease }) })
 }
 
 // T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)

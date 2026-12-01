@@ -1,5 +1,6 @@
 import { calendarOpen } from '@/lib/calendar-open'
 import { assistantOpen } from '@/lib/assistant-open'
+import { photoChoiceProblem, pricedStepsOf } from '@qolumns/shared'
 import { cleanTypicalJob } from '@/lib/assistant/typical-job'
 import { NOT_PRICED_LABEL, cleanPricingSource, isServiceTimeNeeded, requireDrivingQuestions, serviceReadiness, type MatchField } from '@qolumns/shared'
 import { createClient } from '@/lib/supabase/server'
@@ -211,7 +212,7 @@ async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: s
     // ---------------------------------------------------------------------------------------
     const { data: current } = await supabase
       .from('services')
-      .select('id, active, work_steps, expected_signals, draft_config, service_pricing_rules ( rules_json )')
+      .select('id, active, work_steps, expected_signals, draft_config, media_config, service_pricing_rules ( rules_json )')
       .eq('id', id)
       .eq('tenant_id', profile.tenant_id)
       .maybeSingle()
@@ -238,7 +239,7 @@ async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: s
       : currentRules
     const nextServiceSteps = workSteps !== undefined ? workSteps : (current.work_steps as WorkStepConfig[] | null)
     const nextSignals = expectedSignals !== undefined ? expectedSignals : ((current.expected_signals as ExpectedSignalConfig[] | null) ?? [])
-    const stepsPricedFrom = Array.isArray(nextServiceSteps) ? nextServiceSteps : ((nextRules.workSteps ?? []) as WorkStepConfig[])
+    const stepsPricedFrom = pricedStepsOf(nextServiceSteps, nextRules.workSteps as WorkStepConfig[] | undefined)
     if (draftConfig) {
       const required = requireDrivingQuestions({ workSteps: stepsPricedFrom, fields: draftConfig.suggestedFields ?? [], multipliers: nextRules.multipliers ?? [], expectedSignals: nextSignals })
       draftConfig = { ...draftConfig, suggestedFields: required.fields }
@@ -260,6 +261,19 @@ async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: s
         { error: { code: 'NOT_PRICED', message: `This service is "${NOT_PRICED_LABEL}": it has no prices yet. Set its prices to switch it on.` } },
         { status: 400 }
       )
+    }
+
+    // T-223 (B2): never a service that cannot be priced without a photo while its photos are optional.
+    // Asked only of a save that touches the photo settings, the prices or the questions (renaming a
+    // service or switching it off is never stopped by this). A service saved before photo settings
+    // existed asks for one photo, as it always has.
+    if (mediaConfig !== undefined || changesPricing) {
+      const sentPhotos = mediaConfig && typeof mediaConfig === 'object' ? (mediaConfig as { minPhotos?: unknown }).minPhotos : undefined
+      const nextMinPhotos = sentPhotos !== undefined ? photosRequired(sentPhotos) : photosRequired((current.media_config as { minPhotos?: unknown } | null)?.minPhotos, 1)
+      const photoProblem = photoChoiceProblem({ minPhotos: nextMinPhotos, workSteps: stepsPricedFrom, fields: nextFields, expectedSignals: nextSignals })
+      if (photoProblem) {
+        return NextResponse.json({ error: { code: 'PHOTO_NEEDED', message: photoProblem } }, { status: 400 })
+      }
     }
 
     // Build update object

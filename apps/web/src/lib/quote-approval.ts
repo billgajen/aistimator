@@ -26,6 +26,7 @@
  */
 
 import { timeNeededToStore } from '@/lib/calendar/time-needed'
+import { pricedStepsOf } from '@qolumns/shared'
 import { sectionsEmailHtml } from '@/lib/sections-email'
 import { formatMoney, getRegion, repairCustomerWording, businessPhrasesFrom } from '@qolumns/shared'
 import type { QuotePricing, TenantBranding, CustomerWording, WordingRepairRecord, PricingRules, WorkStepConfig } from '@qolumns/shared'
@@ -94,7 +95,7 @@ export async function wordingForApproval(opts: {
       scopeExcludes: service.scope_excludes,
       defaultAssumptions: service.default_assumptions,
       addonLabels: (rules.addons || []).map((a) => a.label),
-      workStepNames: (rules.workSteps || service.work_steps || []).map((ws) => ws.name),
+      workStepNames: pricedStepsOf(service.work_steps, rules.workSteps).map((ws) => ws.name),
     }),
   })
   const changed = result.record.rewritten.length + result.record.removed.length > 0

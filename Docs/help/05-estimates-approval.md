@@ -128,7 +128,7 @@ When an estimate has sat unopened for three days, "Send again" becomes the next 
 A quote's page reads from top to bottom: what to do, what was understood, the price, then the rest.
 
 - "Next step": one sentence saying whose turn it is, with the one button for it.
-- "What {{product}} understood": what was read from the customer's photos and words, with the photos. It also lists what the customer was asked and what they answered. It shows only what there is to show.
+- "What {{product}} understood": what was read from the customer's photos and words, with the photos. It also lists what the customer was asked and what they answered. It shows only what there is to show. When a request came with no photos, it says "Priced from the customer's answers" there, and the customer's page says "Priced from your answers".
 - "Pricing": the total, each line and its amount, the subtotal and tax. A small line under a price line can say where its quantity came from.
 - The grade, marked "Only visible to you": a letter A, B or C and a sentence on how sure the price is. If a check held the estimate, a line starting "Held because:" says why.
 - "Progress": the four steps "Received", "Approve and send", "Opened" and "Accepted", with dates.
@@ -164,6 +164,30 @@ Because the request is for a service with no price line. The only figure it coul
 3. On "Services", press "Set prices" beside the service so the next request is priced.
 
 A request is held the same way when every price of the service is an optional count and the customer gave none of them: "The customer did not say how many of anything they want". Ask the customer what they need, or price the request yourself, then approve.
+
+## Why was an estimate held by the automatic check?
+<!-- id: estimates-check-held; page: /app/quotes/[quoteId] -->
+
+Every estimate is read by an automatic check before it goes anywhere. When the check finds a serious problem, the estimate waits for you, whatever the service's send setting is. The customer is not shown a price until you approve.
+
+1. Open the quote. The line starting "Held because:" says "Our check of this estimate found a problem and changed nothing", followed by what it found.
+2. Look under "Worth checking" in "What {{product}} understood". A serious finding may end with "The check suggests:" and what it expected instead. That is a suggestion only.
+3. Edit the estimate if the finding is right, then approve it. If the finding is wrong, approve it as it is.
+
+The check never changes a price. The price is always worked out from your own price list. Smaller findings do not hold an estimate: they are listed under "Worth checking" for you to read.
+
+## Why was an estimate held because a size was not given?
+<!-- id: estimates-size-not-given; page: /app/quotes/[quoteId] -->
+
+One of the service's prices is worked out from a size that the customer's photos would show, such as an area or a length. The customer sent no photo and did not type the size, or the photos did not show it, so there was nothing to multiply the price by.
+
+Usually {{product}} asks the customer for the size before it gives a price. When it could not ask, the estimate waits for you instead, and no price is sent. The line starting "Held because:" says which price line it was.
+
+1. Ask the customer for the size, or measure it yourself.
+2. Open the quote, press "Edit", and put the right quantity on that line.
+3. Approve it.
+
+To stop this happening for a service, open it under "Services", go to "Questions" and make the question about that size required, or set "Photos" to "Required" on "Scope & Photos".
 
 ## What does "Photos could not be read" mean?
 <!-- id: estimates-photos-unread; page: /app/quotes/[quoteId] -->

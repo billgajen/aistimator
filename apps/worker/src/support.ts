@@ -19,6 +19,7 @@
  * (`scrubCustomerDetails`). Logs carry ids and an error's name only.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { pricedStepsOfService } from '@qolumns/shared'
 import {
   FEATURE_OPEN_STATUSES,
   MATCH_RESPONSE_SCHEMA,
@@ -158,7 +159,7 @@ export async function loadSortInput(supabase: Db, reportId: string): Promise<Loa
   if (quoteId) {
     const { data: quoteData } = await supabase
       .from('quotes')
-      .select('id, status, is_test, service_id, customer_json, pricing_json, pricing_trace_json, service:services!service_id (name, work_steps), request:quote_requests!quote_request_id (job_address, job_postcode)')
+      .select('id, status, is_test, service_id, customer_json, pricing_json, pricing_trace_json, service:services!service_id (name, work_steps, rules:service_pricing_rules (rules_json)), request:quote_requests!quote_request_id (job_address, job_postcode)')
       .eq('id', quoteId)
       .eq('tenant_id', report.tenant_id)
       .maybeSingle()
@@ -174,7 +175,7 @@ export async function loadSortInput(supabase: Db, reportId: string): Promise<Loa
       request: unknown
     } | null
     if (quote) {
-      const service = one(quote.service as { name?: string; work_steps?: Parameters<typeof estimateDigest>[0]['workSteps'] } | null)
+      const service = one(quote.service as { name?: string; work_steps?: Parameters<typeof estimateDigest>[0]['workSteps']; rules?: unknown } | null)
       const request = one(quote.request as { job_address?: string | null; job_postcode?: string | null } | null)
       // used only to take the customer's details out of the business's words; never sent
       customers.push({ name: quote.customer_json?.name, email: quote.customer_json?.email, phone: quote.customer_json?.phone, address: request?.job_address })
@@ -188,7 +189,7 @@ export async function loadSortInput(supabase: Db, reportId: string): Promise<Loa
           isTest: quote.is_test,
           pricing: quote.pricing_json,
           trace: quote.pricing_trace_json,
-          workSteps: service?.work_steps ?? [],
+          workSteps: pricedStepsOfService(service),
         })
       }
     }

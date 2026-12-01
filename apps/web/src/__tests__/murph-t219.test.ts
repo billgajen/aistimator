@@ -79,7 +79,8 @@ describe('T-219 the owner’s copy rules', () => {
       ['Passes it on properly', 'You get who, what and what to do next.'],
     ])
     expect(MURPH_JOBS.find((job) => job.id === 'books')!.more).toMatch(/ A customer who calls her from their own estimate page can ask her to move or cancel their visit too\.$/)
-    expect(MURPH_PAGE.meta.description).toContain('answers questions, books visits, and passes on properly what she cannot finish.')
+    // T-223: her page's description is who she is, in the owner's one sentence (a description is under 155 characters)
+    expect(MURPH_PAGE.meta.description).toBe(murphCopy.MURPH_WHO)
     expect(JSON.stringify([MURPH_JOBS.map((job) => [job.title, job.text]), MURPH_PAGE.meta])).not.toMatch(/changes visits/i)
     expect(MURPH_FAQ.map((item) => item.q)).toEqual(['Who is Murph?', 'Does she answer my phone?', 'Can she get prices wrong?'])
     // honest: not yet, and where customers do talk to her
@@ -189,10 +190,11 @@ describe('T-219 the site says nothing of her until she is open to every business
     const page = read(`${WEB}/app/murph/page.tsx`)
     expect(page).toContain("if (!launched('assistant')) notFound()")
     expect(page).toContain("if (!launched('assistant')) return {}")
-    expect(page).toContain("openGraph: { title, description, type: 'website', url: '/murph' }")
+    // T-223: her title, description, canonical address and social tags come from the helper every marketing page uses
+    expect(page).toContain('return pageMetadata(MURPH_PATH)')
     expect(MURPH_PAGE.meta.title).toBe(`Murph, your always-on assistant — ${PRODUCT_NAME}`)
     expect(MURPH_PAGE.meta.description.length).toBeGreaterThan(80)
-    expect(MURPH_PAGE.meta.description.length).toBeLessThan(260)
+    expect(MURPH_PAGE.meta.description.length).toBeLessThan(155)
     // its sections, in the ticket's order
     const order = ['murph-hero', 'murph-does', 'murph-learns', 'murph-rules', 'murph-reach', 'murph-minutes', 'murph-next'].map((id) => page.indexOf(`data-testid="${id}"`))
     expect(order.every((place) => place > 0)).toBe(true)

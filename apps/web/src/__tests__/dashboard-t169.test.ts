@@ -311,7 +311,9 @@ describe('T-169: the quote page', () => {
 
   it('the panel renders nothing when there is nothing', () => {
     const panel = code('apps/web/src/components/quotes/UnderstoodPanel.tsx')
-    expect(panel).toContain('if (nothing && photos.length === 0) return null')
+    // T-223 (B3): nothing, unless the quote is priced and came with no photos: then one line says where the price is from
+    expect(panel).toContain('if (nothing && photos.length === 0) {')
+    expect(panel).toContain('if (!fromAnswers) return null')
   })
 
   it('the detail API builds the panel on the server, for this tenant only', () => {

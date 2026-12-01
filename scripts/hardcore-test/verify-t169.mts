@@ -445,10 +445,12 @@ if (!process.env.PLAYWRIGHT_DIR) {
     // ---- a quote the AI produced nothing for
     await open(`/app/quotes/${plain}`, '[data-testid=pricing]')
     const absent = await p.evaluate(() => ({
-      panel: document.querySelectorAll('[data-testid=understood-panel], [data-testid=photos-only], [data-testid=customer-photos]').length,
+      panel: document.querySelectorAll('[data-testid=photos-only], [data-testid=customer-photos]').length,
+      // T-223 (B3): a priced quote with no photos says one line where the photo findings would be
+      line: (document.querySelector('[data-testid=priced-from-answers]') as HTMLElement | null)?.innerText ?? '',
       text: (document.querySelector('main') as HTMLElement).innerText,
     }))
-    check(`${width} quote with no AI output: no panel, no photos, no empty heading`, absent.panel === 0 && !absent.text.includes(UNDERSTOOD_COPY.title) && !absent.text.includes(UNDERSTOOD_COPY.checksTitle))
+    check(`${width} quote with no AI output: no photos, no empty heading; one line says the price is from the answers`, absent.panel === 0 && /^Priced from (the customer's|your) answers/.test(absent.line) && !absent.text.includes(UNDERSTOOD_COPY.title) && !absent.text.includes(UNDERSTOOD_COPY.checksTitle), absent.line)
     await p.screenshot({ path: path.join(outDir, `quote-no-ai-${width}.png`), fullPage: true })
 
     // ---- a quote with a detected extra, a note and a checker finding

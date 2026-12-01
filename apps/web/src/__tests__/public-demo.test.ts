@@ -137,7 +137,7 @@ describe('T-153: demo requests count toward nothing and email no one', () => {
   it('no unfinished lead, no reminder, no calibration, no benchmark, not in the admin tenant list', () => {
     expect(read('apps/web/src/app/api/public/leads/route.ts')).toMatch(/is_demo\) return NextResponse\.json\(\{ skipped: true \}\)/)
     expect(read('apps/web/src/lib/quote-reminders.ts')).toContain(".eq('is_demo', false)")
-    expect(read('apps/web/src/lib/measurement-memory.ts')).toContain('if (quote.is_demo) return')
+    expect(read('apps/web/src/lib/measurement-memory.ts')).toContain('if (quote.is_demo || quote.is_test) return')
     expect(read('apps/web/src/app/api/learning/benchmarks/route.ts')).toContain(".eq('is_demo', false)")
     expect(read('apps/web/src/app/api/admin/tenants/route.ts')).toContain(".eq('is_demo', false)")
     for (const r of ['accept', 'decline', 'feedback']) {

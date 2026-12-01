@@ -1,5 +1,6 @@
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
+import { pricedStepsOf } from '@qolumns/shared'
 import {
   computeBenchmarks,
   type MyServiceInput,
@@ -61,16 +62,16 @@ async function GET() {
     // My per-unit rates
     const { data: myRules } = await admin
       .from('service_pricing_rules')
-      .select('service_id, rules_json, services!service_id ( name, active )')
+      .select('service_id, rules_json, services!service_id ( name, active, work_steps )')
       .eq('tenant_id', profile.tenant_id)
 
     const myServices: MyServiceInput[] = (myRules || [])
       .map((row) => {
         const service = (Array.isArray(row.services) ? row.services[0] : row.services) as
-          | { name?: string; active?: boolean }
+          | { name?: string; active?: boolean; work_steps?: PricingRules['workSteps'] | null }
           | null
         const rules = row.rules_json as PricingRules | null
-        const steps = (rules?.workSteps || [])
+        const steps = pricedStepsOf(service?.work_steps, rules?.workSteps)
           .filter((s) => (s.costType === 'per_unit' || s.costType === 'per_hour') && s.defaultCost > 0)
           .map((s) => ({
             unitLabel: s.unitLabel || (s.costType === 'per_hour' ? 'hour' : ''),
@@ -108,17 +109,17 @@ async function GET() {
 
     const { data: otherRules } = await admin
       .from('service_pricing_rules')
-      .select('tenant_id, rules_json, services!service_id ( name, active )')
+      .select('tenant_id, rules_json, services!service_id ( name, active, work_steps )')
       .in('tenant_id', otherTenantIds)
 
     const others: BenchmarkRateInput[] = []
     for (const row of otherRules || []) {
       const service = (Array.isArray(row.services) ? row.services[0] : row.services) as
-        | { name?: string; active?: boolean }
+        | { name?: string; active?: boolean; work_steps?: PricingRules['workSteps'] | null }
         | null
       if (!service?.name || service.active === false) continue
       const rules = row.rules_json as PricingRules | null
-      for (const step of rules?.workSteps || []) {
+      for (const step of pricedStepsOf(service.work_steps, rules?.workSteps)) {
         if ((step.costType !== 'per_unit' && step.costType !== 'per_hour') || step.defaultCost <= 0) continue
         const unitLabel = step.unitLabel || (step.costType === 'per_hour' ? 'hour' : '')
         if (!unitLabel) continue

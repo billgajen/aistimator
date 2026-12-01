@@ -99,7 +99,8 @@ describe('T-220 A: the app is in both stores', () => {
     const elsewhere = [...files(WEB), ...files('packages/shared/src'), ...files('apps/worker/src')].filter((file) => file !== `${WEB}/lib/app-stores.ts` && typed.test(read(file)))
     expect(elsewhere).toEqual([])
     // the Smart App Banner is the portal's only, and takes the id from the module
-    expect(read(`${WEB}/app/(dashboard)/app/layout.tsx`)).toContain('export const metadata: Metadata = { itunes: { appId: IOS_APP_ID } }')
+    // (T-223: the portal's head also says noindex, beside the app's id)
+    expect(read(`${WEB}/app/(dashboard)/app/layout.tsx`)).toContain('itunes: { appId: IOS_APP_ID },')
     for (const page of ['app/layout.tsx', 'app/page.tsx', 'app/murph/page.tsx', 'app/q', 'app/quote', 'app/embed'].flatMap((p) => (p.endsWith('.tsx') ? [`${WEB}/${p}`] : files(`${WEB}/${p}`)))) expect(read(page), page).not.toMatch(/itunes|apple-itunes-app/)
   })
 
@@ -143,7 +144,10 @@ describe('T-220 A: the app is in both stores', () => {
     const guide = read('Docs/help/08-mobile-app-room-scan.md')
     for (const block of guide.match(/\{\{#live app\}\}[\s\S]*?\{\{\/live\}\}/g) ?? []) expect(block).not.toMatch(/\{\{soon\}\}|coming soon/i)
     // what is still to come keeps its mark, untouched
-    expect([isLive('whatsapp'), soonMark('whatsapp')]).toEqual([false, COMING_SOON])
+    // (T-223: WhatsApp's mark carries its release date until the day, and is "Coming soon" from it)
+    expect(isLive('whatsapp')).toBe(false)
+    expect(soonMark('whatsapp', new Date('2099-01-01T00:00:00Z'))).toBe(COMING_SOON)
+    expect(soonMark('whatsapp')).not.toBeNull()
     expect(read(`${WEB}/app/murph/page.tsx`)).toContain('{COMING_SOON}')
   })
 

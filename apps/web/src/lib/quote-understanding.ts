@@ -22,7 +22,7 @@
  * No customer contact detail is read here, and nothing here is logged.
  */
 
-import { answerNote, checkerFindings, isLineSource } from '@qolumns/shared'
+import { answerNote, checkerNotes, isLineSource } from '@qolumns/shared'
 import type { QuoteUnderstanding, UnderstoodItem, UnderstoodQuestion } from '@qolumns/shared'
 
 export type { QuoteUnderstanding, UnderstoodItem, UnderstoodQuestion }
@@ -260,7 +260,10 @@ export function quoteUnderstanding(
 
   // ---- The quote checker's findings (AD-049: notes only) ----------------------
   // The filtering and wording are shared with the approval page and the review email (T-183)
-  const checks: UnderstoodItem[] = (worthChecking ? checkerFindings(input.checker?.issues, pricing.breakdown) : []).map((finding) => ({ text: finding }))
+  // T-223 (A2): what the checker expected instead is shown as a suggestion. Nothing applies it.
+  const checks: UnderstoodItem[] = (worthChecking ? checkerNotes(input.checker?.issues, pricing.breakdown) : []).map((note) => ({
+    text: note.critical && note.suggestion ? `${note.text.replace(/[.\s]+$/, '')}. The check suggests: ${note.suggestion.replace(/[.\s]+$/, '')}.` : note.text,
+  }))
   const checkedTotal = input.checker?.checkedTotal
   const total = pricing.total
   const checksBeforeChange =

@@ -102,8 +102,14 @@ const init = expectOk('upload init', await http('POST', `${cfg.appUrl}/api/publi
 const upload = init.uploads[0] as { assetId: string; uploadUrl: string }
 const put = await fetch(upload.uploadUrl, { method: 'PUT', body: png, headers: { 'Content-Type': 'image/png' } })
 check('the sample photo uploads like any photo', put.ok, put.status)
-const tooMany = await submit(svc('Water Heater Replacement'), [], ipA, { assetIds: [upload.assetId, upload.assetId] })
-check('one photo at most on a demo service', !tooMany.ok, tooMany.status)
+// T-223 (F2): TWO DIFFERENT files. (The same file's id sent twice is one photo since T-221, and is accepted.)
+const second = expectOk('second upload init', await http('POST', `${cfg.appUrl}/api/public/uploads/init`, { headers: { 'X-Forwarded-For': ipA }, body: { tenantKey: key, files: [{ fileName: 'sample-water-heater-label-2.png', contentType: 'image/png', sizeBytes: png.length }] } }))
+const upload2 = second.uploads[0] as { assetId: string; uploadUrl: string }
+const put2 = await fetch(upload2.uploadUrl, { method: 'PUT', body: png, headers: { 'Content-Type': 'image/png' } })
+check('a second photo uploads too', put2.ok, put2.status)
+const tooMany = await submit(svc('Water Heater Replacement'), [], ipA, { assetIds: [upload.assetId, upload2.assetId] })
+check('one photo at most on a demo service (two different files are refused)', !tooMany.ok && tooMany.status === 400, tooMany.status)
+check('…and the refusal is a plain sentence', /photo at most/.test(JSON.stringify(tooMany.json ?? '')), tooMany.json)
 const heater = expectOk('heater', await submit(svc('Water Heater Replacement'), [], ipA, { assetIds: [upload.assetId] }))
 const heaterQuote = await pollQuote(cfg, heater.quoteId, tokenOf(heater))
 // Priced outright, or (when a reading is unsure) an honest range with a question

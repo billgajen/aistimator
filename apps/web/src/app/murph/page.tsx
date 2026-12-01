@@ -10,7 +10,12 @@ import { SampleNotes } from '@/components/marketing/murph/SampleNotes'
 import { MAIN_CTA, QUIET_LINK } from '@/lib/marketing/cta'
 import { marketingExample } from '@/lib/marketing/examples'
 import { launched } from '@/lib/marketing/launch'
-import { MURPH_HOME, MURPH_PAGE, murphMinutes } from '@/lib/marketing/murph-copy'
+import { MURPH_HOME, MURPH_PAGE, MURPH_PATH, murphMinutes } from '@/lib/marketing/murph-copy'
+import { Faq } from '@/components/marketing/Faq'
+import { JsonLd } from '@/components/marketing/JsonLd'
+import { ANSWERS_HEADING, murphAnswers } from '@/lib/marketing/answers'
+import { pageMetadata } from '@/lib/marketing/site-pages'
+import { faqLd } from '@/lib/marketing/structured-data'
 import { COMING_SOON, sitePlans } from '@/lib/marketing/plan-claims'
 
 /**
@@ -18,16 +23,17 @@ import { COMING_SOON, sitePlans } from '@/lib/marketing/plan-claims'
  * (`launched('assistant')`): until then this address is not found, and nothing links to it.
  *
  * In order: who she is, with the sample call in its player (T-220); what she does (the four jobs, a little deeper each);
- * how she learns a business; her rules; how customers reach her; minutes on each plan; and what
- * she will do next, each marked as coming. The words are lib/marketing/murph-copy.ts; nothing a
- * plan decides is typed here.
+ * how she learns a business; her rules; how customers reach her; minutes on each plan; what
+ * she will do next, each marked as coming; and the direct questions about her (T-223:
+ * lib/marketing/answers.ts, also the page's FAQPage structured data). The words are
+ * lib/marketing/murph-copy.ts; nothing a plan decides is typed here.
  */
 
 // the flag is read when the page is built, as the rest of the site reads it
 export function generateMetadata(): Metadata {
   if (!launched('assistant')) return {}
-  const { title, description } = MURPH_PAGE.meta
-  return { title, description, alternates: { canonical: '/murph' }, openGraph: { title, description, type: 'website', url: '/murph' }, twitter: { card: 'summary_large_image', title, description } }
+  // T-223: her title and description (MURPH_PAGE.meta), canonical address and social tags, from the one list of pages
+  return pageMetadata(MURPH_PATH)
 }
 
 const WRAP = 'mx-auto max-w-container px-4 sm:px-6'
@@ -52,6 +58,7 @@ export default function MurphPage() {
   const demo = marketingExample()
   const example = { businessName: DEMO_BUSINESS_NAME, customerName: demo.customerName, serviceName: demo.serviceName, question: demo.question, answer: demo.answer, total: demo.total }
   const minutes = murphMinutes(sitePlans())
+  const answers = murphAnswers(sitePlans())
   return (
     <main className="min-h-screen overflow-x-clip bg-background" data-testid="murph-page">
       <SiteNav />
@@ -161,6 +168,11 @@ export default function MurphPage() {
         </div>
       </section>
 
+      {/* 7b. T-223: the direct questions about her, on paper between the grey section and the closing band */}
+      <section className="py-16 sm:py-20" data-testid="murph-questions">
+        <Faq heading={ANSWERS_HEADING.murph} items={answers} testId="murph-faq" />
+      </section>
+
       {/* 8. The closing words: the page's second yellow button, as every page of the site has */}
       <section className="bg-primary py-16 text-white sm:py-20" data-testid="murph-closing">
         <div className={WRAP}>
@@ -175,6 +187,9 @@ export default function MurphPage() {
       </section>
 
       <SiteFooter />
+      {/* T-223: her questions as structured data. Nothing a person sees; last in the page so the navigation
+          stays the first thing in it. */}
+      <JsonLd id="faq" data={faqLd(answers)} />
     </main>
   )
 }

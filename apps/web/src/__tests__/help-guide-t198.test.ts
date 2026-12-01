@@ -221,8 +221,12 @@ describe('nothing is described as live that the flags say is not', () => {
   })
 
   it('while a flag is not live, every entry that carries it says "Coming soon"', () => {
-    const soon = buildHelpGuide(pagesOnDisk, allLive(false))
-    const silent = soon.entries.filter((e) => e.flags.length > 0 && !e.body.includes(COMING_SOON)).map((e) => e.id)
+    const facts = allLive(false)
+    const soon = buildHelpGuide(pagesOnDisk, facts)
+    // T-223: an entry about WhatsApp says WhatsApp's own mark, as the mark or in a sentence: its release date until
+    // the day ("Releasing 13 December", "releasing on 13 December"), then "Coming soon" and "coming soon"
+    const marks = [COMING_SOON, facts.tokens['whatsapp.soon']!, facts.tokens['whatsapp.when']!]
+    const silent = soon.entries.filter((e) => e.flags.length > 0 && !marks.some((mark) => e.body.includes(mark))).map((e) => e.id)
     expect(silent, `flagged entries that do not say "${COMING_SOON}"`).toEqual([])
   })
 

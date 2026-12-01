@@ -93,7 +93,10 @@ async function GET() {
       }
     })
 
-    return NextResponse.json({ services: servicesWithPricing })
+    // T-223 (B2): the business-wide questions, for the editor's photo check. One of them can supply a
+    // quantity the photos would otherwise measure, and the save route counts it; the editor must too.
+    const sharedQuestions = sharedFields.map((field) => ({ fieldId: field.fieldId, type: field.type, mapsToSignal: field.mapsToSignal ?? null, serviceId: (field as { serviceId?: string | null }).serviceId ?? null }))
+    return NextResponse.json({ services: servicesWithPricing, sharedQuestions })
   } catch (error) {
     console.error('Services GET error:', error)
     return NextResponse.json(
@@ -173,7 +176,11 @@ async function POST(request: NextRequest) {
     // so the page can label it and offer "Set prices". Every question a price is worked out from is
     // saved as required (item 17); a question that changes no price is named in the answer
     // (`undecided`, item 15) for the review to hold the business at.
-    const { body, readiness } = settleServiceBody(sent)
+    const { body, readiness, photoProblem } = settleServiceBody(sent)
+    // T-223 (B2): never a service that cannot be priced without a photo while its photos are optional
+    if (photoProblem) {
+      return NextResponse.json({ error: { code: 'PHOTO_NEEDED', message: photoProblem } }, { status: 400 })
+    }
 
     // Create service (rows built by lib/service-rows, shared with the demo seed)
     const { data: service, error: createError } = await supabase

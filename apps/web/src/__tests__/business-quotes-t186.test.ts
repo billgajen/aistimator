@@ -311,7 +311,7 @@ describe('T-186: on its own quote, nothing on the dashboard page is called the c
 
   it('the page tells the panel, the photos strip and the "sent" card who made the quote', () => {
     const page = src('app/(dashboard)/app/quotes/[quoteId]/page.tsx')
-    expect(page).toContain('<UnderstoodPanel understanding={data.understanding} photos={data.photos ?? []} customerName={customer.name} madeByBusiness={data.madeByBusiness === true} />')
+    expect(page).toContain('<UnderstoodPanel understanding={data.understanding} photos={data.photos ?? []} customerName={customer.name} madeByBusiness={data.madeByBusiness === true} priced={Number(pricing?.total) > 0} />')
     expect(page).toContain('madeByBusiness={data.madeByBusiness === true} />}')
     expect(src('components/quotes/CustomerSent.tsx')).toContain("{madeByBusiness ? 'What you entered' : 'What the customer sent'}")
     expect(src('components/quotes/UnderstoodPanel.tsx')).toContain('title={own.photoStripTitle} ownPhotos={madeByBusiness}')

@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { MetaPixel } from './MetaPixel'
 import { FirstVisit } from './FirstVisit'
+import { PageViews } from './PageViews'
 import { MobileMenu } from './MobileMenu'
 import { HEADER_SHORT_CTA, navLinks } from '@/lib/marketing/nav'
 import { launched } from '@/lib/marketing/launch'
@@ -31,6 +32,8 @@ export function SiteNav() {
       <MetaPixel />
       {/* T-189: notes this tab's first visit, for the sign-up form to send. No cookie. */}
       <FirstVisit />
+      {/* T-223: page views on the public pages only, counted without a cookie (this header is never in the app, the widget or a quote page) */}
+      <PageViews />
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:px-6 sm:py-4">
         <Link href="/" className="inline-flex min-h-[44px] items-center">
           <Wordmark height={28} />

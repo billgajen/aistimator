@@ -16,6 +16,7 @@ import { ADDRESS_COPY, APP_DOMAIN, ASSISTANT, addressHostFrom, appPlanLines, ass
 import type { PlanChannel, PlanDefinition, PlanFeatureSet } from '@qolumns/shared'
 import { PRICING_DEMO_LINKS } from './site-copy'
 import { LAUNCH_COPY, launched } from './launch'
+import { releaseDay, releaseLabel, releasePhrase, whatsappOpenToAll } from './whatsapp-release'
 
 export interface PlanLine {
   /**
@@ -65,7 +66,12 @@ export const PLAN_CHANNEL_LINES: Record<PlanChannel, PlanLine> = {
   },
   whatsapp: {
     label: 'Quotes inside WhatsApp, on your own business number',
-    live: false,
+    // T-223: not a typed flag any more. Live once WhatsApp is open to every business: the switch in
+    // lib/marketing/whatsapp-release.ts, or WHATSAPP_CONNECT_OPEN=all. Until then its mark carries the
+    // release date (`whatsappMark` below).
+    get live(): boolean {
+      return whatsappOpenToAll()
+    },
     found: 'Built, and running for our own test business since 17 November 2026. Not open to other businesses: Meta has not reviewed the app, so nobody else can connect a number (OWNER-TODO, T-181). (Sharing your quote link in a WhatsApp chat works on every plan and is not this.)',
   },
   mobile_app: {
@@ -164,13 +170,35 @@ export function isLive(key: NotLiveYet): boolean {
   return FLAG_LINE[key].live
 }
 
-/** "Coming soon" while it is not live; null once it is */
-export function soonMark(key: NotLiveYet): string | null {
+/**
+ * T-223: the mark beside quotes inside WhatsApp. Before the release date it carries the date
+ * ("Releasing 13 December"); from the date onward it is the plain "Coming soon"; once WhatsApp is open
+ * to every business there is no mark. The date is one value (lib/marketing/whatsapp-release.ts), and
+ * only WhatsApp's mark carries one: every other mark stays "Coming soon".
+ */
+export function whatsappMark(today: Date = new Date()): string | null {
+  return releaseLabel({ today, open: isLive('whatsapp'), plain: COMING_SOON })
+}
+
+/** The same for the middle of a sentence: "releasing on 13 December", then "coming soon"; null once it is open */
+export function whatsappPhrase(today: Date = new Date()): string | null {
+  return releasePhrase({ today, open: isLive('whatsapp'), plain: COMING_SOON })
+}
+
+/** Is this text one of the marks (so a table cell draws it as a mark, not as a figure)? */
+export function isSoonMark(text: string): boolean {
+  return text === COMING_SOON || text === `Releasing ${releaseDay()}`
+}
+
+/** "Coming soon" while it is not live (WhatsApp: its release date until the day); null once it is */
+export function soonMark(key: NotLiveYet, today: Date = new Date()): string | null {
+  if (key === 'whatsapp') return whatsappMark(today)
   return isLive(key) ? null : COMING_SOON
 }
 
-/** The mark for any plan line: "Coming soon" unless a business can use it today */
-export function lineMark(line: PlanLine): string | null {
+/** The mark for any plan line: "Coming soon" (WhatsApp: its release date until the day) unless a business can use it today */
+export function lineMark(line: PlanLine, today: Date = new Date()): string | null {
+  if (line === PLAN_CHANNEL_LINES.whatsapp) return whatsappMark(today)
   return line.live ? null : COMING_SOON
 }
 
@@ -244,14 +272,15 @@ export function appAvailability(): string {
  * The questions about things that are not live yet (Home's questions). Each answer says what works
  * today first; the second sentence depends on the flag.
  */
-export function upcomingFaq(): Array<{ q: string; a: string; badges?: boolean }> {
+export function upcomingFaq(today: Date = new Date()): Array<{ q: string; a: string; badges?: boolean }> {
   return [
     {
       q: 'Can my customers get a quote in WhatsApp?',
       a: `Yes, today, by link: send your quote link in any WhatsApp chat and it opens your quote page. ${
         isLive('whatsapp')
           ? 'They can also ask for a price in the chat itself, on your own business number.'
-          : 'Asking for a price in the chat itself, on your own business number, is coming soon.'
+          : // T-223: "is releasing on 13 December" until the day, then "is coming soon"
+            `Asking for a price in the chat itself, on your own business number, is ${whatsappPhrase(today)}.`
       }`,
     },
     {

@@ -97,7 +97,8 @@ describe('T-195: Ductless Mini-Split Installation (HVAC)', () => {
       'Can the outdoor unit sit right outside those rooms?',
     ])
     askedOnAPhone(svc)
-    expect(svc.draft.media).toMatchObject({ minPhotos: 1, maxPhotos: 8 })
+    // T-223 (B4): no price here can only come from a photo, so photos are optional
+    expect(svc.draft.media).toMatchObject({ minPhotos: 0, maxPhotos: 8 })
     expect(svc.draft.pricing.addOns.map((a) => [a.name, a.price])).toEqual([['Line set cover', 160], ['Condensate pump', 220], ['New dedicated circuit', 480]])
     expect(svc.promptContext).toContain('Never size equipment from a photo.')
     expect(hvacPackUS).toMatchObject({ id: 'hvac-replacement-us', name: 'HVAC (US)' })

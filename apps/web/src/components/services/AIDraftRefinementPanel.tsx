@@ -76,7 +76,8 @@ export function AIDraftRefinementPanel({
       assumptions: formData.defaultAssumptions,
     },
     media: aiDraft?.media || {
-      minPhotos: 1,
+      // T-223 (B1): photos are optional unless a price needs one
+      minPhotos: 0,
       maxPhotos: 8,
       photoGuidance: 'Please upload clear photos.',
     },

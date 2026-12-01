@@ -215,7 +215,8 @@ export async function run(h: Harness): Promise<void> {
     check(
       '…and says exactly what it would empty, with how much of each there is',
       asking.includes(`What's included (${included} item${included === 1 ? '' : 's'} now), what's excluded (${saved.scope_excludes?.length ?? 0}) and your assumptions (${saved.default_assumptions?.length ?? 0})`) &&
-        asking.includes(`The photo settings, back to 1 to 8 photos with no guidance (${saved.media_config?.minPhotos} to ${saved.media_config?.maxPhotos} photos now`) &&
+        // T-223 (B1): photos are optional on an emptied setup, and an optional setting is said in words
+        asking.includes(`The photo settings, back to optional photos, up to 8 with no guidance (${Number(saved.media_config?.minPhotos) > 0 ? `${saved.media_config?.minPhotos} to ${saved.media_config?.maxPhotos} photos` : `optional photos, up to ${saved.media_config?.maxPhotos}`} now`) &&
         asking.includes(`Your questions (${questions} question${questions === 1 ? '' : 's'} now)`) &&
         asking.includes(`Your price lines, and what each one measures from the photos (${lines} line${lines === 1 ? '' : 's'} now)`),
       asking

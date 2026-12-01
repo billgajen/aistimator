@@ -13,6 +13,7 @@
  * - Suggested widget fields
  */
 
+import { settleDraftPhotos } from '@qolumns/shared'
 import { GeminiClient } from './gemini'
 import type { AiClient } from './client'
 import type {
@@ -83,9 +84,9 @@ Return a JSON object with this exact structure:
     "assumptions": ["list of 3-6 assumptions for accurate pricing"]
   },
   "media": {
-    "minPhotos": 1,
+    "minPhotos": 0,
     "maxPhotos": 8,
-    "photoGuidance": "Brief guidance on what photos to take",
+    "photoGuidance": "Brief guidance on what photos would help",
     "requiredAngles": [
       { "id": "angle_id", "label": "What to photograph", "guidance": "How to take the photo" }
     ]
@@ -170,7 +171,7 @@ export async function generateServiceDraft(
 
   try {
     const draft = GeminiClient.parseJSON<ServiceDraftConfig>(response)
-    return validateAndNormalizeDraft(draft, request)
+    return settleDraftPhotos(validateAndNormalizeDraft(draft, request))
   } catch (error) {
     console.error('[ServiceDraft] Failed to parse AI response:', error)
     console.error('[ServiceDraft] Raw response:', response)
@@ -194,7 +195,8 @@ function validateAndNormalizeDraft(
 
   // Ensure media
   const media = {
-    minPhotos: Math.max(0, Math.min(5, draft.media?.minPhotos || 1)),
+    // T-223 (B5): what the model proposed; settleDraftPhotos below decides (0 unless a price needs a photo)
+    minPhotos: Math.max(0, Math.min(5, Math.floor(Number(draft.media?.minPhotos) || 0))),
     maxPhotos: Math.max(1, Math.min(10, draft.media?.maxPhotos || 8)),
     photoGuidance: draft.media?.photoGuidance || 'Please upload clear photos of the area or items that need service.',
     requiredAngles: truncateArray(draft.media?.requiredAngles || [
@@ -399,7 +401,8 @@ export function getFallbackDraft(request: ServiceDraftRequest): ServiceDraftConf
       assumptions: ['Standard conditions apply', 'Access is available'],
     },
     media: {
-      minPhotos: 1,
+      // T-223 (B1): photos are optional unless a price needs one; this draft has no price that does
+      minPhotos: 0,
       maxPhotos: 8,
       photoGuidance: 'Please upload clear photos of the area or items that need service.',
       requiredAngles: [

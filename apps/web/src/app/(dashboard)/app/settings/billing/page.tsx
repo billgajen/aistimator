@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { formatMoney, getPlan } from '@qolumns/shared'
-import { COMING_SOON, PLUS_TAX, planLines } from '@/lib/marketing/plan-claims'
+import { PLAN_CHANNEL_LINES, PLUS_TAX, lineMark, planLines } from '@/lib/marketing/plan-claims'
 import type { BillingResponse, PlanInfo } from '@qolumns/shared'
 import { pendingChangeLine, type PendingPlanChange } from '@/lib/billing-pending'
 import { planEndedNote } from '@/lib/plan-ended'
@@ -422,6 +422,7 @@ function BillingPageContent() {
               // T-150: the plan picked before signup, highlighted until they subscribe
               isChosen={!isPaid && data?.selectedPlanId === plan.id}
               interval={billingInterval}
+              whatsappMark={data?.whatsappMark}
               // T-180: only a business with no plan now starts Checkout from a card
               canSelect={canCheckout}
               onSelect={() => handleCheckout(plan.id)}
@@ -450,6 +451,7 @@ function PlanCard({
   loading,
   disabled,
   interval,
+  whatsappMark,
 }: {
   plan: PlanInfo
   interval: 'monthly' | 'annual'
@@ -460,6 +462,8 @@ function PlanCard({
   onSelect: () => void
   loading: boolean
   disabled: boolean
+  /** T-223: the WhatsApp line's mark as the server gave it (undefined until then: the page's own rule stands in) */
+  whatsappMark?: string | null
 }) {
   // the plan as it is defined (packages/shared/src/plans.ts), for its lines
   const definition = getPlan(plan.id)
@@ -510,7 +514,7 @@ function PlanCard({
           "Coming later" here too. Every plan on offer can be chosen here (since T-200: Starter and Pro). */}
       <ul className="mt-6 space-y-3" data-testid="plan-lines">
         {lines.map((line) => (
-          <PlanLineItem key={line.label} label={line.label} live={line.live} />
+          <PlanLineItem key={line.label} label={line.label} mark={line === PLAN_CHANNEL_LINES.whatsapp && whatsappMark !== undefined ? whatsappMark : lineMark(line)} />
         ))}
       </ul>
 
@@ -529,7 +533,9 @@ function PlanCard({
   )
 }
 
-function PlanLineItem({ label, live }: { label: string; live: boolean }) {
+/** `mark`: what stands beside a line a business cannot use yet ("Coming soon", or WhatsApp's release date); null = it can */
+function PlanLineItem({ label, mark }: { label: string; mark: string | null }) {
+  const live = mark === null
   return (
     <li className="flex items-start gap-2 text-sm" data-testid="plan-line" data-live={live ? 'true' : 'false'}>
       {live ? (
@@ -547,7 +553,7 @@ function PlanLineItem({ label, live }: { label: string; live: boolean }) {
         {!live && ' '}
         {!live && (
           <span className="ml-1 inline-block whitespace-nowrap rounded-full border border-field px-2 text-xs font-semibold text-text-secondary" data-testid="coming-later">
-            {COMING_SOON}
+            {mark}
           </span>
         )}
       </span>

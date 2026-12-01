@@ -21,7 +21,8 @@ import { APP_STORES } from '@/lib/app-stores'
 import { HOME_EXAMPLE_TRADE, appQuoteLines, marketingExample, twoServiceExample } from '@/lib/marketing/examples'
 import { FEATURE_SECTIONS } from '@/lib/marketing/features-copy'
 import { ADD_IT, CONTROL, FAQ, HERO_DEMO_FRAMES, HOME_FAQ_UPCOMING_AFTER, SETUP } from '@/lib/marketing/home-copy'
-import { COMING_SOON, PLAN_APP, PLAN_CHANNEL_LINES, PLAN_FEATURE_LINES, UPCOMING, appAvailability, isLive, planCards, soonMark, upcomingFaq } from '@/lib/marketing/plan-claims'
+import { COMING_SOON, PLAN_APP, PLAN_CHANNEL_LINES, PLAN_FEATURE_LINES, UPCOMING, appAvailability, isLive, planCards, soonMark, upcomingFaq, whatsappMark } from '@/lib/marketing/plan-claims'
+import { WHATSAPP_RELEASE_DATE, releaseDay } from '@/lib/marketing/whatsapp-release'
 import { BILLING_NOTES, COMPARE, PRICING_FAQ, compareGroups } from '@/lib/marketing/pricing-copy'
 import { FOOTER } from '@/lib/marketing/site-copy'
 import { SCREEN_WORDS } from '@/lib/marketing/screen-words'
@@ -36,8 +37,24 @@ const code = (rel: string) =>
     .replace(/(^|[^:'"`])\/\/.*$/gm, '$1')
 const WEB = 'apps/web/src'
 
+/** T-223: a day before WhatsApp's release date and a day after it (its mark carries the date only before) */
+const BEFORE_RELEASE = new Date(Date.parse(`${WHATSAPP_RELEASE_DATE}T12:00:00Z`) - 5 * 86_400_000)
+const AFTER_RELEASE = new Date(Date.parse(`${WHATSAPP_RELEASE_DATE}T12:00:00Z`) + 5 * 86_400_000)
+
 /** Set a line live for the length of a check, then put it back */
 function whileLive<T>(line: { live: boolean }, check: () => T): T {
+  // T-223: the WhatsApp line's flag is no longer typed: it is the one answer "open to every business", which
+  // the setting WHATSAPP_CONNECT_OPEN=all gives (lib/marketing/whatsapp-release.ts). So it is set the way it is set.
+  if (line === PLAN_CHANNEL_LINES.whatsapp) {
+    const setting = process.env.WHATSAPP_CONNECT_OPEN
+    process.env.WHATSAPP_CONNECT_OPEN = 'all'
+    try {
+      return check()
+    } finally {
+      if (setting === undefined) delete process.env.WHATSAPP_CONNECT_OPEN
+      else process.env.WHATSAPP_CONNECT_OPEN = setting
+    }
+  }
   const before = line.live
   line.live = true
   try {
@@ -54,7 +71,10 @@ function whileLive<T>(line: { live: boolean }, check: () => T): T {
 describe('T-187: what is not live yet is marked from one flag', () => {
   it('today (T-220): quotes inside WhatsApp are not live and are marked "Coming soon"; the app and its room scan are live, and carry no mark', () => {
     expect(COMING_SOON).toBe('Coming soon')
-    expect([isLive('whatsapp'), soonMark('whatsapp')]).toEqual([false, 'Coming soon'])
+    // T-223: until its release date WhatsApp's mark carries the date; from the date onward it is "Coming soon" again
+    expect([isLive('whatsapp'), soonMark('whatsapp', AFTER_RELEASE)]).toEqual([false, 'Coming soon'])
+    expect(soonMark('whatsapp', BEFORE_RELEASE)).toBe(`Releasing ${releaseDay()}`)
+    expect(soonMark('whatsapp')).toBe(whatsappMark())
     for (const key of ['app', 'roomScan'] as const) {
       expect(isLive(key), key).toBe(true)
       expect(soonMark(key), key).toBeNull()
@@ -82,14 +102,16 @@ describe('T-187: what is not live yet is marked from one flag', () => {
     expect(pro().lines.find((l) => l.label === whatsapp)!.live).toBe(false)
     expect(soonRows()).toContain(whatsapp)
     expect(reachRows()).not.toContain(whatsapp)
-    expect(upcomingFaq()[0]!.a).toMatch(/is coming soon\.$/)
+    // T-223: "is releasing on <the date>." until the release date, "is coming soon." from it
+    expect(upcomingFaq(AFTER_RELEASE)[0]!.a).toMatch(/is coming soon\.$/)
+    expect(upcomingFaq(BEFORE_RELEASE)[0]!.a.endsWith(`is releasing on ${releaseDay()}.`)).toBe(true)
 
     whileLive(PLAN_CHANNEL_LINES.whatsapp, () => {
       expect(pro().lines.find((l) => l.label === whatsapp)!.live).toBe(true)
       expect(soonRows()).not.toContain(whatsapp)
       expect(reachRows()).toContain(whatsapp)
       expect(compareGroups().find((g) => g.id === 'reach')!.rows.find((r) => r.label === whatsapp)!.cells).toEqual([false, true])
-      expect(upcomingFaq()[0]!.a).not.toMatch(/coming soon/i)
+      expect(upcomingFaq()[0]!.a).not.toMatch(/coming soon|releasing/i)
     })
     // with both of Pro's channels and (T-193) its room scan live, the last group has nothing left and is not drawn
     whileLive(PLAN_CHANNEL_LINES.whatsapp, () =>
@@ -105,7 +127,8 @@ describe('T-187: what is not live yet is marked from one flag', () => {
       ['components/marketing/home/AppSection.tsx', ['{appAvailability()}', '<Soon of="roomScan" />']],
       ['components/marketing/PlanCards.tsx', ['<Soon line={line}']],
       ['app/features/page.tsx', ['<Soon of={soon} />', 'soon={item.key}']],
-      ['app/pricing/page.tsx', ['if (cell === COMING_SOON)']],
+      // T-223: the table's mark is "Coming soon" or WhatsApp's dated one: the page asks which words are a mark
+      ['app/pricing/page.tsx', ["if (typeof cell === 'string' && isSoonMark(cell))"]],
     ]
     for (const [file, marks] of marked) {
       const source = code(`${WEB}/${file}`)
@@ -259,7 +282,8 @@ describe('T-187: Pricing’s compare table is built, in the owner’s five group
   it('what is not live is only in the last group, and is never a tick', () => {
     const soon = groups.find((g) => g.id === 'soon')!
     expect(soon.rows).toEqual([
-      { label: 'Quotes inside WhatsApp, on your own business number', cells: [false, 'Coming soon'] },
+      // T-223: WhatsApp's cell is today's mark: its release date until the day, then "Coming soon" (never a tick)
+      { label: 'Quotes inside WhatsApp, on your own business number', cells: [false, whatsappMark()] },
       // T-220: the app, on-site quotes in it and the room scan are live: they are rows of "Where customers reach you" now
       { label: 'Your own address: yourname.qolumns.com', cells: [false, 'Coming soon'] },
     ])
@@ -476,7 +500,9 @@ describe('T-187: Home', () => {
     expect(faq).toContain('<h2 className="text-center')
     expect(faq).toContain('mx-auto max-w-3xl')
     // Pricing's questions are the same component
-    expect(code(`${WEB}/app/pricing/page.tsx`)).toContain('<Faq heading={PRICING_FAQ_HEADING} items={PRICING_FAQ} />')
+    // (T-223: its questions are Pricing's own five between what it costs and WhatsApp: lib/marketing/answers.ts)
+    expect(code(`${WEB}/app/pricing/page.tsx`)).toContain('<Faq heading={PRICING_FAQ_HEADING} items={answers} />')
+    expect(code(`${WEB}/app/pricing/page.tsx`)).toContain('const answers = pricingAnswers(new Date(), plans)')
   })
 })
 

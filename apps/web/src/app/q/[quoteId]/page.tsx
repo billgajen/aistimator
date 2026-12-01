@@ -1,5 +1,6 @@
 'use client'
 
+import { PRICED_FROM_YOUR_ANSWERS } from '@qolumns/shared'
 import { AcceptDetailsForm } from '@/components/quote/AcceptDetailsForm'
 import { BookedTime } from '@/components/quote/BookedTime'
 import { AssistantCall } from '@/components/assistant/AssistantCall'
@@ -703,6 +704,10 @@ export default function QuotePage({ params }: QuotePageProps) {
             {/* Measurement & takeoff. T-171: what was read or measured, in the customer's terms, and only
                 that: the price lines are above, once, and are not repeated here. No amounts, no rates, nothing
                 about how a quantity was fixed. The lines are built on the server (lib/customer-read.ts). */}
+            {/* T-223 (B3): a request sent with no photos. Where the readings would be, one plain line. */}
+            {readLines.length === 0 && quote.pricedFromAnswers && (
+              <p className="mb-8 text-sm text-text-secondary" data-testid="priced-from-answers">{PRICED_FROM_YOUR_ANSWERS}.</p>
+            )}
             {readLines.length > 0 && (
               <section className="mb-8" data-testid="what-was-read">
                 <div className="rounded-2xl border border-tape/40 bg-butter/40 overflow-hidden">

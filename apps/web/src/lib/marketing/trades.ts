@@ -64,7 +64,8 @@ export const TRADES: TradePage[] = [
     packId: 'hvac-replacement-us',
     label: 'HVAC',
     templateName: 'HVAC',
-    metaTitle: `Instant AC, Heat Pump, Furnace & Mini-Split Estimates | ${PRODUCT_NAME}`,
+    // T-223: a title is under 60 characters (lib/marketing/site-pages.ts); the page itself still names mini-splits
+    metaTitle: `Instant AC, Heat Pump & Furnace Estimates | ${PRODUCT_NAME}`,
     metaDescription:
       'Homeowners photograph the rating plate and see a replacement estimate from your own prices straight away. You get the lead and confirm it.',
     eyebrow: 'For HVAC contractors',
@@ -146,7 +147,8 @@ export const TRADES: TradePage[] = [
     packId: 'plumbing-fixtures-us',
     label: 'Plumbing',
     templateName: 'plumbing',
-    metaTitle: `Instant Plumbing Fixture Quotes — Toilets, Faucets, Disposals | ${PRODUCT_NAME}`,
+    // T-223: a title is under 60 characters; the page itself names the fixtures
+    metaTitle: `Instant Plumbing Fixture Quotes | ${PRODUCT_NAME}`,
     metaDescription: 'A clear per-fixture price list your customers can quote themselves, priced from your own flat rates.',
     eyebrow: 'For plumbers',
     headline: 'Instant fixture estimates, in your prices.',

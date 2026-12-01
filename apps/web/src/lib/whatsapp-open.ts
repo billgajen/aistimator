@@ -19,8 +19,14 @@
  *
  * A business that is already connected is not asked this: its page is as it
  * was. Pure, with its inputs given in, so every case is a unit test.
+ *
+ * T-223: that one flag is now also set by WHATSAPP_CONNECT_OPEN=all, so "open
+ * to every business" has one answer for this page, the site and the help guide
+ * (lib/marketing/whatsapp-release.ts). Until then the page's mark carries the
+ * release date, and from that date onward the plain "Coming soon"
+ * (`whatsappSoonCopy` below).
  */
-import { COMING_SOON, isLive } from '@/lib/marketing/plan-claims'
+import { COMING_SOON, isLive, whatsappMark } from '@/lib/marketing/plan-claims'
 
 export interface WhatsAppOpenInput {
   /** Open to every business (the plan line's live flag) */
@@ -57,3 +63,11 @@ export const WHATSAPP_SOON_COPY = {
   meanwhile: 'Until then, send your quote link in your WhatsApp chats.',
   link: 'Open Quote link',
 } as const
+
+/**
+ * T-223: the same words with today's mark: "Releasing 13 December" before the release date, the plain
+ * "Coming soon" from that date onward. The date is one value (lib/marketing/whatsapp-release.ts).
+ */
+export function whatsappSoonCopy(today: Date = new Date()): { mark: string; title: string; text: string; meanwhile: string; link: string } {
+  return { ...WHATSAPP_SOON_COPY, mark: whatsappMark(today) ?? COMING_SOON }
+}

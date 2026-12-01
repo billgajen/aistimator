@@ -19,7 +19,9 @@ describe('T-181: the headline (already the owner’s words since T-173)', () => 
     expect(HERO.headline).toBe('Instant quotes for your customers, in your prices.')
     expect(PAGE_META.title).toContain('Instant quotes for your customers, in your prices')
     expect(read('apps/web/src/app/layout.tsx')).toContain("description: 'Instant quotes for your customers, in your prices.',")
-    expect(read('apps/web/src/app/page.tsx')).toContain('openGraph: { title: PAGE_META.title, description: PAGE_META.description')
+    // T-223: the page's title, description and social tags come from the one helper, which reads PAGE_META
+    expect(read('apps/web/src/app/page.tsx')).toContain("export const metadata: Metadata = pageMetadata('/')")
+    expect(read('apps/web/src/lib/marketing/site-pages.ts')).toContain("page('/', 'page.tsx', PAGE_META.title, PAGE_META.description)")
   })
 })
 

@@ -3,11 +3,10 @@ import { SiteNav } from '@/components/marketing/SiteNav'
 import { SiteFooter } from '@/components/marketing/SiteFooter'
 import { ASSISTANT, ASSISTANT_NAME, GOVERNING_LAW, OPERATOR, PRODUCT_NAME, SUPPORT_EMAIL, operatorStatement } from '@qolumns/shared'
 import { SUB_PROCESSORS, subProcessorLine } from '@/lib/legal/sub-processors'
+import { pageMetadata } from '@/lib/marketing/site-pages'
 
-export const metadata: Metadata = {
-  title: `Terms of Service — ${PRODUCT_NAME}`,
-  description: `The terms that govern your use of ${PRODUCT_NAME}.`,
-}
+// T-223: the title, description, canonical address and social tags come from the one list of pages
+export const metadata: Metadata = pageMetadata('/terms')
 
 interface Point {
   label: string

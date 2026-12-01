@@ -108,7 +108,10 @@ try {
     check('…and nothing in it, or anywhere on Home about the app, says "Coming soon"', !/coming soon/i.test(appSection.replace(/<[^>]+>/g, ' ')) && appSection.includes('On iPhone and Android') && !/app is coming soon|Coming soon to iPhone/i.test(home.html))
     const words = (html: string) => html.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
     check('"Is there an app?": yes, with the badges under the answer', /Is there an app\?[\s\S]{0,200}Yes, on iPhone and Android\./.test(words(home.html)) && home.html.includes('data-testid="faq-store-badges"'))
-    check('what is still to come keeps its mark: quotes inside WhatsApp', /In your WhatsApp chat\s*Coming soon/.test(words(home.html)))
+    // T-223 (C1): the mark is the release date until the day, then "Coming soon" (one function says which)
+    const { whatsappMark } = await import('../../apps/web/src/lib/marketing/plan-claims')
+    const mark = whatsappMark() ?? ''
+    check(`what is still to come keeps its mark: quotes inside WhatsApp ("${mark}")`, mark !== '' && words(home.html).replace(/\s+/g, ' ').includes(`In your WhatsApp chat ${mark}`), mark)
     for (const url of ['/', '/features', '/pricing', '/painting', '/trades', '/murph']) {
       const got = url === '/' ? home : await page(url)
       const foot = got.html.slice(got.html.indexOf('data-testid="site-footer"'))

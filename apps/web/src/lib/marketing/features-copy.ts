@@ -26,10 +26,10 @@ import { PRODUCT_NAME } from '@qolumns/shared'
 import { says } from './ai-claims'
 import { MESSAGE_LINE } from './home-copy'
 
+/** T-223: the description is under 155 characters, as every page's is (lib/marketing/site-pages.ts) */
 export const FEATURES_META = {
   title: `Features — ${PRODUCT_NAME}`,
-  description:
-    'What it does for your business: it takes in your customer’s photos and notes, prices the job from your own price list, and gives them a quote page in your brand that you approve before they can accept.',
+  description: 'It takes in your customer’s photos and notes, prices the job from your own price list, and gives them a quote page in your brand that you approve.',
 }
 
 export const FEATURES_HERO = {

@@ -32,7 +32,9 @@ import { TRADE_PHOTOS, CLOSING_PHOTO, VAN_PHOTO } from '../../apps/web/src/lib/m
 import { HERO_PHOTO } from '../../apps/web/src/lib/marketing/hero-photo'
 import { DEMO_SAMPLE_PHOTOS } from '../../apps/web/src/lib/demo/sample-photos'
 import { DEMO_SERVICE_PICKS } from '../../apps/web/src/lib/demo/demo-services'
-import { COMING_SOON, planCards, planLines, sitePlans } from '../../apps/web/src/lib/marketing/plan-claims'
+import { COMING_SOON, planCards, planLines, sitePlans, whatsappMark } from '../../apps/web/src/lib/marketing/plan-claims'
+// T-223 (C1): quotes inside WhatsApp carry their release date until the day, then "Coming soon"
+const WHATSAPP_MARK = whatsappMark() ?? COMING_SOON
 import { offeredPlans } from '../../packages/shared/src/plans'
 import { qrMatrix } from '../../apps/web/src/lib/qr'
 import { DEMO_BUSINESS_NAME, DEMO_SLUG } from '../../packages/shared/src/demo'
@@ -313,7 +315,7 @@ if (!process.env.PLAYWRIGHT_DIR) {
     }
     const upcomingMarks = await p.locator('[data-testid=add-it-item]').evaluateAll((els) => els.map((el) => [el.getAttribute('data-upcoming'), (el.querySelector('[data-testid=coming-soon]') as HTMLElement | null)?.innerText.trim() ?? null]))
     // T-220: the app is live (in both stores), so its tile carries no mark; quotes inside WhatsApp still do
-    check(`${width}: the one way that is not live yet (quotes inside WhatsApp) is marked "${COMING_SOON}"; the four that are live, the app among them, are not`, JSON.stringify(upcomingMarks) === JSON.stringify([[null, null], [null, null], [null, null], ['whatsapp', COMING_SOON], ['app', null]]), upcomingMarks)
+    check(`${width}: the one way that is not live yet (quotes inside WhatsApp) is marked "${COMING_SOON}"; the four that are live, the app among them, are not`, JSON.stringify(upcomingMarks) === JSON.stringify([[null, null], [null, null], [null, null], ['whatsapp', WHATSAPP_MARK], ['app', null]]), upcomingMarks)
     const link = `${cfg.appUrl.replace(/\/$/, '')}/quote/${DEMO_SLUG}`
     const m = qrMatrix(link)
     const expectedPath = m.flatMap((row, y) => row.map((dark, x) => (dark ? `M${x + 2} ${y + 2}h1v1h-1z` : ''))).join('')
@@ -439,13 +441,17 @@ if (!process.env.PLAYWRIGHT_DIR) {
     const live = wanted.filter((l) => l.live).map((l) => l.label)
     const cards = await p.locator('[data-testid=plan-card]').evaluateAll((els) => els.map((el) => (el as HTMLElement).innerText.replace(/\s+/g, ' ')))
     check(`${width} Pricing: it shows ${shown.length} plans (${shown.map((s) => s.name).join(' and ')}), each with its price and its button; ${hidden.map((h) => h.name).join(', ') || 'none'} is left off until a line of its own is live`, shown.length === 2 && cards.length === shown.length && shown.every((s, i) => cards[i]!.includes(s.name) && cards[i]!.includes(`$${(s.monthlyPrice.USD ?? 0) / 100}`) && cards[i]!.includes(`Choose ${s.name}`)) && hidden.every((h) => !cards.some((card) => card.includes(`Choose ${h.name}`))), cards.map((card) => card.slice(0, 40)))
-    check(`${width} Pricing: every line that is not live yet says "${COMING_SOON}" and has no tick; no live line is marked`, lines.length === wanted.length && notLive.length >= 2 /* T-181: text messages left the site, so two, not three */ && lines.every((l) => (notLive.some((label) => l.text.startsWith(label)) ? !l.live && l.text.endsWith(COMING_SOON) && l.tick !== '✓' : l.live && !l.text.includes(COMING_SOON) && l.tick === '✓')) && notLive.every((label) => lines.some((l) => l.text.startsWith(label))) && live.every((label) => lines.some((l) => l.text === label)), lines.filter((l) => !l.live).map((l) => l.text))
+    check(`${width} Pricing: every line that is not live yet says "${COMING_SOON}" and has no tick; no live line is marked`, lines.length === wanted.length && notLive.length >= 2 /* T-181: text messages left the site, so two, not three */ && lines.every((l) => (notLive.some((label) => l.text.startsWith(label)) ? !l.live && (l.text.endsWith(COMING_SOON) || l.text.endsWith(WHATSAPP_MARK)) && l.tick !== '✓' : l.live && !l.text.includes(COMING_SOON) && l.tick === '✓')) && notLive.every((label) => lines.some((l) => l.text.startsWith(label))) && live.every((label) => lines.some((l) => l.text === label)), lines.filter((l) => !l.live).map((l) => l.text))
     // the page's words with the marked lines taken out: what is left must promise none of them
     const pricingText = await p.evaluate(() => {
       const main = document.querySelector('main')!.cloneNode(true) as HTMLElement
       main.querySelectorAll('[data-testid=plan-line][data-live=false]').forEach((el) => el.remove())
       // T-187: the compare table's last group holds the same lines, under the same mark
       main.querySelectorAll('[data-testid=compare-group][data-group=soon]').forEach((el) => el.remove())
+      // T-223 (D4, D5): the page's data for search engines, and the one question that says WHEN quotes inside
+      // WhatsApp are released (it says they are not live). Neither is a promise that something is live.
+      main.querySelectorAll('script').forEach((el) => el.remove())
+      main.querySelectorAll('details').forEach((el) => { if (/releasing on \d|coming soon/i.test(el.textContent ?? '')) el.remove() })
       return (main.textContent ?? '').replace(/\s+/g, ' ')
     })
     // T-220: the on-site app is live, so "on-site quotes in the app" is a promise the page may make

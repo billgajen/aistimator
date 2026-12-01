@@ -37,7 +37,7 @@ import {
   type HelpPageSource,
   type PlanDefinition,
 } from '@qolumns/shared'
-import { COMING_SOON, PLUS_TAX, isLive, planLines, type NotLiveYet } from '@/lib/marketing/plan-claims'
+import { COMING_SOON, PLAN_CHANNEL_LINES, PLUS_TAX, isLive, planLines, whatsappMark, whatsappPhrase, type NotLiveYet } from '@/lib/marketing/plan-claims'
 import { HELP_PAGES } from './guide-pages.generated'
 
 /** The guide speaks to a new business: the launch market's currency and free offer */
@@ -53,24 +53,31 @@ export function planMoney(minor: number, currency = GUIDE_CURRENCY): string {
 export const planKey = (plan: PlanDefinition): string => plan.id.replace(/^plan_(?:us_)?/, '')
 
 /** One plan in a sentence or two: its prices, its quotes a month, what it includes today and what is coming soon */
-export function planSentence(plan: PlanDefinition): string {
+export function planSentence(plan: PlanDefinition, today: Date = new Date()): string {
   const monthly = plan.monthlyPrice[GUIDE_CURRENCY] ?? 0
   const yearly = plan.annualPrice?.[GUIDE_CURRENCY]
   const lines = planLines(plan)
   const live = lines.filter((line) => line.live).map((line) => line.label)
-  const soon = lines.filter((line) => !line.live).map((line) => line.label)
+  // T-223: WhatsApp's line says its release date until the day ("… (releasing on 13 December)")
+  const dated = whatsappMark(today) !== COMING_SOON ? whatsappPhrase(today) : null
+  const soon = lines.filter((line) => !line.live).map((line) => (line === PLAN_CHANNEL_LINES.whatsapp && dated ? `${line.label} (${dated})` : line.label))
   const price = `${planMoney(monthly)} a month${typeof yearly === 'number' ? `, or ${planMoney(yearly)} a year` : ''}, ${PLUS_TAX}`
   const quotes = plan.quoteLimit > 0 ? `${plan.quoteLimit.toLocaleString('en-US')} quotes a month` : 'No limit on quotes'
   return `- ${plan.name}: ${price}. ${quotes}.${live.length ? ` Includes today: ${live.join('; ')}.` : ''}${soon.length ? ` ${COMING_SOON}: ${soon.join('; ')}.` : ''}`
 }
 
 /** Every fact a page may use (Docs/help/README.md lists them) */
-export function helpFacts(plans: PlanDefinition[] = offeredPlans()): HelpFacts {
+export function helpFacts(plans: PlanDefinition[] = offeredPlans(), today: Date = new Date()): HelpFacts {
   const tokens: Record<string, string> = {
     product: PRODUCT_NAME,
     'free.quotes': String(FREE_ALLOWANCE[GUIDE_REGION]!.quotes),
-    plans: plans.map(planSentence).join('\n'),
+    plans: plans.map((plan) => planSentence(plan, today)).join('\n'),
     soon: COMING_SOON,
+    // T-223: WhatsApp's own mark and the same in a sentence: its release date until the day, then
+    // "Coming soon" (lib/marketing/whatsapp-release.ts holds the one date). Only ever read inside a
+    // {{#soon whatsapp}} block, which is dropped once WhatsApp is open.
+    'whatsapp.soon': whatsappMark(today) ?? COMING_SOON,
+    'whatsapp.when': whatsappPhrase(today) ?? COMING_SOON.toLowerCase(),
     'support.email': SUPPORT_EMAIL,
     'support.dailyReports': String(SUPPORT_DAILY_LIMIT),
     'ask.dailyQuestions': String(ASK_DAILY_LIMIT),
@@ -182,11 +189,16 @@ export function helpExcerpt(words: string | null | undefined, max: number = SORT
 /** Room for half a dozen entries: enough to answer one question, small enough to travel with a job */
 const GUIDE_EXCERPT_CHARS = 7000
 
-let built: HelpGuide | null = null
+let built: { guide: HelpGuide; mark: string | null } | null = null
 
-/** The guide, built once for this server (the pages and the plan definitions do not change while it runs) */
-export function helpGuide(pages: readonly HelpPageSource[] = HELP_PAGES): HelpGuide {
-  if (pages !== HELP_PAGES) return buildHelpGuide(pages, helpFacts())
-  built ??= buildHelpGuide(HELP_PAGES, helpFacts())
-  return built
+/**
+ * The guide, built once for this server (the pages and the plan definitions do not change while it runs).
+ * T-223: one thing in it does change with the day, WhatsApp's mark, so the guide is built again when that
+ * mark is no longer the one it was built with (the release date arrives, or WhatsApp opens).
+ */
+export function helpGuide(pages: readonly HelpPageSource[] = HELP_PAGES, today: Date = new Date()): HelpGuide {
+  if (pages !== HELP_PAGES) return buildHelpGuide(pages, helpFacts(offeredPlans(), today))
+  const mark = whatsappMark(today)
+  if (!built || built.mark !== mark) built = { guide: buildHelpGuide(HELP_PAGES, helpFacts(offeredPlans(), today)), mark }
+  return built.guide
 }

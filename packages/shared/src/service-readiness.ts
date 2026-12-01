@@ -17,13 +17,14 @@
 import { matchBlocksLive, unpricedQuestions, type MatchConfig, type MatchField, type MatchSignal, type MatchStep } from './pricing-match'
 import { hasWorkingPrice, type WorkingPriceRules, NOT_PRICED_LABEL, NOT_PRICED_EXPLAINED } from './working-price'
 import { CHECK_QUESTIONS_LABEL, CHECK_QUESTIONS_EXPLAINED } from './pricing-match'
+import { pricedStepsOf } from './priced-steps'
 
 export type ServiceReadiness = 'ready' | 'not_priced' | 'check_questions'
 
 export interface ReadinessInput {
   /** The service's pricing rules (`service_pricing_rules.rules_json`) */
   rules?: (WorkingPriceRules & { multipliers?: MatchConfig['multipliers'] }) | null
-  /** The service's own price lines (`services.work_steps`); when it is a list, it is what the engine prices from */
+  /** The service's own price lines (`services.work_steps`); when it has any, they are what the engine prices from */
   workSteps?: readonly MatchStep[] | null
   /** The service's questions: the editor's (`draft_config.suggestedFields`), or the form's (`widget_configs.config_json.fields`) */
   fields?: readonly MatchField[] | null
@@ -39,9 +40,9 @@ export interface Readiness {
   undecided: string[]
 }
 
-/** The price lines the engine prices from: the service's own list when it has one, else the rules' (as the worker reads them) */
+/** The price lines the engine prices from: the service's own when it has any, else the rules' (priced-steps.ts, the worker's own rule) */
 export function pricedSteps(input: Pick<ReadinessInput, 'rules' | 'workSteps'>): readonly MatchStep[] {
-  return Array.isArray(input.workSteps) ? input.workSteps : ((input.rules?.workSteps ?? []) as readonly MatchStep[])
+  return pricedStepsOf(input.workSteps, input.rules?.workSteps as readonly MatchStep[] | null | undefined)
 }
 
 export function serviceReadiness(input: ReadinessInput): Readiness {

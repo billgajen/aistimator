@@ -131,7 +131,9 @@ describe('T-152: the free allowance is 10 quotes in total', () => {
     const pricing = read('apps/web/src/app/pricing/page.tsx')
     expect(pricing).toContain('freeOfferLabel()')
     // T-187: the Pricing page's questions live in its copy file, and the page draws them
-    expect(pricing).toContain('items={PRICING_FAQ}')
+    // (T-223: between what it costs and WhatsApp's question: `pricingAnswers`, which spreads PRICING_FAQ)
+    expect(pricing).toContain('items={answers}')
+    expect(read('apps/web/src/lib/marketing/answers.ts')).toContain('...PRICING_FAQ,')
     const pricingCopy = read('apps/web/src/lib/marketing/pricing-copy.ts')
     expect(pricingCopy).toMatch(/Can I try it for free\?/)
     expect(pricingCopy).toMatch(/don’t reset each month/)

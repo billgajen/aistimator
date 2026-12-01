@@ -41,7 +41,7 @@ export const junkRemovalPackUS: VerticalPack = {
           assumptions: ['The truck can park within 50 ft of the junk'],
         },
         media: {
-          minPhotos: 1,
+          minPhotos: 0, // T-223 (B1): optional. No price here can only come from a photo.
           maxPhotos: 6,
           photoGuidance: 'The whole pile first, then anything heavy or awkward.',
           requiredAngles: [

@@ -136,7 +136,9 @@ export function murphMinutes(plans: readonly PlanDefinition[]): { plans: Array<{
 export const MURPH_PAGE = {
   meta: {
     title: `${ASSISTANT_NAME}, your ${ASSISTANT_ROLE} — ${PRODUCT_NAME}`,
-    description: says(['assistant-call', 'pricing-engine'], `${MURPH_WHO} She prices the job from your price list, answers questions, books visits, and passes on properly what she cannot finish.`),
+    // T-223: a description is under 155 characters (lib/marketing/site-pages.ts), so it is who she is, in the owner's
+    // one sentence. What she does was its second sentence; her page and Home's questions still say it.
+    description: MURPH_WHO,
   },
   hero: {
     title: `Meet ${ASSISTANT_NAME}, your ${ASSISTANT_ROLE}.`,

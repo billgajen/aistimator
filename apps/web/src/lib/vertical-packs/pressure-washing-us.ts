@@ -52,7 +52,7 @@ export const pressureWashingPackUS: VerticalPack = {
           assumptions: ['Water is available on site'],
         },
         media: {
-          minPhotos: 1,
+          minPhotos: 0, // T-223 (B1): optional. No price here can only come from a photo.
           maxPhotos: 8,
           photoGuidance: 'One photo of each surface to be cleaned.',
           requiredAngles: [{ id: 'surfaces', label: 'Each surface to be cleaned', guidance: 'One photo per surface, the whole of it in frame' }],

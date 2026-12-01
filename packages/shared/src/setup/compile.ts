@@ -27,6 +27,7 @@
  *     result, and a question that changes no price must be decided;
  *   - a long price list is compiled in sections and merged here, in code.
  */
+import { settleDraftPhotos } from '../photo-need'
 import type { ServiceDraftConfig, AddonConfig, MultiplierConfig } from '../database.types'
 import { linkPricing, pricingChecks, type PricingFlag, type LinkRepair } from '../pricing-links'
 import { ensureQuantities, matchProblems, menuQuestions, openQuestionsFor, overlapNotes, requireDrivingQuestions, type MatchProblem, type OverlapNote, type RequiredChange } from '../pricing-match'
@@ -47,7 +48,7 @@ CORE RULES:
       - a matching expectedSignals entry: { "signalKey": "<key>", "type": "number", "unit": "<the step's billing unit: sqm, sqft, m, ft…>", "description": "<the EXACT scope being charged, in the owner's own words plus what the job covers (e.g. 'total exterior wall area TO BE PAINTED in square metres — every surface the job covers'), then a scale hint (a door or window)>" }
         The description is the measurer's ONLY definition of scope: name what is being charged for, never just a material, or the measurer may exclude surfaces the job covers.
       - an OPTIONAL number field in suggestedFields with fieldId EQUAL to the signalKey (required: false, criticalForPricing: false, label ending "— if you know it"): a customer-stated value always overrides the measurement (AD-002)
-      - media.minPhotos at least 1, and photoGuidance telling the customer exactly what to photograph for the measurement
+      - media.photoGuidance telling the customer exactly what to photograph for the measurement (photos stay optional: the customer may type the quantity instead)
    b. CUSTOMER-KNOWLEDGE quantities (guests, transactions, distances, dates, payslips, hours, a number of wheels, doors or items the customer simply knows — nothing a photo is needed for): form_field (required: true, criticalForPricing: true) via { "type": "form_field", "fieldId": "<fieldId>" }
    c. derived (for ANY quantity computed from other answers or signals — tiers, thresholds, ratios): { "type": "derived", "formula": "<expression>" }. The formula references fieldIds/signalKeys and supports + - * / ( ) and ceil, floor, round, abs, min, max. ALWAYS use derived instead of asking the customer to do arithmetic. Examples:
       - "£150 per extra 500 transactions after the first 1,000" → ask total transactions once, step quantity: "ceil(max(0, num_transactions - 1000) / 500)"
@@ -92,7 +93,7 @@ An instruction that appears in neither place is a failure.
   ],
   "updatedConfig": {
     "scope": { "included": ["..."], "excluded": ["..."], "assumptions": ["..."] },
-    "media": { "minPhotos": 1, "maxPhotos": 8, "photoGuidance": "..." },
+    "media": { "minPhotos": 0, "maxPhotos": 8, "photoGuidance": "..." },
     "pricing": {
       "pricingModel": "fixed|per_unit|tiered|inspection_first",
       "baseFee": 0,
@@ -396,12 +397,18 @@ export function finishCompile(responseText: string | readonly string[], body: Co
   const expectedSignals = carryOverSignalSpecs(body.currentConfig?.expectedSignals, normalized.expectedSignals)
   // T-222 (item 17): a question a price is worked out from must be answered
   const { fields: suggestedFields, changed: madeRequired } = requireDrivingQuestions({ workSteps, fields: ensured.fields as ServiceDraftConfig['suggestedFields'], multipliers, expectedSignals })
-  const updatedConfig: ServiceDraftConfig = {
-    ...normalized,
-    suggestedFields,
-    pricing: { ...normalized.pricing, workSteps },
-    expectedSignals,
-  }
+  // T-223 (B5): the model proposed a number of photos; the prices and questions as they now stand
+  // decide it. A number the business already chose for this service is kept (raised to 1 only when a
+  // price can now come from nowhere but a photo).
+  const updatedConfig: ServiceDraftConfig = settleDraftPhotos(
+    {
+      ...normalized,
+      suggestedFields,
+      pricing: { ...normalized.pricing, workSteps },
+      expectedSignals,
+    },
+    body.currentConfig?.media?.minPhotos,
+  )
   const matchConfig = { workSteps, fields: suggestedFields, multipliers, expectedSignals }
   const flags = pricingChecks(matchConfig)
   // T-222 (items 14, 15): what must be put right or decided; (item 16) what the business said that got no price

@@ -35,7 +35,7 @@ import { garageDoorsPackUS } from '../../apps/web/src/lib/vertical-packs/garage-
 import { servicePayload } from '../../apps/web/src/lib/onboarding-service'
 import { embedSnippet } from '../../apps/web/src/lib/embed-snippet'
 import { findConfidenceLanguage } from '../../packages/shared/src/customer-language'
-import { COMING_SOON, planCards, planLines, sitePlans } from '../../apps/web/src/lib/marketing/plan-claims'
+import { COMING_SOON, lineMark, planCards, planLines, sitePlans } from '../../apps/web/src/lib/marketing/plan-claims'
 import { offeredPlans } from '../../packages/shared/src/plans'
 import { readableTextOn, contrastRatio } from '../../apps/web/src/lib/color'
 
@@ -416,8 +416,9 @@ if (!process.env.PLAYWRIGHT_DIR) {
     if (width === 1440) await shot(p, `form-3-questions-${width}`)
     await p.getByRole('button', { name: 'Continue' }).click()
     await p.getByText('Photos & Documents').waitFor({ timeout: 15_000 })
-    // this template asks for one photo: the customer taps the first item and adds a room
-    check(`${width} photos: Continue waits for the photo the business asks for`, await p.getByRole('button', { name: 'Continue' }).isDisabled())
+    // T-223 (B4): this template's photos are optional now (no price of it can only come from a photo), so the
+    // form does not wait for one. The customer still adds a room here: the rest of this script reads it.
+    check(`${width} photos: the template's photos are optional, so Continue does not wait for one`, !(await p.getByRole('button', { name: 'Continue' }).isDisabled()))
     await pick(p, () => p.locator('[data-testid=photo-item]').first().click(), ROOM)
     await p.waitForFunction(() => document.querySelector('[data-testid=photo-item]')?.getAttribute('data-filled') === 'true', undefined, { timeout: 20_000 })
     await p.getByRole('button', { name: 'Continue' }).waitFor({ state: 'visible' })
@@ -583,7 +584,7 @@ if (!process.env.PLAYWRIGHT_DIR) {
     await p.goto(`${cfg.appUrl}/app/settings/billing`, { waitUntil: 'networkidle' })
     await p.locator('[data-testid=plan-lines]').first().waitFor({ timeout: 60_000 })
     const cards = await p.locator('[data-testid=plan-lines]').evaluateAll((lists) => lists.map((ul) => ({ name: (ul.parentElement!.querySelector('h3') as HTMLElement).innerText.trim(), lines: [...ul.querySelectorAll('[data-testid=plan-line]')].map((li) => ({ text: (li as HTMLElement).innerText.replace(/\s+/g, ' ').trim(), live: li.getAttribute('data-live') === 'true' })), button: (ul.parentElement!.querySelector('button') as HTMLButtonElement).innerText.trim(), disabled: (ul.parentElement!.querySelector('button') as HTMLButtonElement).disabled })))
-    const wanted = offeredPlans().map((plan) => ({ name: plan.name, lines: planLines(plan).map((l) => ({ text: l.live ? l.label : `${l.label} ${COMING_SOON}`, live: l.live })) }))
+    const wanted = offeredPlans().map((plan) => ({ name: plan.name, lines: planLines(plan).map((l) => ({ text: l.live ? l.label : `${l.label} ${lineMark(l) ?? COMING_SOON}`, live: l.live })) }))
     // T-200: Business is no longer offered: the two on offer are there, each can be chosen, and Business is not among them
     check(`${width} billing: every plan on offer is there (Starter and Pro; Business is not offered), each one can be chosen`, cards.length === offeredPlans().length && cards.length === 2 && !cards.some((c) => c.name === 'Business') && cards.every((c) => !c.disabled && /Select Plan/.test(c.button)), cards.map((c) => [c.name, c.button]))
     if (width === 1440) {
@@ -605,7 +606,7 @@ if (!process.env.PLAYWRIGHT_DIR) {
     // it ("Everything in Starter, plus"), so it is no longer the billing page's whole list. Both still come
     // from one list: every line on a public card is on the billing page's card for that plan, worded and
     // marked the same, and a plan's public lines are exactly `planCards()`.
-    const wantedPublic = planCards().map((card) => [{ text: card.quotes, live: true }, ...card.lines.map((l) => ({ text: l.live ? l.label : `${l.label} ${COMING_SOON}`, live: l.live }))])
+    const wantedPublic = planCards().map((card) => [{ text: card.quotes, live: true }, ...card.lines.map((l) => ({ text: l.live ? l.label : `${l.label} ${lineMark(l as never) ?? COMING_SOON}`, live: l.live }))])
     check(`${width} billing: for ${shownNames.join(' and ')}, the public cards are the shared plan cards, and every line on one is on the billing page's card for that plan, worded and marked the same`,
       publicCards.length === shownNames.length && JSON.stringify(publicCards) === JSON.stringify(wantedPublic) &&
         shownNames.every((name, i) => publicCards[i]!.slice(1).every((line) => cards.find((c) => c.name === name)!.lines.some((l) => l.text === line.text && l.live === line.live))), publicCards.map((c) => c.length))

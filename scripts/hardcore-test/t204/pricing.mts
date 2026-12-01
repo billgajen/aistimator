@@ -179,11 +179,14 @@ export async function run(h: Harness): Promise<void> {
     // E: the AC service
     await openService('AC Tune-Up')
     await next() // scope & photos
+    // T-223 (B2): one choice, Optional or Required, and for Required how many
+    const optional = p.locator('[data-testid=photos-optional-choice]')
     const required = p.locator('[data-testid=photos-required]')
-    check('"Photos required" is on "Scope & Photos", with what 0 means', (await required.inputValue()) === '0' && (await p.locator('#photos-required-hint').innerText()).includes('Photos are optional'), await p.locator('#photos-required-hint').innerText().catch(() => null))
+    check('the photo choice is on "Scope & Photos": "Optional" for this service, with what it means', (await optional.isChecked()) && (await required.count()) === 0 && (await p.locator('#photos-required-hint').innerText()).includes('Photos are optional'), await p.locator('#photos-required-hint').innerText().catch(() => 'no hint'))
+    await p.locator('[data-testid=photos-required-choice]').check()
     await required.fill('3')
-    check('…and says what a number means for the customer', (await p.locator('#photos-required-hint').innerText()).includes('at least 3 photos'))
-    await required.fill('0')
+    check('…and "Required" asks how many and says what the number means for the customer', (await p.locator('#photos-required-hint').innerText()).includes('at least 3 photos'))
+    await optional.check()
     await next() // questions
     await next() // pricing
     await p.locator('[data-testid=step-header]', { hasText: 'Attic unit surcharge' }).first().waitFor({ timeout: 20_000 })

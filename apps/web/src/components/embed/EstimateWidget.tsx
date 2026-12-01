@@ -1656,7 +1656,7 @@ function FileUploadStep({
 
       {/* Validation message */}
       {!hasMinPhotos && minPhotos > 0 && (
-        <p className="text-xs text-tertiary mb-4">
+        <p className="text-xs text-tertiary mb-4" data-testid="photos-needed" role="status">
           Please add at least {minPhotos} photo{minPhotos > 1 ? 's' : ''} to continue
         </p>
       )}

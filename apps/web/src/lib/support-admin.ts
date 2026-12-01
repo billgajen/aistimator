@@ -41,6 +41,7 @@ import {
   type SupportSeverity,
   type SupportStatus,
 } from '@qolumns/shared'
+import { pricedStepsOfService } from '@qolumns/shared'
 import type { createAdminClient } from '@/lib/supabase/server'
 import { resolveBusinessEmail } from '@/lib/business-email'
 import { generateDownloadUrl, isR2Configured } from '@/lib/r2'
@@ -312,14 +313,14 @@ export async function problemDetail(admin: Admin, id: string): Promise<ProblemDe
   if (row.quote_id) {
     const { data: quote } = await admin
       .from('quotes')
-      .select('id, status, is_test, service_id, pricing_json, pricing_trace_json, service:services!service_id (name, work_steps)')
+      .select('id, status, is_test, service_id, pricing_json, pricing_trace_json, service:services!service_id (name, work_steps, rules:service_pricing_rules (rules_json))')
       .eq('id', row.quote_id)
       .eq('tenant_id', row.tenant_id)
       .maybeSingle()
     if (quote) {
       const q = quote as unknown as { id: string; status?: string; is_test?: boolean; service_id?: string; pricing_json?: Parameters<typeof estimateDigest>[0]['pricing']; pricing_trace_json?: Parameters<typeof estimateDigest>[0]['trace']; service: unknown }
-      const service = one(q.service as { name?: string; work_steps?: Parameters<typeof estimateDigest>[0]['workSteps'] } | null)
-      estimate = estimateDigest({ quoteId: q.id, serviceId: q.service_id, serviceName: service?.name, status: q.status, isTest: q.is_test, pricing: q.pricing_json, trace: q.pricing_trace_json, workSteps: service?.work_steps ?? [] })
+      const service = one(q.service as { name?: string; work_steps?: Parameters<typeof estimateDigest>[0]['workSteps']; rules?: unknown } | null)
+      estimate = estimateDigest({ quoteId: q.id, serviceId: q.service_id, serviceName: service?.name, status: q.status, isTest: q.is_test, pricing: q.pricing_json, trace: q.pricing_trace_json, workSteps: pricedStepsOfService(service)})
     }
   }
 

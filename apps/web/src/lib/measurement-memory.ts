@@ -1,8 +1,15 @@
 /**
- * T-123 measurement memory: every confirmed quantity is a calibration
- * example (what the AI measured vs what a human says is true). Shared by the
- * customer's clarification and the business app's on-site confirmation (a
- * business measuring on site is the best example there is).
+ * T-123 measurement memory: a quantity the BUSINESS confirmed is a calibration
+ * example (what the AI measured vs what the business says is true).
+ *
+ * T-223 (A3): the business's own confirmation only (its answers on site, in
+ * the app). Until T-223 a customer's answer on the public estimate page was
+ * recorded here too, under the same name, so anyone could teach a business's
+ * later estimates to come out at half or double (the 30 Nov 2026 review,
+ * finding 3). The public route no longer calls this; a customer's answer is
+ * used for that customer's own estimate and nothing else. Rows are written
+ * as 'business'; the worker learns from those (and 'amendment') alone.
+ * A test request and the demo business teach nothing.
  * Fire-and-forget: failures never affect the confirmation flow.
  */
 
@@ -17,10 +24,12 @@ export async function recordMeasurementExamples(
     signals_json: unknown
     /** T-153: a visitor's demo answers never become the demo business's calibration */
     is_demo?: boolean | null
+    /** T-223: a test request is not a real job */
+    is_test?: boolean | null
   },
   answers: Array<{ questionId: string; answer: string }>
 ): Promise<void> {
-  if (quote.is_demo) return
+  if (quote.is_demo || quote.is_test) return
   try {
     const questions = (quote.clarification_questions_json || []) as Array<{ id: string; targetSignalKey: string }>
     const signals = ((quote.signals_json as { signals?: Array<{ key: string; value: unknown }> } | null)?.signals) || []
@@ -39,9 +48,8 @@ export async function recordMeasurementExamples(
           signal_key: question.targetSignalKey,
           measured_value: measured,
           confirmed_value: confirmed,
-          // On-site business answers are a clarification round too (the
-          // column allows 'clarification' | 'amendment')
-          source: 'clarification' as const,
+          // T-223 (A3): confirmed by the signed-in business (migration 62 allows the value)
+          source: 'business' as const,
         }
       })
       .filter((e): e is NonNullable<typeof e> => e !== null)

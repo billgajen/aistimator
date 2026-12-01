@@ -58,7 +58,11 @@ try {
     // item 17: a count must be answered, or the form requires one of a menu, or the PHOTOS supply the number (then a photo is required, and a missing number is asked about, never priced at zero or one)
     const fromPhotos = steps.some((s) => sourceOf(s) === 'ai_signal')
     const photosRequired = Number((result.updatedConfig.media as { minPhotos?: number }).minPhotos ?? 0) >= 1
-    check(`run ${run}: the customer cannot skip every count: a required question, "at least one of", or a required photo that gives the number`, mustAnswer.length > 0 || result.menu.length > 0 || (fromPhotos && photosRequired), { mustAnswer, menu: result.menu, fromPhotos, photosRequired })
+    // T-223 (B1): photos are optional when every measured count can also be typed in. A customer who gives neither is
+    // asked for it, and without a model to ask the quote waits for the business (verify-t223): never priced at one.
+    const measuredKeys = steps.filter((s) => sourceOf(s) === 'ai_signal').map((s) => String((s.quantitySource as { signalKey?: string }).signalKey))
+    const canBeTyped = measuredKeys.length > 0 && measuredKeys.every((key) => result.updatedConfig.suggestedFields.some((f) => f.type === 'number' && (f.fieldId === key || (f as { mapsToSignal?: string }).mapsToSignal === key)))
+    check(`run ${run}: no count can be silently skipped: a required question, "at least one of", a required photo, or a count the photos measure that the customer can also type (asked for when neither is given)`, mustAnswer.length > 0 || result.menu.length > 0 || (fromPhotos && (photosRequired || canBeTyped)), { mustAnswer, menu: result.menu, fromPhotos, photosRequired, canBeTyped })
     const examples = await workedExamples(a.cookie, 'Window Cleaning', result)
     check(`run ${run}: the typical job comes out above the minimum charge (${examples?.[1]?.total})`, !!examples && examples[1]!.total > 45 && !examples[1]!.atMinimum, examples)
   }

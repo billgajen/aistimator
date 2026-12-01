@@ -389,6 +389,17 @@ export async function createQuoteSubmission(
   }
   const assetIds = assetCheck.ids
 
+  // T-223 (F2): the demo business's "one photo at most" is cost control, and it was never checked
+  // here: verify-t153 sent the same file twice, which the file check above used to refuse for
+  // another reason. A demo request with more files than its service takes is refused. (Only the
+  // demo: a business's own form already stops at its most, and its WhatsApp chat may bring more.)
+  if (input.isDemo === true) {
+    const most = Number((serviceWithMedia?.media_config as { maxPhotos?: unknown } | null | undefined)?.maxPhotos)
+    if (Number.isFinite(most) && most > 0 && assetIds.length > most) {
+      return respond({ error: { code: 'VALIDATION_ERROR', message: `This example takes ${most} photo${most === 1 ? '' : 's'} at most.` } }, { status: 400 })
+    }
+  }
+
   // 8. Create quote_request record
   const { data: quoteRequest, error: qrError } = await supabase
     .from('quote_requests')

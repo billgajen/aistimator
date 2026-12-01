@@ -81,7 +81,7 @@ export const waterHeaterPackUS: VerticalPack = {
           ],
         },
         media: {
-          minPhotos: 1,
+          minPhotos: 0, // T-223 (B1): optional. No price here can only come from a photo.
           maxPhotos: 5,
           photoGuidance:
             'First, a close, sharp photo of the rating label on the side of the tank (capacity and fuel lines readable). Then the whole heater with the pipes on top.',

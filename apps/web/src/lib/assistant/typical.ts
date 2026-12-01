@@ -13,6 +13,7 @@
  * Pure but for the `price` it is handed. Nothing about any trade.
  */
 import type { ExpectedSignalConfig, WidgetField } from '@qolumns/shared'
+import { pricedStepsOf } from '@qolumns/shared'
 import type { WorkerPreview } from '@/lib/pricing-preview'
 import { neededForAnEstimate, type VoiceService } from './business'
 
@@ -75,8 +76,10 @@ export type TypicalPrice =
  * square foot, one metre), and a typical price from it would mislead: she gives none, and asks the
  * questions instead, unless the business has set a "Typical job".
  */
-export function pricedPerUnit(service: Pick<VoiceService, 'fields' | 'row'>): boolean {
-  const steps = (service.row.work_steps as Array<{ costType?: string; quantitySource?: { type?: string; fieldId?: string } }> | null) ?? []
+export function pricedPerUnit(service: Pick<VoiceService, 'fields' | 'row'> & { rules?: unknown }): boolean {
+  type Step = { costType?: string; quantitySource?: { type?: string; fieldId?: string } }
+  // T-223 (A1): the lines the service is priced from (its own, else its rules')
+  const steps = pricedStepsOf(service.row.work_steps as Step[] | null, (service.rules as { workSteps?: Step[] } | null | undefined)?.workSteps)
   const asked = new Set(service.fields.filter((f) => f.type === 'number').flatMap((f) => [f.fieldId, f.mapsToSignal].filter((id): id is string => !!id)))
   return steps.some((step) => step.costType === 'per_unit' && step.quantitySource?.type === 'form_field' && !!step.quantitySource.fieldId && asked.has(step.quantitySource.fieldId))
 }

@@ -6,15 +6,21 @@ import { PlanCards } from '@/components/marketing/PlanCards'
 import { Faq } from '@/components/marketing/Faq'
 import { MAIN_CTA } from '@/lib/marketing/cta'
 import { PRICING_DEMO_LINKS } from '@/lib/marketing/site-copy'
-import { COMING_SOON, PRICING_DESCRIPTION, PRICING_LEAD, appPlanSentence, isLive, sitePlans } from '@/lib/marketing/plan-claims'
+import { PRICING_LEAD, appPlanSentence, isLive, isSoonMark, sitePlans } from '@/lib/marketing/plan-claims'
 import { StoreBadges } from '@/components/stores/StoreBadges'
-import { BILLING_NOTES, COMPARE, PRICING_CLOSING, PRICING_FAQ, PRICING_FAQ_HEADING, PRICING_HERO, compareGroups, type CompareCell } from '@/lib/marketing/pricing-copy'
-import { freeOfferLabel, FREE_ALLOWANCE, PRODUCT_NAME } from '@qolumns/shared'
+import { BILLING_NOTES, COMPARE, PRICING_CLOSING, PRICING_FAQ_HEADING, PRICING_HERO, compareGroups, type CompareCell } from '@/lib/marketing/pricing-copy'
+import { pricingAnswers } from '@/lib/marketing/answers'
+import { pageMetadata } from '@/lib/marketing/site-pages'
+import { faqLd, softwareLd } from '@/lib/marketing/structured-data'
+import { JsonLd } from '@/components/marketing/JsonLd'
+import { freeOfferLabel, FREE_ALLOWANCE } from '@qolumns/shared'
 
-export const metadata: Metadata = {
-  title: `Pricing — ${PRODUCT_NAME}`,
-  description: PRICING_DESCRIPTION,
-}
+// T-223: the title, description (PRICING_DESCRIPTION), canonical address and social tags come from the one list of pages
+export const metadata: Metadata = pageMetadata('/pricing')
+
+// T-223: WhatsApp's mark changes with the day (its release date), so the page is made again at most once an
+// hour and can never stay as it was built past that date
+export const revalidate = 3600
 
 const WRAP = 'mx-auto max-w-container px-4 sm:px-6'
 const H2 = 'font-display text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl'
@@ -29,7 +35,9 @@ const FREE_QUOTES = FREE_ALLOWANCE.US!.quotes
  *     you, What the AI does, Your brand, Coming soon
  *   4 the billing notes: billed in advance, plus tax, cancel any time, a
  *     smaller plan from the end of the period, what happens over the limit
- *   5 the pricing questions
+ *   5 the pricing questions: what it costs, the page's own five, and WhatsApp
+ *     (T-223: direct answers, lib/marketing/answers.ts; the same list is the
+ *     page's FAQPage structured data)
  *   6 the closing words and button
  *
  * Nothing on the page is typed that the plans decide. T-134: every number
@@ -42,6 +50,7 @@ const FREE_QUOTES = FREE_ALLOWANCE.US!.quotes
 export default function PricingPage() {
   const plans = sitePlans()
   const groups = compareGroups(plans)
+  const answers = pricingAnswers(new Date(), plans)
   return (
     <main className="min-h-screen bg-background">
       <SiteNav />
@@ -143,7 +152,7 @@ export default function PricingPage() {
 
       {/* 5. The pricing questions */}
       <section className="border-t border-border bg-surface py-16 sm:py-20" data-testid="questions">
-        <Faq heading={PRICING_FAQ_HEADING} items={PRICING_FAQ} />
+        <Faq heading={PRICING_FAQ_HEADING} items={answers} />
       </section>
 
       {/* 6. The closing words, with this screen's one yellow button */}
@@ -156,6 +165,10 @@ export default function PricingPage() {
       </section>
 
       <SiteFooter />
+      {/* T-223: the product with its real plans and prices, and this page's questions, as structured data.
+          Nothing a person sees; last in the page so the navigation stays the first thing in it. */}
+      <JsonLd id="software" data={softwareLd(plans)} />
+      <JsonLd id="faq" data={faqLd(answers)} />
     </main>
   )
 }
@@ -182,6 +195,7 @@ function Cell({ cell }: { cell: CompareCell }) {
       </>
     )
   }
-  if (cell === COMING_SOON) return <span className="text-xs font-semibold text-text-secondary" data-testid="coming-soon">{cell}</span>
+  // "Coming soon", or WhatsApp's "Releasing 13 December" until the day (T-223)
+  if (typeof cell === 'string' && isSoonMark(cell)) return <span className="text-xs font-semibold text-text-secondary" data-testid="coming-soon">{cell}</span>
   return <span className="figure font-medium text-text-primary">{cell}</span>
 }

@@ -1,5 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/server'
 import { checkPublicRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
+import { pricedStepsOf } from '@qolumns/shared'
 import { getRegion, DEMO_LOGO_PATH } from '@qolumns/shared'
 import { menuQuestions, type MatchField, type MatchStep } from '@qolumns/shared'
 import { generateDownloadUrl, isR2Configured } from '@/lib/r2'
@@ -173,7 +174,7 @@ async function GET(request: Request) {
       // every other service, so their answer is what it always was.
       const ownSteps = (service as { work_steps?: MatchStep[] | null }).work_steps
       const requireOneOf = menuQuestions({
-        workSteps: Array.isArray(ownSteps) ? ownSteps : (stepsByService[service.id] ?? []),
+        workSteps: pricedStepsOf(ownSteps, stepsByService[service.id]),
         fields: [...globalFields, ...(serviceFieldsMap[service.id] ?? [])] as unknown as MatchField[],
       })
       return {

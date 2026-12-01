@@ -4,9 +4,11 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Button } from '@/components/ui/Button'
 import { MetaPixel, trackMeta } from '@/components/marketing/MetaPixel'
+import { PageViews } from '@/components/marketing/PageViews'
 import { useTurnstile } from '@/components/embed/useTurnstile'
 import { AUTH_INPUT, AUTH_LABEL, AUTH_LINK, AuthError, Honeypot, postAuth } from '@/components/auth/auth-form'
 import { readFirstVisit, rememberFirstVisit } from '@/lib/signup-source'
+import { HEARD_FROM_CHOICES, HEARD_FROM_QUESTION } from '@/lib/signup-heard'
 
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
 
@@ -14,6 +16,8 @@ export default function SignupPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [businessName, setBusinessName] = useState('')
+  // T-223: "How did you hear about us?": optional, nothing chosen to begin with
+  const [heardFrom, setHeardFrom] = useState('')
   const [honeypot, setHoneypot] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -48,6 +52,8 @@ export default function SignupPage() {
         ...(plan && { plan }),
         // T-189: how they found us, from this tab's first visit (no cookie)
         source: readFirstVisit() ?? undefined,
+        // T-223: the optional answer; left out when nothing was chosen
+        heardFrom: heardFrom || undefined,
         turnstileToken: turnstileToken || undefined,
         website: honeypot || undefined,
       })
@@ -100,6 +106,8 @@ export default function SignupPage() {
   return (
     <>
       <MetaPixel />
+      {/* T-223: page views, without a cookie. On this page only: log-in and the password pages share the layout, not this. */}
+      <PageViews />
       <h1 className="mb-6 text-center font-display text-xl font-bold text-text-primary">Create your account</h1>
 
       <form onSubmit={handleSignup} className="space-y-4">
@@ -153,6 +161,21 @@ export default function SignupPage() {
             placeholder="••••••••"
           />
           <p className="mt-1 text-xs text-text-muted">Minimum 8 characters</p>
+        </div>
+
+        {/* T-223: one optional question. The six choices are the server's own list (lib/signup-heard.ts). */}
+        <div>
+          <label htmlFor="heardFrom" className={AUTH_LABEL}>
+            {HEARD_FROM_QUESTION} <span className="font-normal text-text-muted">(optional)</span>
+          </label>
+          <select id="heardFrom" value={heardFrom} onChange={(e) => setHeardFrom(e.target.value)} className={AUTH_INPUT} data-testid="heard-from">
+            <option value="">Choose one</option>
+            {HEARD_FROM_CHOICES.map((choice) => (
+              <option key={choice.id} value={choice.id}>
+                {choice.label}
+              </option>
+            ))}
+          </select>
         </div>
 
         <Honeypot value={honeypot} onChange={setHoneypot} />

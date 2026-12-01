@@ -66,7 +66,7 @@ export const electricalPackUS: VerticalPack = {
           ],
         },
         media: {
-          minPhotos: 1,
+          minPhotos: 0, // T-223 (B1): optional. No price here can only come from a photo.
           maxPhotos: 5,
           photoGuidance: 'First, a close photo of the label inside the panel door or the main breaker (amperage readable). Then the whole panel with the door open, and the meter outside.',
           requiredAngles: [...PANEL_ANGLES, { id: 'meter', label: 'The electric meter outside', guidance: 'Whole meter and where the wires enter it' }],
@@ -133,7 +133,7 @@ export const electricalPackUS: VerticalPack = {
           ],
         },
         media: {
-          minPhotos: 1,
+          minPhotos: 0, // T-223 (B1): optional. No price here can only come from a photo.
           maxPhotos: 5,
           photoGuidance: 'First, a close photo of the label inside the panel door or the main breaker (amperage readable). Then the whole panel, and the spot where the charger goes.',
           requiredAngles: [...PANEL_ANGLES, { id: 'charger_spot', label: 'Where the charger goes', guidance: 'The wall where you want the charger, with the parking spot' }],

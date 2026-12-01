@@ -254,7 +254,9 @@ describe('T-154: phone menu, buttons, metadata', () => {
   })
 
   it('the page title, description and social image carry the new message', () => {
-    expect(code('app/page.tsx')).toMatch(/title: PAGE_META\.title/)
+    // T-223: through the one helper every marketing page uses (lib/marketing/site-pages.ts), which reads PAGE_META
+    expect(code('app/page.tsx')).toContain("export const metadata: Metadata = pageMetadata('/')")
+    expect(code('lib/marketing/site-pages.ts')).toContain("page('/', 'page.tsx', PAGE_META.title, PAGE_META.description)")
     // T-190: the social image is the owner's square file (the wordmark on green), not a drawn page
     expect(existsSync(join(ROOT, WEB, 'app/opengraph-image.png'))).toBe(true)
     expect(existsSync(join(ROOT, WEB, 'app/opengraph-image.tsx'))).toBe(false)

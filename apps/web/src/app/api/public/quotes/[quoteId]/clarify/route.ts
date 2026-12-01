@@ -1,7 +1,6 @@
 import { createAdminClient } from '@/lib/supabase/server'
 import { limitQuoteAction, limitQuoteAndBusinessActions } from '@/lib/quote-action-limit'
 import { enqueueQuoteJob, repriceQuoteNow } from '@/lib/queue'
-import { recordMeasurementExamples } from '@/lib/measurement-memory'
 import { quoteTokenMatches } from '@/lib/tokens'
 import { NextResponse } from 'next/server'
 import { createHash } from 'crypto'
@@ -116,9 +115,9 @@ async function POST(
       )
     }
 
-    // T-123 Measurement memory: every confirmed quantity is a calibration
-    // example (fire-and-forget, never affects the clarification flow)
-    await recordMeasurementExamples(supabase, quote, body.answers)
+    // T-223 (A3): a customer's answer prices THIS estimate and teaches nothing. It is not
+    // recorded as a calibration example (only the signed-in business's own confirmation is): this route is public, and
+    // three answers here could skew every later measurement of the service.
 
     // Reprice straight away (deterministic, ~1 s, no AI). Quotes without a
     // reprice snapshot go through the queue as before.

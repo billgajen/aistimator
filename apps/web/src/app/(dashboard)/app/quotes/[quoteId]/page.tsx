@@ -610,7 +610,7 @@ export default function QuoteDetailPage({
       )}
 
       {/* 2. T-169: what the AI understood, with the customer's photos. Nothing when it produced nothing. */}
-      <UnderstoodPanel understanding={data.understanding} photos={data.photos ?? []} customerName={customer.name} madeByBusiness={data.madeByBusiness === true} />
+      <UnderstoodPanel understanding={data.understanding} photos={data.photos ?? []} customerName={customer.name} madeByBusiness={data.madeByBusiness === true} priced={Number(pricing?.total) > 0} />
 
       {/* T-193: what the room scan measured, above the price it priced */}
       {data.roomScan && <RoomScanCard view={data.roomScan} modelPath={`/api/quotes/${quoteId}/room-models/{modelId}`} className="mb-6" tag={data.roomScanTag} />}

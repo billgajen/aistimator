@@ -156,5 +156,5 @@ export async function run(h: Harness): Promise<void> {
   section('21. The WhatsApp page is told whether connecting is open')
   const whatsapp = expectOk('whatsapp config', await http('GET', `${app}/api/whatsapp/config`, { headers: biz.cookie })) as { config: unknown; connect: { open?: unknown; soon?: { mark?: string; text?: string; link?: string } } }
   check('a business that is not connected is told, yes or no, whether it can connect today', whatsapp.config === null && typeof whatsapp.connect.open === 'boolean', whatsapp.connect)
-  check('with the words for "Coming soon" and the way to the quote link', whatsapp.connect.soon?.mark === 'Coming soon' && /not open yet/.test(whatsapp.connect.soon?.text ?? '') && whatsapp.connect.soon?.link === 'Open Quote link', whatsapp.connect.soon)
+  check('with the words for "Coming soon" and the way to the quote link', (whatsapp.connect.soon?.mark === 'Coming soon' || /^Releasing \d{1,2} [A-Z][a-z]+$/.test(whatsapp.connect.soon?.mark ?? '')) && /not open yet/.test(whatsapp.connect.soon?.text ?? '') && whatsapp.connect.soon?.link === 'Open Quote link', whatsapp.connect.soon)
 }

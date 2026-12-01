@@ -130,6 +130,34 @@ Business screens do not read it.
 - `tenants.validation_settings` decides what each severity leads to. The stored value `auto_correct` (the
   default) is a legacy name for "log the issues and let the quote go on".
 
+- **T-223: only a critical finding holds a quote.** A critical finding that stands (one the quote itself does
+  not prove wrong) always holds the quote for the business, whatever `tenants.validation_settings` says and
+  whatever the service's send setting is: `sent_for_review` (or `blocked` where the stored setting is `block`).
+  Anything less never holds one, whatever is stored: `passed_with_issues`. The stored per-severity settings
+  (`onHighIssue` and the rest) no longer decide anything; `enabled` and `requireManualReviewAbove` still do.
+  The sentence the business reads is in `quotes.quality_gate_json.reason`; it is carried through a
+  clarification round in the reprice snapshot (`signals_json`, `checkerHoldReason`).
+
+### measurement_examples (T-123, migration 22; T-223, migration 62)
+What the photos measured against what was confirmed, per business, service and quantity.
+- source: `business` (T-223: the signed-in business's own answer on site), `amendment` (the business's own
+  change to a measured quantity; nothing writes it yet), `clarification` (a customer's answer; rows from
+  before T-223 only).
+- **Calibration learns from `business` and `amendment` rows only** (the worker's `CONFIRMED_EXAMPLE_SOURCES`).
+  The public estimate page records nothing here since T-223. A test request and the demo business teach nothing.
+- The factor used on a quote is kept in `quotes.pricing_trace_json.measurementCalibration`:
+  `[{ signalKey, factor, confirmedExamples }]` (factor 1 = no correction). See `Docs/07-measurement-engine.md`.
+
+### services: price lines and photos (T-223)
+- **Which price lines price a service.** `services.work_steps` when it holds any; otherwise
+  `service_pricing_rules.rules_json.workSteps`. An empty list counts as none. One function decides it
+  everywhere (`pricedStepsOf`, `packages/shared/src/priced-steps.ts`). The editor writes both places, and so
+  does `PUT /api/services/:id/pricing`.
+- **`media_config.minPhotos`.** 0 = photos are optional (the default for a new service since T-223). A new
+  service asks for a photo only when a price line's quantity can come from nowhere but a measurement of the
+  photos (`photoNeed`, `packages/shared/src/photo-need.ts`). A service saved with no `media_config` at all
+  (before photo settings existed) is still read as 1. No stored service was changed by T-223.
+
 ### request_leads (T-151, migration 34; T-160, migration 39)
 A request saved the moment the customer gives their contact details, before they finish. Not a quote: it never
 runs AI, never counts toward usage, and is not in the quote pipeline (AD-038).
@@ -246,6 +274,24 @@ after the day that row was created are taken as the plan's.
   with it on, and Settings → Business has the switch. Migration 50 changes no existing row: a business that never
   pressed "Share & See Benchmarks" stays off, and so do the demo business and the store reviewers' accounts,
   which their scripts set to false.
+
+### tenants: where a sign-up came from (T-189, migration 45; T-223, migration 62)
+- `signup_source` (jsonb, nullable; T-189): the first visit of the person who signed up:
+  `{ utm: { source, medium, campaign, term, content }, referrer (a host), landing (a path), at }`. Held in the
+  browser tab until sign-up (no cookie), cleaned by the server twice, written once when the address is confirmed.
+  Null for a business from before T-189 or one that arrived with none. T-223: a campaign tag that carries an "@"
+  is not kept.
+- `signup_heard_from` (text, nullable; T-223): the answer to the sign-up page's optional "How did you hear about
+  us?", as the id of one of six fixed choices (`email`, `search`, `ai`, `social`, `friend`, `other`; the list is
+  `apps/web/src/lib/signup-heard.ts`). Null when the person chose nothing, and for a business from before T-223.
+  A check keeps it to 1 to 40 characters; which ids are allowed is the server's to say, so a new choice needs no
+  migration.
+- Both are written only by the service role: the triggers `tenants_signup_source_guard` and
+  `tenants_signup_heard_guard` refuse a business changing either on its own row (42501). They are for the
+  owner's own reading (`/admin/tenants`, `/admin/signups`); no product behaviour depends on them.
+- The admin's Sign-ups page records nothing: its four steps are read from `services`, `prices_checked_at`,
+  `quote_link_copied_at` / `quote_link_first_visit_at`, `quotes.is_test` with `quote_requests.source_json`, and
+  `subscriptions` (`apps/web/src/lib/signup-steps.ts`).
 
 ### tenants: the day's test estimates (T-202, migration 51)
 - `test_estimate_times` (timestamptz[], not null, default `{}`): when each test estimate of the last 24 hours was

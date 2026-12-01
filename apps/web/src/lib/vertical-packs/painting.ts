@@ -52,7 +52,7 @@ export const paintingPack: VerticalPack = {
           ],
         },
         media: {
-          minPhotos: 1,
+          minPhotos: 0, // T-223 (B1): optional. No price here can only come from a photo.
           maxPhotos: 8,
           photoGuidance:
             'Take one wide photo of each room from the doorway, plus close-ups of any damage (cracks, stains, peeling paint).',
@@ -367,7 +367,7 @@ export const paintingPack: VerticalPack = {
           ],
         },
         media: {
-          minPhotos: 1,
+          minPhotos: 0, // T-223 (B1): optional. No price here can only come from a photo.
           maxPhotos: 6,
           photoGuidance:
             'One photo of each wall to be papered, straight-on where possible. Include the current wall covering.',

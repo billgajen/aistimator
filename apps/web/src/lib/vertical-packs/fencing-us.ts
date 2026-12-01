@@ -94,7 +94,7 @@ export const fencingPackUS: VerticalPack = {
           assumptions: ['The property line is known and marked', 'Clear access along the fence line'],
         },
         media: {
-          minPhotos: 1,
+          minPhotos: 0, // T-223 (B1): optional. No price here can only come from a photo.
           maxPhotos: 8,
           photoGuidance: 'Along the fence line from each end, and any old fence.',
           requiredAngles: [

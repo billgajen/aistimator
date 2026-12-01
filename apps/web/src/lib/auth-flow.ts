@@ -15,6 +15,7 @@
  * the email could not be sent.
  */
 import type { SignupSource } from '@/lib/signup-source'
+import { HEARD_FROM_METADATA_KEY, type HeardFrom } from '@/lib/signup-heard'
 import { createAdminClient } from '@/lib/supabase/server'
 import { sendEmail, isPostmarkConfigured } from '@/lib/postmark'
 import { alreadyRegisteredEmail, confirmEmail, resetPasswordEmail } from '@/lib/auth-emails'
@@ -90,6 +91,8 @@ export async function startSignup(input: {
   selectedPlan: string | null
   /** T-189: the first-visit source, already cleaned by the route */
   signupSource?: SignupSource | null
+  /** T-223: the answer to "How did you hear about us?", already cleaned by the route (one of the six choices, or nothing) */
+  heardFrom?: HeardFrom | null
   origin: string
 }): Promise<AuthMailResult> {
   const email = input.email.trim().toLowerCase()
@@ -103,6 +106,7 @@ export async function startSignup(input: {
         business_name: input.businessName,
         ...(input.selectedPlan && { selected_plan: input.selectedPlan }),
         ...(input.signupSource && { signup_source: input.signupSource }),
+        ...(input.heardFrom && { [HEARD_FROM_METADATA_KEY]: input.heardFrom }),
       },
     },
   })

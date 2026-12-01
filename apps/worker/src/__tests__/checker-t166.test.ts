@@ -125,7 +125,9 @@ describe('T-166: the checker’s output cannot change pricing_json', () => {
     // the figure it reports as the actual total is the quote's own, not the model's
     expect(result.actualTotal).toBe(400)
     // and what it leads to is a decision about review, nothing else
-    expect(Object.keys(decision).sort()).toEqual(['needsReview', 'outcome'])
+    // (T-223: this reply carries a critical finding, so the decision is "hold for the business")
+    expect(Object.keys(decision).sort()).toEqual(['needsReview', 'outcome', 'statusOverride'])
+    expect(decision).toMatchObject({ needsReview: true, statusOverride: 'pending_review' })
   })
 
   it('the checker has no function that returns or takes a corrected quote', () => {
@@ -155,7 +157,8 @@ describe('T-166: the checker’s output cannot change pricing_json', () => {
     expect(end).toBeGreaterThan(start)
     const block = processor.slice(start, end)
     expect(block).toContain('const quoteForValidation: GeneratedQuoteForValidation = structuredClone({')
-    expect(block).toContain('determineValidationOutcome(validationResult, validationSettings, pricing.total)')
+    // T-223 (A2): the count of critical findings that stand is handed in; still nothing but a decision comes back
+    expect(block).toContain('determineValidationOutcome(validationResult, validationSettings, pricing.total, critical.length)')
     // no write to the price, its lines, its notes or the wording anywhere in the checker's block
     expect(block).not.toMatch(/\b(pricing|content)(\.\w+)+\s*(=(?!=)|\+=|-=)/)
     expect(block).not.toMatch(/\b(pricing|content)(\.\w+)*\.(push|unshift|splice)\(/)
@@ -164,7 +167,7 @@ describe('T-166: the checker’s output cannot change pricing_json', () => {
     expect(block).not.toMatch(/crossServicePricing\.(push|splice|length\s*=)/)
     // the only things the block sets are the checker's own result and the review decision
     const assigned = [...block.matchAll(/^\s*([A-Za-z_]\w*)\s*=(?!=)/gm)].map((m) => m[1]).sort()
-    expect([...new Set(assigned)]).toEqual(['finalStatus', 'validationOutcome', 'validationRequiresReview', 'validationResult'])
+    expect([...new Set(assigned)]).toEqual(['checkerHoldReason', 'finalStatus', 'validationOutcome', 'validationRequiresReview', 'validationResult'])
     // and nowhere in the worker is a correction applied
     for (const gone of ['applyAutoCorrections', 'validationAppliedFixes', 'correctionsApplied', 'Object.assign(pricing']) expect(processor, gone).not.toContain(gone)
   })
@@ -213,33 +216,33 @@ describe('T-166: what an issue leads to is unchanged; only the name "auto_correc
   const held = { needsReview: true, statusOverride: 'pending_review' }
   const notHeld = { needsReview: false }
 
-  it('the stored setting "auto_correct": issues are logged and the quote goes on, not held', () => {
+  // T-223 (A2), the owner's rule: only a CRITICAL finding holds a quote. Until T-223 the stored
+  // default let a quote with a critical finding go on unreviewed, and a stored "flag" or "block"
+  // could hold one for a lesser finding. Both are gone; the tables below are the new truth.
+  it('the stored setting "auto_correct": a critical finding holds the quote; anything less is logged and the quote goes on', () => {
     const settings = getDefaultValidationSettings()
     expect(settings).toMatchObject({ onCriticalIssue: 'auto_correct', onHighIssue: 'auto_correct', onMediumIssue: 'auto_correct', onLowIssue: 'pass_with_warning' })
-    for (const counts of [{ criticalCount: 1 }, { highCount: 2 }, { mediumCount: 1 }]) {
+    expect(determineValidationOutcome(result({ criticalCount: 1 }), settings, 400)).toEqual({ outcome: 'sent_for_review', ...held })
+    for (const counts of [{ highCount: 2 }, { mediumCount: 1 }, { lowCount: 3 }]) {
       expect(determineValidationOutcome(result(counts), settings, 400)).toEqual({ outcome: 'passed_with_issues', ...notHeld })
     }
-    expect(determineValidationOutcome(result({ lowCount: 3 }), settings, 400)).toEqual({ outcome: 'passed', ...notHeld })
     expect(determineValidationOutcome(result({}), settings, 400)).toEqual({ outcome: 'passed', ...notHeld })
   })
 
-  it('every other setting leads where it led before', () => {
+  it('every other stored setting: critical is always held, nothing else ever is', () => {
     const table: Array<[ValidationAction, Partial<ValidationResult['summary']>, object]> = [
       ['flag_for_review', { criticalCount: 1 }, { outcome: 'sent_for_review', ...held }],
       ['block', { criticalCount: 1 }, { outcome: 'blocked', ...held }],
       ['pass_with_warning', { criticalCount: 1 }, { outcome: 'sent_for_review', ...held }],
       ['ignore', { criticalCount: 1 }, { outcome: 'sent_for_review', ...held }],
-      ['flag_for_review', { highCount: 1 }, { outcome: 'sent_for_review', ...held }],
-      ['block', { highCount: 1 }, { outcome: 'blocked', ...held }],
-      ['pass_with_warning', { highCount: 1 }, { outcome: 'passed', ...notHeld }],
+      ['flag_for_review', { highCount: 1 }, { outcome: 'passed_with_issues', ...notHeld }],
+      ['block', { highCount: 1 }, { outcome: 'passed_with_issues', ...notHeld }],
+      ['pass_with_warning', { highCount: 1 }, { outcome: 'passed_with_issues', ...notHeld }],
       ['ignore', { highCount: 1 }, { outcome: 'passed_with_issues', ...notHeld }],
-      ['flag_for_review', { mediumCount: 1 }, { outcome: 'sent_for_review', ...held }],
+      ['flag_for_review', { mediumCount: 1 }, { outcome: 'passed_with_issues', ...notHeld }],
       ['block', { mediumCount: 1 }, { outcome: 'passed_with_issues', ...notHeld }],
-      ['pass_with_warning', { mediumCount: 1 }, { outcome: 'passed', ...notHeld }],
-      ['ignore', { mediumCount: 1 }, { outcome: 'passed', ...notHeld }],
-      ['flag_for_review', { lowCount: 1 }, { outcome: 'sent_for_review', ...held }],
-      ['auto_correct', { lowCount: 1 }, { outcome: 'passed', ...notHeld }],
-      ['block', { lowCount: 1 }, { outcome: 'passed', ...notHeld }],
+      ['flag_for_review', { lowCount: 1 }, { outcome: 'passed_with_issues', ...notHeld }],
+      ['auto_correct', { lowCount: 1 }, { outcome: 'passed_with_issues', ...notHeld }],
     ]
     for (const [action, counts, expected] of table) {
       expect(determineValidationOutcome(result(counts), settingsWith(action), 400), `${action} ${JSON.stringify(counts)}`).toEqual(expected)

@@ -379,6 +379,8 @@ async function GET(
       // T-122: takeoff (withheld while provisional — exact amounts) + reference
       ...(!isProvisional && customerTakeoff.length > 0 && { takeoff: customerTakeoff }),
       ...(read.length > 0 && { read }),
+      // T-223 (B3): no photos came with the request, and a price is shown: it is from the answers
+      ...(read.length === 0 && !isProvisional && !noFigures && !assets.some((asset) => asset.type === 'image') && !isMadeByBusiness(requestOfQuote?.source_json) && { pricedFromAnswers: true }),
       ...(content.reference && { reference: content.reference }),
       pricing: isProvisional
         ? {

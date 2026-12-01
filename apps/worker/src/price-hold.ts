@@ -31,3 +31,22 @@ export function priceHold(input: PriceHoldInput): PriceHold {
   if (!menuAnswered(menu, input.answers)) return { why: 'menu_unanswered', reason: MENU_UNANSWERED_HOLD_REASON }
   return null
 }
+
+/**
+ * T-223 (B3): a third reason, decided after pricing. A price line multiplies by a size the photos
+ * would measure, and nobody gave it: the customer sent no photo (photos are optional since T-223)
+ * or the photos did not give it, and the customer did not type it. The engine can only put 1, or
+ * a typical figure, in its place.
+ *
+ * With a model the quality gate asks the customer for it first (T-127), and this is never
+ * reached. Without one (the model down, a busy provider, the checks' stand-in) nothing asked, and
+ * the quote went out priced at one unit: a request for "some walls" was sent a price of one
+ * square foot. Now it waits for the business, with the reason, and no price is sent.
+ */
+export function missingSizeHoldReason(missing: ReadonlyArray<{ stepName: string }>, hasPhotos: boolean): string | null {
+  const names = [...new Set(missing.map((m) => m.stepName.trim()).filter(Boolean))]
+  if (names.length === 0) return null
+  const what = names.length === 1 ? `"${names[0]}"` : `${names.slice(0, -1).map((n) => `"${n}"`).join(', ')} and "${names[names.length - 1]}"`
+  const why = hasPhotos ? 'could not be measured from the photos, and the customer did not give it' : 'was not given: the customer sent no photo and no number'
+  return `The size for ${what} ${why}. No price was sent. Ask the customer for it, or price this request yourself, then approve.`
+}

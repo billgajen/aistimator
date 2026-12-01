@@ -182,9 +182,35 @@ export interface CalibrationExample {
 }
 
 /**
- * Deterministic calibration from confirmed jobs: the median ratio of
- * confirmed/measured across at least 3 examples, clamped to [0.5, 2] for
- * safety. Code applies the learned correction — AD-024, not prompt vibes.
+ * T-223 (A3): the kinds of confirmed value calibration may learn from. ONLY
+ * what the business itself confirmed: 'business' (its own answer on site, in
+ * the app) and 'amendment' (its own change to a measured quantity). A
+ * customer's answer on the public estimate page ('clarification') is used
+ * for that customer's own estimate and nothing else: until T-223 it was
+ * learned from, so three public answers could halve or double every later
+ * measurement of that service (the 30 Nov 2026 review, finding 3).
+ */
+export const CONFIRMED_EXAMPLE_SOURCES = ['business', 'amendment'] as const
+
+/** T-223 (A3): what a quote records about one measured quantity (`pricing_trace_json.measurementCalibration`) */
+export interface CalibrationUsed {
+  signalKey: string
+  /** What the photos' measurement was multiplied by. 1 = no correction. */
+  factor: number
+  /** How many business-confirmed examples there were for it */
+  confirmedExamples: number
+}
+
+/** The fewest business-confirmed examples before any factor other than 1 applies */
+export const MIN_CONFIRMED_EXAMPLES = 3
+
+/**
+ * Deterministic calibration from the business's confirmed jobs: the median
+ * ratio of confirmed/measured across at least MIN_CONFIRMED_EXAMPLES
+ * examples, clamped to [0.5, 2] for safety. Null means "factor 1": too few
+ * examples, or a median within 3% of 1. Code applies the learned correction
+ * (AD-024). The caller hands in business-confirmed examples only
+ * (CONFIRMED_EXAMPLE_SOURCES).
  */
 export function computeCalibrationFactor(
   examples: CalibrationExample[]
@@ -192,7 +218,7 @@ export function computeCalibrationFactor(
   const ratios = examples
     .filter((e) => e.measured > 0 && e.confirmed > 0)
     .map((e) => e.confirmed / e.measured)
-  if (ratios.length < 3) return null
+  if (ratios.length < MIN_CONFIRMED_EXAMPLES) return null
 
   const sorted = [...ratios].sort((a, b) => a - b)
   const mid = Math.floor(sorted.length / 2)

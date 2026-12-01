@@ -342,7 +342,12 @@ export const FINAL_CTA = 'Your next customer could have your price tonight.'
 /** T-165: the closing band has one button and one quiet link */
 export const FINAL_QUIET_LINK = 'Or try it as a customer first'
 
+/**
+ * Home's title and description, as a search engine shows them. T-223: a title is under 60 characters and a
+ * description under 155 (lib/marketing/site-pages.ts; a unit test holds every page to it), so the description
+ * lost its middle sentence ("You get the lead and confirm it."), which the page itself still says.
+ */
 export const PAGE_META = {
   title: `Instant quotes for your customers, in your prices — ${PRODUCT_NAME}`,
-  description: `Customers answer a few questions and send photos, and see your price straight away. You get the lead and confirm it. ${freeOfferLabel()}.`,
+  description: `Customers answer a few questions, send photos and see your price straight away. ${freeOfferLabel()}.`,
 }

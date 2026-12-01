@@ -1,6 +1,8 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef, type KeyboardEvent } from 'react'
+import { pricedStepsOf, photoChoiceProblem, photoNeed, questionForMeasured } from '@qolumns/shared'
+import { PhotoChoice } from '@/components/services/PhotoChoice'
 import { currencySymbol as sharedCurrencySymbol, getRegion, reviewModeOf, pricingChecks, DEFAULT_TIME_NEEDED, TIME_NEEDED_CHOICES } from '@qolumns/shared'
 import type { ReviewMode } from '@qolumns/shared'
 import { PageHeader } from '@/components/dashboard/EmptyState'
@@ -20,7 +22,7 @@ import { draftAddonsToConfig } from '@/lib/draft-addons'
 import { PricingTest } from '@/components/services/PricingTest'
 import { PricingFlagsNote } from '@/components/services/PricingFlagsNote'
 import { nameWarnings } from '@/lib/service-name-warnings'
-import { MAX_PHOTOS_REQUIRED, photosRequired } from '@/lib/photos-required'
+import { photosRequired } from '@/lib/photos-required'
 import { AmountSymbol, amountBoxPadding } from '@/components/services/AmountSymbol'
 import { CLEARED_MEDIA, CLEAR_KEEPS, REGENERATE_KEEPS, clearEmpties, clearLoosens, draftToSave, handMadeDraft, isAiDraft, isHandMade, lineNeedsQuestion, linesNeverCharged, looseReferences, regenerateReplaces, syncQuestions } from '@/lib/service-questions'
 import type {
@@ -89,6 +91,8 @@ interface ServiceFormData {
 }
 
 /** T-222: what the list is told about each service (GET /api/services) */
+/** A business-wide question, as far as the photo check needs it */
+type SharedQuestion = { fieldId: string; type: string; mapsToSignal?: string | null; serviceId?: string | null }
 type Listed = Service & { readiness?: { state: ServiceReadiness; problem: string | null }; pricing_source_json?: unknown }
 
 const defaultFormData: ServiceFormData = {
@@ -101,7 +105,8 @@ const defaultFormData: ServiceFormData = {
   scopeExcludes: [],
   defaultAssumptions: [],
   mediaConfig: {
-    minPhotos: 1,
+    // T-223 (B1): photos are optional unless a price needs one
+    minPhotos: 0,
     maxPhotos: 8,
     photoGuidance: null,
   },
@@ -196,6 +201,8 @@ function TagInput({
  */
 export default function ServicesPage() {
   const [services, setServices] = useState<Service[]>([])
+  // T-223 (B2): the business-wide questions (they can supply a quantity the photos would measure)
+  const [sharedQuestions, setSharedQuestions] = useState<SharedQuestion[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [showModal, setShowModal] = useState(false)
@@ -260,12 +267,13 @@ export default function ServicesPage() {
     try {
       setLoading(true)
       setError(null)
-      const res = await apiFetch<{ services: Service[] }>('/api/services', { fallback: 'Your services could not be loaded. Try again.' })
+      const res = await apiFetch<{ services: Service[]; sharedQuestions?: SharedQuestion[] }>('/api/services', { fallback: 'Your services could not be loaded. Try again.' })
       if (!res.ok) {
         setError(res.message)
         return
       }
       setServices(res.data.services)
+      setSharedQuestions(res.data.sharedQuestions ?? [])
     } finally {
       setLoading(false)
     }
@@ -306,7 +314,8 @@ export default function ServicesPage() {
         maxPhotos: 8,
         photoGuidance: null,
       },
-      workSteps: service.work_steps || [],
+      // T-223 (A1): the lines the service is priced from (its own, else its rules')
+      workSteps: pricedStepsOf(service.work_steps, pricingRules.workSteps),
       expectedSignals: service.expected_signals || [],
       suggestedFields: service.draft_config?.suggestedFields || [],
       // Pricing fields from pricing_rules
@@ -541,8 +550,23 @@ export default function ServicesPage() {
   // line, and a line whose words say it depends on something but which nothing decides
   const pricingFlags = pricingChecks({ workSteps: formData.workSteps, fields: formData.suggestedFields, multipliers: formData.multipliers }).filter((flag) => flag.kind === 'line_unlinked')
 
-  // T-222: nothing is saved while a line cannot work or a question is undecided
-  const canPublish = validationErrors.length === 0 && undecided.length === 0
+  // T-223 (B2): photos are optional while a price can only come from a photo. Decided on "Scope & Photos"
+  // (and again here): add a question for that quantity, or make photos required. The save routes apply the same rule.
+  // (the business-wide questions that apply to this service count, as they do in the save route)
+  const sharedForThis = sharedQuestions.filter((q) => !q.serviceId || q.serviceId === editingService?.id).map((q) => ({ fieldId: q.fieldId, label: q.fieldId, type: q.type, required: false, mapsToSignal: q.mapsToSignal ?? undefined }))
+  const photoProblem = photoChoiceProblem({ workSteps: formData.workSteps, fields: [...formData.suggestedFields, ...sharedForThis], expectedSignals: formData.expectedSignals, minPhotos: formData.mediaConfig.minPhotos })
+  const addPhotoQuestion = () =>
+    setFormData((prev) => {
+      const need = photoNeed({ workSteps: prev.workSteps, fields: [...prev.suggestedFields, ...sharedForThis], expectedSignals: prev.expectedSignals })
+      const added = need.quantities
+        .filter((quantity, index, all) => all.findIndex((q) => q.signalKey === quantity.signalKey) === index)
+        .filter((quantity) => !prev.suggestedFields.some((field) => field.fieldId === quantity.signalKey))
+        .map((quantity) => questionForMeasured(quantity, prev.workSteps.find((step) => step.id === quantity.stepId)?.unitLabel))
+      return { ...prev, suggestedFields: [...prev.suggestedFields, ...(added as unknown as typeof prev.suggestedFields)] }
+    })
+
+  // T-222: nothing is saved while a line cannot work or a question is undecided. T-223: or while photos are optional and a price needs one.
+  const canPublish = validationErrors.length === 0 && undecided.length === 0 && !photoProblem
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -1245,67 +1269,13 @@ export default function ServicesPage() {
 
                     <hr className="my-4" />
 
-                    <h3 className="text-base font-medium text-text-primary">Photos</h3>
-
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <label htmlFor="photos-required" className="mb-1 block text-sm font-medium text-text-secondary">
-                          Photos required
-                        </label>
-                        <input
-                          id="photos-required"
-                          data-testid="photos-required"
-                          type="number"
-                          min={0}
-                          max={MAX_PHOTOS_REQUIRED}
-                          value={formData.mediaConfig.minPhotos}
-                          onChange={(e) => {
-                            // T-204: 0 to 8, and never more than the most a customer may add
-                            const required = photosRequired(e.target.value, 0)
-                            setFormData({
-                              ...formData,
-                              mediaConfig: {
-                                ...formData.mediaConfig,
-                                minPhotos: required,
-                                maxPhotos: Math.max(formData.mediaConfig.maxPhotos, required, 1),
-                              },
-                            })
-                          }}
-                          onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
-                          aria-describedby="photos-required-hint"
-                          className="w-full rounded-lg border border-border bg-background px-3.5 py-2.5 text-sm focus:border-primary focus:outline-none focus:ring-2"
-                        />
-                        <p id="photos-required-hint" className="mt-1 text-xs text-text-muted">
-                          {formData.mediaConfig.minPhotos > 0
-                            ? `A customer must add at least ${formData.mediaConfig.minPhotos} photo${formData.mediaConfig.minPhotos > 1 ? 's' : ''} before they can send a request.`
-                            : 'Photos are optional: a customer can send a request without any.'}{' '}
-                          0 to {MAX_PHOTOS_REQUIRED}.
-                        </p>
-                      </div>
-
-                      <div>
-                        <label className="mb-1 block text-sm font-medium text-text-secondary">
-                          Maximum Photos Allowed
-                        </label>
-                        <input
-                          type="number"
-                          min={1}
-                          max={20}
-                          value={formData.mediaConfig.maxPhotos}
-                          onChange={(e) =>
-                            setFormData({
-                              ...formData,
-                              mediaConfig: {
-                                ...formData.mediaConfig,
-                                maxPhotos: Math.max(parseInt(e.target.value) || 8, formData.mediaConfig.minPhotos, 1),
-                              },
-                            })
-                          }
-                          onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
-                          className="w-full rounded-lg border border-border bg-background px-3.5 py-2.5 text-sm focus:border-primary focus:outline-none focus:ring-2"
-                        />
-                      </div>
-                    </div>
+                    {/* T-223 (B2): one plain choice, Optional or Required, and how many (components/services/PhotoChoice) */}
+                    <PhotoChoice
+                      media={formData.mediaConfig}
+                      onChange={(mediaConfig) => setFormData({ ...formData, mediaConfig })}
+                      problem={photoProblem}
+                      onAddQuestion={addPhotoQuestion}
+                    />
 
                     <div>
                       <label className="mb-1 block text-sm font-medium text-text-secondary">
@@ -1790,6 +1760,13 @@ export default function ServicesPage() {
                               }
                             />
                           ))}
+                        </div>
+                      )}
+
+                      {/* T-223 (B2): photos are optional, and a price can only come from a photo */}
+                      {photoProblem && (
+                        <div className="mb-4" data-testid="publish-photo-needed">
+                          <PhotoChoice media={formData.mediaConfig} onChange={(mediaConfig) => setFormData({ ...formData, mediaConfig })} problem={photoProblem} onAddQuestion={addPhotoQuestion} />
                         </div>
                       )}
 

@@ -65,9 +65,26 @@ where `spread > max(10% of total, £75)`, max 2. Questions exist to move money-d
 `confirmed` — i.e. to upgrade the grade — not to satisfy a confidence threshold.
 
 ### Learning loop — measurement memory
-Every confirmed job stores photo(s) + confirmed quantities as per-tenant measurement examples,
-few-shot-injected into M2 for that business + service. Adjudication disagreement causes are logged
-for prompt improvement. The estimator improves with every job — the moat at the measurement layer.
+A quantity **the business confirmed** is stored as a per-tenant measurement example: what the photos
+measured, and what the business says is true. Later measurements of the same service and quantity use
+those examples in two ways: a few are shown to the measuring model, and code applies a correction factor.
+
+**Who may teach it (T-223).** Only the business:
+- `business`: the signed-in business's own answer on site, in the app (`POST /api/app/quotes/:id/answers`).
+- `amendment`: the business's own change to a measured quantity. (The value exists; nothing writes it yet.)
+
+A customer's answer on the public estimate page (`clarification`) prices **that customer's own estimate
+and nothing else**. Until T-223 it was stored as an example too, under the same name as the business's, so
+three answers on a public page could halve or double every later measurement of that service (the 30 Nov
+2026 review). The public route no longer records anything; the worker reads `business` and `amendment`
+rows alone (`CONFIRMED_EXAMPLE_SOURCES`). Rows stored before T-223 are all named `clarification` and cannot
+be told apart, so none of them is learned from: **every service starts again at factor 1**, and learns
+from the business's on-site confirmations from then on. A test request and the demo business teach nothing.
+
+**The factor.** The median of confirmed ÷ measured, held between 0.5 and 2. It is 1 (no correction)
+until there are at least `MIN_CONFIRMED_EXAMPLES` (3) business-confirmed examples for that quantity, and
+when the median is within 3% of 1. The factor used for each measured quantity is kept on the quote:
+`pricing_trace_json.measurementCalibration` = `[{ signalKey, factor, confirmedExamples }]`.
 
 ## The document (Goldman-grade delivery)
 Reference number (EST-YYYY-NNNN) · client & validity block · **grade badge** · the number (or graded

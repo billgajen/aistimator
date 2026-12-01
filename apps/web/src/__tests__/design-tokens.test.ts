@@ -423,8 +423,13 @@ describe('T-164: the preview page and the design file', () => {
     const page = readFileSync(join(WEB, 'app/design/page.tsx'), 'utf8')
     expect(page).toMatch(/robots: \{ index: false, follow: false/)
     const linking = sources().filter(([file, src]) => file !== 'app/design/page.tsx' && /['"`]\/design(?:['"`/?#])/.test(src)).map(([file]) => file)
-    expect(linking).toEqual([])
-    expect(existsSync(join(WEB, 'app/sitemap.ts'))).toBe(false)
+    // T-223: the one file that names it is the list of what crawlers may NOT fetch (robots.txt), the opposite of a link
+    expect(linking).toEqual(['lib/marketing/site-pages.ts'])
+    expect(readFileSync(join(WEB, 'lib/marketing/site-pages.ts'), 'utf8')).toMatch(/ROBOTS_DISALLOW[^\n]*'\/design'/)
+    // T-223: there is a sitemap now, made from the one list of pages, and /design is not a page of that list
+    expect(existsSync(join(WEB, 'app/sitemap.ts'))).toBe(true)
+    expect(readFileSync(join(WEB, 'app/sitemap.ts'), 'utf8')).not.toContain('design')
+    expect(readFileSync(join(WEB, 'lib/marketing/site-pages.ts'), 'utf8')).not.toMatch(/page\('\/design/)
   })
 
   it('/design is built from the real components and tokens', () => {

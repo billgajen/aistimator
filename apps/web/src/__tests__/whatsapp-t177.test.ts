@@ -819,8 +819,9 @@ describe('T-177 item 9: the Privacy and Terms pages', () => {
       const src = code(page)
       expect(src, page).toContain('{operatorStatement(process.env.NEXT_PUBLIC_COMPANY_NUMBER)}')
       // T-189 added the data-processing section to the Terms and the sign-up source to the Privacy Policy;
-      // T-198 added what is sent to Help and to the help assistant (the Privacy Policy only)
-      expect(src, page).toContain('Last updated: 28 November 2026')
+      // T-198 added what is sent to Help and to the help assistant (the Privacy Policy only);
+      // T-223 added page views and the sign-up question to the Privacy Policy, so its date moved alone
+      expect(src, page).toContain(page.includes('/privacy/') ? 'Last updated: 1 December 2026' : 'Last updated: 28 November 2026')
       expect(src, page).not.toMatch(/Billiom|company number \d/)
     }
     expect(read('apps/web/.env.example')).toMatch(/^NEXT_PUBLIC_COMPANY_NUMBER=$/m)

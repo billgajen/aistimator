@@ -8,6 +8,7 @@
 import { getPlan } from '@qolumns/shared'
 import { createAdminClient, type createClient } from '@/lib/supabase/server'
 import { cleanSignupSource } from '@/lib/signup-source'
+import { HEARD_FROM_METADATA_KEY, cleanHeardFrom } from '@/lib/signup-heard'
 
 type UserClient = Awaited<ReturnType<typeof createClient>>
 
@@ -38,23 +39,38 @@ export async function syncSelectedPlan(
  * created, if that business has none yet. Server-only (the column refuses any
  * other writer).
  *
- * Never throws and never delays the person: a sign-up with no source, or a
+ * T-223: the answer to "How did you hear about us?" rides the same way and is
+ * kept here too, cleaned again (one of the six choices, or nothing). The two
+ * are written apart, so that one failing never loses the other.
+ *
+ * Never throws and never delays the person: a sign-up with neither, or a
  * write that fails, changes nothing about the sign-in.
  */
 export async function saveSignupSource(userId: string, userMetadata: Record<string, unknown> | undefined): Promise<'saved' | 'none' | 'failed'> {
   const source = cleanSignupSource(userMetadata?.signup_source)
-  if (!source) return 'none'
+  const heardFrom = cleanHeardFrom(userMetadata?.[HEARD_FROM_METADATA_KEY])
+  if (!source && !heardFrom) return 'none'
   try {
     const admin = createAdminClient()
     const { data: profile } = await admin.from('user_profiles').select('tenant_id').eq('id', userId).maybeSingle()
     const tenantId = (profile as { tenant_id?: string } | null)?.tenant_id
     if (!tenantId) return 'failed'
-    const { error } = await admin.from('tenants').update({ signup_source: source }).eq('id', tenantId).is('signup_source', null)
-    if (error) {
-      console.error(`[Auth] Sign-up source not saved (${error.code ?? 'unknown'})`)
-      return 'failed'
+    let failed = false
+    if (source) {
+      const { error } = await admin.from('tenants').update({ signup_source: source }).eq('id', tenantId).is('signup_source', null)
+      if (error) {
+        console.error(`[Auth] Sign-up source not saved (${error.code ?? 'unknown'})`)
+        failed = true
+      }
     }
-    return 'saved'
+    if (heardFrom) {
+      const { error } = await admin.from('tenants').update({ signup_heard_from: heardFrom }).eq('id', tenantId).is('signup_heard_from', null)
+      if (error) {
+        console.error(`[Auth] Sign-up answer not saved (${error.code ?? 'unknown'})`)
+        failed = true
+      }
+    }
+    return failed ? 'failed' : 'saved'
   } catch {
     console.error('[Auth] Sign-up source not saved (error)')
     return 'failed'

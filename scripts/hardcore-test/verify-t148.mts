@@ -104,13 +104,15 @@ async function submitDoor(serviceId: string, description = 'New garage door plea
 
 // Fence service: an optional length → the engine asks for it (clarification round)
 async function fenceService(autoSend: boolean) {
-  const step = { id: 'fencing', name: 'Closeboard fencing', description: 'Supply and install', costType: 'per_unit', defaultCost: 85, optional: false, unitLabel: 'feet', quantitySource: { type: 'form_field', fieldId: 'fence_length_ft' } }
+  const step = { id: 'fencing', name: 'Closeboard fencing', description: 'Supply and install', costType: 'per_unit', defaultCost: 85, optional: false, unitLabel: 'feet', quantitySource: { type: 'ai_signal', signalKey: 'fence_length_ft' } }
   const created = expectOk('fence service', await http('POST', `${cfg.appUrl}/api/services`, {
     headers: biz.cookie,
     body: {
       name: 'Fence Repair', documentTypeDefault: 'instant_estimate', scopeIncludes: ['Closeboard fence supply and installation'], scopeExcludes: [], defaultAssumptions: [],
       mediaConfig: { minPhotos: 0, maxPhotos: 8, photoGuidance: null, requiredAngles: [] },
-      workSteps: [step], expectedSignals: [],
+      // T-223: since T-222 a number a line multiplies by must be answered, so an OPTIONAL length is one the photos
+      // would measure, with an "if known" box for it. No photo and no number: the customer is asked (this script's round).
+      workSteps: [step], expectedSignals: [{ signalKey: 'fence_length_ft', type: 'number', unit: 'ft', description: 'The length of fence to replace' }],
       suggestedFields: [{ fieldId: 'fence_length_ft', label: 'Fence length in feet (if known)', type: 'number', required: false, criticalForPricing: false }],
       pricingRules: { baseFee: 0, minimumCharge: 0, addons: [], multipliers: [], workSteps: [step] },
       autoSend,

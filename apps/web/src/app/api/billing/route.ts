@@ -1,3 +1,4 @@
+import { whatsappMark } from '@/lib/marketing/plan-claims'
 import { createClient } from '@/lib/supabase/server'
 import { toPlanInfo } from '@/lib/plans-view'
 import { billingPagePlans, getPlan, freeAllowance, freeQuotesLeftLine, isFreeTestAccount, subscriptionLive, usageLevel } from '@qolumns/shared'
@@ -150,7 +151,8 @@ async function GET() {
       suspended: Boolean((tenantRow as { suspended_at?: string | null } | null)?.suspended_at),
     }
 
-    return NextResponse.json(response)
+    // T-223 (C1, C2): the WhatsApp line's mark, from the server's own knowledge of whether it is open
+    return NextResponse.json({ ...response, whatsappMark: whatsappMark() })
   } catch (error) {
     console.error('Billing error:', error)
     return NextResponse.json(

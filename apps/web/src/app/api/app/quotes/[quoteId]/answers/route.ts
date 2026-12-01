@@ -43,7 +43,7 @@ async function POST(request: Request, { params }: { params: { quoteId: string } 
 
   const { data: quote } = await supabase
     .from('quotes')
-    .select('id, tenant_id, service_id, status, quote_request_id, quote_token_hash, clarification_questions_json, signals_json')
+    .select('id, tenant_id, service_id, status, quote_request_id, quote_token_hash, clarification_questions_json, signals_json, is_test')
     .eq('id', params.quoteId)
     .eq('tenant_id', tenantId)
     .single()

@@ -397,7 +397,8 @@ if (!process.env.PLAYWRIGHT_DIR) {
     check('a small copy over the size limit is never served: the original is', s4.key?.endsWith(k4!.r2_key) === true && !s4.key!.endsWith('.small'))
     const noToken = await raw(`${cfg.appUrl}/api/public/assets/${assetId}?size=small`)
     const wrongToken = await raw(`${cfg.appUrl}/api/public/assets/${assetId}?token=${'0'.repeat(64)}&size=small`)
-    check('the token check is unchanged for the small size: none is 401, a wrong one 403', noToken.status === 401 && wrongToken.status === 403, { none: noToken.status, wrong: wrongToken.status })
+    // T-221: no token, a wrong token and no such file all answer 404 (which files exist is not said). The script predates it.
+    check('the token check holds for the small size too: no token and a wrong one are both refused (404)', noToken.status === 404 && wrongToken.status === 404, { none: noToken.status, wrong: wrongToken.status })
     check('storage stays private: every address a photo route answers with is signed and short-lived', [s1, f1, s2, s3, s4].every((s) => /X-Amz-Signature=/.test(s.location ?? '') && /X-Amz-Expires=\d+/.test(s.location ?? '')))
     const unsigned = s1.location ? await fetch(s1.location.split('?')[0]!) : null
     check('the small copy cannot be read without its signature', !!unsigned && unsigned.status >= 400, unsigned?.status)

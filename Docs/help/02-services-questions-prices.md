@@ -185,14 +185,15 @@ An add-on is left off when its name matches something under "What's Typically Ex
 They are on the "Scope & Photos" step. They tell the customer what the job covers and how many photos to send.
 
 - "What's Typically Included", "What's Typically Excluded" and "Standard Assumptions": type an item and press Enter. Press the × on an item to remove it. {{product}} uses these lists when it writes the estimate: what the job covers, what you have assumed, and the "Not included" list. They do not change your price lines.
-- "Photos required": how many photos a customer must add before they can send a request, from 0 to 8. Set it to 0 to make photos optional. A template's service starts at the number its template sets (1 for most); it stays there until you change it.
-- "Maximum Photos Allowed": the most photos a customer can add.
+- "Photos": choose "Optional" or "Required". With "Optional", a customer can send a request without any photos and the price comes from their answers. With "Required", they must add photos before they can send it, and "How many, at least" sets the number, from 1 to 8. A new service starts as "Optional". A service you already had keeps its setting until you change it.
+- If one of your price lines can only be worked out from the customer's photos, "Optional" cannot be saved as it is. A note names the line and gives two buttons: "Add a question for it" adds a question so the customer can give the size themselves, and "Make photos required" changes the choice. Either one lets you save.
+- "Most photos a customer may add": the most photos a customer can add.
 - "Photo Guidance for Customers": your words on what to photograph.
 
 On a service marked "AI Draft" this step also has two links.
 
 - "Regenerate" writes a new draft from the service name and description. It asks first: it lists what it will replace (the scope lists, the photo settings, your questions, your price lines and your add-ons, with how many of each you have) and you press "Replace with a new draft" or "Cancel". "Cancel" leaves everything as it was. Your base fee, minimum charge and adjustments are not replaced.
-- "Clear" empties the setup and writes nothing in its place. It asks first: it lists what it will empty (what's included, what's excluded and your assumptions; the photo settings, which go back to 1 to 8 photos with no guidance; your questions; and your price lines with what each one measures from the photos, with how many of each you have) and you press "Empty the setup" or "Cancel". "Cancel" leaves everything as it was. Your service name, description, base fee, minimum charge, add-ons and adjustments are not emptied. If an adjustment uses a question that will be removed, the list says so: that adjustment stops applying until you choose a question for it again.
+- "Clear" empties the setup and writes nothing in its place. It asks first: it lists what it will empty (what's included, what's excluded and your assumptions; the photo settings, which go back to optional photos, up to 8, with no guidance; your questions; and your price lines with what each one measures from the photos, with how many of each you have) and you press "Empty the setup" or "Cancel". "Cancel" leaves everything as it was. Your service name, description, base fee, minimum charge, add-ons and adjustments are not emptied. If an adjustment uses a question that will be removed, the list says so: that adjustment stops applying until you choose a question for it again.
 - Neither button saves anything. After "Replace with a new draft" or "Empty the setup", the service changes only when you press "Save Changes" (or "Create Service"); closing the window with the X keeps the service as it was.
 
 ## How do I test a service's prices?

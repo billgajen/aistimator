@@ -14,8 +14,9 @@ import { PRODUCT_NAME } from '@qolumns/shared'
 import { says } from './ai-claims'
 
 export const WHO_META = {
-  title: `Instant Estimates for Any Business That Prices Jobs | ${PRODUCT_NAME}`,
-  description: 'Your customer fills in a short form, adds photos and sees an estimate in your prices. Start from a ready-made template or add your own services and prices.',
+  // T-223: under 60 and under 155 characters, as every page's are (lib/marketing/site-pages.ts)
+  title: `Estimates for Any Business That Prices Jobs | ${PRODUCT_NAME}`,
+  description: 'Your customer fills in a short form, adds photos and sees an estimate in your prices. Start from a ready-made template or add your own services.',
 } as const
 
 export const WHO_HERO = {

@@ -22,7 +22,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { WidgetField } from '@qolumns/shared'
 import type { PricingRules } from './pricing/rules-engine'
-import { roundMoney } from '@qolumns/shared'
+import { pricedStepsOf, roundMoney } from '@qolumns/shared'
 import { processQuote } from './quote-processor'
 import type { QuoteData } from './quote-processor'
 import type { Env } from './index'
@@ -108,7 +108,7 @@ export async function previewPrice(supabase: SupabaseClient, env: Env, input: Pr
     // A line the photos measure, with no size to try: it has no quantity, so it is left out
     // and the rest is priced again without it (the engine's own sum, not one worked out here)
     const missing = new Set(priced.missingQuantitySignals.map((m) => m.signalKey))
-    const steps = service.work_steps ?? rules.workSteps ?? []
+    const steps = pricedStepsOf(service.work_steps, rules.workSteps)
     const left = steps.filter((step) => step.quantitySource?.type === 'ai_signal' && step.quantitySource.signalKey && missing.has(step.quantitySource.signalKey))
     if (left.length > 0) {
       const kept = steps.filter((step) => !left.includes(step))

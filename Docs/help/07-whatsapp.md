@@ -9,7 +9,7 @@ Yes, by link, on every plan. Send your quote link in any WhatsApp chat. The cust
 2. Find "Use it on WhatsApp" and press "Send on WhatsApp".
 3. WhatsApp opens with a message that has your link in it. Pick the chat and send.
 
-{{#soon whatsapp}}Asking for a price inside the chat itself, on your own business number, is {{soon}}.{{/soon}}
+{{#soon whatsapp}}Asking for a price inside the chat itself, on your own business number, is {{whatsapp.when}}.{{/soon}}
 {{#live whatsapp}}Customers can also ask for a price inside the chat itself, on your own business number. Open "WhatsApp" in the menu to connect it.{{/live}}
 
 ## Can the WhatsApp Business app send my quote link for me?
@@ -21,7 +21,7 @@ Yes. The "Quote link" page has three ready messages for the WhatsApp Business ap
 2. Choose "Greeting message", "Away message" or "Quick reply" and press "Copy".
 3. Follow the two lines beside it. They say where to paste the message in the WhatsApp Business app.
 
-{{#soon whatsapp}}This sends your link. Pricing a job inside the chat is a different thing, and it is {{soon}}.{{/soon}}
+{{#soon whatsapp}}This sends your link. Pricing a job inside the chat is a different thing, and it is {{whatsapp.when}}.{{/soon}}
 {{#live whatsapp}}This sends your link. To have {{product}} price a job inside the chat, connect your number on the "WhatsApp" page.{{/live}}
 
 ## How do I send one customer their quote on WhatsApp?
@@ -35,14 +35,14 @@ Copy that quote's link and paste it into your chat with the customer. This works
 
 "Copy link" shows once the quote has been sent to the customer. A quote that still waits for your approval has to be approved first.
 
-{{#soon whatsapp}}{{product}} sending the estimate link into the chat by itself is {{soon}}.{{/soon}}
+{{#soon whatsapp}}{{product}} sending the estimate link into the chat by itself is {{whatsapp.when}}.{{/soon}}
 {{#live whatsapp}}When your number is connected and the customer asked for the price in the chat, {{product}} sends them the link to their estimate there by itself.{{/live}}
 
 ## What are quotes inside a WhatsApp chat?
 <!-- id: whatsapp-in-chat-what; page: /app/whatsapp; flags: whatsapp -->
 
 {{#soon whatsapp}}
-This is {{soon}}. No business can use it yet. Today you can send your quote link in any WhatsApp chat, on every plan.
+This is {{whatsapp.when}}. No business can use it yet. Today you can send your quote link in any WhatsApp chat, on every plan.
 
 When it is live, you will connect your own business WhatsApp number and keep using WhatsApp as you do now. {{product}} will stay quiet in your chats. It will step in only when a customer asks for a price for one of your services. Then it will ask a few short questions, send the customer a link to their estimate, and go quiet again. The price will come from your own price list, and the request will show in "Quotes" like any other.
 {{/soon}}
@@ -55,7 +55,7 @@ You connect your own business WhatsApp number and keep using WhatsApp as you do 
 
 {{whatsapp.plans}}. A new business that has never had a plan also has it while it still has free quotes left: until they are used up, it works like {{freeStart.plan}}.
 
-{{#soon whatsapp}}It is {{soon}}: no business can connect a number yet. Sending your quote link in a WhatsApp chat works today on every plan, and without a plan.{{/soon}}
+{{#soon whatsapp}}It is {{whatsapp.when}}: no business can connect a number yet. Sending your quote link in a WhatsApp chat works today on every plan, and without a plan.{{/soon}}
 {{#live whatsapp}}
 On a plan, your subscription also has to be active. If it lapses, the "WhatsApp" page says "Your WhatsApp assistant is paused until your plan is active again." Your number stays connected, and {{product}} answers again as soon as the plan is active.
 
@@ -68,7 +68,7 @@ Sending your quote link in a WhatsApp chat works on every plan, and without a pl
 <!-- id: whatsapp-page-today; page: /app/whatsapp; flags: whatsapp -->
 
 {{#soon whatsapp}}
-Quotes inside a chat are {{soon}}, and the page says so: "Quotes inside WhatsApp", marked "{{soon}}". Connecting a number is not open to businesses yet, so the page has no button to connect one.
+Quotes inside a chat are {{whatsapp.when}}, and the page says so: "Quotes inside WhatsApp", marked "{{whatsapp.soon}}". Connecting a number is not open to businesses yet, so the page has no button to connect one.
 
 - It says what is coming, and that until then you can send your quote link in your WhatsApp chats.
 - "Open Quote link" takes you to the "Quote link" page, where "Use it on WhatsApp" has a ready-made message to send.
@@ -88,7 +88,7 @@ Once a number is connected, the page shows "Connected" with your number, "What h
 <!-- id: whatsapp-connect; page: /app/whatsapp; flags: whatsapp -->
 
 {{#soon whatsapp}}
-You cannot yet. Connecting a number is {{soon}}. Today, send your quote link in your chats instead: open "Quote link" and use "Use it on WhatsApp".
+You cannot yet. Connecting a number is {{whatsapp.when}}. Today, send your quote link in your chats instead: open "Quote link" and use "Use it on WhatsApp".
 {{/soon}}
 {{#live whatsapp}}
 Connect it on the "WhatsApp" page. It takes a few minutes. Your plan has to include it ({{whatsapp.plans}}), or you are a new business that still has free quotes left.
@@ -106,7 +106,7 @@ Use your business WhatsApp number. Do not connect a personal number: it can stop
 <!-- id: whatsapp-stays-quiet; page: /app/whatsapp; flags: whatsapp -->
 
 {{#soon whatsapp}}
-Quotes inside a chat are {{soon}}, so today {{product}} answers nothing in your WhatsApp.
+Quotes inside a chat are {{whatsapp.when}}, so today {{product}} answers nothing in your WhatsApp.
 
 When it is live, it will not answer every message. It will reply only when a customer asks for a price for one of your services. When it is not sure, it will stay silent. Every other chat will stay yours.
 {{/soon}}
@@ -122,7 +122,7 @@ To stop it altogether, open "WhatsApp" in the menu, press "Disconnect WhatsApp" 
 <!-- id: whatsapp-reconnect; page: /app/whatsapp; flags: whatsapp -->
 
 {{#soon whatsapp}}
-Not today: connecting a number is {{soon}}, so there is nothing to renew.
+Not today: connecting a number is {{whatsapp.when}}, so there is nothing to renew.
 
 When it is live, Meta will give each connection 60 days. {{product}} will renew it for you where it can, and will email you when you need to reconnect it yourself.
 {{/soon}}

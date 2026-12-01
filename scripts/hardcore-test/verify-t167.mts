@@ -27,7 +27,9 @@ import { marketingExample } from '../../apps/web/src/lib/marketing/examples'
 import { HERO, MESSAGE_LINE, NOTICES } from '../../apps/web/src/lib/marketing/home-copy'
 import { FEATURE_SECTIONS } from '../../apps/web/src/lib/marketing/features-copy'
 import { SCREEN_WORDS } from '../../apps/web/src/lib/marketing/screen-words'
-import { COMING_SOON, UPCOMING, planCards } from '../../apps/web/src/lib/marketing/plan-claims'
+import { COMING_SOON, UPCOMING, planCards, whatsappMark } from '../../apps/web/src/lib/marketing/plan-claims'
+// T-223 (C1): quotes inside WhatsApp carry their release date until the day, then "Coming soon"
+const WHATSAPP_MARK = whatsappMark() ?? COMING_SOON
 import { PRICING_DEMO_LINKS } from '../../apps/web/src/lib/marketing/site-copy'
 
 const cfg = loadEnv()
@@ -229,7 +231,7 @@ if (!process.env.PLAYWRIGHT_DIR) {
     check(`${width}: nine sections that are live and one on the way, each with its real screen, two or three lines, and no row of text boxes`,
       JSON.stringify(steps.map((s) => s.id)) === JSON.stringify([...FEATURE_SECTIONS.map((s) => s.id), ...UPCOMING_KEYS]) && steps.every((s) => s.described && s.screenWidth >= 240 && s.boxes === 0 && s.lines >= 2 && s.lines <= 3) &&
         JSON.stringify(steps.map((s) => s.headline)) === JSON.stringify([...FEATURE_SECTIONS.map((s) => s.title), ...UPCOMING_KEYS.map((k) => UPCOMING[k].heading)]), steps.map((s) => [s.id, s.screenWidth, s.lines]))
-    check(`${width}: what is not live is marked "${COMING_SOON}", and nothing that is live carries the mark`, steps.filter((s) => s.upcoming).length === 1 && steps.every((s) => (s.upcoming ? s.soon === COMING_SOON : s.soon === null)), steps.map((s) => [s.id, s.soon]))
+    check(`${width}: what is not live is marked "${COMING_SOON}", and nothing that is live carries the mark`, steps.filter((s) => s.upcoming).length === 1 && steps.every((s) => (s.upcoming ? s.soon === COMING_SOON || s.soon === WHATSAPP_MARK : s.soon === null)), steps.map((s) => [s.id, s.soon]))
     const alike = steps.filter((s, i) => i > 0 && s.side === steps[i - 1]!.side).map((s) => s.id)
     check(`${width}: no two neighbouring steps share a layout`, alike.length === 0, steps.map((s) => s.side))
     const featureScreens = await f.locator('[data-testid=feature-screen]').evaluateAll((els) => els.map((el) => [...el.querySelectorAll('[data-testid]')].map((x) => x.getAttribute('data-testid')).filter((id) => /screen|sheet/.test(id ?? '')).join('+')))
@@ -318,7 +320,7 @@ if (!process.env.PLAYWRIGHT_DIR) {
   const later = await pr.locator('[data-testid=plan-line][data-live=false]').evaluateAll((els) => els.map((el) => (el as HTMLElement).innerText.replace(/\s+/g, ' ').trim()))
   // (the owner's decision: Business is left off the page until a line of its own is live, so these are Pro's)
   const laterWanted = planCards().flatMap((card) => card.lines.filter((l) => !l.live).map((l) => l.label))
-  check(`Pricing marks every line that is not live yet "${COMING_SOON}" (T-170; the words are T-187's): ${[...new Set(laterWanted)].join(', ')}`, later.length === laterWanted.length && later.length >= 2 && later.every((l) => l.endsWith(COMING_SOON)) && laterWanted.every((label) => later.some((l) => l.includes(label))), later)
+  check(`Pricing marks every line that is not live yet "${COMING_SOON}" (T-170; the words are T-187's): ${[...new Set(laterWanted)].join(', ')}`, later.length === laterWanted.length && later.length >= 2 && later.every((l) => l.endsWith(COMING_SOON) || l.endsWith(WHATSAPP_MARK)) && laterWanted.every((label) => later.some((l) => l.includes(label))), later)
   // T-187: the questions are rows that open, so a closed answer is on the page but not in its visible text
   const pricingAll = ((await pr.locator('main').textContent()) ?? '').replace(/\s+/g, ' ')
   check('Pricing no longer lists "AI chat", and its answer says the AI works out the job', !/AI chat/.test(pricingAll) && pricingAll.includes('The AI works out the job; the price is calculated from the prices you set.'))

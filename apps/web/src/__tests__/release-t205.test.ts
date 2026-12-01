@@ -37,7 +37,9 @@ describe('T-205 item 2: the support page', () => {
   it('is a plain page in the site’s own frame, with its own title', () => {
     expect(page).toContain('<SiteNav />')
     expect(page).toContain('<SiteFooter />')
-    expect(page).toContain('title: `Support — ${PRODUCT_NAME}`')
+    // T-223: its title and description are in the one list of pages, and reach the page through the one helper
+    expect(page).toContain('export const metadata: Metadata = pageMetadata(SUPPORT_PATH)')
+    expect(read('apps/web/src/lib/marketing/site-pages.ts')).toContain('title: `Support — ${PRODUCT_NAME}`')
     // the product is named from the one constant, never typed
     expect(code('apps/web/src/app/support/page.tsx')).not.toMatch(/Qolumns/)
   })

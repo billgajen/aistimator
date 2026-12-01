@@ -328,6 +328,29 @@ what `pnpm check:failed` reads. The exit code is 0 only when everything passed.
   wrote in `brand/icons-made.json`; `apps/mobile/src/__tests__/icons-t202.test.ts` fails when the drawing and
   the record disagree. To look at old against new: `python3 scripts/make-icons.py --compare out.png <revision>`.
 
+## T-223: one script for the ticket, one for scans, and what older scripts now follow
+
+- **`verify-t223` (quick level, no model):** estimates (which price lines price a service, with the service's
+  own list emptied by hand; who may teach calibration; a business-wide question's link to a price), photos (a
+  new service's default; the `PHOTO_NEEDED` refusal on create and on save; a request with no photo priced from
+  its answers; the editor's choice; "Priced from your answers"; the form's sentence when a photo is required),
+  WhatsApp's mark, the sitemap, robots, head tags, JSON-LD, `/llms.txt`, the key file, "noindex", page views
+  and the admin "Sign-ups" list. It makes its own businesses and puts back the one role it changes. It saves
+  phone-width pictures to `scripts/hardcore-test/results/t223/`.
+  Alone: `node scripts/checks/run.mjs quick --only t223` (about a minute).
+- **`verify-t223live` (full level, the real model):** a photo of a price list and a scanned PDF of the same
+  sheet, each through setup (services found, one service's prices, two worked examples), and three turns of
+  the chat form. The sheet is drawn by the script; no file is kept in the repo.
+- **A critical checker finding holding a quote is proven in unit tests only.** The stand-in asks no checker,
+  and a real checker cannot be made to find something critical on demand. The worker's test holds the
+  decision for each stored setting and each send setting.
+- **Scripts that read WhatsApp's mark follow `whatsappMark()`**, never the words: the mark is a date until
+  13 December 2026 and "Coming soon" after it, so a script that typed either would fail on one side of the day.
+- **A fixture that wants photos optional on a measured service** must give the service a number question
+  for that quantity (its id, or `mapsToSignal`), or the save is refused with `PHOTO_NEEDED`.
+- **The demo's "one photo at most"** needs two DIFFERENT files: the same file's id twice is one photo since
+  T-221. The server now refuses a demo request with more files than its service takes.
+
 ## T-222: what the full level asks the model for, two scripts, and a report
 
 - **The full level asks the real model only for the scripts that are about it.** A script marked `model: 'none'`

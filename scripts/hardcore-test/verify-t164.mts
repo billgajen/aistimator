@@ -85,7 +85,9 @@ check('no public page links to /design', linking.length === 0, linking)
 for (const file of ['/sitemap.xml', '/robots.txt']) {
   const res = await fetch(`${cfg.appUrl}${file}`)
   const body = res.status === 200 ? await res.text() : ''
-  check(`${file} does not list /design`, !body.includes('/design'), res.status)
+  // T-223 (D2): there is a robots file now, and it CLOSES /design to crawlers. The page is still in no sitemap.
+  const listed = file === '/robots.txt' ? body.split('\n').filter((line) => line.includes('/design') && !/^\s*Disallow:/i.test(line)) : body.includes('/design') ? ['/design'] : []
+  check(`${file} does not list /design${file === '/robots.txt' ? ' except to close it' : ''}`, listed.length === 0, [res.status, listed])
 }
 check('taste’s gate is not armed in this repo (no .taste-skill folder)', !existsSync(path.join(ROOT, '.taste-skill')) && !existsSync(path.join(ROOT, 'apps/web/.taste-skill')))
 

@@ -35,7 +35,7 @@ What that includes:
 
 - Estimates without the "Prepared with {{product}}" line.
 - The comparison of your estimates with your final invoices, on "Analytics".
-- {{#soon whatsapp}}Quotes inside a WhatsApp chat, on your own business number. This is {{soon}} for every business.{{/soon}}{{#live whatsapp}}Quotes inside a WhatsApp chat, on your own business number.{{/live}}
+- {{#soon whatsapp}}Quotes inside a WhatsApp chat, on your own business number. This is {{whatsapp.when}} for every business.{{/soon}}{{#live whatsapp}}Quotes inside a WhatsApp chat, on your own business number.{{/live}}
 - {{#soon app}}On-site quotes in the phone app. The phone app is {{soon}}.{{/soon}}{{#live app}}On-site quotes in the phone app.{{/live}}
 - {{#soon roomScan}}The room scan, which measures a room with your phone. It is {{soon}}.{{/soon}}{{#live roomScan}}The room scan, which measures a room with your phone.{{/live}}
 - {{#soon ownAddress}}Choosing your own address for your quote page. This is {{soon}}.{{/soon}}{{#live ownAddress}}Choosing your own address for your quote page, like {{ownAddress.example}}.{{/live}}
@@ -214,7 +214,7 @@ On the "Billing" tab, under "Current Plan".
 
 Each plan card under "Available Plans" lists what the plan includes, and marks any line that cannot be used yet. A new business that has never had a plan and still has free quotes left works like {{freeStart.plan}}, so what {{freeStart.plan}} includes applies to it too.
 
-{{#soon whatsapp}}Quotes inside a WhatsApp chat, on your own business number: {{soon}}. They are part of {{whatsapp.plans}}. Today you can send your quote link in any WhatsApp chat, on every plan.{{/soon}}
+{{#soon whatsapp}}Quotes inside a WhatsApp chat, on your own business number: {{whatsapp.soon}}. They are part of {{whatsapp.plans}}. Today you can send your quote link in any WhatsApp chat, on every plan.{{/soon}}
 {{#live whatsapp}}Quotes inside a WhatsApp chat, on your own business number, are included in {{whatsapp.plans}}.{{/live}}
 
 {{#soon app}}The phone app: {{soon}}. It will come with every plan, and with no plan at all. Starting a quote on site in it will be part of {{onsite.plans}}. Today you work from the dashboard.{{/soon}}

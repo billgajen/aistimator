@@ -9,6 +9,12 @@ import { lineMark, soonMark, type NotLiveYet, type PlanLine } from '@/lib/market
  *   <Soon of="app" />        one of the three things shown before they are live
  *   <Soon line={planLine} /> any plan line
  *
+ * T-223: the mark beside quotes inside WhatsApp carries its release date
+ * until the day ("Releasing 13 December"), then is "Coming soon" again, and
+ * goes once WhatsApp is open to every business. The date is one value
+ * (lib/marketing/whatsapp-release.ts); `soonMark` and `lineMark` decide the
+ * words, so nothing here knows which mark it draws.
+ *
  * A mark that is words in a shape, never colour alone. `onDark` is for a
  * juniper ground.
  */

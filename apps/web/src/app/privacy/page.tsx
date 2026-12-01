@@ -3,11 +3,11 @@ import { SiteNav } from '@/components/marketing/SiteNav'
 import { SiteFooter } from '@/components/marketing/SiteFooter'
 import { ASK_KEEP_DAYS, ASSISTANT, ASSISTANT_NAME, PRODUCT_NAME, SUPPORT_EMAIL, operatorStatement } from '@qolumns/shared'
 import { subProcessorSentence } from '@/lib/legal/sub-processors'
+import { pageMetadata } from '@/lib/marketing/site-pages'
+import { PAGE_VIEWS_BY } from '@/lib/page-views'
 
-export const metadata: Metadata = {
-  title: `Privacy Policy — ${PRODUCT_NAME}`,
-  description: `How ${PRODUCT_NAME} collects, uses and protects personal data.`,
-}
+// T-223: the title, description, canonical address and social tags come from the one list of pages
+export const metadata: Metadata = pageMetadata('/privacy')
 
 const SECTIONS = [
   {
@@ -17,7 +17,7 @@ const SECTIONS = [
   {
     title: '2. What we collect',
     // T-198: what is sent to Help and to the help assistant, and how long the assistant's questions are kept
-    body: `For enquiries: contact details you provide (name, email, phone), job details, photos and documents you upload, and messages you send. For account holders: your login email, business configuration and billing details (payment cards are handled by Stripe and never touch our servers). When a business signs up we also keep how it found us: the site it came from, any campaign tags on the link it followed, and the first page of ours it opened. We also collect basic technical logs (IP address, timestamps) for security and rate limiting. Messages you send to Help and to the help assistant are kept to answer you and to improve support; questions to the assistant and its answers are deleted after ${ASK_KEEP_DAYS} days.`,
+    body: `For enquiries: contact details you provide (name, email, phone), job details, photos and documents you upload, and messages you send. For account holders: your login email, business configuration and billing details (payment cards are handled by Stripe and never touch our servers). When a business signs up we also keep how it found us: the site it came from, any campaign tags on the link it followed, and the first page of ours it opened. The sign-up page also asks “How did you hear about us?”. Answering is optional; if you do, we keep which of the six answers you picked. On our public pages we count page views, without cookies (see Cookies). We also collect basic technical logs (IP address, timestamps) for security and rate limiting. Messages you send to Help and to the help assistant are kept to answer you and to improve support; questions to the assistant and its answers are deleted after ${ASK_KEEP_DAYS} days.`,
   },
   {
     title: '3. How photos and AI are used',
@@ -43,7 +43,8 @@ const SECTIONS = [
   },
   {
     title: '8. Cookies',
-    body: 'On our own marketing pages (not the dashboard, and never on the quote pages and widgets our customers send to their customers) we may use the Meta Pixel and Meta Conversions API to measure our advertising; this sets Meta cookies, and the email you sign up with is sent to Meta only as a one-way hash. If your browser sends a Global Privacy Control signal, the Pixel is not loaded. To know how a new business found us, your browser tab remembers the site you came from, any campaign tags on the link and the first page you opened, until you close the tab. This is not a cookie, holds nothing that identifies you, and reaches us only if you sign up. The dashboard uses strictly necessary cookies for login sessions. Anti-bot verification on quote submission may set a cookie from Cloudflare Turnstile solely to distinguish humans from bots.',
+    // T-223: page views on the public pages, counted without a cookie; the counter is named in lib/page-views.ts
+    body: `On our own marketing pages (not the dashboard, and never on the quote pages and widgets our customers send to their customers) we may use the Meta Pixel and Meta Conversions API to measure our advertising; this sets Meta cookies, and the email you sign up with is sent to Meta only as a one-way hash. If your browser sends a Global Privacy Control signal, the Pixel is not loaded. To know how a new business found us, your browser tab remembers the site you came from, any campaign tags on the link and the first page you opened, until you close the tab. This is not a cookie, holds nothing that identifies you, and reaches us only if you sign up. We count visits to our public pages (the marketing pages and the sign-up page) with ${PAGE_VIEWS_BY}. It sets no cookie and stores nothing in your browser. For each page view it records the address of the page (with any campaign tags, and nothing else from the link), the page you came from, the kind of browser and device, and roughly where in the world the request came from. Visitors are told apart only by an anonymous code worked out from the request, which is discarded after a day; nothing follows you from site to site, and we send no other events. Page views are never counted in the dashboard, or on the quote pages and widgets our customers send to their customers. The dashboard uses strictly necessary cookies for login sessions. Anti-bot verification on quote submission may set a cookie from Cloudflare Turnstile solely to distinguish humans from bots.`,
   },
   {
     title: '9. Contact',
@@ -60,7 +61,7 @@ export default function PrivacyPage() {
         <h1 className="font-display text-4xl font-extrabold tracking-tight text-text-primary">
           Privacy Policy
         </h1>
-        <p className="mt-3 text-sm text-text-muted">Last updated: 28 November 2026</p>
+        <p className="mt-3 text-sm text-text-muted">Last updated: 1 December 2026</p>
         {/* T-177: who runs the product. The company number comes from NEXT_PUBLIC_COMPANY_NUMBER. */}
         <p className="mt-3 leading-relaxed text-text-secondary" data-testid="operator">
           {operatorStatement(process.env.NEXT_PUBLIC_COMPANY_NUMBER)}

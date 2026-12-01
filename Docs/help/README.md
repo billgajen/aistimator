@@ -56,6 +56,7 @@ Plan facts and "is it live" are filled in when the guide is built (`apps/web/src
 | `{{ownAddress.example}}` | what a business's own address looks like: "yourname." and our domain |
 | `{{ownAddress.holdDays}}` | how many days an old address is held after the team changes it |
 | `{{soon}}` | "Coming soon" |
+| `{{whatsapp.soon}}` `{{whatsapp.when}}` | WhatsApp's own mark, and the same for the middle of a sentence. Until its release date: "Releasing" and the day, and "releasing on" and the day. From that date onward: "Coming soon" and "coming soon". The date is one value in `apps/web/src/lib/marketing/whatsapp-release.ts` and is never typed in a page. Write these, not `{{soon}}`, wherever a `{{#soon whatsapp}}` block says when |
 | `{{support.email}}` | the support address |
 | `{{support.dailyReports}}` `{{ask.dailyQuestions}}` | the daily limits of the Help panel |
 | `{{ask.keepDays}}` | how many days a question to the assistant is kept |

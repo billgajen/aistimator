@@ -215,6 +215,50 @@ T-201 (billing, the service area, customer emails):
   emails) carry the business's logo when it has one, and "Powered by" only when the estimate page would show
   "Prepared with" (`canUse(access, 'no_badge')`).
 
+## T-223 (tracking): the sign-up question, the admin's Sign-ups list, page views
+
+- **`POST /api/auth/signup`** takes an optional `heardFrom`: the answer to "How did you hear about us?", as the
+  id of one of six fixed choices: `email`, `search`, `ai`, `social`, `friend`, `other` (the ids and their words
+  are in `apps/web/src/lib/signup-heard.ts`, read by the page, the server and the admin page). Anything else,
+  or nothing, is kept as nothing; it is never required and never a reason to refuse. The `source` of T-189 is
+  unchanged, except that a campaign tag carrying an "@" is now dropped.
+- **`POST /api/auth/confirm`**, for a sign-up, writes that answer to `tenants.signup_heard_from` once, cleaned
+  again (migration 62; server-only, a trigger refuses any other writer), beside the source. The two are written
+  apart: one failing never loses the other, and neither stops the sign-in.
+- **`GET /api/admin/signups?cursor=&limit=`** (platform admin only: 403 `FORBIDDEN` for anyone else). The
+  newest businesses first, 50 a page (`limit` up to 100). The public demo business is left out.
+  ```json
+  {
+    "items": [
+      {
+        "tenantId": "tnt_…",
+        "name": "Harbor Lane Painting",
+        "signedUpAt": "2026-12-01T08:00:00+00:00",
+        "cameFrom": "newsletter / email · from example.org · first page /pricing",
+        "heardFrom": "Google search",
+        "testAccount": false,
+        "steps": { "setup": true, "link": true, "request": false, "plan": false },
+        "stepsDone": 2
+      }
+    ],
+    "nextCursor": "2026-11-30T08:00:00+00:00"
+  }
+  ```
+  - `cameFrom` is the one line `GET /api/admin/tenants` gives; `heardFrom` is the choice's words, or `null`.
+  - `testAccount`: a free test account (`isFreeTestAccount`), as the business list marks one.
+  - `steps` are worked out from rows already held (`apps/web/src/lib/signup-steps.ts`); nothing is recorded
+    for them. `setup`: a service exists and the business confirmed its prices (the first two steps of its
+    "Get set up" list). `link`: that list's "Share your quote link" step, by its own rule. `request`: a quote
+    that is not a test (`quotes.is_test`) and was not made by the business itself (`isMadeByBusiness`).
+    `plan`: a live subscription that Stripe holds (`active`, `trialing` or `past_due`, with a Stripe
+    subscription id).
+  - `nextCursor` is the last row's `created_at`, passed back as `cursor` for the older page; `null` when there
+    is none. A `cursor` that is not such a timestamp is 400 `VALIDATION_ERROR`. A failed read is 500 `DB_ERROR`.
+  - No customer's details are read or returned.
+- **Page views have no route of ours.** On the marketing pages and the sign-up page only, and never on a
+  laptop, the browser loads Vercel Web Analytics (`/_vercel/insights/*`, served by the host) and sends one page
+  view per page: the path and the five campaign tags, nothing else of the address. No cookie, no custom event.
+
 ## T-189: templates, sign-up source, alerts
 
 - **A service from a template** uses `POST /api/services` with the body setup sends (`servicePayload`); there
@@ -520,7 +564,8 @@ are `{ "error": { "code", "message" } }`; the message is written for the person 
 
 ## Account routes (T-173)
 The browser does not call Supabase's auth directly. All answer `{ "ok": true }` or the standard error envelope.
-- `POST /api/auth/signup` `{ "email", "password", "businessName", "plan"?, "turnstileToken"?, "website"? }`.
+- `POST /api/auth/signup` `{ "email", "password", "businessName", "plan"?, "source"?, "heardFrom"?, "turnstileToken"?, "website"? }`
+  (`source`: T-189; `heardFrom`: T-223, one of six ids or left out).
   Makes the unconfirmed account and emails its confirmation link through Postmark. The answer is the same when
   the address already has an account (that address is emailed "You already have an account"). 400 for a bad
   email, a password under 8 characters or no business name; 503 `EMAIL_NOT_SENT`.
@@ -1219,3 +1264,23 @@ T-204 (the customer's PDF, and where a refused ZIP goes):
 - The waiting pages (`/q/:id` and the form's finished screen) call `GET /api/public/quotes/:id?poll=1` on the shared schedule `WAITING_POLL` (`packages/shared/src/waiting-poll.ts`): every 3 s for 3 minutes, then every 12 s, 16 minutes in all (125 calls at most; it was 150 over 10 minutes and 100 over 5).
 - `POST /api/quotes/:id/process` also prices again a request that could not be priced (`status: "failed"`): 200 `{ "queued": true, "retried": true }`. **Nothing is claimed on the plan** (the request was counted when it arrived, and that count is not given back when pricing fails). **429** `RETRY_LIMIT` after five tries of one request by the business (`content_json.businessRetries`), **403** `ACCOUNT_PAUSED` for a suspended business, **502** `QUEUE_FAILED` when the worker cannot be reached (the quote stays failed). A quote that is neither failed nor held by the plan limit is still 400 `NOT_HELD`. The admin's `/api/admin/quotes/:id/retry` is unchanged and has no limit.
 - (Replaced by T-202: a visit is no longer recorded at all, and `?own=1` is gone.) `GET /quote/:slug`: the first view sets `tenants.quote_link_first_visit_at` only when it is not the business's own: not with `?own=1` (the mark the dashboard's "Open" buttons add; the page removes it from the address bar), and not by a visitor signed in to that business. `?test=` (the setup test) never counted. A business's own address forwards the query, so the mark works there too.
+
+T-223 (estimates, photos):
+- `POST /api/services` and `PATCH /api/services/:id`: **400 `PHOTO_NEEDED`** when the service would be saved with
+  photos optional (`mediaConfig.minPhotos` 0) while a price line's quantity can only come from a measurement of
+  the photos and no question asks for it. `message` is one sentence naming the line ("… Add a question for it,
+  or make photos required."). On `PATCH` it is asked only of a save that carries `mediaConfig`, prices or
+  questions. `POST` with no `mediaConfig` decides the number itself: 0, or 1 when a price needs a photo.
+- `PUT /api/services/:id/pricing`: `rules.workSteps`, when sent, is written to `services.work_steps` too.
+- `POST /api/public/quotes`: a request with no photos is accepted whenever the service's `minPhotos` is 0, and
+  the worker asks no model to look at a photo. For the demo business only, a request with more files than its
+  service's `maxPhotos` is refused: 400 `VALIDATION_ERROR`, "This example takes 1 photo at most."
+- `GET /api/public/quotes/:id`: `pricedFromAnswers?: true` when a price is shown, the request came with no
+  photos, nothing was read or measured, and the business did not make the quote itself. The page then says
+  "Priced from your answers" where the readings would be.
+- `POST /api/public/quotes/:id/clarify`: unchanged for the customer. It no longer records a calibration example.
+- `POST /api/app/quotes/:id/answers`: the business's confirmation is recorded as a calibration example with
+  source `business` (not for a test request).
+- A quote held by the checker carries `quality_gate_json: { action: "require_review", reason: "Our check of this
+  estimate found a problem and changed nothing: …" }`.
+

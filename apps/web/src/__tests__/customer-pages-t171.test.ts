@@ -259,9 +259,11 @@ describe('T-171: the billing page, and the small leftovers', () => {
   it('the billing page lists a plan’s lines from the list the public Pricing page reads', () => {
     const billing = code('apps/web/src/app/(dashboard)/app/settings/billing/page.tsx')
     // T-187: the mark reads "Coming soon" (it read "Coming later"); still one constant for every page
-    expect(billing).toContain("import { COMING_SOON, PLUS_TAX, planLines } from '@/lib/marketing/plan-claims'")
+    // T-223: the mark comes from `lineMark` (WhatsApp's is its release date until the day, and is given by the server)
+    expect(billing).toContain("import { PLAN_CHANNEL_LINES, PLUS_TAX, lineMark, planLines } from '@/lib/marketing/plan-claims'")
     expect(billing).toContain('const lines = definition ? planLines(definition) : []')
-    expect(billing).toContain('{COMING_SOON}')
+    expect(billing).toContain('{mark}')
+    expect(billing).toContain('whatsappMark !== undefined ? whatsappMark : lineMark(line)')
     // its own list of feature names is gone, so the two pages cannot disagree
     expect(billing).not.toMatch(/FeatureItem|label="LiDAR scanning"|label="Quoting by text/)
     // T-200: Business is no longer on offer there; a business that holds it still sees its card, with its lines marked

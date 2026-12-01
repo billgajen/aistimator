@@ -75,7 +75,8 @@ describe('T-162: the name people read', () => {
 
   it('pages, legal pages, footer and trade titles use the constant, not a typed name', () => {
     for (const f of [
-      'apps/web/src/app/pricing/page.tsx',
+      // T-223: Pricing's, Support's and the legal pages' titles are in the one list of pages
+      'apps/web/src/lib/marketing/site-pages.ts',
       'apps/web/src/app/privacy/page.tsx',
       'apps/web/src/app/terms/page.tsx',
       // T-195: the trades page's title is data now

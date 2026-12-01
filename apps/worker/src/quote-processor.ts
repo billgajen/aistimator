@@ -60,14 +60,14 @@ import { createAiClient } from './ai/factory'
 import { AiBusyLog } from './ai/busy'
 import { PhotoReadLog, failureKind } from './ai/photo-read'
 import { aiStandInOn } from './ai/client'
-import { photosUnreadReason, type MatchField } from '@qolumns/shared'
-import { priceHold } from './price-hold'
+import { photosUnreadReason, pricedStepsOf, criticalFindings, criticalHoldReason, formFieldsOfService, type FormFieldsRow, type MatchField } from '@qolumns/shared'
+import { priceHold, missingSizeHoldReason } from './price-hold'
 import type { BusyState } from './queue-consumer'
 import type { AiClient } from './ai/client'
 import type { QuantityProvenance } from '@qolumns/shared'
 import type { QuestionField } from './agents/question-choices'
 import { computeEnvelope, enforceEnvelope, computeEstimateGrade, capFlatRateGrade, priceDependsOnJobFacts, isQuestionWorthAsking, extractFormulaIdentifiers, resolveRegionContext, resolveReferenceObjects, regionPromptBlock, matchPossibleValue, parseRoomScan, scanAnswers, scanEvidence, summarizeRoomScan, mergeScanAnswers, ROOM_SCAN_FIELD, type ScanMeasure, decideReviewHold, reviewModeOf, customerEstimateRange, isMadeByBusiness, repairCustomerWording, businessPhrasesFrom } from '@qolumns/shared'
-import { measureQuantities, decideAdjudication, adjudicateMeasurement, computeCalibrationFactor, DEFAULT_ADJUDICATION_VALUE_THRESHOLD, DEFAULT_ADJUDICATION_TIMEOUT_MS } from './ai/measurement'
+import { measureQuantities, decideAdjudication, adjudicateMeasurement, computeCalibrationFactor, CONFIRMED_EXAMPLE_SOURCES, DEFAULT_ADJUDICATION_VALUE_THRESHOLD, DEFAULT_ADJUDICATION_TIMEOUT_MS, type CalibrationUsed } from './ai/measurement'
 import { formatScopeAnswers } from './ai/scope-answers'
 import { fieldOptions, snapToOption, answersOutsideOptions, type OptionField } from './answer-options'
 import { identificationTargets, identifyFromLabels, applyIdentifications, weakenUnreadGuesses, pricingReferencedKeys, checkIdentifications, identificationProvenance, identificationQuestion, DEFAULT_IDENTIFICATION_TIMEOUT_MS, type IdentificationOutcome } from './ai/identification'
@@ -483,6 +483,8 @@ export async function processQuote(
   // (error, timeout, unusable answer) still falls back as it always did, but the quote is then
   // held for the business with "Photos could not be read" and is never sent by itself.
   const photoRead = new PhotoReadLog()
+  // T-223 (A3): the calibration factor used for each quantity the photos measured (1 = none)
+  const calibrationUsed: CalibrationUsed[] = []
 
   // 1. Load all quote data
   const quoteData = options.preview
@@ -510,7 +512,12 @@ export async function processQuote(
     quoteData.quote.signals_json = null as never
   }
 
-  const { quoteRequest, tenant, service, pricingRules, assets } = quoteData
+  const { quoteRequest, tenant, pricingRules, assets } = quoteData
+  // T-223 (A1): from here on the service carries the price lines it is PRICED from: its own when
+  // it has any, else its rules' (an empty list counts as none). Every step below that looks at
+  // the service's lines (triage, measurement, the low-confidence check, recommendations, the
+  // checker, pricing) therefore reads the same list (packages/shared/src/priced-steps.ts).
+  const service = { ...quoteData.service, work_steps: pricedStepsOf(quoteData.service.work_steps, pricingRules?.workSteps) }
   // T-133 (AD-025): currency, locale, units, tax label and reference sizes for this tenant
   const regionCtx = resolveRegionContext(tenant)
 
@@ -635,7 +642,7 @@ export async function processQuote(
   const descriptionText = triageDescriptionAnswer ? String(triageDescriptionAnswer.value) : ''
 
   // Count work steps that source quantity from AI signals
-  const aiSignalWorkStepCount = (service.work_steps || []).filter(
+  const aiSignalWorkStepCount = service.work_steps.filter(
     (ws: WorkStepConfig) => ws.quantitySource?.type === 'ai_signal'
   ).length
 
@@ -760,7 +767,7 @@ export async function processQuote(
     // ensemble. Runs BEFORE form merge (customer answers still win, AD-002)
     // and BEFORE envelopes (implausible medians still get caught). It needs
     // only the photos, so it runs in parallel with signal extraction.
-    const measurementSteps = (service.work_steps || pricingRules?.workSteps || []).filter(
+    const measurementSteps = service.work_steps.filter(
       (s) => s.quantitySource?.type === 'ai_signal' && s.quantitySource.signalKey
     )
     // A quantity the customer already stated is never measured: their number
@@ -790,6 +797,7 @@ export async function processQuote(
     const covThreshold = Number(env.MEASUREMENT_COV_THRESHOLD || 0.15)
 
     const runMeasurement = async () => {
+      calibrationUsed.length = 0
       // T-123 Measurement memory: load this business's confirmed-job history
       // for these signals — used as prompt calibration AND a deterministic
       // correction factor applied by code (AD-024).
@@ -802,6 +810,9 @@ export async function processQuote(
           .eq('tenant_id', tenant.id)
           .eq('service_id', service.id)
           .in('signal_key', targets.map((t) => t.signalKey))
+          // T-223 (A3): only what the business itself confirmed. A customer's own answer is
+          // never learned from, neither as a factor nor as an example shown to the model.
+          .in('source', [...CONFIRMED_EXAMPLE_SOURCES])
           .order('created_at', { ascending: false })
           .limit(30)
 
@@ -809,6 +820,9 @@ export async function processQuote(
           const examples = (exampleRows || [])
             .filter((r) => r.signal_key === target.signalKey)
             .map((r) => ({ measured: Number(r.measured_value), confirmed: Number(r.confirmed_value) }))
+          // T-223 (A3): the factor this quote's measurement of the quantity is multiplied by, kept
+          // on the quote (pricing_trace_json.measurementCalibration). 1 until enough is confirmed.
+          calibrationUsed.push({ signalKey: target.signalKey, factor: computeCalibrationFactor(examples)?.factor ?? 1, confirmedExamples: examples.length })
           if (examples.length === 0) continue
           for (const ex of examples.slice(0, 5)) {
             calibrationHints.push(
@@ -1199,7 +1213,12 @@ export async function processQuote(
           evidence: `Customer stated: "${accessOverride.matchedPhrase}"`
         }
 
-        if (existingSignal) {
+        if (existingSignal?.source === 'form') {
+          // T-223 (A4): the customer ANSWERED the business's own question about access. A phrase
+          // found in their note never overrides that answer (the 30 Nov 2026 review: a note
+          // saying where the job is "accessible from" turned an answer of difficult into easy).
+          console.log('[Processor] Access phrase in the note ignored: the form answer stands')
+        } else if (existingSignal) {
           if (existingSignal.value !== accessOverride.value) {
             console.log(`[Processor] FIX-8: Access override from description: "${accessOverride.value}" (was: "${existingSignal.value}" from ${existingSignal.source})`)
             fusionRecorder.recordTextOverride('access_difficulty', accessOverride.value, accessOverride.matchedPhrase, existingSignal)
@@ -1413,10 +1432,11 @@ export async function processQuote(
     ...(matchedItems.length > 0 && { matchedItems }),
   }
 
-  // Use work steps from service if available, otherwise from pricing rules
+  // T-223 (A1): the service's own price lines when it has any, else the rules' (an empty list is
+  // none). One rule, shared with every other reader (packages/shared/src/priced-steps.ts).
   const rulesWithWorkSteps: PricingRules = {
     ...rules,
-    workSteps: service.work_steps || rules.workSteps,
+    workSteps: pricedStepsOf(service.work_steps, rules.workSteps),
   }
 
   // Bug #10 guard: work steps that price per-unit from an AI signal the AI
@@ -1437,6 +1457,9 @@ export async function processQuote(
       return !Number.isFinite(numeric) || numeric <= 0
     })
     .map((step) => ({ signalKey: step.quantitySource!.signalKey!, stepName: step.name }))
+  // T-223 (B3): exactly these, kept apart: the sizes NOBODY gave (no measurement, no answer). The list
+  // above goes on to collect sizes that are only uncertain; those are a question, not a missing size.
+  const sizesNobodyGave = [...missingQuantitySignals]
 
   // T-116 Measurement Engine M5: enforce plausibility envelopes on AI-measured
   // quantities BEFORE pricing. Implausible measurements are clamped; missing
@@ -2028,6 +2051,8 @@ export async function processQuote(
   // Reprice: the first pass already validated this quote's scope and wording;
   // only its review demand carries over (no AI on the reprice path)
   let validationRequiresReview = reprice?.validationRequiresReview ?? false
+  // T-223 (A2): a critical finding holds the quote, and this is the sentence the business reads
+  let checkerHoldReason: string | null = reprice?.checkerHoldReason ?? null
   if (validationRequiresReview) finalStatus = 'pending_review'
 
   if (!reprice && textAi && validationSettings.enabled) {
@@ -2093,9 +2118,12 @@ export async function processQuote(
       if (validationResult.issues.length > 0) {
         console.log(`[Processor] Validation issues: ${validationResult.summary.criticalCount} critical, ${validationResult.summary.highCount} high, ${validationResult.summary.mediumCount} medium, ${validationResult.summary.lowCount} low`)
 
-        // Determine outcome based on settings
-        const outcomeDecision = determineValidationOutcome(validationResult, validationSettings, pricing.total)
+        // Determine outcome. T-223 (A2): only a critical finding holds a quote, and only one that
+        // stands (a finding the quote itself proves wrong is neither shown nor a reason to hold).
+        const critical = criticalFindings(validationResult.issues, pricing.breakdown)
+        const outcomeDecision = determineValidationOutcome(validationResult, validationSettings, pricing.total, critical.length)
         validationOutcome = outcomeDecision.outcome
+        checkerHoldReason = criticalHoldReason(critical)
 
         // Override status if validation requires review
         if (outcomeDecision.statusOverride) {
@@ -2403,9 +2431,10 @@ export async function processQuote(
               signalRecommendations,
               crossServicePricing,
               validationRequiresReview,
-              firstPass: { aiUsage: aiUsage.summary(), timings: timer.summary() },
+              ...(checkerHoldReason && { checkerHoldReason }),
+              firstPass: { aiUsage: aiUsage.summary(), timings: timer.summary(), ...(calibrationUsed.length > 0 && { measurementCalibration: calibrationUsed }) },
             }),
-            pricing_trace_json: { ...pricingTrace, aiUsage: aiUsage.summary(), timings: timer.summary() }, // T-135
+            pricing_trace_json: { ...pricingTrace, aiUsage: aiUsage.summary(), timings: timer.summary(), ...(calibrationUsed.length > 0 && { measurementCalibration: calibrationUsed }) }, // T-135, T-223
             triage_json: triageDecision,
             // T-109 range-first: store provisional pricing + content so the
             // customer sees an estimated range immediately instead of nothing
@@ -2428,6 +2457,31 @@ export async function processQuote(
     } catch (error) {
       console.error('[Processor] Quality gate evaluation failed:', error)
       // Continue without quality gate — don't block the quote
+    }
+  }
+
+  // 4.755 T-223 (A2): a critical finding of the checker. The quote is held for the business with
+  // the finding in one sentence, whatever the service's send setting is (a held quote is never
+  // shown early either: decideReviewHold below). The price is the engine's; nothing was changed.
+  if (checkerHoldReason && qualityGateResult?.action !== 'ask_clarification') {
+    finalStatus = 'pending_review'
+    qualityGateResult = {
+      action: 'require_review',
+      reason: [qualityGateResult?.action === 'require_review' ? qualityGateResult.reason : null, checkerHoldReason].filter(Boolean).join(' '),
+      evaluatedAt: new Date().toISOString(),
+    }
+    console.log('[Processor] Held for the business: the checker found a critical problem')
+  }
+
+  // 4.757 T-223 (B3): a size nobody gave. The quality gate asks the customer for it when there is
+  // a model to ask with; when nothing asked (no model, a busy provider, a gate that failed), the
+  // quote must not go out priced at one unit or a typical figure. It waits for the business.
+  if (finalStatus === 'sent' && qualityGateResult?.action !== 'ask_clarification' && sizesNobodyGave.length > 0) {
+    const sizeReason = missingSizeHoldReason(sizesNobodyGave, allImageAssets.length > 0)
+    if (sizeReason) {
+      finalStatus = 'pending_review'
+      qualityGateResult = { action: 'require_review', reason: sizeReason, evaluatedAt: new Date().toISOString() }
+      console.log(`[Processor] Held for the business: ${sizesNobodyGave.length} size(s) nobody gave`)
     }
   }
 
@@ -2641,6 +2695,8 @@ export async function processQuote(
         aiUsage: reprice?.firstPass?.aiUsage ?? aiUsage.summary(),
         timings: timer.summary(),
         ...(reprice?.firstPass && { firstPassTimings: reprice.firstPass.timings }),
+        // T-223 (A3): the calibration factor used for each measured quantity (a reprice measures nothing: the first pass's)
+        ...((reprice?.firstPass?.measurementCalibration ?? calibrationUsed).length > 0 && { measurementCalibration: reprice?.firstPass?.measurementCalibration ?? calibrationUsed }),
       },
       // Store triage decision for analytics
       triage_json: triageDecision,
@@ -2991,33 +3047,16 @@ async function loadQuoteData(
   // First try service-specific config, then fall back to tenant default
   let widgetFields: WidgetField[] = []
 
-  // Try service-specific widget config first
-  const { data: serviceWidgetConfig } = await supabase
+  // T-223 (A4): the service's own questions AND the shared ones that apply to it, by the one
+  // rule the form and the web app use (formFieldsOfService). Until T-223 this read the service's
+  // row or the shared row, never both, so a shared question lost its link to a price here.
+  const { data: widgetConfigRows } = await supabase
     .from('widget_configs')
-    .select('config_json')
+    .select('service_id, config_json')
     .eq('tenant_id', quote.tenant_id)
-    .eq('service_id', serviceId)
-    .single()
-
-  if (serviceWidgetConfig?.config_json) {
-    const config = serviceWidgetConfig.config_json as { fields?: WidgetField[] }
-    widgetFields = config.fields || []
-    console.log(`[Processor] Loaded service-specific widget config with ${widgetFields.length} fields`)
-  } else {
-    // Fall back to tenant default (service_id is null)
-    const { data: defaultWidgetConfig } = await supabase
-      .from('widget_configs')
-      .select('config_json')
-      .eq('tenant_id', quote.tenant_id)
-      .is('service_id', null)
-      .single()
-
-    if (defaultWidgetConfig?.config_json) {
-      const config = defaultWidgetConfig.config_json as { fields?: WidgetField[] }
-      widgetFields = config.fields || []
-      console.log(`[Processor] Loaded default widget config with ${widgetFields.length} fields`)
-    }
-  }
+    .or(`service_id.eq.${serviceId},service_id.is.null`)
+  widgetFields = formFieldsOfService((widgetConfigRows ?? []) as Array<FormFieldsRow<WidgetField>>, serviceId)
+  console.log(`[Processor] Loaded ${widgetFields.length} form questions for the service`)
 
   // Load other services for cross-service detection (include description for AI matching)
   const { data: otherServiceRows } = await supabase
@@ -3915,7 +3954,7 @@ function escapeRegExp(str: string): string {
  * FIX-8: Detect if customer explicitly mentioned access difficulty in their description
  * Returns override value if found, null otherwise
  */
-function detectAccessOverrideFromDescription(description: string): { value: string; matchedPhrase: string } | null {
+export function detectAccessOverrideFromDescription(description: string): { value: string; matchedPhrase: string } | null {
   // Easy access patterns
   const easyPatterns = [
     /access\s+is\s+easy/i,
@@ -3925,7 +3964,8 @@ function detectAccessOverrideFromDescription(description: string): { value: stri
     /easy\s+to\s+access/i,
     /easily\s+accessible/i,
     /no\s+access\s+issues/i,
-    /accessible\s+from/i,
+    // T-223 (A4): "accessible from" was here. It says WHERE the access is, not that it is easy
+    // ("only accessible from the back lane"), so it is not read as either.
   ]
 
   // Difficult access patterns
@@ -4415,7 +4455,7 @@ export function resolveSignalType(
  * Handles comma-separated numeric values by summing them (e.g., "130,120,95,80" → 425)
  * ISSUE-6 FIX: Returns null for ambiguous values (e.g., "possibly", "maybe")
  */
-function convertFormValueToSignal(
+export function convertFormValueToSignal(
   value: string | number | boolean | string[],
   expectedType: string
 ): string | number | boolean | null {
@@ -4445,13 +4485,19 @@ function convertFormValueToSignal(
           return isNaN(parsed) ? null : parsed
         }
 
-        // Otherwise treat as comma-separated measurements (e.g., "130,120,95" → sum)
-        const parts = value.split(',').map(s => parseFloat(s.trim())).filter(n => !isNaN(n))
-        if (parts.length > 0) {
-          const total = parts.reduce((sum, n) => sum + n, 0)
-          console.log(`[Processor] Parsed comma-separated values "${value}" → total: ${total}`)
+        // Otherwise comma-separated measurements of ONE thing (e.g., "130,120,95" → sum).
+        // T-223 (A4): only when every part is a number, with the same unit word or none. Parts
+        // that name different things ("3 rooms, 200 sqft") are not one quantity: until T-223
+        // they were added up (203). Such an answer is not a number we can price from, so it is
+        // left out and the quantity is asked for.
+        const parts = value.split(',').map((part) => /^\s*(\d+(?:\.\d+)?)\s*([^\d\s][^\d]*)?$/.exec(part))
+        const units = new Set(parts.map((part) => (part?.[2] ?? '').trim().toLowerCase()))
+        if (parts.length > 0 && parts.every((part) => part !== null) && units.size === 1) {
+          const total = parts.reduce((sum, part) => sum + parseFloat(part![1]!), 0)
+          console.log(`[Processor] Parsed comma-separated values → total: ${total}`)
           return total
         }
+        console.log('[Processor] A comma-separated answer with mixed parts is not one quantity: left out')
         return null
       }
       // Single number

@@ -5159,3 +5159,61 @@ queue, so please do it soon and tell me what you see.
   to an AI route). The list is in `apps/web/src/__tests__/no-raw-errors-t222.test.ts`.
 - A second provider for "Describe your pricing" when the first is busy (today: a plain "very busy, try again in
   a minute").
+
+## T-223 — Estimates are right, photos are optional, and the site can be found
+
+@@DEPLOYED@@
+
+### For you to do (signed-in checks, in order)
+
+1. **Turn on page views.** Vercel → the `estimator-web` project → Analytics → Web Analytics → Enable. Until
+   you do, the page-view script answers 404 on the site (harmless, but nothing is counted). Then open
+   `https://qolumns.com/` in your own browser, with the Network tab open: `/_vercel/insights/script.js` should
+   answer 200 and one request should go to `/_vercel/insights/view`. An automated browser cannot check this:
+   Vercel's script does nothing in one.
+2. **Decide about the Meta Pixel.** It was already on the marketing header and the sign-up page before this
+   ticket. It loads only if `NEXT_PUBLIC_META_PIXEL_ID` is set in Vercel (and the visitor's browser sends no
+   "do not sell or share" signal). If it is set, Meta sets its own cookies on those pages, and "no cookies,
+   no banner" is true of what this ticket added but not of the site. Check with `npx vercel env ls production`
+   (names only). Tell me if you want it removed.
+3. **The sign-up question.** Open `https://qolumns.com/signup` signed out. Under the password there is
+   "How did you hear about us? (optional)" with "Choose one" selected. Sign up a test business choosing
+   "AI assistant such as ChatGPT" and confirm its email.
+4. **The "Sign-ups" page.** Signed in as the platform admin, open `https://qolumns.com/admin/signups`. The
+   new business is at the top with today's date, where it came from, "AI assistant such as ChatGPT", and four
+   steps, none done yet. Finish setup for it and reload: "Setup finished" is done.
+5. **Photos optional, in the editor.** As that test business: "Services", "Edit" on a service, "Next" to
+   "Scope & Photos". You should see "Photos" with two choices, "Optional" and "Required". Choose "Required":
+   "How many, at least" appears. Choose "Optional" again and save.
+6. **A request with no photo.** Open the test business's quote link in a private window, ask for that service
+   with no photo, and send it. The estimate page should show a price and, under it, "Priced from your
+   answers." On the dashboard, the quote's "What Qolumns understood" box should say "Priced from the
+   customer's answers. No photos came with this request."
+7. **A template.** "Add Service" → a template (for example Water Heater Replacement): on "Scope & Photos" it
+   should now start as "Optional".
+8. **WhatsApp's date.** Signed in as a business that has not connected WhatsApp, open "WhatsApp" in the menu:
+   the mark should read "Releasing 13 December". "Settings" → "Billing": the WhatsApp line on the Pro card
+   should carry the same mark.
+9. **Search Console.** In Google Search Console and Bing Webmaster Tools, submit
+   `https://qolumns.com/sitemap.xml`.
+
+### By 13 December
+
+- [ ] **Either open WhatsApp or move the date.** To open it: set `WHATSAPP_CONNECT_OPEN=all` in Vercel and
+  deploy. The mark then goes everywhere by itself, Pricing's row becomes a tick and "Connect" opens. To move
+  it: change `WHATSAPP_RELEASE_DATE` in `apps/web/src/lib/marketing/whatsapp-release.ts` (one line) and deploy.
+  If you do neither, the site says "Coming soon" from 13 December (never a past date), and from 11 December
+  you get one email a day at the alerts address saying so.
+
+### Decisions I made that you may want to overrule
+
+@@OVERRULE@@
+
+### Deploying the web app from now on
+
+`bash scripts/deploy-web.sh` deploys to production and then tells IndexNow (Bing and others) which pages to
+read again. `npx vercel deploy --prod --yes` still works; it just sends no ping.
+
+### Not proven
+
+@@NOTPROVEN@@

@@ -524,18 +524,32 @@ import type { ValidationSettings, ValidationOutcome } from '@qolumns/shared'
  *
  * It decides one thing: is the quote held for the business to review
  * (`sent_for_review`, `blocked`) or does it go on as priced (`passed`,
- * `passed_with_issues`). It never changes the quote.
+ * `passed_with_issues`). It never changes the quote (AD-049).
  *
- * `auto_correct` is the name stored in every business's settings (the
- * database default since migration 12). Nothing is corrected (AD-049): it
- * means "log the issues and let the quote go on", and its outcome is
- * `passed_with_issues` (called `auto_corrected` before T-166, when 203 local
- * and 4 production runs carried that label with no fix applied).
+ * T-223 (A2), the owner's rule: ONLY A CRITICAL FINDING HOLDS A QUOTE.
+ *   - A critical finding always holds it for the business, whatever the
+ *     stored setting says and whatever the service's send setting is. Until
+ *     T-223 the stored default (`auto_correct`, every business's value since
+ *     migration 12) let a quote with a critical finding go out unreviewed
+ *     (the 30 Nov 2026 review, finding 10).
+ *   - A finding that is not critical never holds a quote, whatever the
+ *     stored setting says. It is kept in the checker's log and shown to the
+ *     business under "Worth checking".
+ *   - What the checker expected instead is a suggestion the business reads.
+ *     Nothing applies it: the price is the pricing engine's.
+ *
+ * `criticalStanding` is the number of critical findings that stand once the
+ * ones the quote itself proves wrong are left out (shared `criticalFindings`);
+ * when it is not given, the checker's own count is used.
+ *
+ * The business's own "review every quote above this amount" still holds a
+ * quote: that is its setting about its money, not a finding.
  */
 export function determineValidationOutcome(
   result: ValidationResult,
   settings: ValidationSettings,
-  quoteTotal: number
+  quoteTotal: number,
+  criticalStanding: number = result.summary.criticalCount
 ): { outcome: ValidationOutcome; needsReview: boolean; statusOverride?: 'pending_review' | 'sent' } {
   // If validation is disabled, always pass
   if (!settings.enabled) {
@@ -552,63 +566,14 @@ export function determineValidationOutcome(
     }
   }
 
-  // Check for critical issues
-  if (result.summary.criticalCount > 0) {
-    switch (settings.onCriticalIssue) {
-      case 'block':
-        return { outcome: 'blocked', needsReview: true, statusOverride: 'pending_review' }
-      case 'flag_for_review':
-        return { outcome: 'sent_for_review', needsReview: true, statusOverride: 'pending_review' }
-      case 'auto_correct':
-        return { outcome: 'passed_with_issues', needsReview: false }
-      default:
-        return { outcome: 'sent_for_review', needsReview: true, statusOverride: 'pending_review' }
-    }
+  // A critical finding: always held
+  if (criticalStanding > 0) {
+    return { outcome: settings.onCriticalIssue === 'block' ? 'blocked' : 'sent_for_review', needsReview: true, statusOverride: 'pending_review' }
   }
 
-  // Check for high severity issues
-  if (result.summary.highCount > 0) {
-    switch (settings.onHighIssue) {
-      case 'block':
-        return { outcome: 'blocked', needsReview: true, statusOverride: 'pending_review' }
-      case 'flag_for_review':
-        return { outcome: 'sent_for_review', needsReview: true, statusOverride: 'pending_review' }
-      case 'auto_correct':
-        return { outcome: 'passed_with_issues', needsReview: false }
-      case 'pass_with_warning':
-        return { outcome: 'passed', needsReview: false }
-      default:
-        return { outcome: 'passed_with_issues', needsReview: false }
-    }
-  }
-
-  // Check for medium severity issues
-  if (result.summary.mediumCount > 0) {
-    switch (settings.onMediumIssue) {
-      case 'flag_for_review':
-        return { outcome: 'sent_for_review', needsReview: true, statusOverride: 'pending_review' }
-      case 'auto_correct':
-        return { outcome: 'passed_with_issues', needsReview: false }
-      case 'pass_with_warning':
-      case 'ignore':
-        return { outcome: 'passed', needsReview: false }
-      default:
-        return { outcome: 'passed_with_issues', needsReview: false }
-    }
-  }
-
-  // Check for low severity issues
-  if (result.summary.lowCount > 0) {
-    switch (settings.onLowIssue) {
-      case 'flag_for_review':
-        return { outcome: 'sent_for_review', needsReview: true, statusOverride: 'pending_review' }
-      case 'pass_with_warning':
-      case 'ignore':
-        return { outcome: 'passed', needsReview: false }
-      default:
-        return { outcome: 'passed', needsReview: false }
-    }
-  }
+  // Anything else the checker found: logged and shown, never a reason to hold
+  const found = result.summary.criticalCount + result.summary.highCount + result.summary.mediumCount + result.summary.lowCount
+  if (found > 0) return { outcome: 'passed_with_issues', needsReview: false }
 
   // No issues
   return { outcome: 'passed', needsReview: false }

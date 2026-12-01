@@ -12,7 +12,7 @@
 import { ASSISTANT, ASSISTANT_NAME, FREE_ALLOWANCE, freeStartPlan } from '@qolumns/shared'
 import type { PlanDefinition } from '@qolumns/shared'
 import { says } from './ai-claims'
-import { BILLED_IN_ADVANCE, COMING_SOON, PLAN_APP, PLAN_CHANNEL_LINES, PLAN_FEATURE_LINES, PLAN_HOSTED_PAGES, sitePlans, type PlanLine } from './plan-claims'
+import { BILLED_IN_ADVANCE, COMING_SOON, PLAN_APP, PLAN_CHANNEL_LINES, PLAN_FEATURE_LINES, PLAN_HOSTED_PAGES, lineMark, sitePlans, type PlanLine } from './plan-claims'
 import { PRICING_AI_FAQ } from './site-copy'
 import { LAUNCH_COPY, launched } from './launch'
 
@@ -26,7 +26,7 @@ export const PRICING_HERO = {
   free: 'priced quotes free in total, with no card. Then pick a plan.',
 } as const
 
-/** A cell: included, not included, or words (a number, "Coming soon") */
+/** A cell: included, not included, or words (a number, "Coming soon", or WhatsApp's "Releasing 13 December") */
 export type CompareCell = boolean | string
 
 export interface CompareRow {
@@ -78,9 +78,10 @@ const has = (plan: PlanDefinition, line: PlanLine): boolean => {
  * shown plan includes is left out. (Since T-193 the room scan is on Pro, so
  * it is a "Coming soon" row.)
  */
-export function compareGroups(plans: PlanDefinition[] = sitePlans(), env: Record<string, string | undefined> = process.env): CompareGroup[] {
+export function compareGroups(plans: PlanDefinition[] = sitePlans(), env: Record<string, string | undefined> = process.env, today: Date = new Date()): CompareGroup[] {
   const every = plans.map(() => true as CompareCell)
-  const row = (line: PlanLine): CompareRow => ({ label: line.label, cells: plans.map((plan) => (has(plan, line) ? (line.live ? true : COMING_SOON) : false)) })
+  // T-223: a line that is not live shows its mark: "Coming soon", or WhatsApp's release date until the day
+  const row = (line: PlanLine): CompareRow => ({ label: line.label, cells: plans.map((plan) => (has(plan, line) ? (lineMark(line, today) ?? true) : false)) })
   const channelLines = Object.values(PLAN_CHANNEL_LINES).filter((line) => line.shown !== false)
   const featureLines = Object.values(PLAN_FEATURE_LINES).filter((line): line is PlanLine => Boolean(line) && line.shown !== false)
   const offered = (line: PlanLine) => plans.some((plan) => has(plan, line))

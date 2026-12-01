@@ -1,4 +1,5 @@
 import { QUOTE_TURN_COPY } from '@qolumns/shared'
+import { PRICED_FROM_ANSWERS, PRICED_FROM_YOUR_ANSWERS } from '@qolumns/shared'
 import type { QuotePhoto, QuoteUnderstanding, UnderstoodItem } from '@qolumns/shared'
 import { UNDERSTOOD_COPY, understoodCopyFor, understoodNothing } from '@/lib/quote-understanding'
 import { CustomerPhotos } from './CustomerPhotos'
@@ -25,16 +26,28 @@ export function UnderstoodPanel({
   photos,
   customerName,
   madeByBusiness = false,
+  priced = false,
 }: {
   understanding: QuoteUnderstanding | undefined
   photos: QuotePhoto[]
   customerName: string
   /** T-186: the business made this quote itself: its notes, photos and answers are not called the customer's */
   madeByBusiness?: boolean
+  /** T-223 (B3): the quote has a price. With no photos, the panel says the price is from the answers. */
+  priced?: boolean
 }) {
   const own = understoodCopyFor(madeByBusiness)
   const nothing = !understanding || understoodNothing(understanding)
-  if (nothing && photos.length === 0) return null
+  // T-223 (B3): a request sent with no photos, priced. Where the photo findings would be, one plain line.
+  const fromAnswers = priced && photos.length === 0 ? (madeByBusiness ? PRICED_FROM_YOUR_ANSWERS : PRICED_FROM_ANSWERS) : null
+  if (nothing && photos.length === 0) {
+    if (!fromAnswers) return null
+    return (
+      <section className="mb-6 rounded-2xl bg-mist p-5" data-testid="understood-panel">
+        <p className="text-sm text-text-secondary" data-testid="priced-from-answers">{fromAnswers}. No photos came with this request.</p>
+      </section>
+    )
+  }
 
   if (nothing) {
     return (
@@ -60,6 +73,7 @@ export function UnderstoodPanel({
       )}
 
       <div className="mt-4 space-y-4">
+        {fromAnswers && <p className="text-sm text-text-secondary" data-testid="priced-from-answers">{fromAnswers}. No photos came with this request.</p>}
         <Group title={C.photosTitle} items={u.photos} testid="understood-photos" />
         <Group title={own.wordsTitle} items={u.words} testid="understood-words" />
         <Group title={C.alsoNotedTitle} items={u.alsoNoted} testid="understood-also" />

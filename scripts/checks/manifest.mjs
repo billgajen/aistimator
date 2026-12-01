@@ -369,6 +369,12 @@ export const SERVERS = {
     worker: { SETUP_AI_BASE_URL: 'http://127.0.0.1:8807/ai', SETUP_CALL_TIMEOUTS_MS: '6000,4000', CLOUDFLARE_WORKER_TOKEN: 'local-worker-t222' },
     devOnly: true,
   },
+  // T-223 (F3): a scanned document is read by the web app at the worker's request, with the secret the two share
+  // (the same value on both). Nothing else differs from "standard"; the model is the real one.
+  t223live: {
+    web: { ...STANDARD_WEB, CLOUDFLARE_WORKER_TOKEN: 'local-worker-t223' },
+    worker: { CLOUDFLARE_WORKER_TOKEN: 'local-worker-t223' },
+  },
 }
 
 /**
@@ -515,6 +521,12 @@ export const SCRIPTS = [
   // T-222: the same compile cases (per window and per door; a price by size; a 60-line list) with the REAL model,
   // for real timings and to prove they compile correctly. The tests' own key only.
   { id: 't222live', server: 'standard', model: 'real', minutes: 20 },
+  // T-223: estimates are right (which lines price a service, who may teach calibration, a shared question's link),
+  // photos optional by default (the rule, the save check, a request with no photo priced from its answers), and the
+  // site's sitemap, robots, page tags, WhatsApp's release date, page views and sign-ups. No model is asked.
+  { id: 't223', server: 'standard', model: 'none', browser: true, minutes: 20 },
+  // T-223 (F3): a scanned PDF and a photo of a price list, each end to end through setup with the REAL model.
+  { id: 't223live', server: 't223live', model: 'real', browser: true, minutes: 20 },
 ]
 
 /** Lint, typecheck and unit tests: every level runs these first */

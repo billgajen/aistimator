@@ -17,6 +17,7 @@
  * Logs carry an id and an outcome.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { pricedStepsOfService } from '@qolumns/shared'
 import {
   ASK_CLARIFY,
   ASK_CLARIFY_MAX,
@@ -112,7 +113,7 @@ export async function loadQuoteForHelp(supabase: Db, tenantId: string, quoteId: 
   try {
     const { data } = await supabase
       .from('quotes')
-      .select('id, status, is_test, service_id, customer_json, pricing_json, pricing_trace_json, service:services!service_id (name, work_steps), request:quote_requests!quote_request_id (job_address, job_postcode)')
+      .select('id, status, is_test, service_id, customer_json, pricing_json, pricing_trace_json, service:services!service_id (name, work_steps, rules:service_pricing_rules (rules_json)), request:quote_requests!quote_request_id (job_address, job_postcode)')
       .eq('id', quoteId)
       .eq('tenant_id', tenantId)
       .maybeSingle()
@@ -128,7 +129,7 @@ export async function loadQuoteForHelp(supabase: Db, tenantId: string, quoteId: 
       request: unknown
     } | null
     if (!quote) return null
-    const service = one(quote.service as { name?: string; work_steps?: Parameters<typeof estimateDigest>[0]['workSteps'] } | null)
+    const service = one(quote.service as { name?: string; work_steps?: Parameters<typeof estimateDigest>[0]['workSteps']; rules?: unknown } | null)
     const request = one(quote.request as { job_address?: string | null; job_postcode?: string | null } | null)
     const customers: CustomerDetails[] = [{ name: quote.customer_json?.name, email: quote.customer_json?.email, phone: quote.customer_json?.phone, address: request?.job_address }]
     if (request?.job_postcode) customers.push({ address: request.job_postcode })
@@ -142,7 +143,7 @@ export async function loadQuoteForHelp(supabase: Db, tenantId: string, quoteId: 
         isTest: quote.is_test,
         pricing: quote.pricing_json,
         trace: quote.pricing_trace_json,
-        workSteps: service?.work_steps ?? [],
+        workSteps: pricedStepsOfService(service),
       }),
     }
   } catch {
