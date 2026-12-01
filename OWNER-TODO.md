@@ -5162,7 +5162,8 @@ queue, so please do it soon and tell me what you see.
 
 ## T-223 — Estimates are right, photos are optional, and the site can be found
 
-@@DEPLOYED@@
+**Deployed 1 Dec 2026:** migration 62, worker `46bc6929`, web `estimator-3xes2yucr`. Pushed to `origin/main`
+(with T-222's three commits).
 
 ### For you to do (signed-in checks, in order)
 
@@ -5171,11 +5172,9 @@ queue, so please do it soon and tell me what you see.
    `https://qolumns.com/` in your own browser, with the Network tab open: `/_vercel/insights/script.js` should
    answer 200 and one request should go to `/_vercel/insights/view`. An automated browser cannot check this:
    Vercel's script does nothing in one.
-2. **Decide about the Meta Pixel.** It was already on the marketing header and the sign-up page before this
-   ticket. It loads only if `NEXT_PUBLIC_META_PIXEL_ID` is set in Vercel (and the visitor's browser sends no
-   "do not sell or share" signal). If it is set, Meta sets its own cookies on those pages, and "no cookies,
-   no banner" is true of what this ticket added but not of the site. Check with `npx vercel env ls production`
-   (names only). Tell me if you want it removed.
+2. **Nothing to do about the Meta Pixel.** It is in the code from before this ticket, but it is off on
+   production: `NEXT_PUBLIC_META_PIXEL_ID` is not set in Vercel. So the public pages set no cookie. If you ever
+   set that value, Meta will set its own cookies there, and the site will need a notice.
 3. **The sign-up question.** Open `https://qolumns.com/signup` signed out. Under the password there is
    "How did you hear about us? (optional)" with "Choose one" selected. Sign up a test business choosing
    "AI assistant such as ChatGPT" and confirm its email.
@@ -5207,7 +5206,15 @@ queue, so please do it soon and tell me what you see.
 
 ### Decisions I made that you may want to overrule
 
-@@OVERRULE@@
+The full list, with the reason for each, is in `Docs/CHANGELOG.md` under T-223, "Decisions the owner may want
+to overrule". The ones most worth a look:
+- With photos optional, a customer may send neither a photo nor the size. They are asked for it, or the quote
+  waits for you. The form does not insist on one of the two.
+- 15 of the 19 templates no longer ask for a photo (water heater and HVAC among them).
+- `/get-app` is in the sitemap because the ticket lists it, but it is a redirect to the app store. I would
+  take it out.
+- Some page titles and descriptions were shortened to fit the limits.
+- `/quote/<business>` is not "noindex" (the same page is a Pro business's own address).
 
 ### Deploying the web app from now on
 
@@ -5216,4 +5223,12 @@ read again. `npx vercel deploy --prod --yes` still works; it just sends no ping.
 
 ### Not proven
 
-@@NOTPROVEN@@
+- **The signed-in steps above, on production.** Each passes on the local stack (96 checks).
+- **Page views really counted** (step 1: only a person's browser can show it).
+- **A critical finding holding a real quote.** The rule is unit-tested; no real check found anything critical
+  in the runs here.
+- **A real call with Murph** (owed since T-221; not run in this ticket).
+- **`verify-t180`** (the Stripe sandbox's renewal timing) still fails, as before. Billing was not touched.
+- **The chat form is slow with the real model:** 25 seconds for a first turn, against the route's limit of
+  30. In one run it passed the limit twice and answered "Internal server error". It wants a ticket.
+- **"Ask Qolumns"** answered 31 of 33 test questions rightly; one answer came after the time the check allows.

@@ -17,7 +17,38 @@
 
 ### 2026-12-01: T-223 — Estimates are right, photos are optional, and the site can be found (AD-118 to AD-123)
 
-**Built, not deployed yet.** T223-DEPLOY-RECORD
+**Deployed 1 Dec 2026**, in the ticket's order:
+1. **Migration 62** on production (`scripts/deploy-migration-62.sh`, additive). Before: latest 61, one check on
+   `measurement_examples.source` that refused "business", no `signup_heard_from` column. After: latest 62, the
+   one check lists "business", the column and its guard are there (9 triggers on `tenants`, 45 columns). 3
+   examples, 11 businesses, 4 with a sign-up source, 30 services (30 switched on): all unchanged.
+2. **Worker** `46bc6929` (to go back: `c01e7eb0`). `/health` ok.
+3. **Web** `estimator-3xes2yucr` by `bash scripts/deploy-web.sh` (Ready, on qolumns.com; to go back:
+   `estimator-7p1xuozvy`; the migration can stay, the earlier web app and worker use none of it). The script then
+   told IndexNow: 15 addresses sent, answered "received; the key is still being checked". `INDEXNOW_KEY` was
+   made for this deploy and set in Vercel production and in the local env file (it is public by design: the
+   site serves it).
+
+**Checked on the live site, signed out, read only (all passed):** `/sitemap.xml` (200; Home and 14 more,
+/murph among them because Murph is open to everyone on production), `/robots.txt` (200; the eight named
+crawlers and everyone else; the sitemap's address), `/llms.txt` (200, plain text, starts "# Qolumns"),
+`/indexnow-key.txt` (200, the key); Home, Pricing and Features each have their title, a canonical address of
+their own and their JSON-LD (Organization and WebSite; SoftwareApplication and FAQPage; FAQPage), show
+"Releasing 13 December", and carry the page-view marker once; the social picture answers 200;
+`/signup?plan=…` is canonical to `/signup` and has the question; a customer's estimate page sends
+"noindex, nofollow"; `/app` signed out goes to log-in (its own "noindex" is on the signed-in page: checked on
+the local stack); log-in has no page-view marker; the admin "Sign-ups" list answers 403 signed out; the
+example business's quote link and the demo open.
+
+**Not on yet:** `/_vercel/insights/script.js` answers 404 until Web Analytics is switched on in the Vercel
+project (OWNER-TODO, step 1). Nothing is counted until then. **The Meta Pixel is off on production**
+(`NEXT_PUBLIC_META_PIXEL_ID` is not set there), so the marketing pages set no cookie.
+
+**NOT done: the signed-in checks** (the sign-up question end to end, the Sign-ups page, the editor's photo
+choice, a no-photo request, the dashboard's WhatsApp mark). I have no sign-in to a test business. They are in
+OWNER-TODO, numbered.
+
+**`verify-t180` still fails and is not this ticket's.** See "Tests and checks".
 
 **Why:** the 30 Nov 2026 review found four ways an estimate could be wrong without anyone seeing it; the two
 test businesses of 30 Nov were asked for a photo their prices never needed; "Coming soon" beside WhatsApp had
