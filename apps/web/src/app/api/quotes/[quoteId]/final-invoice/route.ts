@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { parseMoneyInput } from '@qolumns/shared'
 import { requireTenant } from '@/lib/auth-tenant'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * PUT /api/quotes/:quoteId/final-invoice (T-143) — the business records what
@@ -8,7 +9,7 @@ import { requireTenant } from '@/lib/auth-tenant'
  * `amount: null` clears it. Tenant-scoped; works from the dashboard (cookie)
  * and the business app (bearer).
  */
-export async function PUT(request: Request, { params }: { params: { quoteId: string } }) {
+async function PUT(request: Request, { params }: { params: { quoteId: string } }) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
 
@@ -52,3 +53,7 @@ export async function PUT(request: Request, { params }: { params: { quoteId: str
     finalInvoiceNote: data.final_invoice_note,
   })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePUT = jsonRoute(PUT)
+export { routePUT as PUT }

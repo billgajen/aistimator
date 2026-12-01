@@ -7,6 +7,7 @@ import { generateDownloadUrl, isR2Configured } from '@/lib/r2'
 import { DASHBOARD_PHOTO_URL_SECONDS } from '@/lib/quote-photos'
 import { photoKeyToServe, photoSizeOf } from '@/lib/small-photo-server'
 import { checkPublicRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,7 +31,7 @@ const notFound = () => NextResponse.json({ error: { code: 'NOT_FOUND', message: 
  * The link's state is read fresh on every call (see `noStore()` below): the
  * moment a link is used or replaced, its photos stop.
  */
-export async function GET(request: Request, { params }: { params: { token: string; assetId: string } }) {
+async function GET(request: Request, { params }: { params: { token: string; assetId: string } }) {
   // Every read below must be fresh. Without this, Next keeps the answer to a
   // database read made in a GET handler and gives it again: the link's row was
   // read once as open, and a link that had since been used still showed its
@@ -61,3 +62,7 @@ export async function GET(request: Request, { params }: { params: { token: strin
     return NextResponse.json({ error: { code: 'INTERNAL_ERROR', message: 'Internal server error' } }, { status: 500 })
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

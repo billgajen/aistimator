@@ -2,6 +2,7 @@ import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
 import { uploadToR2, generateDownloadUrl, isR2Configured } from '@/lib/r2'
 import { imageSize, type TenantBranding } from '@qolumns/shared'
+import { jsonRoute } from '@/lib/api-route'
 
 const MAX_LOGO_BYTES = 2 * 1024 * 1024 // 2MB, as promised in the dashboard UI
 const ALLOWED_TYPES: Record<string, string> = {
@@ -32,7 +33,7 @@ async function requireTenant() {
  * Upload the tenant logo (multipart form, field "file"). Stores in R2,
  * creates an asset row, and points branding_json.logoAssetId at it.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   try {
     const auth = await requireTenant()
     if ('error' in auth) {
@@ -134,7 +135,7 @@ export async function POST(request: Request) {
  * DELETE /api/tenant/logo
  * Remove the logo from branding (the asset row is kept for audit).
  */
-export async function DELETE() {
+async function DELETE() {
   try {
     const auth = await requireTenant()
     if ('error' in auth) {
@@ -173,3 +174,8 @@ export async function DELETE() {
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+const routeDELETE = jsonRoute(DELETE)
+export { routePOST as POST, routeDELETE as DELETE }

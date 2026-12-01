@@ -5,6 +5,7 @@ import { geminiThinkingConfig, geminiUrlFor } from '@/lib/ai/models'
 import { checkPublicRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
 import { DESCRIPTION_FIELD, activeService, chatStandIn, chatSystemPrompt, cleanHistory, cleanMessage, cleanModelAnswers, cleanState, stateBlock, type ChatBusiness, type ChatField } from '@/lib/widget-chat'
 import { NextResponse } from 'next/server'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * POST /api/public/widget/chat
@@ -53,7 +54,7 @@ interface ChatAPIResponse {
   }
 }
 
-export async function POST(request: Request) {
+async function POST(request: Request) {
   try {
     const body = (await request.json().catch(() => null)) as Partial<ChatRequestBody> | null
 
@@ -369,3 +370,7 @@ export async function POST(request: Request) {
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

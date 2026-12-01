@@ -3,6 +3,7 @@ import { requireTenant } from '@/lib/auth-tenant'
 import { createAdminClient } from '@/lib/supabase/server'
 import { getStripeClient } from '@/lib/stripe'
 import { syncSubscriptionFromStripe } from '@/lib/billing-sync'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,7 +19,7 @@ const refuse = (status: number, code: string, message: string) => NextResponse.j
  * The session must be this business's own (Stripe's record of who it was
  * created for), so a session id from somewhere else stores nothing.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   const stripe = getStripeClient()
@@ -43,3 +44,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ confirmed: false })
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/server'
 import { getStripeClient } from '@/lib/stripe'
 import { pendingPlanChange } from '@/lib/billing-pending'
 import { subscriptionLive } from '@qolumns/shared'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,7 +18,7 @@ export const dynamic = 'force-dynamic'
  * lib/billing-pending.ts). Any trouble reading it is "nothing waiting": the
  * page's other data does not depend on this.
  */
-export async function GET() {
+async function GET() {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   try {
@@ -32,3 +33,7 @@ export async function GET() {
     return NextResponse.json({ pending: null })
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

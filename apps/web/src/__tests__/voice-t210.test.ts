@@ -208,7 +208,7 @@ describe('T-210 the amounts she said, against the engine’s total', () => {
 
 describe('T-210 the registry holds the model, the prices and the voices', () => {
   it('the task "voice_call" has a Live model, switched by AI_MODEL_VOICE_CALL', () => {
-    expect(registry.tasks.voice_call).toEqual({ provider: 'gemini', model: resolveModelRoute('voice_call').model, overflow: 'none' })
+    expect(registry.tasks.voice_call).toEqual({ provider: 'gemini', model: resolveModelRoute('voice_call').model, thinkingLevel: 'default', overflow: 'none' })
     expect(resolveModelRoute('voice_call').model).toMatch(/live/)
     expect(resolveModelRoute('voice_call', { AI_MODEL_VOICE_CALL: 'another-live-model' })).toEqual({ provider: 'gemini', model: 'another-live-model' })
   })

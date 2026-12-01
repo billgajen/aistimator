@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
 import { currentTenant } from '@/lib/current-tenant'
 import { loadEstimateTemplate } from '@/lib/whatsapp-template-service'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,7 +18,7 @@ export const dynamic = 'force-dynamic'
  * if Meta has none with our name (`ensureEstimateTemplate`); there is no route
  * that creates one on request, so opening the page can never make a second.
  */
-export async function GET() {
+async function GET() {
   const auth = await currentTenant()
   if (!auth.ok) return auth.response
   const result = await loadEstimateTemplate(createAdminClient(), auth.tenantId)
@@ -25,3 +26,7 @@ export async function GET() {
     ? NextResponse.json({ ok: true, template: result.template, problem: result.problem })
     : NextResponse.json({ error: { code: result.code, message: result.message } }, { status: result.status })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

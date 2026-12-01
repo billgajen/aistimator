@@ -4,6 +4,7 @@ import { requireTenant } from '@/lib/auth-tenant'
 import { readJson } from '@/lib/auth-route'
 import { createAdminClient } from '@/lib/supabase/server'
 import { matchFeatureRequests, requestSupportJob, sentToday } from '@/lib/support'
+import { jsonRoute } from '@/lib/api-route'
 
 const fail = (status: number, code: string, message: string) => NextResponse.json({ error: { code, message } }, { status })
 const isId = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f-]{36}$/i.test(value)
@@ -23,7 +24,7 @@ const isId = (value: unknown): value is string => typeof value === 'string' && /
  * Requests and votes are written by the server, for the signed-in user's own
  * business only (a business has no write access to either table).
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   const body = await readJson(request)
@@ -79,3 +80,7 @@ export async function POST(request: Request) {
   }
   return NextResponse.json({ step: 'saved', voted: false, message: SUPPORT_COPY.feature.thanks })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

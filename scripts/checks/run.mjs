@@ -62,8 +62,19 @@ const only = option('only')?.split(',').map((s) => s.trim()).filter(Boolean) ?? 
  * (GEMINI_API_KEY_TEST) has not been set up, and it asks no model anything.
  */
 let standIn = flag('stand-in')
-/** Do the servers of this run ask the real model? */
-const asksModel = (level) => level === 'full' && !standIn
+/**
+ * T-222: at the full level only the scripts that are ABOUT the real model (`model: 'real'` in the
+ * manifest, or `fullAsksModel`) get servers that ask it. Every other script runs against the AI
+ * stand-in, as it does at the quick level: it proves the same thing and costs nothing. `real` is
+ * set for each group of scripts as its servers start.
+ */
+let real = false
+/** Do the servers now running ask the real model? */
+const asksModel = () => real
+/** Does this script need the real model at this level? */
+const scriptAsksModel = (s, level) => level === 'full' && !standIn && (s.model === 'real' || s.fullAsksModel === true)
+/** Web apps already built in this run, by set: a second group of the same set serves the same build */
+const builtSets = new Set()
 const jobs = Math.max(1, Number(option('jobs')) || 4)
 
 const say = (line = '') => process.stdout.write(`${line}\n`)
@@ -177,7 +188,7 @@ async function startServers(serverId, level, dir, record) {
   if (busy.length) {
     throw new Error(`Port ${busy.join(' and ')} is already in use. Stop the server running there and run this again (this never stops a server it did not start).`)
   }
-  const webLog = path.join(dir, `web-${serverId}.log`)
+  const webLog = path.join(dir, `web-${serverId}${real ? '-model' : ''}.log`)
   const webEnv = { ...process.env }
   for (const [name, value] of Object.entries(set.web)) {
     if (value === undefined) delete webEnv[name]
@@ -188,7 +199,7 @@ async function startServers(serverId, level, dir, record) {
   // machine, and always ran with no limit at all: such a set is given the product's own off switch. A set that is
   // ABOUT that fallback says RATE_LIMITS_OFF itself (manifest.mjs `t221db`).
   if (!webEnv.UPSTASH_REDIS_REST_URL && webEnv.RATE_LIMITS_OFF === undefined) webEnv.RATE_LIMITS_OFF = 'true'
-  if (!asksModel(level)) {
+  if (!asksModel()) {
     // (a set whose scripts stand in for its models by address is given a key that is not one: manifest.mjs `standInKey`)
     webEnv.GEMINI_API_KEY = set.standInKey ? 'not-a-key-stand-ins-only' : ''
     webEnv.ANTHROPIC_API_KEY = ''
@@ -202,28 +213,33 @@ async function startServers(serverId, level, dir, record) {
     // Build with the settings it will run with (the public ones are fixed at build time), then serve the build.
     // A request waits for its price, as it does on the development server (in production a queue prices it).
     webEnv.SYNC_QUOTE_PROCESSING = 'true'
-    const log = path.join(dir, `${WEB_BUILD_STEP.id}.log`)
-    const started = Date.now()
-    const { code, timedOut } = await run(WEB_BUILD_STEP.command, WEB_BUILD_STEP.args, { env: webEnv, log, minutes: WEB_BUILD_STEP.minutes })
-    record({ id: WEB_BUILD_STEP.id, kind: 'static', ok: code === 0, code, timedOut, ms: Date.now() - started, log: path.relative(ROOT, log) })
-    if (code !== 0) throw new Error('the web app did not build')
-    const patterns = builtPatternCheck(path.join(dir, 'built-patterns.log'))
-    record(patterns)
-    if (!patterns.ok) throw new Error('the built web app holds a pattern the build changed (see built-patterns.log)')
+    // T-222: the model key is read when a request is served, never at build time, so the second group of a
+    // set (the scripts that ask the real model) serves the build the first group made
+    if (!builtSets.has(serverId)) {
+      const log = path.join(dir, `${WEB_BUILD_STEP.id}.log`)
+      const started = Date.now()
+      const { code, timedOut } = await run(WEB_BUILD_STEP.command, WEB_BUILD_STEP.args, { env: webEnv, log, minutes: WEB_BUILD_STEP.minutes })
+      record({ id: WEB_BUILD_STEP.id, kind: 'static', ok: code === 0, code, timedOut, ms: Date.now() - started, log: path.relative(ROOT, log) })
+      if (code !== 0) throw new Error('the web app did not build')
+      const patterns = builtPatternCheck(path.join(dir, 'built-patterns.log'))
+      record(patterns)
+      if (!patterns.ok) throw new Error('the built web app holds a pattern the build changed (see built-patterns.log)')
+      builtSets.add(serverId)
+    }
     startServer('web', 'pnpm', ['--filter', '@qolumns/web', 'exec', 'next', 'start', '-p', String(WEB_PORT)], { cwd: ROOT, env: webEnv, log: webLog })
   } else {
     startServer('web', 'pnpm', ['dev:web'], { cwd: ROOT, env: webEnv, log: webLog })
   }
 
   if (set.worker !== false) {
-    const vars = { ...set.worker, ...(!asksModel(level) ? { AI_STAND_IN: 'off' } : {}) }
+    const vars = { ...set.worker, ...(!asksModel() ? { AI_STAND_IN: 'off' } : {}) }
     const args = ['wrangler', 'dev', '--port', String(WORKER_PORT), ...Object.entries(vars).flatMap(([name, value]) => ['--var', `${name}:${value}`])]
-    startServer('worker', 'npx', args, { cwd: path.join(ROOT, 'apps/worker'), env: process.env, log: path.join(dir, `worker-${serverId}.log`) })
+    startServer('worker', 'npx', args, { cwd: path.join(ROOT, 'apps/worker'), env: process.env, log: path.join(dir, `worker-${serverId}${real ? '-model' : ''}.log`) })
   }
 
   await waitFor('The web app', async () => (await fetch(`http://localhost:${WEB_PORT}/login`, { signal: AbortSignal.timeout(60_000) })).status === 200)
   if (set.worker !== false) {
-    const wanted = !asksModel(level) ? 'stand-in' : 'model'
+    const wanted = !asksModel() ? 'stand-in' : 'model'
     await waitFor('The worker', async () => {
       const health = await (await fetch(`http://localhost:${WORKER_PORT}/health`, { signal: AbortSignal.timeout(10_000) })).json()
       if (health.ai !== wanted) throw new Error(`the worker on ${WORKER_PORT} reports AI "${health.ai}", not "${wanted}"`)
@@ -286,7 +302,7 @@ async function runScript(script, level, webLog, dir) {
   const started = Date.now()
   const { code, timedOut } = await run('npx', ['tsx', `scripts/hardcore-test/verify-${script.id}.mts`], {
     // T-220: a script that asks the model itself asks with the tests' own key too (never with none: the stand-in level gives it none)
-    env: { ...process.env, WEB_LOG: webLog, PLAYWRIGHT_DIR: BROWSER_DIR, CHECK_LEVEL: asksModel(level) ? level : 'quick', GEMINI_API_KEY: asksModel(level) ? (testModelKeys(ROOT).web ?? '') : '' },
+    env: { ...process.env, WEB_LOG: webLog, PLAYWRIGHT_DIR: BROWSER_DIR, CHECK_LEVEL: asksModel() ? level : 'quick', GEMINI_API_KEY: asksModel() ? (testModelKeys(ROOT).web ?? '') : '' },
     log,
     minutes: script.minutes ?? 10,
   })
@@ -329,8 +345,8 @@ async function runPool(scripts, atOnce, worker) {
 
 function listCommand() {
   const onDisk = readdirSync(path.join(ROOT, 'scripts/hardcore-test'))
-    .map((f) => /^verify-(t\d+)\.mts$/.exec(f)?.[1])
-    .filter((id) => id && Number(id.slice(1)) >= 146)
+    .map((f) => /^verify-(t\d+[a-z]*)\.mts$/.exec(f)?.[1])
+    .filter((id) => id && parseInt(id.slice(1), 10) >= 146)
   say('Script  Servers   Quick  Notes')
   for (const s of SCRIPTS) {
     const notes = [s.browser ? 'browser' : '', s.lane ? `lane ${s.lane}` : '', s.external ? `talks to ${s.external}` : '', s.model === 'real' ? 'needs the real model' : '', SERVERS[s.server].devOnly ? 'needs its own development servers' : ''].filter(Boolean).join(', ')
@@ -417,7 +433,7 @@ async function main() {
   const needsModel = (s) => s.model === 'real'
   const scripts = flag('static') ? [] : SCRIPTS.filter((s) => wanted(s.id) && (level === 'full' || Boolean(only) || inQuick(s)) && !(standIn && needsModel(s)))
   const leftOut = standIn && !flag('static') ? SCRIPTS.filter((s) => wanted(s.id) && needsModel(s)).map((s) => s.id) : []
-  if (asksModel(level) && scripts.length) {
+  if (scripts.some((s) => scriptAsksModel(s, level))) {
     const keys = testModelKeys(ROOT)
     if (!keys.web || !keys.worker) {
       say(`\nThe full level asks the real model, and only ever with the tests' own key: GEMINI_API_KEY_TEST.`)
@@ -436,12 +452,14 @@ async function main() {
       throw new Error(`The browser checks need the browser tools in ${BROWSER_DIR}. Run "pnpm check:setup" once (or set PLAYWRIGHT_DIR to a folder that has playwright, pngjs and jsqr).`)
     }
   }
-  for (const serverId of Object.keys(SERVERS)) {
-    const group = scripts.filter((s) => s.server === serverId)
-    if (group.length === 0) continue
+  // T-222: each set is started once for its scripts that ask no model (the AI stand-in), and once more,
+  // with the real model, only if it has scripts that are about the model
+  const groups = Object.keys(SERVERS).flatMap((serverId) => [false, true].map((withModel) => ({ serverId, withModel, group: scripts.filter((s) => s.server === serverId && scriptAsksModel(s, level) === withModel) }))).filter((g) => g.group.length > 0)
+  for (const [groupIndex, { serverId, withModel, group }] of groups.entries()) {
+    real = withModel
     // on the development server pages are compiled when first asked for, and scripts side by side overload it
     const atOnce = usesBuiltApp(serverId) || option('jobs') ? Math.min(jobs, group.length) : 1
-    say(`\nServers "${serverId}" (${!asksModel(level) ? 'AI stand-in: no model is asked' : "the real model, with the tests' own key"}; ${usesBuiltApp(serverId) ? 'the built web app' : 'the development server'}): ${group.length} script${group.length === 1 ? '' : 's'}, ${atOnce === 1 ? 'one at a time' : `up to ${atOnce} at once`}`)
+    say(`\nServers "${serverId}" (${!asksModel() ? 'AI stand-in: no model is asked' : "the real model, with the tests' own key"}; ${usesBuiltApp(serverId) ? 'the built web app' : 'the development server'}): ${group.length} script${group.length === 1 ? '' : 's'}, ${atOnce === 1 ? 'one at a time' : `up to ${atOnce} at once`}`)
     const t0 = Date.now()
     let webLog
     try {
@@ -473,7 +491,7 @@ async function main() {
       const second = await runScript(script, level, webLog, dir)
       record({ ...second, retried: true, firstTry: { passed: result.passed, total: result.total, log: path.relative(ROOT, firstLog) } })
     }
-    if (!(flag('keep-servers') && serverId === Object.keys(SERVERS).filter((id) => scripts.some((s) => s.server === id)).pop())) await stopServers()
+    if (!(flag('keep-servers') && groupIndex === groups.length - 1)) await stopServers()
   }
 
   // ---- 3. The result --------------------------------------------------------

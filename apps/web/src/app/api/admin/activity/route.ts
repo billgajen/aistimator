@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/server'
 import { verifyAdmin } from '@/lib/admin'
 import { NextResponse } from 'next/server'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -8,7 +9,7 @@ export const dynamic = 'force-dynamic'
  * GET /api/admin/activity
  * Get admin activity log (admin only)
  */
-export async function GET(request: Request) {
+async function GET(request: Request) {
   const admin = await verifyAdmin()
   if (!admin) {
     return NextResponse.json(
@@ -73,3 +74,7 @@ export async function GET(request: Request) {
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

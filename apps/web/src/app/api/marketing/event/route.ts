@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { checkPublicRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
 import { metaCookies, sendMetaEvent } from '@/lib/meta-capi'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * POST /api/marketing/event (T-144) — the server half of a browser Pixel
@@ -12,7 +13,7 @@ const ALLOWED = new Set(['CompleteRegistration'])
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const EVENT_ID = /^[A-Za-z0-9_-]{8,64}$/
 
-export async function POST(request: Request) {
+async function POST(request: Request) {
   const ip = getClientIp(request)
   const rate = await checkPublicRateLimit('marketing', { ip, tenantKey: 'marketing' })
   if (!rate.allowed) return rateLimitedResponse(rate)
@@ -39,3 +40,7 @@ export async function POST(request: Request) {
   })
   return NextResponse.json({ ok: true, sent: result.sent })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

@@ -6,6 +6,7 @@ import {
   type BenchmarkRateInput,
 } from '@qolumns/shared'
 import type { PricingRules } from '@qolumns/shared'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * GET /api/learning/benchmarks (T-115)
@@ -16,7 +17,7 @@ import type { PricingRules } from '@qolumns/shared'
  * + tenant counts, k >= 3, same currency) ever leave this endpoint.
  * Informational only — never feeds pricing (AD-001).
  */
-export async function GET() {
+async function GET() {
   try {
     const supabase = await createClient()
 
@@ -145,3 +146,7 @@ export async function GET() {
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

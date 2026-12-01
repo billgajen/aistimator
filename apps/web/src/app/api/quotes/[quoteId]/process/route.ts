@@ -14,11 +14,12 @@ import { requireTenant } from '@/lib/auth-tenant'
 import { priceHeldRequest } from '@/lib/held-requests'
 import { retryFailedQuote } from '@/lib/quote-retry'
 import { createAdminClient } from '@/lib/supabase/server'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
-export async function POST(_request: Request, { params }: { params: { quoteId: string } }) {
+async function POST(_request: Request, { params }: { params: { quoteId: string } }) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   const { supabase, tenantId } = auth
@@ -85,3 +86,7 @@ export async function POST(_request: Request, { params }: { params: { quoteId: s
       return NextResponse.json({ error: { code: 'UPDATE_FAILED', message: 'Could not start pricing — try again' } }, { status: 500 })
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

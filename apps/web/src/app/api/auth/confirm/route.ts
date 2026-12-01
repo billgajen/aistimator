@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
 import type { AuthLinkType } from '@/lib/auth-flow'
 import { saveSignupSource } from '@/lib/signup-choices'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,7 +19,7 @@ const AFTER: Record<AuthLinkType, { ok: string; failed: string }> = {
  * a link that worked on being opened would be used up before the person saw it.
  * Where it sends the person next is fixed here; nothing in the request picks it.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   const form = await request.formData().catch(() => null)
   const type = form?.get('type')
   const tokenHash = form?.get('token_hash')
@@ -41,3 +42,7 @@ export async function POST(request: Request) {
   if (kind === 'signup' && data.user) await saveSignupSource(data.user.id, data.user.user_metadata)
   return to(AFTER[kind].ok)
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

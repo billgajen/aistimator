@@ -10,6 +10,7 @@ import { readBody, ticketOf } from '@/lib/assistant/route-session'
 import { sessionSecret } from '@/lib/assistant/session'
 import { checkRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
 import { createAdminClient } from '@/lib/supabase/server'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,7 +29,7 @@ const fail = (status: number, code: string, message: string) => NextResponse.jso
  * the ticket: a page that sends an earlier ticket again no longer starts them from nought. The
  * ticket only says which call this is, and it works only while that call is live.
  */
-export async function POST(request: NextRequest) {
+async function POST(request: NextRequest) {
   const body = await readBody(request, 20_000)
   const turn = typeof body?.turn === 'string' ? body.turn.trim() : ''
   if (!body || !turn) return fail(400, 'INVALID_REQUEST', 'A turn is needed.')
@@ -56,3 +57,7 @@ export async function POST(request: NextRequest) {
   // a customer's page is told what to do, never what the label cost us
   return NextResponse.json({ label: answer.label, action: step.action, ticket: signTicket({ ...ticket, state: step.state }, secret), ms: answer.ms })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

@@ -1,11 +1,12 @@
 import { createClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * GET /api/me
  * Returns the current user's context including userId, tenantId, and role.
  */
-export async function GET() {
+async function GET() {
   try {
     const supabase = await createClient()
 
@@ -52,3 +53,7 @@ export async function GET() {
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

@@ -1,5 +1,6 @@
 import { failed, knowledgeAnswer, refused, teachingFor } from '@/lib/assistant/knowledge-route'
 import { addFact, confirmAll, deleteFact, updateFact } from '@/lib/assistant/knowledge-store'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,7 +12,7 @@ const read = async (request: Request): Promise<Body> => (await request.json().ca
  * T-216: a fact the business types itself. It is the business's own word, so it is confirmed as
  * it is added. One that looks like a price is kept and shown, and never used.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   const asked = await teachingFor()
   if (!asked.ok) return asked.response
   try {
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
  * PATCH /api/assistant/knowledge/facts   { id, body?, topic?, confirmed? }  or  { confirmAll: true }
  * Edit a fact, confirm it, or confirm every fact still waiting. Only a confirmed fact reaches her.
  */
-export async function PATCH(request: Request) {
+async function PATCH(request: Request) {
   const asked = await teachingFor()
   if (!asked.ok) return asked.response
   try {
@@ -45,7 +46,7 @@ export async function PATCH(request: Request) {
 }
 
 /** DELETE /api/assistant/knowledge/facts   { id } */
-export async function DELETE(request: Request) {
+async function DELETE(request: Request) {
   const asked = await teachingFor()
   if (!asked.ok) return asked.response
   try {
@@ -57,3 +58,9 @@ export async function DELETE(request: Request) {
     return failed('removing a fact', error)
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+const routePATCH = jsonRoute(PATCH)
+const routeDELETE = jsonRoute(DELETE)
+export { routePOST as POST, routePATCH as PATCH, routeDELETE as DELETE }

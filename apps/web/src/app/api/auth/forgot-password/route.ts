@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { checkRateLimit, emailKey, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
 import { EMAIL_NOT_SENT_MESSAGE, siteOrigin, startPasswordReset, validEmail } from '@/lib/auth-flow'
 import { authError, readJson } from '@/lib/auth-route'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -10,7 +11,7 @@ export const dynamic = 'force-dynamic'
  * Email a password reset link. Rate limited by address and by email. The
  * answer is the same whether or not the address has an account.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   const body = await readJson(request)
   const email = body?.email
   if (!validEmail(email)) return authError(400, 'VALIDATION_ERROR', 'Enter a valid email address.')
@@ -27,3 +28,7 @@ export async function POST(request: Request) {
   }
   return NextResponse.json({ ok: true })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

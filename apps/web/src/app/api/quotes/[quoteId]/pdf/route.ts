@@ -4,13 +4,14 @@ import { NextResponse } from 'next/server'
 import { generateDownloadUrl, isR2Configured } from '@/lib/r2'
 import { makeQuotePdf } from '@/lib/quote-pdf'
 import { ownAssetKey } from '@/lib/tenant-assets'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * POST /api/quotes/:quoteId/pdf
  * Generate a PDF for a quote (dashboard use, requires auth).
  * T-204: the making itself is lib/quote-pdf.ts, shared with the customer's own download.
  */
-export async function POST(
+async function POST(
   _request: Request,
   { params }: { params: { quoteId: string } }
 ) {
@@ -112,7 +113,7 @@ export async function POST(
  * GET /api/quotes/:quoteId/pdf
  * Download the PDF for a quote (dashboard use, requires auth)
  */
-export async function GET(
+async function GET(
   _request: Request,
   { params }: { params: { quoteId: string } }
 ) {
@@ -217,3 +218,8 @@ export async function GET(
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+const routeGET = jsonRoute(GET)
+export { routePOST as POST, routeGET as GET }

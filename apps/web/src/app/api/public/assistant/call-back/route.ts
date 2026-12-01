@@ -9,6 +9,7 @@ import { loadAssistant } from '@/lib/assistant/settings'
 import { checkRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
 import { createAdminClient } from '@/lib/supabase/server'
 import { HUMAN_CHECK_FAILED_MESSAGE, verifyTurnstileToken } from '@/lib/turnstile'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,7 +26,7 @@ const short = (value: unknown, max: number): string => (typeof value === 'string
  * phones told once, the customer gets the same promise in writing, and the answer carries it. Only for a business the assistant is open for
  * and switched on; for any other the route is not there.
  */
-export async function POST(request: NextRequest) {
+async function POST(request: NextRequest) {
   const ip = getClientIp(request)
   const body = await readBody(request, 20_000)
   if (!body) return fail(400, 'INVALID_REQUEST', 'Something is missing. Reload the page and try again.')
@@ -62,3 +63,7 @@ export async function POST(request: NextRequest) {
     return fail(500, 'INTERNAL_ERROR', 'We could not send that just now. Please try again.')
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

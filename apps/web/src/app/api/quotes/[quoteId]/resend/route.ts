@@ -11,6 +11,7 @@ import {
 import { businessReplyTo } from '@/lib/business-email'
 import { customerEmailBrand } from '@/lib/customer-email-brand'
 import type { QuotePricing, QuoteStatus, TenantBranding } from '@qolumns/shared'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * POST /api/quotes/:quoteId/resend
@@ -24,7 +25,7 @@ import type { QuotePricing, QuoteStatus, TenantBranding } from '@qolumns/shared'
  * - the link in the customer's earlier email keeps working (the database
  *   trigger keeps the replaced token in quotes.link_token_hashes).
  */
-export async function POST(
+async function POST(
   _request: Request,
   { params }: { params: { quoteId: string } }
 ) {
@@ -224,3 +225,7 @@ export async function POST(
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

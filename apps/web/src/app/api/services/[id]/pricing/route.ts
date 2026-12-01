@@ -1,12 +1,13 @@
 import { createClient } from '@/lib/supabase/server'
 import { type NextRequest, NextResponse } from 'next/server'
 import type { PricingRules } from '@qolumns/shared'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * GET /api/services/[id]/pricing
  * Get pricing rules for a service
  */
-export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params
     const supabase = await createClient()
@@ -91,7 +92,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
  * PUT /api/services/[id]/pricing
  * Update pricing rules for a service
  */
-export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params
     const supabase = await createClient()
@@ -217,3 +218,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+const routePUT = jsonRoute(PUT)
+export { routeGET as GET, routePUT as PUT }

@@ -3,6 +3,7 @@ import { SUPPORT_BODY_MAX, SUPPORT_COPY, SUPPORT_DAILY_LIMIT, underDailyLimit } 
 import { requireTenant } from '@/lib/auth-tenant'
 import { readJson } from '@/lib/auth-route'
 import { createAdminClient } from '@/lib/supabase/server'
+import { jsonRoute } from '@/lib/api-route'
 
 const fail = (status: number, code: string, message: string) => NextResponse.json({ error: { code, message } }, { status })
 const isId = (value: string) => /^[0-9a-f-]{36}$/i.test(value)
@@ -16,7 +17,7 @@ const MESSAGES_A_DAY = SUPPORT_DAILY_LIMIT * 5
  * not written as the business. A reply on a report we had closed opens it
  * again for the owner.
  */
-export async function POST(request: Request, { params }: { params: { reportId: string } }) {
+async function POST(request: Request, { params }: { params: { reportId: string } }) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   if (!isId(params.reportId)) return fail(404, 'NOT_FOUND', 'That report could not be found.')
@@ -56,3 +57,7 @@ export async function POST(request: Request, { params }: { params: { reportId: s
   const message = saved as { id: string; author: 'business' | 'team'; body: string; created_at: string }
   return NextResponse.json({ message: { id: message.id, from: message.author, body: message.body, createdAt: message.created_at } })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

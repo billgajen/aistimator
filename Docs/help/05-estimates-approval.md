@@ -154,6 +154,17 @@ Open the quote. If the customer's own words asked for another of your services, 
 
 The box then shows "Added by you". To take it off again, or to change its lines, press "Edit" on the quote. A quote can carry up to two added services. The button is not shown once a quote has been accepted, and never for something that is not one of your services.
 
+## Why is an estimate waiting with "This service has no prices set"?
+<!-- id: estimates-held-not-priced; page: /app/quotes/[quoteId] -->
+
+Because the request is for a service with no price line. The only figure it could give is a minimum charge or a base fee, whatever the customer asked for, so it is never sent by itself, whatever the service's setting. The customer sees "Your estimate is being prepared" and no price.
+
+1. Open the quote. The line starting "Held because:" says "This service has no prices set, so no price was sent to the customer."
+2. Price this request yourself in the quote, then approve it.
+3. On "Services", press "Set prices" beside the service so the next request is priced.
+
+A request is held the same way when every price of the service is an optional count and the customer gave none of them: "The customer did not say how many of anything they want". Ask the customer what they need, or price the request yourself, then approve.
+
 ## What does "Photos could not be read" mean?
 <!-- id: estimates-photos-unread; page: /app/quotes/[quoteId] -->
 

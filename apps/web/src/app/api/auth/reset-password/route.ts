@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { checkRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
 import { passwordProblem } from '@/lib/auth-flow'
 import { authError, readJson } from '@/lib/auth-route'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,7 +12,7 @@ export const dynamic = 'force-dynamic'
  * Set a new password. Only for someone who is signed in, which is what the
  * link in the reset email does. Rate limited by address.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   const rate = await checkRateLimit('password_reset', { ip: getClientIp(request) })
   if (!rate.allowed) return rateLimitedResponse(rate)
 
@@ -34,3 +35,7 @@ export async function POST(request: Request) {
   }
   return NextResponse.json({ ok: true })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

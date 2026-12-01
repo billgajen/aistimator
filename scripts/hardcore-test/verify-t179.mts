@@ -152,6 +152,8 @@ await sb.insert('widget_configs', {
     files: { minPhotos: 0, maxPhotos: 4, maxDocs: 0 },
   },
 })
+// T-222: a service created before its question exists is saved switched off (its line points at a question it does not have yet). With the question written, it is switched on, as a business would.
+expectOk('gammaId on', await call('PATCH', `${app}/api/services/${gammaId}`, { headers: cookie, body: { active: true } }))
 // How each reaches the customer: Alpha and Gamma send automatically; Beta is reviewed first (the default)
 await patch('services', `id=eq.${alphaId}`, { auto_send: true, hold_until_approved: false })
 await patch('services', `id=eq.${gammaId}`, { auto_send: true, hold_until_approved: false })

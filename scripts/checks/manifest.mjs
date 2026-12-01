@@ -358,6 +358,17 @@ export const SERVERS = {
   // T-221: NO Upstash at all, and the limits NOT switched off: what costs money must then be counted in the
   // database (the runner switches the limits off for every other set that has no Upstash stand-in: run.mjs).
   t221db: { web: { ...STANDARD_WEB, RATE_LIMITS_OFF: 'false', UPSTASH_REDIS_REST_URL: undefined, UPSTASH_REDIS_REST_TOKEN: undefined }, worker: false, devOnly: true },
+  // T-222: service setup as background jobs. The script starts one stand-in, on port 8807, for the model the
+  // setup jobs ask (SETUP_AI_BASE_URL: it can answer, hang or fail on purpose) and for a made-up website of 30
+  // pages (KNOWLEDGE_SITE_BASE_URL, the address the web app's site reader honours outside a production build).
+  // The jobs' two time limits are shortened so a hanging model is given up on in ten seconds, not two minutes.
+  // No model and no real website is asked for anything.
+  t222: {
+    // (the worker asks the web app to read a site or a document with the secret the two share: the same value on both)
+    web: { ...STANDARD_WEB, KNOWLEDGE_SITE_BASE_URL: 'http://127.0.0.1:8807/site', CLOUDFLARE_WORKER_TOKEN: 'local-worker-t222' },
+    worker: { SETUP_AI_BASE_URL: 'http://127.0.0.1:8807/ai', SETUP_CALL_TIMEOUTS_MS: '6000,4000', CLOUDFLARE_WORKER_TOKEN: 'local-worker-t222' },
+    devOnly: true,
+  },
 }
 
 /**
@@ -373,6 +384,9 @@ export const SERVERS = {
  *   minutes  the longest it may take before the runner stops it (default 10)
  *   external it talks to a service outside this machine, so it runs at the full level only
  */
+// T-222 `fullAsksModel`: a script marked model 'none' runs against the AI stand-in at BOTH levels. One that adds
+// checks of the real model's own answers at the full level (it reads CHECK_LEVEL) says so here, and is then
+// given real-model servers at the full level.
 export const SCRIPTS = [
   { id: 't146', server: 'standard', model: 'none' },
   { id: 't147', server: 'standard', model: 'none' },
@@ -409,8 +423,8 @@ export const SCRIPTS = [
   { id: 't176', server: 'meta', model: 'none', browser: true, lane: 'meta' },
   { id: 't177', server: 'meta', model: 'none', browser: true, lane: 'meta' },
   { id: 't182', server: 'standard', model: 'none' },
-  { id: 't183', server: 'standard', model: 'none' },
-  { id: 't173', server: 't173', model: 'none', browser: true },
+  { id: 't183', server: 'standard', model: 'none', fullAsksModel: true },
+  { id: 't173', server: 't173', model: 'none', browser: true, fullAsksModel: true },
   { id: 't178', server: 't178', model: 'none', browser: true },
   { id: 't179', server: 't179', model: 'none', browser: true },
   { id: 't180', server: 't180', model: 'none', browser: true, external: 'the Stripe sandbox', minutes: 20 },
@@ -495,6 +509,12 @@ export const SCRIPTS = [
   { id: 't221', server: 't221', model: 'none', minutes: 15 },
   // T-221: with no Upstash, a chat turn (it costs a model call) is rate limited from the database; a page view is not.
   { id: 't221db', server: 't221db', model: 'none', minutes: 5 },
+  // T-222: service setup can never fail silently. Jobs, long inputs, the model hanging and failing, "Not priced",
+  // questions and prices that match, and setup in a browser; with its own stand-in model and website.
+  { id: 't222', server: 't222', model: 'none', browser: true, minutes: 20 },
+  // T-222: the same compile cases (per window and per door; a price by size; a 60-line list) with the REAL model,
+  // for real timings and to prove they compile correctly. The tests' own key only.
+  { id: 't222live', server: 'standard', model: 'real', minutes: 20 },
 ]
 
 /** Lint, typecheck and unit tests: every level runs these first */

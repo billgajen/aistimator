@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { currentTenant } from '@/lib/current-tenant'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * POST /api/tenant/share-event  { event: 'copied' | 'shared' | 'qr' }
@@ -11,7 +12,7 @@ import { currentTenant } from '@/lib/current-tenant'
  * first one is kept. Signed in only (the
  * dashboard's cookie or the app's bearer sign-in), so a visitor cannot tick it.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   const auth = await currentTenant()
   if (!auth.ok) return auth.response
   const body = (await request.json().catch(() => null)) as { event?: unknown } | null
@@ -29,3 +30,7 @@ export async function POST(request: Request) {
   }
   return NextResponse.json({ ok: true })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

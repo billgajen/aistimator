@@ -6,10 +6,11 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { getRegion } from '@qolumns/shared'
 import { requireTenant } from '@/lib/auth-tenant'
 import { isSmsTestMode, normalizePhone } from '@/lib/sms'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
-export async function GET() {
+async function GET() {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   const { supabase, tenantId } = auth
@@ -53,7 +54,7 @@ export async function GET() {
   })
 }
 
-export async function PUT(request: NextRequest) {
+async function PUT(request: NextRequest) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   const { supabase, tenantId } = auth
@@ -98,3 +99,8 @@ export async function PUT(request: NextRequest) {
   }
   return NextResponse.json({ saved: true, phoneNumber: phone })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+const routePUT = jsonRoute(PUT)
+export { routeGET as GET, routePUT as PUT }

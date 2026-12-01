@@ -188,6 +188,8 @@ await sb.insert('widget_configs', {
     files: { minPhotos: 0, maxPhotos: 4, maxDocs: 0 },
   },
 })
+// T-222: a service created before its question exists is saved switched off (its line points at a question it does not have yet). With the question written, it is switched on, as a business would.
+expectOk('twoId on', await call('PATCH', `${app}/api/services/${twoId}`, { headers: a.cookie, body: { active: true } }))
 
 const usedTotal = async (tenantId: string) => ((await sb.select('usage_counters', `tenant_id=eq.${tenantId}&select=estimates_created`)) as Row[]).reduce((sum, r) => sum + Number(r.estimates_created), 0)
 const requestsWith = async (tenantId: string, clientRequestId: string) => ((await sb.select('quote_requests', `tenant_id=eq.${tenantId}&source_json->>clientRequestId=eq.${clientRequestId}&select=id,customer_email,customer_name,asset_ids,job_answers,source_json`)) as Row[])

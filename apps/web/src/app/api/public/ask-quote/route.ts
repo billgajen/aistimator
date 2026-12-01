@@ -5,6 +5,7 @@ import { ASK_ANSWER } from '@/lib/start-screen'
 import { checkPublicRateLimit, checkRateLimit, emailKey, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
 import { createAdminClient } from '@/lib/supabase/server'
 import { HUMAN_CHECK_FAILED_MESSAGE, verifyTurnstileToken } from '@/lib/turnstile'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
@@ -23,7 +24,7 @@ const fail = (status: number, code: string, message: string) => NextResponse.jso
  * Counted three ways before anything is sent: by the visitor's address, by the business, and by
  * the email address asked for (hashed), so nobody can be sent email after email.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   const started = Date.now()
   const ip = getClientIp(request)
   const body = (await request.json().catch(() => null)) as { tenantKey?: unknown; email?: unknown; turnstileToken?: unknown; website?: unknown } | null
@@ -56,3 +57,7 @@ export async function POST(request: Request) {
   if (left > 0) await new Promise((resolve) => setTimeout(resolve, left))
   return same()
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

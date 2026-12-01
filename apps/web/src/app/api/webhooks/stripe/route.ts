@@ -8,6 +8,7 @@ import { subscriptionLive } from '@qolumns/shared'
 import { isHandledStripeEvent } from '@/lib/stripe-events'
 import { handleReversal } from '@/lib/billing-reversals'
 import { sendMetaEvent } from '@/lib/meta-capi'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 // T-201: a purchase also sends the requests saved without a price for pricing (at most 20, one after another)
@@ -32,7 +33,7 @@ type Admin = ReturnType<typeof createAdminClient>
  * Signature: `STRIPE_WEBHOOK_SECRET`. No signature or a wrong one: 400, and
  * nothing is read from the body.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   const stripe = getStripeClient()
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim()
   if (!stripe || !webhookSecret) {
@@ -143,3 +144,7 @@ async function handle(admin: Admin, stripe: Stripe, event: Stripe.Event): Promis
     }
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/server'
 import { verifyAdmin } from '@/lib/admin'
 import { NextResponse } from 'next/server'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -8,7 +9,7 @@ export const dynamic = 'force-dynamic'
  * GET /api/admin/quotes
  * Search quotes across all tenants (admin only)
  */
-export async function GET(request: Request) {
+async function GET(request: Request) {
   // Verify admin access
   const admin = await verifyAdmin()
   if (!admin) {
@@ -132,3 +133,7 @@ export async function GET(request: Request) {
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

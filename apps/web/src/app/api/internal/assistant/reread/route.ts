@@ -4,6 +4,7 @@ import { assistantOpen } from '@/lib/assistant-open'
 import { sourceById } from '@/lib/assistant/knowledge-store'
 import { rereadWebsite } from '@/lib/assistant/notify'
 import { createAdminClient } from '@/lib/supabase/server'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 // one site: its pages, then (only when something changed) its facts
@@ -30,7 +31,7 @@ function fromTheWorker(request: Request): boolean {
  * 404 for a site that is no longer there to read (removed since it was queued, not a website, or
  * the assistant no longer open for that business): the worker then finishes the job.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   if (!fromTheWorker(request)) return fail(404, 'NOT_FOUND')
   const body = (await request.json().catch(() => null)) as { tenantId?: unknown; sourceId?: unknown } | null
   if (typeof body?.tenantId !== 'string' || typeof body.sourceId !== 'string') return fail(400, 'INVALID_REQUEST')
@@ -45,3 +46,7 @@ export async function POST(request: Request) {
     return fail(500, 'INTERNAL_ERROR')
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

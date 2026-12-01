@@ -3,6 +3,7 @@ import { isExpoPushToken, isPushPlatform, type AppPushPrefsResponse, type PushPr
 import { requireTenant } from '@/lib/auth-tenant'
 import { prefColumns, userPushPrefs } from '@/lib/push'
 import { createAdminClient } from '@/lib/supabase/server'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -26,7 +27,7 @@ function bad(code: string, message: string, status = 400) {
   return NextResponse.json({ error: { code, message } }, { status })
 }
 
-export async function GET() {
+async function GET() {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   const { prefs, devices } = await userPushPrefs(createAdminClient(), auth.userId)
@@ -34,7 +35,7 @@ export async function GET() {
   return NextResponse.json(body)
 }
 
-export async function PUT(request: Request) {
+async function PUT(request: Request) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   const body = (await request.json().catch(() => null)) as { token?: unknown; platform?: unknown } | null
@@ -58,7 +59,7 @@ export async function PUT(request: Request) {
   return NextResponse.json(answer)
 }
 
-export async function PATCH(request: Request) {
+async function PATCH(request: Request) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   const body = (await request.json().catch(() => null)) as Partial<Record<keyof PushPrefs, unknown>> | null
@@ -83,7 +84,7 @@ export async function PATCH(request: Request) {
   return NextResponse.json(answer)
 }
 
-export async function DELETE(request: Request) {
+async function DELETE(request: Request) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   const body = (await request.json().catch(() => null)) as { token?: unknown } | null
@@ -96,3 +97,10 @@ export async function DELETE(request: Request) {
   }
   return NextResponse.json({ ok: true })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+const routePUT = jsonRoute(PUT)
+const routePATCH = jsonRoute(PATCH)
+const routeDELETE = jsonRoute(DELETE)
+export { routeGET as GET, routePUT as PUT, routePATCH as PATCH, routeDELETE as DELETE }

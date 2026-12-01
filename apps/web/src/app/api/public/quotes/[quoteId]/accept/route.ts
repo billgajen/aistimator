@@ -17,12 +17,13 @@ import { resolveBusinessEmail } from '@/lib/business-email'
 import { notifyPhones } from '@/lib/push'
 import { canCustomerDecide } from '@qolumns/shared'
 import type { AcceptQuoteResponse, QuotePricing, TenantBranding } from '@qolumns/shared'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * POST /api/public/quotes/:quoteId/accept
  * Accept a quote. Requires valid token in body.
  */
-export async function POST(
+async function POST(
   request: Request,
   { params }: { params: { quoteId: string } }
 ) {
@@ -242,3 +243,7 @@ export async function POST(
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

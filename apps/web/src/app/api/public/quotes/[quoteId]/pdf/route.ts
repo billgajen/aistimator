@@ -9,6 +9,7 @@ import { makeQuotePdf, quotePdfFileName } from '@/lib/quote-pdf'
 import { PDF_FAILED_LINE } from '@/lib/customer-pdf'
 import { customerCanDownloadPdf, customerSeesNoFigure, isShownEarly, sectionsAwaitingApproval } from '@qolumns/shared'
 import { ownAssetKey } from '@/lib/tenant-assets'
+import { jsonRoute } from '@/lib/api-route'
 
 // T-204: the first download makes the document while the customer waits (a few seconds)
 export const maxDuration = 60
@@ -28,7 +29,7 @@ export const maxDuration = 60
  * quote once its token has been checked. A PDF already made is never refused
  * for the count.
  */
-export async function GET(
+async function GET(
   request: Request,
   { params }: { params: { quoteId: string } }
 ) {
@@ -142,3 +143,7 @@ export async function GET(
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
 import { verifyAdmin, logAdminActivity } from '@/lib/admin'
 import { adminChangeAddress } from '@/lib/own-address'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,7 +17,7 @@ const refuse = (status: number, code: string, message: string) => NextResponse.j
  * (`own_address_changes.held_until`). Every change is written there and to
  * `admin_activity_logs`, with who made it.
  */
-export async function PUT(request: Request, { params }: { params: { tenantId: string } }) {
+async function PUT(request: Request, { params }: { params: { tenantId: string } }) {
   const admin = await verifyAdmin()
   if (!admin) return refuse(403, 'FORBIDDEN', 'Admin access required')
   const body = (await request.json().catch(() => null)) as { address?: unknown; note?: unknown } | null
@@ -41,3 +42,7 @@ export async function PUT(request: Request, { params }: { params: { tenantId: st
   }
   return NextResponse.json({ tenantId: params.tenantId, address: result.address, held: result.held ?? null })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePUT = jsonRoute(PUT)
+export { routePUT as PUT }

@@ -23,6 +23,7 @@ import { smsChannel } from '@/lib/sms-intake'
 import { runIntake } from '@/lib/messaging/intake-engine'
 import type { InboundMessage, IntakeConversation } from '@/lib/messaging/types'
 import type { WhatsAppIntakeData, WhatsAppIntakeState } from '@qolumns/shared'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -37,7 +38,7 @@ function signedUrl(request: Request): string {
   return base ? `${base.replace(/\/$/, '')}${path}` : request.url
 }
 
-export async function POST(request: Request) {
+async function POST(request: Request) {
   const authToken = process.env.TWILIO_AUTH_TOKEN
   if (!authToken) {
     console.error('[SMS Webhook] TWILIO_AUTH_TOKEN not configured — rejecting')
@@ -198,3 +199,7 @@ export async function POST(request: Request) {
 
   return twiml()
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

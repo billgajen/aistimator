@@ -524,7 +524,7 @@ describe('T-177 item 2: the template is automatic, with no button', () => {
     expect(shown).toMatchObject({ ok: true, template: { state: 'none' } })
     expect(createTemplate).not.toHaveBeenCalled()
     const route = code('apps/web/src/app/api/whatsapp/template/route.ts')
-    expect(route).not.toMatch(/export async function (POST|PUT|PATCH|DELETE)/)
+    expect(route).not.toMatch(/async function (POST|PUT|PATCH|DELETE)/)
     expect(route).not.toContain('ensureEstimateTemplate')
     // the one place a template can be created is the connect route, after a successful connect
     const connect = code('apps/web/src/app/api/whatsapp/connect/route.ts')

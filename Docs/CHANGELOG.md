@@ -15,6 +15,352 @@
 
 ## Issues & Resolutions
 
+### 2026-12-01: T-222 — Service setup can never fail silently (AD-114 to AD-117)
+
+**Built, not deployed yet.** Needs migration 61 (`scripts/deploy-migration-61.sh`, additive), then the **worker**, then the
+**web**. T222-DEPLOY-RECORD
+
+**What broke (30 Nov 2026, production, two test businesses).** Setup's pricing step
+(`/api/services/ai-draft/compile`) asked the model inside a web request, at the provider's default thinking
+level, and passed the web host's 60-second limit twice. The host answered with its own page; the page's code read
+that as JSON and showed "Unexpected token 'A', "An error o"... is not valid JSON". The services were created
+anyway: one with only a minimum charge and a base fee and no questions, one with a "wheel size" choice that no
+price read, one with four optional counts a customer could skip altogether. Each would have quoted its minimum
+whatever the customer asked for. The words the owner had typed were held nowhere.
+
+**Root causes, five of them, each closed as a class:**
+1. *Slow AI work inside a web request.* Six routes waited for a model with no time limit of their own.
+2. *An unbounded AI call.* `compile` had no thinking level, and no request to a model in either app was ever
+   stopped: the worker's caps (T-172) only stopped waiting.
+3. *Pages reading an answer as JSON before looking at it,* each with its own copy of that code, and 159 routes
+   with no common way to answer when one throws.
+4. *"Saved" did not mean "priced".* The create route logged a failed pricing save and answered 201; setup's last
+   step counted the services that were created and said nothing of the ones that were not; a first draft that
+   failed was replaced by a made-up one (a line at 100, a minimum of 50) with no word that it was made up.
+5. *Questions and prices were only compared, never held to match* (T-204 flagged, and "never blocks saving").
+
+#### FIRST: the full level asks the real model only for the scripts that are about it
+
+`scripts/checks/run.mjs`: a script marked `model: 'none'` gets stand-in servers at both levels. Each set is
+started once for its `none` scripts and, only when it has any, once more with the real model for its `real`
+ones; the web app is built once and served twice. `t173` and `t183` add real-model checks at the full level and
+say so (`fullAsksModel`). It was not done before: every script of a full run had real-model servers. Also fixed:
+`check:list` did not see a script whose name ends in a letter (`t218b`), and said its file was missing.
+
+#### A. No slow AI work inside a web request (AD-114)
+
+- **Every web route that waits for a model, with its time** (item 1). Measured or bounded as noted.
+
+  | Route | What it asks | Before: typical, worst | After |
+  |---|---|---|---|
+  | `ai-draft/compile` | prices from a description | 43 s median at the default level (T-204), over 60 s twice on 30 Nov; no limit | a job |
+  | `ai-draft/extract-from-website` | services from a site (4 pages, 30,000 characters, one call) | 15 to 40 s; no limit on the call | a job |
+  | `ai-draft/extract-services` | services from a document (the whole file in one call) | 15 to 60 s; no limit | a job |
+  | `ai-draft/extract-pricing` | one service's prices from a document | 10 to 30 s; no limit | a job |
+  | `ai-draft` | a first draft | 8 to 20 s; no limit; a made-up draft on failure | a job, and no made-up draft |
+  | `ai-draft/refine` | a draft changed by an instruction | 8 to 20 s; no limit | a job |
+  | `public/widget/chat` | one chat turn | 2 to 5 s; stopped at 30 s | unchanged |
+  | `support/ask` | a help answer, streamed | 3 to 8 s; stopped at 20 s | unchanged |
+  | `public/quotes` and four others | the service-match check | under 2 s; stopped at 8 s | unchanged |
+  | `whatsapp/webhook` | is this a price request? | under 2 s; stopped at 8 s a message | unchanged |
+  | `support/features` | waits on the worker's match | under 3 s; stopped at 5 s | unchanged |
+  | `assistant/*`, `public/assistant/*`, `internal/assistant/reread`, `cron/lifecycle` | Murph's notes, look-ups and learning | each call stopped at 2, 8, 20, 40 or 45 s; `GET /api/assistant` and the daily job can make up to 100 such calls one after another | **not changed: the ticket says not to change Murph.** See "Deferred" |
+  | `learning/analyze` | nothing: it asks no model (it counts patterns in code) | under 1 s | unchanged |
+
+  The quote routes wait for the worker's whole pipeline only where `SYNC_QUOTE_PROCESSING` is on (local
+  development and the checks); production queues them (AD-021 of T-141).
+- **The six setup routes are jobs.** Each checks the request, is counted by T-221's limit as before, writes a row
+  in `setup_jobs`, hands its id to the worker and answers 202 at once (a few hundred ms). The worker does the AI
+  work and writes the result or a code and a plain sentence. `GET /api/setup-jobs/{id}` is the state, for the
+  signed-in business only. **Cloudflare Queues were never blocked:** production has priced quotes on
+  `quote-jobs` since 8 Nov (Workers Paid); the comment in the compile route was out of date. Setup jobs go on
+  the same queue (`kind: 'setup_job'`); in local development the worker runs them after it has answered, as it
+  does quotes.
+- **A job runs once.** Its row is claimed by a write that only finds it while it is still "queued" (plain
+  filters, the lesson of T-214), so a second delivery does nothing. Whatever happens after the claim, the row is
+  finished as done or failed. A row left unfinished (a worker that died) is answered as failed, "We lost track
+  of this", after seven minutes.
+- **One press is one job, and one "create" is one service.** The page names each press (`requestKey`, unique for
+  a business); the same name again is the same job. Setup's last step and bulk import name each service's create
+  (`services.create_key`): a second try returns the service already made.
+- **The page** (`lib/use-setup-job.ts`) shows the job's steps, asks for its state every 2 seconds, stops waiting
+  after 5 minutes with a plain sentence and "Try again", and picks its job up again after a reload (a job
+  belongs to a place on the page, `slot`). Setup keeps what was typed and chosen in the tab, so a reload comes
+  back to the same step. Rows are deleted after 7 days by the daily job.
+- **Reading is not asking.** A website and a document are read by the web app, in a route only the worker can
+  call (`/api/internal/setup/read`): T-221's address guard and the PDF reader stay in one place, and no model is
+  asked there. Every model call of setup is the worker's.
+
+#### B. Every AI call is bounded (AD-115)
+
+- **Every task of `ai-models.json` says its thinking level** (item 4), and a unit test fails if one does not.
+  `compile` is "low" (see the measurement below). The three photo-reading tasks of a quote and the Live
+  voice model say `"default"`: the provider's own default, on purpose, in so many words. Nothing is sent for
+  them, so the quote pipeline's requests are byte for byte what they were.
+- **A request to a model that passes its limit is really stopped** (item 5). The worker's clients put an abort
+  signal on every request (`ai/timeouts.ts`: 180 s for the photo readings, 60 s for wording, 120 s otherwise;
+  `AI_TIMEOUT_HARD_MS` replaces them). These are well above what each task takes when it works and below the
+  queue consumer's limit; a call stopped by one fails like any failed call. On the web every model call already
+  had an abort (2 to 45 s); the two that had none are gone (they are jobs).
+- **One retry with a faster setting**: a setup job's call that is stopped or fails, or whose answer cannot be
+  used, is tried once more at the fastest level the model accepts (75 s, then 45 s). A second failure fails the
+  job. The quote pipeline keeps what it had (the busy retry and overflow of T-203, three tries of the job).
+- **Long inputs are split and joined in code** (item 6):
+
+  | Input | Before (largest single call) | After |
+  |---|---|---|
+  | A price list typed or pasted | 20,000 characters in one call | sections of at most 25 lines and 5,000 characters, at most 8, four at a time; each later section carries the list's first lines as context |
+  | A website | 4 pages, 30,000 characters, one call | 12 pages of 12,000 characters, in groups of at most 18,000, at most 8 calls; a service two pages name is one service |
+  | A document | the whole file, up to 25 MB, in one call | its text page by page (40 pages), five pages a call, at most 8 calls; a scan or a picture is still sent whole, up to 7 MB |
+
+  If any part fails twice the job fails: a price list with a section missing is worse than none.
+
+#### C. No raw errors (AD-116)
+
+- **Every API route answers JSON for every outcome** (item 7): all 162 route files export their handlers
+  through `jsonRoute` (`lib/api-route.ts`). A throw, or a handler that ends without answering (three could), is
+  a 500 with one plain sentence; the log has the method, the path and the error's name. The framework's own
+  signals pass. A unit test fails if a route file exports a handler any other way.
+- **One client helper** (item 8), `apiFetch` (`lib/api-fetch.ts`): no network, a request that takes too long
+  (really stopped), an answer that is not JSON, a 5xx and a refusal all come back as `{ ok: false, message }`
+  with a sentence of ours. A "message" that is really an error's text (`looksRaw`) is never shown. Used by
+  setup, the services page, the composer and its review, the refine panel, bulk import, the template picker,
+  the customer's photo upload and setup's test estimate.
+- **A test fails if a page can show a raw error** (item 9): every page that talks to an AI route, a setup job
+  or the upload must read through the helper and show no error's own text. **Left for later** (15 files, none
+  of which talks to an AI route), as a list in the test that can only get shorter: the analytics, quotes list,
+  pricing trace, billing, branding and settings pages; the three admin pages; `FinalInvoiceCard`,
+  `WaitingForYou`, `UnfinishedLeads`, `LogoUpload`, `NotificationsSettings`, `FormFieldsBuilder`. Five more
+  calls have no `catch` at all and show nothing on a failure (the quote page's "process", SMS settings, the
+  quote link's slug, customer contact settings, WhatsApp's manual disconnect): also later.
+
+#### D. A service can never be live without a working price (AD-117)
+
+- **One function says what a working price is** (item 11), `hasWorkingPrice` in
+  `packages/shared/src/working-price.ts`: at least one price line with an amount, or a flat price the business
+  confirmed as flat (`flatPriceConfirmed` in the rules, the tick "This is one flat price for every job"). A
+  minimum charge or a base fee alone is not a price. Used by the save routes, setup, the services page, the
+  worker and the production report.
+- **Never created live without one** (item 12). `POST /api/services` saves such a service switched off whatever
+  the page asked, and says why. It is labelled "Not priced" on Services and on setup's last step, with "Set
+  prices". Customers are not offered it. "Enable" is refused with the reason; the business may still choose to
+  show it, after being told what that means. A save that takes a live service's last price away switches it off
+  with the save and says so. "Skip for now" says all this before it is pressed.
+- **The worker never sends a price for one** (item 13), `price-hold.ts`: the request is held as a check (hidden
+  from the customer), with "This service has no prices set, so no price was sent to the customer", whatever the
+  service's own send setting. Decided from the rules alone, so a service saved before this is held too.
+- **The business's words are kept** (item 10): `services.pricing_source_json` holds what was typed (or the
+  website or document), whether or not prices were made from it. "What you told us" on Pricing Setup shows it,
+  and "Run it again" puts it back into "Describe your pricing".
+- **Two silent failures in the save routes are gone:** a service whose pricing rules or questions could not be
+  written is not kept (it was "logged, and the request not failed"), and an update writes the prices first and
+  changes nothing when they cannot be written.
+
+#### E. Questions and prices must match (AD-117)
+
+`packages/shared/src/pricing-match.ts`, at compile and on every save. T-204's flags are now rules.
+- **14.** A price per unit with nothing to multiply by, and a line whose quantity or condition points at a
+  question, a photo measure or an option the service does not have, is an error: a compile result with one
+  cannot be accepted, and a save that would leave a live service with one is refused, in words that name the
+  line. Where there is one right answer the code gives it: a price per unit that arrives with no question is
+  given its own required "how many?".
+- **15.** A choice, tick or number question that no price reads must be decided AT REVIEW: "Set a price for
+  each option" (one line an option, charged only for that option) or "Keep as information only" (`infoOnly`,
+  saved on the question and on the form's copy). The sentence is the ticket's. The compile review and "Test &
+  Publish" do not let the business carry on until each is decided, and the save routes name the undecided
+  questions in their answer. **Differs from my first build, on purpose:** I first had such a question switch the
+  service off at the save route. The quick run showed what that does: a priced service with an ordinary
+  information question ("any pets?") went dark, in three older scripts and, by the production report, it would
+  have done so for ten live services on their next save. The ticket says "flagged at review" for this item and
+  "an error" for item 14, and the 30 Nov service is stopped anyway by having no price. So only item 14 switches
+  a service off ("Check questions"). The three template questions that change no price are marked information
+  only in the templates. A question that sets the bounds of a measured quantity (T-116) counts as feeding a
+  price.
+- **16.** The compiler's own account of every instruction is read: one it did not mark "applied" is asked about.
+  A question that changes no price comes back as an open question in its own words ("You mentioned…"). The
+  prompt has two new rules: a price per choice is a line per option, and a factor with no stated price is asked
+  about, never made into a question.
+- **17.** A question a price is worked out from is saved as required: a count a line multiplies by, a number a
+  sum reads, a choice that decides a line or an adjustment. What the photos can supply stays optional: the "if
+  you know it" box of a measured quantity, and a question that only repeats a fact the service has the photos
+  read (the painting templates' ceiling height); when both are missing the customer is asked (T-127). Where
+  every price is an optional count, the form requires at least one of them (`requireOneOf` in the form's
+  settings), and a request that arrives another way with none of them is held by the worker with the reason. A
+  PRICE BY CHOICE is not a menu: where a choice has a priced line for every option (a fence by its material),
+  one of them is always charged, so its optional counts (gates) may all be left empty. My first rule got that
+  wrong and would have demanded a gate; reading every template against the rules found it before any run did.
+  **Templates changed to match the rule:** four questions that decide a price and that only the customer can
+  answer are now required in the templates themselves (the water heater's location, the indoor unit's location
+  on the three HVAC services, who supplies the wallpaper, and the four surface sizes of pressure washing, whose
+  first option is "none"). One template is a menu and now asks for "at least one of": Fixture Replacement
+  (toilets, faucets, disposals). Two unit tests hold both lists.
+- **18.** The review (one component for setup and the composer, `CompileReview`) shows two worked examples
+  priced by the worker's own pipeline (`/preview`), with the answers used. The typical job is the smallest of
+  3, 5, 10 and 20 that the prices put above the minimum charge; if none does, both are at the minimum and the
+  review says so. **Differs from a fixed "typical" size:** any one number is wrong for most trades (three
+  windows is not a typical window clean), and the minimum charge is the one thing the business has told us
+  about where a small job ends.
+- **19.** A price line named like another of the business's services gets a note. Names are compared; no word
+  is known.
+
+#### Decisions
+
+**AD-114: slow AI work is a job, never a web request.** A route that needs a model for more than a moment
+writes a row, queues it and answers; the worker does the work; the page reads the row. *Why:* a web request has
+a host that stops it and answers in its own words, and nothing inside the request can change that. *Rejected:*
+raising the route's time limit (the same failure, later, and a spinner for minutes); streaming the answer (the
+compile's value is the checked result, not its tokens); a second queue (the quote queue already carries four
+kinds of job, one message at a time).
+
+**AD-115: every request to a model has a limit that stops it, and every task says how hard it thinks.** The
+limit is on the connection, set by task in one file; the thinking level is in the registry for every task, with
+"default" as a word for "on purpose". *Why:* a race that stops waiting leaves the request running and the cost
+unbounded; a level left out is a level nobody chose. *Rejected:* one limit for every task (a photo reading and
+a one-word label are not the same call).
+
+**AD-116: an answer is read in one place, and an error's own text is never shown.** Routes are exported through
+one wrapper; pages read through one helper; a test holds both, with a list of the pages still to move that can
+only get shorter. *Rejected:* fixing the pages one by one with no rule (the next page would bring it back).
+
+**AD-117: "live" needs a working price and lines that can work; a question with no price is decided at
+review.** One function says what a working price is, one says what cannot work, and the save routes, setup, the
+services page, the worker and the production report all ask them. A service that fails either is saved
+switched off and labelled; the worker holds its requests whatever its send setting. *Why not also switch a
+service off for an undecided question:* see item 15 above. *Rejected:* a stored "priced" flag on the service
+(it would drift from the rules it is meant to describe; the rules are cheap to ask).
+
+#### What was NOT changed
+
+The pricing engine's maths, the quote pipeline's AI steps (their prompts, models and order; only a hard limit on
+the connection and two holds before the send), Murph, and T-221's security rules (the rate limit of the setup
+routes, files read as their own business, the key in a header).
+
+#### Before and after times
+
+| | Before | After |
+|---|---|---|
+| The compile request itself (what the web host times) | the whole AI call: 43 s median at the provider's default level (T-204's measurement), over 60 s twice on 30 Nov, and then the host's own error page | **under half a second**: it writes a job and answers 202 (120 to 400 ms locally) |
+| Window cleaning (per window, per door outside and inside, a minimum), real model | not finished inside 60 s on 30 Nov | **14 to 37 s** over six runs (14, 22, 25, 27, 37, 37), one call each, no retry |
+| A price by wheel size, real model | one of the two that timed out | **8 to 17 s** over seven runs (8, 10, 14, 14, 16, 17, 17); an eighth, with the provider busy, took 127 s on its retry, before the per-try deadline below was added |
+| A 60-line price list, real model | one call of the whole list | **35 to 43 s** over four runs (35, 35, 37, 43): three sections at once, the job as long as its slowest section |
+| The model hanging | the request ran to the host's limit, then a raw error | stopped at 75 s, one retry at 45 s, then "This took longer than it should. Nothing was saved. Try again." (in the checks, with 6 s and 4 s limits: failed plainly in 12 s, both connections seen closed) |
+
+The real-model runs used the tests' own key and the registry's level for `compile`, **low**. T-204 found low
+wrong on its own text (it asked what a typo meant, where the higher levels guessed it); on this ticket's two
+cases low was right in every run that the provider answered (6 of 6 and 8 of 8), and asking instead of guessing
+is what the compile is told to do. So `compile` is low in the registry, and **`AI_THINKING_COMPILE` can be
+removed from Vercel**: the web app no longer compiles anything, so the variable does nothing there. (The worker
+reads the registry; set `AI_THINKING_COMPILE` on the worker only to try another level.)
+
+One thing the real model showed that the stand-in could not: it has windows COUNTED FROM THE CUSTOMER'S PHOTOS
+(the compile prompt's own rule for visible counts, unchanged), with a required photo, and the doors as optional
+counts. The worked examples gave a photo-measured line no size, so both showed the minimum. They now give it
+one (1, then the typical size), marked "from the photos".
+
+**The provider was busy for some minutes during the first real run** (503s, then a 429): two jobs failed with
+the plain sentence and nothing saved, which is the designed outcome, and it showed a fault of mine: a "75
+second" try took 98 s, because waiting for a busy provider sat in front of the request's own limit. A try now
+has one deadline over all of it, and "busy to the end" has its own sentence ("It is very busy just now… Try
+again in a minute").
+
+#### Item 20: the production report (read only, 1 Dec 2026, 11:35 UTC)
+
+`scripts/t222-production-report.mts`: one SELECT in a read-only transaction. 29 services of 10 businesses, all
+29 switched on.
+
+1. **Active without a working price: 6.**
+   - Billiom (`tnt_5cf9d4a0c6a257185d8b6bcd`): Commercial Decorating (`svc_c6f8ec9e164eefeb7552797a`), Domestic
+     Decorating (`svc_772cad619087ff0a509d13b1`), Painting & Decorating (`svc_de1c95a2182357383fbda16f`),
+     Wallpaper Hanging (`svc_60270a3f47bb69dd980cf4fa`): no price line, and no minimum charge or base fee either.
+   - Bliva Limited (`tnt_3829a008f7eafb946039f2eb`): Window Cleaning (`svc_2c39bbbf587db396c7ef82d2`), 1 quote
+     so far: only a minimum charge or a base fee.
+   - Pravien's Ltd (`tnt_99744736ed58fd583cccf711`): Alloy Repair (`svc_cafc47c09f9b7cd669ef951a`): only a
+     minimum charge or a base fee.
+   After this deploy the worker holds every request for these six and sends no price. They stay switched on
+   (nothing was changed); each shows "Not priced" with "Set prices" on Services.
+2. **Questions that feed no price: 17, in 10 services.** Billiom's four services (7 questions); Bluum, Kent
+   Painters Test and Texas Painters Test "Exterior Painting" ("Which sides need painting?", the template
+   question now marked information only in the template itself); Northgate Heating & Air "AC Tune-Up" (2);
+   Pravien's Ltd "Alloy Repair" ("Size of your Wheel in inches", a choice of 5: the 30 Nov question); Texas
+   Painters Test "Central AC Replacement" (4). Nothing changes for these until the service is next edited; the
+   editor then asks for each to be decided.
+3. **Price lines with a missing source: 0.**
+4. **Active "menu" services: 1.** Pravien's Ltd "Wheel Repair" (`svc_737d89085d91960f184ddf2f`): four optional
+   counts. Its form now requires at least one of them, and a request with none is held.
+
+#### Tests and checks
+
+- **Unit tests:** web 2,937 in 113 files, worker 963 in 63 files, all pass. New: `rules-t222` (72: the
+  working-price function; items 14 to 19 case by case, with the three services of 30 Nov by shape; "Not priced"
+  never sends; the words kept and run again; thinking levels; splitting and joining; every template against
+  the rules), `no-raw-errors-t222` (29: the fetch helper case by case with the incident's own page; the route
+  wrapper; every route file wrapped; no AI page reads an answer by hand; the left-for-later list),
+  `setup-jobs-t222` on the web (11) and in the worker (24: a hanging provider is really stopped; one retry at
+  the fastest setting; a try bounded as a whole; a job runs once; a part failing fails the job).
+- **`verify-t222` (new, stand-in): 136 of 136**, about 95 s alone. A 60-line list (3 sections, 50 lines named
+  as left out), a 30-page site (12 pages read, 2 calls, largest input 20,163 characters) and a 20-page PDF (4
+  calls of 5 pages) all complete; the model hanging and failing each end in the plain sentence with nothing
+  saved, both hung connections seen closed; one press is one job; the two cases compile to prices and required
+  questions that match, with examples above the minimum; an unpriced service is never offered, and when shown
+  by choice its request is held with no price; then setup in a browser at 1280 and 390 px.
+- **`verify-t222live` (new, the real model, the tests' own key): 31 of 31**, three times on the final code path.
+- **Quick, once: 37 of 41 in 7 min 12 s.** The four failures (t182, t183, t201, t204) were my first build
+  being too strict (above, item 15) and three fixtures; `check:failed` twice, then all pass.
+- **Full with the stand-in, on the final code: 61 of 62 (54 scripts, 4,778 checks) in 35 min 29 s.** The first
+  full run (57 of 62, 35 min 45 s) found: the fence-and-gates fault in my menu rule (by way of reading the
+  templates), a template question now required that a fixture did not answer (t173), a script that found route
+  handlers by the old export text (t221, which also caught my "mark as used" route answering 200 for an id
+  that was not the caller's: now 404), and a script that waited a fixed 2.5 s for a call's end while the
+  development server compiled the route for 3 s (t219on: it now waits for the row).
+- **`verify-t180` fails, before and after this ticket.** It fails the same four checks on the commit before
+  (be1a74d), run the same hour: the Stripe sandbox does not mark the failed renewal "past due" within the
+  script's wait. Billing code is untouched here. It needs its own look.
+- **`verify-t153` (the public demo, real model) fails, and did before this ticket.** Its "one photo at most"
+  check sends the same file id twice; since T-221 a request's file ids are de-duplicated, so that is one photo
+  and is accepted, and the request then uses up the demo's hourly allowance for the next step. Not run with the
+  stand-in (it is a real-model script), which is why T-221's run did not see it.
+- **`verify-t171` (real model): 98 of 98**, run because its template's "where is the heater?" is now required.
+- **Older scripts changed, and why:** t179, t182 and t183 create a service whose line reads a question and
+  then write the question straight into the database; such a service is now created switched off (item 14),
+  so each switches it on afterwards, as a business would. t204's "Test & Publish" step expected a flag it
+  could save past; it now decides the two questions. t173, t221 and t219on as above.
+- **The deploy script for migration 61** was run against the local database put back to 60, twice (the second
+  run on 61 is harmless).
+
+#### Deferred, and why
+
+- **Murph's routes that can pass 15 seconds** (`GET /api/assistant` and the daily job write the notes of up to
+  100 unfinished calls one after another, 20 s each at most; "learn" works through sources for 30 s). The
+  ticket says not to change Murph. Each call there is already stopped at its limit. A ticket of its own should
+  move the notes to a queue job.
+- **The 15 pages and 5 uncaught calls left on hand-read answers** (part C): listed in the test, which only lets
+  the list get shorter.
+- **A retry for the short calls inside a request** (the chat turn, the help answer, the service-match and
+  WhatsApp checks): each has a limit of 2 to 30 s and a fallback. A retry there would take the request past the
+  15 seconds this ticket is about. The retry is where there is time for it: in the jobs.
+- **T-172's three raced calls** (wording, extras, the checker) still stop WAITING at 20 or 30 s; the request
+  itself is now stopped at the task's hard limit (60 s) instead of never. Passing each race's signal down
+  would stop it at the race's own time, and touches the quote pipeline's steps, which this ticket leaves alone.
+- **An overflow model for `compile`**: when the provider is busy to the end of both tries the job fails
+  plainly. T-203's rule is that an overflow is switched on only after its proof run; that run was not made.
+- **A first draft still invents "typical" prices** (the draft prompt asks for "realistic pricing"): marked "AI
+  Draft" for the business to change, as before. The estimate-correctness ticket is next.
+- **A website's "What you told us" has no "Run it again"** (only typed words do); it names the site and its
+  pages.
+- **`pricingChecks` and `matchProblems` both list a question that changes no price.** The first is T-204's and
+  is kept for the one flag only it has (a line that says "if" with nothing deciding it).
+
+#### Not proven
+
+- **On production, signed in:** setup's pricing step with a long list, and a skipped step leaving a "Not
+  priced" service. See the deploy note at the top.
+- **The queue path of a setup job.** Locally and in the checks the worker runs a job after it has answered
+  (as it does quotes). On production it goes through `quote-jobs`; the consumer's branch is unit-tested and is
+  the same shape as the support and reminder jobs that already run there.
+- **A scan or a picture of a price list, end to end** (the file fetched by the worker from a signed address and
+  sent whole): the reader's side is unit-tested; no check uploads a scan.
+- **`compile` at low on a description with a typo or a vague phrase** (T-204's finding stands: it asks).
+
 ### 2026-11-30: T-221 — Security fixes from the 30 Nov review (AD-113)
 
 **Deployed 30 Nov 2026**, in this order (AD-113 below says why the database part is two):

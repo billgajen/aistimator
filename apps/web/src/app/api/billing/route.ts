@@ -4,12 +4,13 @@ import { billingPagePlans, getPlan, freeAllowance, freeQuotesLeftLine, isFreeTes
 import { usedForAllowance } from '@/lib/plan-limits'
 import { NextResponse } from 'next/server'
 import type { BillingResponse, PlanInfo, SubscriptionInfo, BillingUsage } from '@qolumns/shared'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * GET /api/billing
  * Get billing information for the current tenant
  */
-export async function GET() {
+async function GET() {
   try {
     const supabase = await createClient()
 
@@ -158,3 +159,7 @@ export async function GET() {
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

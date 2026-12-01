@@ -9,19 +9,30 @@
  * T-150 flow: "What kind of work do you do?" (trade template, or "Something
  * else" → website / describe) → tick services → price the unpriced ones →
  * "Check your prices" (every path) → basics → create → a guided test quote.
+ *
+ * T-222: nothing here can fail silently any more.
+ *   - Reading a website and compiling prices are background jobs (lib/use-setup-job): the page
+ *     shows what is happening, and a failure is one plain sentence with "Try again". Every answer
+ *     of our API is read through `apiFetch`, which never shows an error's own text.
+ *   - What the business has typed and chosen is kept in this tab (sessionStorage), so a reload
+ *     comes back to the same step, and a job that was running is picked up again.
+ *   - The pricing review is the shared one (CompileReview): what cannot work, what must be
+ *     decided, two worked examples. "Skip for now" says what it means: the service is saved as
+ *     "Not priced", hidden from customers, and its typed words are kept with it.
+ *   - Creating the services is safe to repeat: each has its own name for the request, so a
+ *     second try never makes a second copy. The last step says, service by service, what was
+ *     created and which ones are "Not priced".
  */
 
-import { Fragment, useEffect, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import type { ServiceDraftConfig, AddonConfig, MultiplierConfig, RegionCode } from '@qolumns/shared'
-import { DEFAULT_REGION, getRegion, regionForTimeZone, currencySymbol as symbolFor } from '@qolumns/shared'
-import { describePricingRules } from '@/lib/pricing-describe'
-import type { LeftOut } from '@/lib/pricing-left-out'
-import { LeftOutNote } from '@/components/services/LeftOutNote'
-import { PricingFlagsNote } from '@/components/services/PricingFlagsNote'
-import type { PricingFlag } from '@qolumns/shared'
+import type { CompileResult, PricingSource, RegionCode, ServiceReadiness } from '@qolumns/shared'
+import { DEFAULT_REGION, NOT_PRICED_LABEL, SETUP_JOB_STEPS, SKIP_PRICING_EXPLAINED, getRegion, readinessLabel, regionForTimeZone, reviewBlocker, currencySymbol as symbolFor } from '@qolumns/shared'
+import { apiFetch } from '@/lib/api-fetch'
+import { newRequestKey, useSetupJob } from '@/lib/use-setup-job'
+import { CompileReview } from '@/components/services/CompileReview'
 import { listPacks, getPack } from '@/lib/vertical-packs'
-import { isUnpriced, packServices, servicePayload, type DraftService } from '@/lib/onboarding-service'
+import { applyCompile, isUnpriced, packServices, servicePayload, type DraftService } from '@/lib/onboarding-service'
 import { OTHER_TRADE } from '@/lib/trades'
 import type { VerticalPack } from '@/lib/vertical-packs/types'
 import { TradeStep } from './TradeStep'
@@ -48,8 +59,41 @@ interface OnboardingFlowProps {
 
 type Step = 'trade' | 'source' | 'extracting' | 'services' | 'pricing' | 'prices' | 'basics' | 'creating' | 'test'
 
+/** T-222: what the last step says about each service it tried to create */
+interface CreatedService {
+  name: string
+  /** 'failed' = it could not be saved (the sentence says why); otherwise what it is now */
+  state: ServiceReadiness | 'failed'
+  message?: string
+}
+
+/** T-222: what of setup is kept in this tab, so a reload comes back to the same place */
+interface KeptSetup {
+  step: Step
+  sourceMode: 'website' | 'describe'
+  websiteUrl: string
+  businessDescription: string
+  fromTemplate: boolean
+  services: DraftService[]
+  pricingQueue: number[]
+  pricingIndex: number
+  pricingText: string
+  createKeys: Record<string, string>
+  /** The basics: the region the business was shown (it follows its time zone before anything is saved), and what it changed */
+  region: RegionCode
+  currency: string
+  taxEnabled: boolean
+  taxLabel: string
+  taxRatePct: number
+  serviceArea: string
+}
+const KEPT_VERSION = 'qolumns-setup-v1'
+/** A step that only exists while something works: after a reload the page comes back to the step before it */
+const settledStep = (step: Step): Step => (step === 'extracting' ? 'source' : step === 'creating' ? 'basics' : step)
+
 export function OnboardingFlow({
   businessName,
+  tenantKey,
   quoteLink,
   initialRegion,
   initialCurrency,
@@ -82,17 +126,10 @@ export function OnboardingFlow({
   const [pricingQueue, setPricingQueue] = useState<number[]>([])
   const [pricingIndex, setPricingIndex] = useState(0)
   const [pricingText, setPricingText] = useState('')
-  const [compiling, setCompiling] = useState(false)
-  const [compileResult, setCompileResult] = useState<{
-    updatedConfig: ServiceDraftConfig
-    addons: AddonConfig[]
-    multipliers: MultiplierConfig[]
-    ambiguities: string[]
-    /** T-201: what did not fit in one service, by name */
-    leftOut?: LeftOut
-    /** T-204: what is still loose in the compiled prices */
-    flags?: PricingFlag[]
-  } | null>(null)
+  const [compileResult, setCompileResult] = useState<CompileResult | null>(null)
+  const [compileJobId, setCompileJobId] = useState<string | null>(null)
+  /** The words the result on screen was made from */
+  const [compiledFrom, setCompiledFrom] = useState('')
 
   // Basics
   const [currency, setCurrency] = useState(initialCurrency || 'USD')
@@ -108,6 +145,92 @@ export function OnboardingFlow({
 
   // Creation
   const [createdCount, setCreatedCount] = useState(0)
+  /** T-222: what became of each service on the last step, by name */
+  const [created, setCreated] = useState<CreatedService[]>([])
+  /** T-222: each service's own name for "create this", kept so that a second try never makes a second copy */
+  const createKeys = useRef<Record<string, string>>({})
+
+  /** The services a website or a description gave, as setup holds them */
+  const takeServices = (found: Array<{ name: string; description: string; draft: DraftService['draft'] }>, pagesRead: string[]) => {
+    const told: PricingSource =
+      sourceMode === 'website'
+        ? { kind: 'website', url: websiteUrl.trim(), pages: pagesRead, at: new Date().toISOString(), compiled: true }
+        : { kind: 'typed', text: businessDescription.trim(), at: new Date().toISOString(), compiled: true }
+    setServices(found.map((svc) => ({ ...svc, addons: [], multipliers: [], selected: true, told })))
+    setError(null)
+    setStep('services')
+  }
+
+  // T-222: the two pieces of AI work of setup are background jobs
+  const extractJob = useSetupJob('site_services', {
+    slot: 'setup:services',
+    // after a reload: the services of the job that was reading, or its plain failure
+    onResumed: (outcome) => {
+      if (outcome.ok) {
+        takeServices(outcome.result.services, outcome.result.pagesRead)
+        extractJob.done(outcome.jobId)
+      } else setError(outcome.message)
+    },
+  })
+  const pricingSlot = step === 'pricing' && pricingQueue[pricingIndex] !== undefined ? `setup:pricing:${pricingQueue[pricingIndex]}` : null
+  const pricingJob = useSetupJob('compile', {
+    slot: pricingSlot,
+    onResumed: (outcome) => {
+      if (!outcome.ok) return
+      setCompileResult(outcome.result)
+      setCompileJobId(outcome.jobId)
+    },
+  })
+  const compiling = pricingJob.state.working
+
+  // T-222: setup is kept in this tab. A reload comes back to the same step with everything typed.
+  const keptKey = `${KEPT_VERSION}:${tenantKey}`
+  const restored = useRef(false)
+  /** The basics came back from what was kept: the time zone does not choose the region a second time */
+  const keptBasics = useRef(false)
+  useEffect(() => {
+    if (restored.current) return
+    restored.current = true
+    try {
+      const raw = window.sessionStorage.getItem(keptKey)
+      if (!raw) return
+      const kept = JSON.parse(raw) as Partial<KeptSetup>
+      if (!kept || !Array.isArray(kept.services) || typeof kept.step !== 'string') return
+      setSourceMode(kept.sourceMode === 'describe' ? 'describe' : 'website')
+      setWebsiteUrl(typeof kept.websiteUrl === 'string' ? kept.websiteUrl : '')
+      setBusinessDescription(typeof kept.businessDescription === 'string' ? kept.businessDescription : '')
+      setFromTemplate(kept.fromTemplate === true)
+      setServices(kept.services)
+      setPricingQueue(Array.isArray(kept.pricingQueue) ? kept.pricingQueue : [])
+      setPricingIndex(typeof kept.pricingIndex === 'number' ? kept.pricingIndex : 0)
+      setPricingText(typeof kept.pricingText === 'string' ? kept.pricingText : '')
+      createKeys.current = kept.createKeys && typeof kept.createKeys === 'object' ? kept.createKeys : {}
+      // the currency a price was typed and shown in must be the one it comes back in
+      if (typeof kept.region === 'string') setRegion(getRegion(kept.region).code)
+      if (typeof kept.currency === 'string' && kept.currency) setCurrency(kept.currency)
+      if (typeof kept.taxEnabled === 'boolean') setTaxEnabled(kept.taxEnabled)
+      if (typeof kept.taxLabel === 'string') setTaxLabel(kept.taxLabel)
+      if (typeof kept.taxRatePct === 'number') setTaxRatePct(kept.taxRatePct)
+      if (typeof kept.serviceArea === 'string') setServiceArea(kept.serviceArea)
+      keptBasics.current = true
+      // the last step is not come back to: its services are made, and the services page shows them
+      if (kept.step !== 'test') setStep(settledStep(kept.step as Step))
+    } catch {
+      // nothing kept, or it cannot be read: setup starts from the top
+    }
+  }, [keptKey])
+  useEffect(() => {
+    if (!restored.current) return
+    try {
+      if (step === 'test') window.sessionStorage.removeItem(keptKey)
+      else if (step !== 'trade' || services.length > 0) {
+        const kept: KeptSetup = { step, sourceMode, websiteUrl, businessDescription, fromTemplate, services, pricingQueue, pricingIndex, pricingText, createKeys: createKeys.current, region, currency, taxEnabled, taxLabel, taxRatePct, serviceArea }
+        window.sessionStorage.setItem(keptKey, JSON.stringify(kept))
+      }
+    } catch {
+      // a full or switched-off store: setup works, it is only not kept over a reload
+    }
+  }, [keptKey, step, sourceMode, websiteUrl, businessDescription, fromTemplate, services, pricingQueue, pricingIndex, pricingText, region, currency, taxEnabled, taxLabel, taxRatePct, serviceArea])
 
   const currencySymbol = symbolFor(currency, regionDef.locale)
 
@@ -123,6 +246,8 @@ export function OnboardingFlow({
   // in London was being set up as United States, the default, and quoted in dollars). It is only where the
   // choice starts: the business sees it, and can change it, before anything is saved.
   useEffect(() => {
+    // T-222: a setup that came back from what was kept in this tab already has its region
+    if (keptBasics.current) return
     if (initialTrade !== null || initialRegion !== DEFAULT_REGION) return
     let zone: string | null = null
     try {
@@ -144,23 +269,13 @@ export function OnboardingFlow({
     const isOther = trades[0] === OTHER_TRADE
     setSavingTrade(true)
     setError(null)
-    try {
-      const res = await fetch('/api/tenant', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        // T-204: every trade picked, in the order picked
-        body: JSON.stringify({ trades, tradeOther: isOther ? otherText : null }),
-      })
-      if (!res.ok) {
-        const data = await res.json().catch(() => null)
-        throw new Error(data?.error?.message || 'Could not save your answer')
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not save your answer')
-      setSavingTrade(false)
+    // T-204: every trade picked, in the order picked
+    const res = await apiFetch('/api/tenant', { method: 'PUT', json: { trades, tradeOther: isOther ? otherText : null }, fallback: 'Your answer could not be saved. Try again.' })
+    setSavingTrade(false)
+    if (!res.ok) {
+      setError(res.message)
       return
     }
-    setSavingTrade(false)
     if (isOther) {
       setFromTemplate(false)
       setStep('source')
@@ -171,7 +286,7 @@ export function OnboardingFlow({
 
   /** T-150: set up by hand instead; the dashboard stops sending them here */
   const handleSkip = async () => {
-    await fetch('/api/onboarding/skip', { method: 'POST' }).catch(() => undefined)
+    await apiFetch('/api/onboarding/skip', { method: 'POST', timeoutMs: 10_000 })
     router.push('/app/services')
   }
 
@@ -188,44 +303,19 @@ export function OnboardingFlow({
     setStep('services')
   }
 
-  /** Step 1 → 2: extract services from website or description */
+  /** Step 1 → 2: the business's services, from its website or its own description (a background job) */
   const handleExtract = async () => {
     setError(null)
     setStep('extracting')
-    try {
-      const res = await fetch('/api/services/ai-draft/extract-from-website', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(
-          sourceMode === 'website'
-            ? { url: websiteUrl.trim() }
-            : { text: businessDescription.trim() }
-        ),
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error?.message || 'Extraction failed')
-      if (!data.services?.length) {
-        throw new Error(
-          sourceMode === 'website'
-            ? 'No services found on that site. Try describing your services instead.'
-            : 'No services could be identified. Try adding more detail about what you offer.'
-        )
-      }
-      setServices(
-        data.services.map(
-          (svc: { name: string; description: string; draft: ServiceDraftConfig }) => ({
-            ...svc,
-            addons: [],
-            multipliers: [],
-            selected: true,
-          })
-        )
-      )
-      setStep('services')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong')
+    const outcome = await extractJob.run('/api/services/ai-draft/extract-from-website', sourceMode === 'website' ? { url: websiteUrl.trim() } : { text: businessDescription.trim() })
+    if (!outcome.ok) {
+      // a plain sentence; what was typed is still in its box, and the button reads "Try again"
+      setError(outcome.message)
       setStep('source')
+      return
     }
+    extractJob.done(outcome.jobId)
+    takeServices(outcome.result.services, outcome.result.pagesRead)
   }
 
   /** Step 2 → 3: confirm service selection, queue unpriced ones for interview */
@@ -241,59 +331,62 @@ export function OnboardingFlow({
     setStep(queue.length > 0 ? 'pricing' : 'prices')
   }
 
-  /** Pricing interview: compile the plain-language description for the current service */
+  /** Pricing interview: compile the plain-language description for the current service (a background job) */
   const handleCompilePricing = async () => {
     const svcIndex = pricingQueue[pricingIndex]
     if (svcIndex === undefined || !pricingText.trim() || compiling) return
     const svc = services[svcIndex]
     if (!svc) return
-    setCompiling(true)
     setError(null)
-    try {
-      const res = await fetch('/api/services/ai-draft/compile', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          description: pricingText,
-          serviceName: svc.name,
-          serviceDescription: svc.description,
-          currentConfig: svc.draft,
-          currency,
-        }),
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error?.message || 'Failed to compile pricing')
-      setCompileResult(data)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to compile pricing')
-    } finally {
-      setCompiling(false)
-    }
+    const typed = pricingText
+    const outcome = await pricingJob.run('/api/services/ai-draft/compile', {
+      description: typed,
+      serviceName: svc.name,
+      serviceDescription: svc.description,
+      currentConfig: svc.draft,
+      currency,
+      // the drafts beside this one are not saved yet: their names go with the request, for the overlap note
+      otherServiceNames: services.filter((other, i) => i !== svcIndex && other.selected).map((other) => other.name),
+    })
+    if (!outcome.ok) return // the plain sentence is in pricingJob.state.error; the words stay in the box
+    setCompiledFrom(typed)
+    setCompileResult(outcome.result)
+    setCompileJobId(outcome.jobId)
   }
 
   /** Accept compiled pricing and advance the interview */
   const handleAcceptPricing = () => {
     const svcIndex = pricingQueue[pricingIndex]
-    if (svcIndex === undefined || !compileResult) return
-    setServices((prev) =>
-      prev.map((svc, i) =>
-        i === svcIndex
-          ? {
-              ...svc,
-              draft: compileResult.updatedConfig,
-              addons: compileResult.addons,
-              multipliers: compileResult.multipliers,
-            }
-          : svc
-      )
-    )
+    if (svcIndex === undefined || !compileResult || reviewBlocker(compileResult)) return
+    const told: PricingSource = { kind: 'typed', text: compiledFrom || pricingText, at: new Date().toISOString(), compiled: true }
+    setServices((prev) => prev.map((svc, i) => (i === svcIndex ? applyCompile(svc, compileResult, told) : svc)))
+    pricingJob.done(compileJobId)
+    advancePricing()
+  }
+
+  /**
+   * "Skip for now", or giving up after a failure: the service stays as it is (it will be saved as
+   * "Not priced"), and whatever the business typed about its prices is kept with it, so the words
+   * are never lost and can be run again from the service's pricing page.
+   */
+  const handleSkipPricing = () => {
+    const svcIndex = pricingQueue[pricingIndex]
+    const typed = pricingText.trim()
+    if (svcIndex !== undefined && typed) {
+      const told: PricingSource = { kind: 'typed', text: typed, at: new Date().toISOString(), compiled: false }
+      setServices((prev) => prev.map((svc, i) => (i === svcIndex ? { ...svc, told } : svc)))
+    }
+    pricingJob.done(compileJobId)
     advancePricing()
   }
 
   const advancePricing = () => {
     setCompileResult(null)
+    setCompileJobId(null)
+    setCompiledFrom('')
     setPricingText('')
     setError(null)
+    pricingJob.clear()
     if (pricingIndex + 1 < pricingQueue.length) {
       setPricingIndex(pricingIndex + 1)
     } else {
@@ -302,60 +395,69 @@ export function OnboardingFlow({
     }
   }
 
-  /** Step 4 → 5: save tenant basics, then create all services */
+  /** Step 4 → 5: save tenant basics, then create all services. Safe to press again: nothing is made twice. */
   const handleFinish = async () => {
     setError(null)
     setStep('creating')
     setCreatedCount(0)
 
-    try {
-      // Tenant basics. NOTE: API expects tax rate as DECIMAL 0-1 (see CHANGELOG tax lessons)
-      const areaValues = serviceArea
-        .split(',')
-        .map((v) => v.trim())
-        .filter((v) => v.length > 0)
-      const tenantRes = await fetch('/api/tenant', {
-        method: 'PUT', // the tenant route exports PUT (verified: PATCH 405s)
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          region,
-          currency,
-          taxEnabled,
-          ...(taxEnabled && { taxLabel, taxRate: Math.min(100, Math.max(0, taxRatePct)) / 100 }),
-          serviceAreaMode: areaValues.length > 0 ? 'postcode_allowlist' : 'none',
-          serviceAreaValues: areaValues,
-          // T-152: they pressed "These are my prices" to get here
-          pricesChecked: true,
-        }),
-      })
-      if (!tenantRes.ok) {
-        // Guard: error responses may have no JSON body (e.g. 405)
-        const data = await tenantRes.json().catch(() => null)
-        throw new Error(data?.error?.message || `Failed to save business settings (${tenantRes.status})`)
-      }
-
-      // Create services (same payload shape as bulk import; lib/onboarding-service)
-      let created = 0
-      for (const svc of services.filter((s) => s.selected)) {
-        const res = await fetch('/api/services', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(servicePayload(svc)),
-        })
-        if (res.ok) {
-          created++
-          setCreatedCount(created)
-        }
-      }
-
-      if (created === 0) {
-        throw new Error('No services could be created — please try again')
-      }
-      setStep('test')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong')
+    // Tenant basics. NOTE: API expects tax rate as DECIMAL 0-1 (see CHANGELOG tax lessons)
+    const areaValues = serviceArea
+      .split(',')
+      .map((v) => v.trim())
+      .filter((v) => v.length > 0)
+    const tenantRes = await apiFetch('/api/tenant', {
+      method: 'PUT', // the tenant route exports PUT (verified: PATCH 405s)
+      json: {
+        region,
+        currency,
+        taxEnabled,
+        ...(taxEnabled && { taxLabel, taxRate: Math.min(100, Math.max(0, taxRatePct)) / 100 }),
+        serviceAreaMode: areaValues.length > 0 ? 'postcode_allowlist' : 'none',
+        serviceAreaValues: areaValues,
+        // T-152: they pressed "These are my prices" to get here
+        pricesChecked: true,
+      },
+      fallback: 'Your business settings could not be saved. Try again.',
+    })
+    if (!tenantRes.ok) {
+      setError(tenantRes.message)
       setStep('basics')
+      return
     }
+
+    // Create services (same payload shape as bulk import; lib/onboarding-service). Each has its own
+    // name for the request (T-222), so a second press after a failure makes nothing twice.
+    const results: CreatedService[] = []
+    let made = 0
+    for (const [index, svc] of services.entries()) {
+      if (!svc.selected) continue
+      const key = (createKeys.current[String(index)] ??= newRequestKey())
+      const res = await apiFetch<{ service?: { id: string; active: boolean }; readiness?: { state: ServiceReadiness; problem: string | null } }>('/api/services', {
+        method: 'POST',
+        json: servicePayload(svc, key),
+        fallback: 'This service could not be saved.',
+      })
+      if (res.ok && res.data?.service) {
+        made++
+        setCreatedCount(made)
+        results.push({ name: svc.name, state: res.data.readiness?.state ?? (res.data.service.active ? 'ready' : 'not_priced'), message: res.data.readiness?.problem ?? undefined })
+      } else {
+        results.push({ name: svc.name, state: 'failed', message: res.ok ? 'This service could not be saved.' : res.message })
+      }
+    }
+    setCreated(results)
+
+    const failed = results.filter((r) => r.state === 'failed')
+    if (failed.length > 0) {
+      // nothing is hidden: which ones, and why. Pressing the button again tries only what is missing.
+      setError(
+        `${failed.length === 1 ? `"${failed[0]!.name}" could not be saved` : `${failed.length} services could not be saved (${failed.map((f) => `"${f.name}"`).join(', ')})`}: ${failed[0]!.message ?? 'Try again.'} ${made > 0 ? 'The others were saved. ' : ''}Press the button again to try again; nothing is created twice.`
+      )
+      setStep('basics')
+      return
+    }
+    setStep('test')
   }
 
   const currentPricingService =
@@ -411,7 +513,7 @@ export function OnboardingFlow({
       )}
 
       {/* STEP: source ("Something else") */}
-      {step === 'source' && (
+      {step === 'source' && !extractJob.state.working && (
         <div>
           <h1 className="font-display text-3xl font-extrabold tracking-tight text-text-primary">
             Tell us about {businessName}
@@ -494,15 +596,13 @@ export function OnboardingFlow({
       )}
 
       {/* STEP: extracting */}
-      {step === 'extracting' && (
-        <div className="flex flex-col items-center py-16">
+      {(step === 'extracting' || (step === 'source' && extractJob.state.working)) && (
+        <div className="flex flex-col items-center py-16" aria-live="polite" data-testid="setup-extracting">
           <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
           <p className="mt-4 font-medium text-text-primary">
-            {sourceMode === 'website'
-              ? 'Reading your website...'
-              : 'Understanding your services...'}
+            {extractJob.state.step ?? (sourceMode === 'website' ? SETUP_JOB_STEPS.site_services[0] : 'Understanding your services…')}
           </p>
-          <p className="mt-1 text-sm text-text-muted">This takes up to 30 seconds</p>
+          <p className="mt-1 text-sm text-text-muted">This usually takes less than a minute. If you reload this page, it carries on from here.</p>
         </div>
       )}
 
@@ -595,102 +695,89 @@ export function OnboardingFlow({
             <>
               <textarea
                 value={pricingText}
-                onChange={(e) => setPricingText(e.target.value)}
+                onChange={(e) => {
+                  setPricingText(e.target.value)
+                  if (pricingJob.state.error) pricingJob.clear()
+                }}
                 rows={5}
                 placeholder={`e.g. "${currencySymbol}120 call-out covers the first hour, then ${currencySymbol}45/hour. Add 20% for weekend jobs. Minimum charge ${currencySymbol}150."`}
                 className="mt-4 w-full rounded-lg border border-border px-3 py-2.5 text-sm focus:border-primary focus:outline-none focus:ring-2"
                 autoFocus
                 disabled={compiling}
+                data-testid="pricing-text"
               />
-              <div className="mt-4 flex items-center gap-3">
+              {compiling && (
+                <p className="mt-3 text-sm font-medium text-text-primary" aria-live="polite" data-testid="compile-steps">
+                  {pricingJob.state.step ?? SETUP_JOB_STEPS.compile[0]}{' '}
+                  <span className="font-normal text-text-muted">This usually takes less than half a minute. If you reload this page, it carries on from here.</span>
+                </p>
+              )}
+              {pricingJob.state.error && !compiling && (
+                <div className="mt-3 rounded-lg border border-danger-line bg-danger-light p-3 text-sm text-danger" role="alert" data-testid="compile-error">
+                  {pricingJob.state.error} What you typed is still here.
+                </div>
+              )}
+              <div className="mt-4 flex flex-wrap items-center gap-3">
                 <button
                   type="button"
                   onClick={handleCompilePricing}
                   disabled={!pricingText.trim() || compiling}
                   className="inline-flex items-center rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                  data-testid="set-pricing"
                 >
-                  {compiling ? 'Compiling…' : 'Set Pricing'}
+                  {compiling ? 'Working…' : pricingJob.state.error ? 'Try again' : 'Set Pricing'}
                 </button>
                 <button
                   type="button"
-                  onClick={advancePricing}
-                  className="text-sm text-text-muted hover:text-text-secondary"
+                  onClick={handleSkipPricing}
+                  disabled={compiling}
+                  className="inline-flex min-h-11 items-center text-sm text-text-secondary underline underline-offset-2 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
+                  data-testid="skip-pricing"
                 >
                   Skip for now
                 </button>
               </div>
+              {/* T-222: what skipping means, in so many words */}
+              <p className="mt-2 text-xs text-text-muted" data-testid="skip-explained">{SKIP_PRICING_EXPLAINED}</p>
             </>
           )}
 
           {compileResult && (
             <div className="mt-4 space-y-4">
-              <div className="rounded-xl border border-border bg-surface p-4">
-                <h3 className="mb-3 text-sm font-bold text-text-primary">
-                  Here&apos;s what your pricing will do:
-                </h3>
-                <div className="space-y-3">
-                  {describePricingRules(
-                    {
-                      baseFee: compileResult.updatedConfig.pricing.baseFee,
-                      minimumCharge: compileResult.updatedConfig.pricing.minimumCharge,
-                      workSteps: compileResult.updatedConfig.pricing.workSteps,
-                      addons: compileResult.addons,
-                      multipliers: compileResult.multipliers,
-                      suggestedFields: compileResult.updatedConfig.suggestedFields,
-                      expectedSignals: compileResult.updatedConfig.expectedSignals,
-                    },
-                    currencySymbol
-                  ).map((section) => (
-                    <div key={section.title}>
-                      <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-text-muted">
-                        {section.title}
-                      </p>
-                      <ul className="space-y-1">
-                        {section.lines.map((line, i) => (
-                          <li key={i} className="flex items-start gap-2 text-sm text-text-primary">
-                            <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-secondary" />
-                            {line}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <LeftOutNote leftOut={compileResult.leftOut} />
-              {/* T-204: what is still loose in the compiled prices; it never blocks carrying on */}
-              <PricingFlagsNote
-                flags={compileResult.flags}
-                testId="compile-flags"
-                title="Worth a look"
-                hint="Say in your description what each one depends on and try again, or carry on and link them later on Services."
+              <CompileReview
+                result={compileResult}
+                serviceName={currentPricingService.name}
+                serviceDescription={currentPricingService.description}
+                currencySymbol={currencySymbol}
+                otherServiceNames={services.filter((other) => other !== currentPricingService && other.selected).map((other) => other.name)}
+                onChange={setCompileResult}
+                rephraseHint={'Press "Let me rephrase", say it in your description, and try again.'}
               />
 
-              {compileResult.ambiguities.length > 0 && (
-                <div className="rounded-lg border border-tertiary-line bg-tertiary-light p-4">
-                  <h4 className="mb-2 text-sm font-bold text-tertiary">
-                    A few things weren&apos;t clear:
-                  </h4>
-                  <ul className="list-inside list-disc space-y-1 text-sm text-tertiary">
-                    {compileResult.ambiguities.map((q, i) => (
-                      <li key={i}>{q}</li>
-                    ))}
-                  </ul>
-                </div>
+              {reviewBlocker(compileResult) && (
+                <p className="text-sm text-tertiary" role="status" data-testid="review-blocker">
+                  {reviewBlocker(compileResult)}
+                </p>
               )}
-
               <div className="flex items-center gap-3">
                 <button
                   type="button"
                   onClick={handleAcceptPricing}
-                  className="inline-flex items-center rounded-lg bg-secondary px-5 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90"
+                  disabled={Boolean(reviewBlocker(compileResult))}
+                  className="inline-flex items-center rounded-lg bg-secondary px-5 py-2.5 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                  data-testid="accept-pricing"
                 >
                   That&apos;s right
                 </button>
                 <button
                   type="button"
-                  onClick={() => setCompileResult(null)}
+                  onClick={() => {
+                    // the words come back into the box, to be changed
+                    if (compiledFrom) setPricingText(compiledFrom)
+                    pricingJob.done(compileJobId)
+                    setCompileResult(null)
+                    setCompileJobId(null)
+                  }}
                   className="inline-flex items-center rounded-lg border border-border px-5 py-2.5 text-sm font-medium text-text-secondary hover:bg-surface"
                 >
                   Let me rephrase
@@ -835,9 +922,35 @@ export function OnboardingFlow({
       )}
 
       {/* STEP: guided test quote (T-150) */}
-      {step === 'test' && (
+      {step === 'test' && created.some((c) => c.state !== 'ready') && (
+        <div className="mb-6 rounded-xl border border-tertiary-line bg-background p-4" role="note" data-testid="setup-not-ready">
+          <h2 className="text-sm font-bold text-tertiary">
+            {created.filter((c) => c.state !== 'ready').length === 1 ? 'One service is not switched on yet' : `${created.filter((c) => c.state !== 'ready').length} services are not switched on yet`}
+          </h2>
+          <ul className="mt-2 space-y-1.5 text-sm text-text-primary">
+            {created
+              .filter((c) => c.state !== 'ready')
+              .map((c) => (
+                <li key={c.name} data-testid="setup-not-ready-item">
+                  <span className="font-medium">{c.name}</span>{' '}
+                  <span className="rounded-sm border border-tertiary-line px-1.5 py-0.5 text-xs font-medium text-tertiary">{c.state === 'failed' ? 'Not saved' : (readinessLabel(c.state as ServiceReadiness)?.label ?? NOT_PRICED_LABEL)}</span>
+                  <span className="text-text-secondary"> {c.state === 'not_priced' ? 'Customers do not see it, and no price is sent for it, until you set its prices.' : (c.message ?? '')}</span>
+                </li>
+              ))}
+          </ul>
+          <a href="/app/services" className="mt-3 inline-flex min-h-11 items-center rounded-lg border border-field bg-white px-4 text-sm font-medium text-text-primary hover:bg-surface" data-testid="setup-set-prices">
+            Set prices
+          </a>
+        </div>
+      )}
+      {step === 'test' && created.length > 0 && created.every((c) => c.state !== 'ready') && (
+        <p className="text-sm text-text-secondary" data-testid="setup-none-ready">
+          None of your services is switched on yet, so there is nothing for a customer to ask for. Set the prices of at least one, and your request form is ready.
+        </p>
+      )}
+      {step === 'test' && (created.length === 0 || created.some((c) => c.state === 'ready')) && (
         <TestQuoteStep
-          createdCount={createdCount}
+          createdCount={created.length > 0 ? created.filter((c) => c.state === 'ready').length : createdCount}
           quoteLink={quoteLink}
           locale={regionDef.locale}
           fallbackCurrency={currency}

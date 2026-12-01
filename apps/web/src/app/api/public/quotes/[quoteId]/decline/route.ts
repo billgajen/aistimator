@@ -8,6 +8,7 @@ import { generateQuoteDeclinedEmailHtml } from '@/lib/email-templates'
 import { resolveBusinessEmail } from '@/lib/business-email'
 import { canCustomerDecide } from '@qolumns/shared'
 import type { DeclineQuoteResponse, TenantBranding } from '@qolumns/shared'
+import { jsonRoute } from '@/lib/api-route'
 
 const MAX_REASON_LENGTH = 500
 
@@ -16,7 +17,7 @@ const MAX_REASON_LENGTH = 500
  * Decline a quote. Requires valid token in body; reason is optional.
  * Mirrors the accept route's validation, then notifies the business.
  */
-export async function POST(
+async function POST(
   request: Request,
   { params }: { params: { quoteId: string } }
 ) {
@@ -166,3 +167,7 @@ export async function POST(
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

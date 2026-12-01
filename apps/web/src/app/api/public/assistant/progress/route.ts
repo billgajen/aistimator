@@ -8,6 +8,7 @@ import { readBody, sessionOf } from '@/lib/assistant/route-session'
 import { sessionSecret } from '@/lib/assistant/session'
 import { checkRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
 import { createAdminClient } from '@/lib/supabase/server'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 // the notes are written, and the business emailed, before this answers
@@ -42,7 +43,7 @@ function costOf(engine: string | null, model: string | null, seconds: number, ra
  * No audio is ever sent here: there is none to keep. Sent as text so that a page's last message
  * (sendBeacon, as it is closed) is read too.
  */
-export async function POST(request: NextRequest) {
+async function POST(request: NextRequest) {
   const body = await readBody(request)
   if (!body) return fail(400, 'INVALID_REQUEST', 'Nothing to record.')
   const secret = sessionSecret()
@@ -83,3 +84,7 @@ export async function POST(request: NextRequest) {
     return fail(500, 'INTERNAL_ERROR', 'That could not be recorded.')
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

@@ -2,6 +2,7 @@ import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
 import { generateQuoteToken, getTokenExpiry } from '@/lib/tokens'
 import { canCopyQuoteLink } from '@qolumns/shared'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * POST /api/quotes/:quoteId/link
@@ -12,7 +13,7 @@ import { canCopyQuoteLink } from '@qolumns/shared'
  * always a new token; the links the customer already has keep working (the
  * database trigger keeps each replaced token in quotes.link_token_hashes).
  */
-export async function POST(
+async function POST(
   request: Request,
   { params }: { params: { quoteId: string } }
 ) {
@@ -136,3 +137,7 @@ export async function POST(
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

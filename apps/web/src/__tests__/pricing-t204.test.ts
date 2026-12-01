@@ -137,19 +137,24 @@ describe('T-204 item 1: the same check on every template’s own lines', () => {
     expect(lines).toBeGreaterThan(50)
   })
 
-  it('three template questions change no price line; on a photo-measured service the flag says what the answer is still used for', () => {
-    const found: string[] = []
-    for (const pack of listPacks()) for (const svc of pack.services) for (const flag of flagsOf(svc)) if (flag.kind === 'question_unused') {
-      found.push(`${pack.id} / ${svc.name} / ${flag.label}`)
-      const measured = (svc.draft.pricing.workSteps ?? []).some((step) => step.quantitySource?.type === 'ai_signal')
-      expect(flag.message, flag.label).toBe(measured ? QUESTION_UNUSED_MEASURED_MESSAGE : QUESTION_UNUSED_MESSAGE)
+  it('three template questions change no price line: since T-222 each is marked "information only" in so many words, so none is flagged', () => {
+    const marked: string[] = []
+    for (const pack of listPacks()) for (const svc of pack.services) {
+      // T-222: a question that changes no price must be decided; a template decides it in its own data
+      expect(flagsOf(svc).filter((f) => f.kind === 'question_unused'), `${pack.id} / ${svc.name}`).toEqual([])
+      for (const field of svc.draft.suggestedFields ?? []) if ((field as { infoOnly?: boolean }).infoOnly === true) marked.push(`${pack.id} / ${svc.name} / ${field.label}`)
     }
-    // A new template question that no line reads shows up here: link it, or add it knowingly.
-    expect(found.sort()).toEqual([
+    // A new template question that no line reads fails the line above: link it, or mark it knowingly.
+    expect(marked.sort()).toEqual([
       'painting-decorating / Exterior Painting / Which sides need painting?',
       'painting-decorating-us / Exterior Painting / Which sides need painting?',
       'pressure-washing-us / Pressure Washing / Is there an outdoor water tap we can use?',
     ])
+    // the words of the flag on a photo-measured service are unchanged for a question that is not marked
+    const measuredSteps = [{ id: 'a', name: 'Painting', costType: 'per_unit', quantitySource: { type: 'ai_signal', signalKey: 'area' } }] as LinkStep[]
+    const loose = [{ fieldId: 'sides', label: 'Which sides?', type: 'dropdown', options: ['Front', 'All'] }] as LinkField[]
+    expect(pricingChecks({ workSteps: measuredSteps, fields: loose })[0]!.message).toBe(QUESTION_UNUSED_MEASURED_MESSAGE)
+    expect(pricingChecks({ workSteps: [], fields: loose })[0]!.message).toBe(QUESTION_UNUSED_MESSAGE)
   })
 
   it('no template’s name sets off the name warning', () => {
@@ -290,9 +295,14 @@ describe('T-204 item 1: the compile itself', () => {
 
   it('the route is thin: the prompt and everything after the model’s answer are the library the tests run', () => {
     const route = code('app/api/services/ai-draft/compile/route.ts')
-    expect(route).toContain("import { COMPILE_SYSTEM_PROMPT, compileUserPrompt, finishCompile, type CompileRequest } from '@/lib/pricing-compile'")
-    expect(route).toContain('return NextResponse.json(finishCompile(responseText, body))')
+    // T-222: the route no longer asks the model: it starts a job. The worker runs the same library.
+    expect(route).toContain("kind: 'compile'")
+    expect(route).toContain('return jobStarted(await startSetupJob(')
     expect(route).not.toContain('validateAndNormalizeDraftBulk')
+    const job = repo('apps/worker/src/setup-jobs.ts')
+    expect(job).toContain('system: COMPILE_SYSTEM_PROMPT, prompt: compileUserPrompt(')
+    expect(job).toContain('return finishCompile(texts, input)')
+    expect(code('lib/pricing-compile.ts')).toContain("finishCompile, mergeCompileAnswers, recheckCompile, reviewBlocker, unaccountedInstructions, type CompileRequest, type CompileAIResponse, type CompileResult } from '@qolumns/shared'")
   })
 
   it('the review says a line’s condition and its formula in words (they were not shown at all)', () => {
@@ -333,8 +343,10 @@ describe('T-204 item 5: steps while the compile works', () => {
     const composer = code('components/services/PricingComposer.tsx')
     expect(composer).toContain('data-testid="compile-steps"')
     expect(composer).not.toContain('Turning your words into pricing rules')
-    expect(composer).toContain('<PricingFlagsNote')
-    expect(code('components/onboarding/OnboardingFlow.tsx')).toContain('flags={compileResult.flags}')
+    // T-222: one review for both places (components/services/CompileReview.tsx)
+    expect(composer).toContain('<CompileReview')
+    expect(code('components/onboarding/OnboardingFlow.tsx')).toContain('<CompileReview')
+    expect(code('components/services/CompileReview.tsx')).toContain('<PricingFlagsNote')
     // no pulse in the dashboard (design system: motion)
     expect(composer).not.toContain('animate-pulse')
   })
@@ -342,7 +354,8 @@ describe('T-204 item 5: steps while the compile works', () => {
   it('the compile model is unchanged: the faster settings did not give the same result (see the CHANGELOG)', () => {
     const registry = JSON.parse(repo('packages/shared/src/ai-models.json')) as { tasks: Record<string, { model: string; thinkingLevel?: string }> }
     expect(registry.tasks.compile).toMatchObject({ provider: 'gemini', model: 'gemini-3.8-flash' })
-    expect(registry.tasks.compile!.thinkingLevel).toBeUndefined()
+    // T-222: every task says its thinking level in so many words (ai-models-t222.test.ts holds which, and why)
+    expect(['low', 'medium', 'high']).toContain(registry.tasks.compile!.thinkingLevel)
   })
 })
 
@@ -510,7 +523,7 @@ describe('T-204 item 20: a switched-off service stands out, and can be saved and
     expect(page).toContain('data-testid="save-switch-on"')
     expect(page).toContain('Save and switch on')
     expect(page).toContain('editingService && !editingService.active ? (')
-    expect(page).toContain('body: JSON.stringify(switchOn ? { ...body, active: true } : body),')
+    expect(page).toContain('json: switchOn ? { ...body, active: true } : body,')
     // the plain save never switches it on
     expect(page).toContain('onClick={() => { submitIntentRef.current = true; switchOnRef.current = false }}')
   })

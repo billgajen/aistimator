@@ -2,6 +2,7 @@ import { createAdminClient } from '@/lib/supabase/server'
 import { checkPublicRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
 import { NextResponse } from 'next/server'
 import { isStartPick } from '@/lib/start-screen'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * POST /api/public/widget/analytics
@@ -19,7 +20,7 @@ interface AnalyticsEvent {
   metadata?: Record<string, string | number | boolean>
 }
 
-export async function POST(request: Request) {
+async function POST(request: Request) {
   try {
     const body: AnalyticsEvent = await request.json()
 
@@ -95,3 +96,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: true })
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

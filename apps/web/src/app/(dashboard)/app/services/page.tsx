@@ -12,6 +12,10 @@ import { BulkServiceUpload } from '@/components/services/BulkServiceUpload'
 import { TemplatePicker } from '@/components/services/TemplatePicker'
 import { AIDraftRefinementPanel } from '@/components/services/AIDraftRefinementPanel'
 import { PricingComposer } from '@/components/services/PricingComposer'
+import { DecideQuestion, type Decide } from '@/components/services/CompileReview'
+import { apiFetch } from '@/lib/api-fetch'
+import { useSetupJob } from '@/lib/use-setup-job'
+import { NOT_PRICED_LABEL, NOT_PRICED_SHOWN_EXPLAINED, cleanPricingSource, couldBeFlatPrice, hasWorkingPrice, markInfoOnly, matchProblems, priceByOption, readinessLabel, type PricingSource, type ServiceReadiness } from '@qolumns/shared'
 import { draftAddonsToConfig } from '@/lib/draft-addons'
 import { PricingTest } from '@/components/services/PricingTest'
 import { PricingFlagsNote } from '@/components/services/PricingFlagsNote'
@@ -78,7 +82,14 @@ interface ServiceFormData {
   minimumCharge: number
   addons: AddonConfig[]
   multipliers: MultiplierConfig[]
+  /** T-222: the business ticked "This is one flat price for every job" */
+  flatPriceConfirmed: boolean
+  /** T-222: what the business told us about this service's prices, kept with the service ("What you told us") */
+  told: PricingSource | null
 }
+
+/** T-222: what the list is told about each service (GET /api/services) */
+type Listed = Service & { readiness?: { state: ServiceReadiness; problem: string | null }; pricing_source_json?: unknown }
 
 const defaultFormData: ServiceFormData = {
   name: '',
@@ -101,6 +112,8 @@ const defaultFormData: ServiceFormData = {
   minimumCharge: 0,
   addons: [],
   multipliers: [],
+  flatPriceConfirmed: false,
+  told: null,
 }
 
 function generateAddonId(): string {
@@ -218,8 +231,8 @@ export default function ServicesPage() {
   // T-214: "Typical job" is shown only for a business the assistant is open for
   const [assistantIsOpen, setAssistantIsOpen] = useState(false)
   useEffect(() => {
-    fetch('/api/tenant')
-      .then((res) => (res.ok ? res.json() : null))
+    void apiFetch<{ calendarOpen?: boolean; assistantOpen?: boolean; tenant?: { currency?: string; region?: string } }>('/api/tenant')
+      .then((res) => (res.ok ? res.data : null))
       .then((data) => {
         setCalendarIsOpen(data?.calendarOpen === true)
         setAssistantIsOpen(data?.assistantOpen === true)
@@ -228,7 +241,6 @@ export default function ServicesPage() {
         if (currency) setCurrencySymbol(sharedCurrencySymbol(currency, getRegion(data?.tenant?.region).locale))
         if (data?.tenant) setRegion(getRegion(data.tenant.region).code)
       })
-      .catch(() => {})
   }, [])
 
   // Bulk upload state
@@ -237,21 +249,23 @@ export default function ServicesPage() {
   // Quote Simulator state
   // T-204: the test price comes from the worker's own pipeline (components/services/PricingTest)
   const [pricingTested, setPricingTested] = useState(false)
+  // T-222: the first draft of a service is a background job
+  const draftJob = useSetupJob('draft')
+  /** T-222: "What you told us" → "Run it again" puts those words into "Describe your pricing" */
+  const [runAgain, setRunAgain] = useState<string | undefined>(undefined)
+  /** T-222: what the last save did that the business did not ask for in so many words (saved switched off) */
+  const [savedNote, setSavedNote] = useState<string | null>(null)
 
   const fetchServices = useCallback(async () => {
     try {
       setLoading(true)
       setError(null)
-      const res = await fetch('/api/services')
-      const data = await res.json()
-
+      const res = await apiFetch<{ services: Service[] }>('/api/services', { fallback: 'Your services could not be loaded. Try again.' })
       if (!res.ok) {
-        throw new Error(data.error?.message || 'Failed to fetch services')
+        setError(res.message)
+        return
       }
-
-      setServices(data.services)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to fetch services')
+      setServices(res.data.services)
     } finally {
       setLoading(false)
     }
@@ -274,7 +288,7 @@ export default function ServicesPage() {
     setShowModal(true)
   }
 
-  const openEditModal = (service: Service) => {
+  const openEditModal = (service: Service, at: WizardStep = 'basic') => {
     setEditingService(service)
     // Extract pricing rules from service
     const pricingRules = (service.pricing_rules || {}) as Partial<PricingRules>
@@ -300,8 +314,11 @@ export default function ServicesPage() {
       minimumCharge: pricingRules.minimumCharge || 0,
       addons: pricingRules.addons || [],
       multipliers: pricingRules.multipliers || [],
+      flatPriceConfirmed: pricingRules.flatPriceConfirmed === true,
+      told: cleanPricingSource((service as Listed).pricing_source_json),
     })
-    setActiveStep('basic')
+    setRunAgain(undefined)
+    setActiveStep(at)
     setNameError(null)
     // T-201: a draft the editor wrote for a hand-made service only holds its questions; it is not an "AI Draft"
     setAiDraft(isAiDraft(service.draft_config) ? service.draft_config : null)
@@ -338,22 +355,15 @@ export default function ServicesPage() {
     setDraftError(null)
 
     try {
-      const res = await fetch('/api/services/ai-draft', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          serviceName: formData.name,
-          description: formData.description,
-        }),
-      })
-
-      const data = await res.json()
-
-      if (!res.ok) {
-        throw new Error(data.error?.message || 'Failed to generate AI draft')
+      // T-222: a background job. A failure is one plain sentence; there is no made-up "fallback" draft any more.
+      const outcome = await draftJob.run('/api/services/ai-draft', { serviceName: formData.name, description: formData.description })
+      if (!outcome.ok) {
+        setDraftError(outcome.message)
+        return
       }
+      draftJob.done(outcome.jobId)
 
-      const draft = data.draft as ServiceDraftConfig
+      const draft = outcome.result.draft
       setAiDraft(draft)
 
       // Apply draft to form data
@@ -376,8 +386,6 @@ export default function ServicesPage() {
         expectedSignals: draft.expectedSignals,
         suggestedFields: draft.suggestedFields,
       }))
-    } catch (err) {
-      setDraftError(err instanceof Error ? err.message : 'Failed to generate AI draft')
     } finally {
       setGeneratingDraft(false)
     }
@@ -463,7 +471,11 @@ export default function ServicesPage() {
         addons: formData.addons,
         multipliers: formData.multipliers,
         workSteps: formData.workSteps,
+        // T-222: only with this does a base fee or a minimum alone count as a working price
+        ...(formData.flatPriceConfirmed && { flatPriceConfirmed: true }),
       },
+      // T-222: the business's own words about its prices are kept with the service
+      ...(formData.told && { pricingSource: formData.told }),
       draftConfig,
     }
   }
@@ -505,25 +517,14 @@ export default function ServicesPage() {
   const validationErrors: string[] = []
   const validationWarnings: string[] = []
 
-  // Hard Error: Per-unit items must have quantity source
-  const itemsWithoutQuantity = formData.workSteps.filter(
-    s => (s.costType === 'per_unit' || s.costType === 'per_hour') && !s.quantitySource
-  )
-  if (itemsWithoutQuantity.length > 0) {
-    itemsWithoutQuantity.forEach(item => {
-      validationErrors.push(`"${item.name || 'Unnamed item'}" needs a quantity link`)
-    })
-  }
-
-  // Hard Error: Invalid field references in quantity source
-  const fieldIds = new Set(formData.suggestedFields.map(f => f.fieldId))
-  formData.workSteps.forEach(step => {
-    if (step.quantitySource?.type === 'form_field' && step.quantitySource.fieldId) {
-      if (!fieldIds.has(step.quantitySource.fieldId)) {
-        validationErrors.push(`"${step.name}" links to a question that doesn't exist`)
-      }
-    }
-  })
+  // T-222 (items 14, 15): the shared rules, the same ones the save route applies. A line pointing
+  // at a question or a measure the service does not have is an error; a question that changes no
+  // price must be decided here ("information only", or a price for each option).
+  const match = matchProblems({ workSteps: formData.workSteps, fields: formData.suggestedFields, multipliers: formData.multipliers, expectedSignals: formData.expectedSignals })
+  match.filter((p) => p.kind === 'error').forEach((p) => validationErrors.push(p.message))
+  const undecided = match.filter((p): p is Decide => p.kind === 'decide')
+  // T-222 (item 11): the one rule for "has a price"
+  const pricedNow = hasWorkingPrice({ baseFee: formData.baseFee, minimumCharge: formData.minimumCharge, workSteps: formData.workSteps, flatPriceConfirmed: formData.flatPriceConfirmed })
 
   // T-201, hard error: a line ticked "Only include when condition is met" with no question can never be charged
   linesNeverCharged(formData.workSteps).forEach((step) => validationErrors.push(lineNeedsQuestion(step)))
@@ -531,10 +532,6 @@ export default function ServicesPage() {
   // T-201, warning: an adjustment or a condition that points at a question the service no longer has
   validationWarnings.push(...looseReferences(formData))
 
-  // Warning: No pricing items
-  if (formData.workSteps.length === 0 && formData.baseFee === 0) {
-    validationWarnings.push(`No pricing configured - quotes will be ${currencySymbol}0`)
-  }
 
   // T-204: a name that promises a kind of work no price line covers. Whole words only, and the
   // warning names the word it found ("Replacement" is not "Repair").
@@ -542,9 +539,10 @@ export default function ServicesPage() {
 
   // T-204: flags that stay visible and never block saving: a question that changes no price
   // line, and a line whose words say it depends on something but which nothing decides
-  const pricingFlags = pricingChecks({ workSteps: formData.workSteps, fields: formData.suggestedFields, multipliers: formData.multipliers })
+  const pricingFlags = pricingChecks({ workSteps: formData.workSteps, fields: formData.suggestedFields, multipliers: formData.multipliers }).filter((flag) => flag.kind === 'line_unlinked')
 
-  const canPublish = validationErrors.length === 0
+  // T-222: nothing is saved while a line cannot work or a question is undecided
+  const canPublish = validationErrors.length === 0 && undecided.length === 0
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -555,84 +553,70 @@ export default function ServicesPage() {
     if (!formData.name.trim()) return
 
     setSaving(true)
+    setSavedNote(null)
     const switchOn = switchOnRef.current
     switchOnRef.current = false
     try {
       const body = serviceBody()
-
-      if (editingService) {
-        // Update existing service (T-204: "Save and switch on" also makes it active)
-        const res = await fetch(`/api/services/${editingService.id}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(switchOn ? { ...body, active: true } : body),
-        })
-        const data = await res.json()
-        if (!res.ok) throw new Error(data.error?.message || 'Failed to update service')
-
-        setServices((prev) =>
-          prev.map((s) => (s.id === editingService.id ? data.service : s))
-        )
-        if (data.service?.active) setAddedOff((note) => (note?.id === editingService.id ? null : note))
-      } else {
-        // Create new service
-        const res = await fetch('/api/services', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-        })
-        const data = await res.json()
-        if (!res.ok) throw new Error(data.error?.message || 'Failed to create service')
-
-        setServices((prev) => [data.service, ...prev])
+      type Saved = { service: Service; readiness?: { state: ServiceReadiness; problem: string | null }; switchedOff?: boolean }
+      // T-222: every answer is read through apiFetch: a failure is a plain sentence, never an error's own text
+      const res = editingService
+        ? // Update existing service (T-204: "Save and switch on" also makes it active)
+          await apiFetch<Saved>(`/api/services/${editingService.id}`, { method: 'PATCH', json: switchOn ? { ...body, active: true } : body, fallback: 'This service could not be saved. Try again.' })
+        : await apiFetch<Saved>('/api/services', { method: 'POST', json: body, fallback: 'This service could not be created. Try again.' })
+      if (!res.ok) {
+        setError(res.message)
+        return
       }
+      const saved = { ...res.data.service, readiness: res.data.readiness } as Service
+      if (editingService) {
+        setServices((prev) => prev.map((s) => (s.id === editingService.id ? saved : s)))
+        if (saved.active) setAddedOff((note) => (note?.id === editingService.id ? null : note))
+      } else {
+        setServices((prev) => [saved, ...prev])
+      }
+      // T-222: a service saved without a working price is saved switched off, and the business is told so
+      const label = res.data.readiness ? readinessLabel(res.data.readiness.state) : null
+      if (label && !saved.active) setSavedNote(`"${saved.name}" was saved as "${label.label}" and is switched off. ${label.explained}`)
+      else if (res.data.switchedOff) setSavedNote(`"${saved.name}" has no prices now, so it was switched off. Customers do not see it until you set its prices.`)
       // T-152: saving a service's prices here is the business checking them
       // (the "Check your prices" setup step on Home)
-      void fetch('/api/tenant', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pricesChecked: true }),
-      }).catch(() => undefined)
+      void apiFetch('/api/tenant', { method: 'PUT', json: { pricesChecked: true } })
       closeModal()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save service')
     } finally {
       setSaving(false)
     }
   }
 
   const toggleActive = async (service: Service) => {
-    try {
-      const res = await fetch(`/api/services/${service.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ active: !service.active }),
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error?.message || 'Failed to update service')
-
-      setServices((prev) => prev.map((s) => (s.id === service.id ? data.service : s)))
-      if (data.service?.active) setAddedOff((note) => (note?.id === service.id ? null : note))
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update service')
+    const state = (service as Listed).readiness?.state
+    const turningOn = !service.active
+    // T-222: a "Not priced" service can be shown anyway, by the business's own choice, said plainly first
+    if (turningOn && state === 'not_priced' && !confirm(`"${service.name}" has no prices yet.\n\n${NOT_PRICED_SHOWN_EXPLAINED}\n\nSwitch it on anyway?`)) return
+    const res = await apiFetch<{ service: Service; readiness?: { state: ServiceReadiness; problem: string | null } }>(`/api/services/${service.id}`, {
+      method: 'PATCH',
+      json: { active: turningOn, ...(turningOn && state === 'not_priced' && { showUnpriced: true }) },
+      fallback: 'This service could not be changed. Try again.',
+    })
+    if (!res.ok) {
+      setError(res.message)
+      return
     }
+    const saved = { ...res.data.service, pricing_rules: service.pricing_rules, readiness: res.data.readiness } as Service
+    setServices((prev) => prev.map((s) => (s.id === service.id ? saved : s)))
+    if (saved.active) setAddedOff((note) => (note?.id === service.id ? null : note))
   }
 
   const deleteService = async (service: Service) => {
     if (!confirm(`Are you sure you want to delete "${service.name}"?`)) return
 
-    try {
-      const res = await fetch(`/api/services/${service.id}`, {
-        method: 'DELETE',
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error?.message || 'Failed to delete service')
-
-      setServices((prev) => prev.filter((s) => s.id !== service.id))
-      setAddedOff((note) => (note?.id === service.id ? null : note))
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to delete service')
+    const res = await apiFetch(`/api/services/${service.id}`, { method: 'DELETE', fallback: 'This service could not be deleted. Try again.' })
+    if (!res.ok) {
+      setError(res.message)
+      return
     }
+    setServices((prev) => prev.filter((s) => s.id !== service.id))
+    setAddedOff((note) => (note?.id === service.id ? null : note))
   }
 
   const steps: { id: WizardStep; label: string; number: number }[] = [
@@ -687,6 +671,16 @@ export default function ServicesPage() {
           </div>
         }
       />
+
+      {/* T-222: what the last save did that was not asked for in so many words (saved switched off) */}
+      {savedNote && (
+        <div className="mb-4 flex items-start justify-between gap-3 rounded-lg border border-tertiary-line bg-background p-4" role="status" data-testid="saved-note">
+          <p className="text-sm text-text-primary">{savedNote}</p>
+          <button onClick={() => setSavedNote(null)} aria-label="Dismiss this message" className="-my-2 inline-flex h-11 w-11 shrink-0 items-center justify-center text-text-secondary hover:text-text-primary">
+            ×
+          </button>
+        </div>
+      )}
 
       {/* Error message */}
       {error && (
@@ -821,9 +815,25 @@ export default function ServicesPage() {
                   >
                     {service.active ? 'Active' : 'Inactive'}
                   </span>
+                  {/* T-222: why it is not ready, in a word, with what to do about it */}
+                  {readinessLabel((service as Listed).readiness?.state ?? 'ready') && (
+                    <span className="ml-2 inline-flex rounded-full border border-tertiary-line bg-background px-2.5 py-1 text-xs font-semibold text-tertiary" data-testid="service-readiness" title={(service as Listed).readiness?.problem ?? undefined}>
+                      {readinessLabel((service as Listed).readiness!.state)!.label}
+                    </span>
+                  )}
                 </span>
               </div>
-              <div className="flex items-center gap-2 md:w-[17rem] md:justify-end">
+              <div className="flex flex-wrap items-center gap-2 md:w-[17rem] md:justify-end">
+                {readinessLabel((service as Listed).readiness?.state ?? 'ready') && (
+                  <button
+                    onClick={() => openEditModal(service, (service as Listed).readiness?.state === 'not_priced' ? 'pricing' : 'test')}
+                    aria-label={`${readinessLabel((service as Listed).readiness!.state)!.action} for ${service.name}`}
+                    className="inline-flex min-h-[44px] items-center rounded-lg bg-primary px-4 text-sm font-semibold text-white transition-colors hover:bg-primary-hover md:min-h-[36px] md:px-3"
+                    data-testid="service-set-prices"
+                  >
+                    {readinessLabel((service as Listed).readiness!.state)!.action}
+                  </button>
+                )}
                 <button
                   onClick={() => openEditModal(service)}
                   aria-label={`Edit ${service.name}`}
@@ -942,6 +952,7 @@ export default function ServicesPage() {
                       formData={formData}
                       aiDraft={aiDraft}
                       onApplyDraft={applyDraftToForm}
+                      onTold={(told) => setFormData((prev) => ({ ...prev, told }))}
                     />
                   </div>
                 )}
@@ -1340,9 +1351,43 @@ export default function ServicesPage() {
                       </div>
                     )}
 
+                    {/* T-222 (item 10): the business's own words, kept with the service, and run again from here */}
+                    {formData.told && (
+                      <div className="rounded-lg border border-border bg-background p-4" data-testid="what-you-told-us">
+                        <h3 className="text-sm font-bold text-text-primary">What you told us</h3>
+                        {formData.told.kind === 'typed' && formData.told.text && (
+                          <p className="mt-2 max-h-48 overflow-y-auto whitespace-pre-wrap rounded-lg border border-border bg-white p-3 text-sm text-text-primary" data-testid="told-text">{formData.told.text}</p>
+                        )}
+                        {formData.told.kind === 'website' && (
+                          <p className="mt-2 text-sm text-text-primary">
+                            Read from your website{formData.told.url ? `: ${formData.told.url}` : ''}{formData.told.pages?.length ? ` (${formData.told.pages.length} page${formData.told.pages.length === 1 ? '' : 's'})` : ''}.
+                            {formData.told.text ? ` You described it as: "${formData.told.text}"` : ''}
+                          </p>
+                        )}
+                        {formData.told.kind === 'document' && <p className="mt-2 text-sm text-text-primary">Read from the document you uploaded{formData.told.fileName ? `: ${formData.told.fileName}` : ''}.</p>}
+                        <p className="mt-2 text-xs text-text-muted">
+                          {new Date(formData.told.at).toLocaleDateString()}.{' '}
+                          {formData.told.compiled ? 'The prices below were made from it.' : 'No prices were made from it yet.'}
+                        </p>
+                        {formData.told.kind === 'typed' && formData.told.text && (
+                          <button
+                            type="button"
+                            onClick={() => setRunAgain(formData.told?.text)}
+                            className="mt-3 inline-flex min-h-11 items-center rounded-lg border border-field bg-white px-4 text-sm font-medium text-text-primary hover:bg-surface"
+                            data-testid="told-run-again"
+                          >
+                            Run it again
+                          </button>
+                        )}
+                      </div>
+                    )}
+
                     {/* Plain-language pricing composer (T-104) — the default way to set pricing */}
                     <PricingComposer
                       aside={<GuideLink id="set-prices" />}
+                      slot={`service:${editingService?.id ?? 'new'}:compile`}
+                      otherServiceNames={services.filter((other) => other.id !== editingService?.id).map((other) => other.name)}
+                      startWith={runAgain}
                       serviceName={formData.name}
                       serviceDescription={formData.description}
                       currencySymbol={currencySymbol}
@@ -1369,10 +1414,14 @@ export default function ServicesPage() {
                             }
                           : handMadeDraft(formData),
                       }}
-                      onApply={(result) => {
+                      onApply={(result, told) => {
                         applyDraftToForm(result.updatedConfig)
+                        setRunAgain(undefined)
                         setFormData((prev) => ({
                           ...prev,
+                          // T-222: the words these prices were made from, and the business's own "this is a flat price"
+                          told,
+                          flatPriceConfirmed: result.flatPriceConfirmed === true,
                           addons: result.addons.length > 0 ? result.addons : prev.addons,
                           multipliers:
                             result.multipliers.length > 0 ? result.multipliers : prev.multipliers,
@@ -1726,6 +1775,46 @@ export default function ServicesPage() {
                         </div>
                       )}
 
+                      {/* T-222 (item 15): a question that changes no price is decided here, one way or the other */}
+                      {undecided.length > 0 && (
+                        <div className="mb-4 space-y-3" data-testid="publish-undecided">
+                          {undecided.map((problem) => (
+                            <DecideQuestion
+                              key={problem.fieldId}
+                              problem={problem}
+                              field={formData.suggestedFields.find((f) => f.fieldId === problem.fieldId)}
+                              currencySymbol={currencySymbol}
+                              onInformation={() => setFormData((prev) => ({ ...prev, suggestedFields: markInfoOnly(prev.suggestedFields, problem.fieldId) }))}
+                              onPrices={(field, prices) =>
+                                setFormData((prev) => ({ ...prev, workSteps: [...prev.workSteps, ...(priceByOption(field, prices, prev.workSteps.map((step) => step.id)) as WorkStepConfig[])] }))
+                              }
+                            />
+                          ))}
+                        </div>
+                      )}
+
+                      {/* T-222 (item 11): no working price */}
+                      {!pricedNow && (
+                        <div className="mb-4 rounded-lg border border-tertiary-line bg-background p-4" role="note" data-testid="publish-not-priced">
+                          <p className="text-sm text-text-primary">
+                            <span className="rounded-sm border border-tertiary-line px-1.5 py-0.5 text-xs font-medium text-tertiary">{NOT_PRICED_LABEL}</span>{' '}
+                            This service has no price line. A minimum charge or a base fee alone is not a price. It is saved switched off: customers do not see it, and no price is sent for it, until you set its prices on &quot;Pricing Setup&quot;.
+                          </p>
+                          {couldBeFlatPrice({ baseFee: formData.baseFee, minimumCharge: formData.minimumCharge, workSteps: formData.workSteps }) && (
+                            <label className="mt-3 flex items-start gap-2 text-sm text-text-primary">
+                              <input type="checkbox" className="mt-0.5 h-4 w-4" checked={formData.flatPriceConfirmed} onChange={(e) => setFormData((prev) => ({ ...prev, flatPriceConfirmed: e.target.checked }))} data-testid="publish-flat-price" />
+                              <span>This is one flat price for every job: {currencySymbol}{Math.max(formData.baseFee, formData.minimumCharge).toFixed(2)} whatever the customer asks for.</span>
+                            </label>
+                          )}
+                        </div>
+                      )}
+                      {pricedNow && formData.flatPriceConfirmed && !formData.workSteps.some((step) => step.defaultCost > 0) && (
+                        <label className="mb-4 flex items-start gap-2 rounded-lg border border-border bg-background p-4 text-sm text-text-primary">
+                          <input type="checkbox" className="mt-0.5 h-4 w-4" checked onChange={(e) => setFormData((prev) => ({ ...prev, flatPriceConfirmed: e.target.checked }))} data-testid="publish-flat-price" />
+                          <span>This is one flat price for every job.</span>
+                        </label>
+                      )}
+
                       {/* T-204: flags. They stay visible and never block saving. */}
                       {pricingFlags.length > 0 && (
                         <div className="mb-4">
@@ -1823,10 +1912,10 @@ export default function ServicesPage() {
                         </button>
                         <button
                           type="submit"
-                          disabled={saving || !formData.name.trim() || !canPublish}
+                          disabled={saving || !formData.name.trim() || !canPublish || !pricedNow}
                           onClick={() => { submitIntentRef.current = true; switchOnRef.current = true }}
                           className="rounded-lg bg-primary px-6 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
-                          title={!canPublish ? 'Fix validation errors before publishing' : undefined}
+                          title={!canPublish ? 'Fix validation errors before publishing' : !pricedNow ? 'Set this service\'s prices to switch it on' : undefined}
                           data-testid="save-switch-on"
                         >
                           {saving ? 'Saving...' : 'Save and switch on'}

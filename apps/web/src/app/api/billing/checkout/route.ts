@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/server'
 import { getPlan, isFreeTestAccount, stripePriceIdFor, stripePriceEnvKey, subscriptionLive, type PlanInterval } from '@qolumns/shared'
 import { getStripeClient, createCheckoutSession } from '@/lib/stripe'
 import type { CreateCheckoutRequest, CreateCheckoutResponse } from '@qolumns/shared'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -20,7 +21,7 @@ const refuse = (status: number, code: string, message: string) => NextResponse.j
  *   - a business that already has a paid plan: it changes plan in the portal,
  *     so it can never end up with two subscriptions.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   try {
     const stripe = getStripeClient()
     if (!stripe) return refuse(503, 'STRIPE_NOT_CONFIGURED', 'Stripe is not configured')
@@ -84,3 +85,7 @@ export async function POST(request: Request) {
     return refuse(500, 'INTERNAL_ERROR', 'Internal server error')
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

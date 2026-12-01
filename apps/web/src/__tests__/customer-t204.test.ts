@@ -165,7 +165,7 @@ describe('T-204 item 10: who may download the PDF, and when', () => {
     // verify-t204 met it: 404 for an approved quote, because the read from while it was held was reused.
     const route = read('apps/web/src/app/api/public/quotes/[quoteId]/pdf/route.ts')
     expect(route).toContain("import { unstable_noStore as noStore } from 'next/cache'")
-    const handler = route.slice(route.indexOf('export async function GET('))
+    const handler = route.slice(route.indexOf('async function GET('))
     expect(handler.indexOf('noStore()')).toBeGreaterThan(0)
     expect(handler.indexOf('noStore()')).toBeLessThan(handler.indexOf('createAdminClient()'))
     expect(handler.indexOf('new URL(request.url)')).toBeLessThan(handler.indexOf('createAdminClient()'))

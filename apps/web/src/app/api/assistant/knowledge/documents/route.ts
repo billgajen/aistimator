@@ -1,6 +1,7 @@
 import { failed, refused, teachingFor } from '@/lib/assistant/knowledge-route'
 import { addDocument } from '@/lib/assistant/knowledge-store'
 import { NextResponse } from 'next/server'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,7 +12,7 @@ export const dynamic = 'force-dynamic'
  * business's own folder. The file is not read here: the page sends it, then asks
  * POST …/sources/:id, where its real kind is checked from its bytes.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   const asked = await teachingFor()
   if (!asked.ok) return asked.response
   try {
@@ -23,3 +24,7 @@ export async function POST(request: Request) {
     return failed('adding a document', error)
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

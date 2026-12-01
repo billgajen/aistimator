@@ -6,6 +6,7 @@ import { GRAPH_API_VERSION } from '@/lib/whatsapp-graph'
 import { EMBEDDED_SIGNUP_VERSION } from '@/lib/whatsapp-signup'
 import { accessRefusal, accessView, whatsappAccess, whatsappAccessWithTag } from '@/lib/whatsapp-access'
 import { WHATSAPP_SOON_COPY, whatsappConnectOpen } from '@/lib/whatsapp-open'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -25,7 +26,7 @@ export const dynamic = 'force-dynamic'
  * webhook step. T-177: also `access`, whether the plan allows WhatsApp, with
  * the one line to show when it does not.
  */
-export async function GET() {
+async function GET() {
   const auth = await currentTenant()
   if (!auth.ok) return auth.response
   const admin = createAdminClient()
@@ -63,7 +64,7 @@ export async function GET() {
  * The manual method: save (or update) a connection through the business's own
  * Meta app. The token is checked with Meta, on the server, before it is saved.
  */
-export async function PUT(request: Request) {
+async function PUT(request: Request) {
   const auth = await currentTenant()
   if (!auth.ok) return auth.response
   const admin = createAdminClient()
@@ -81,7 +82,7 @@ export async function PUT(request: Request) {
  * Disconnect: Meta is asked to stop sending us the account's messages, and the
  * stored token is removed with the row.
  */
-export async function DELETE() {
+async function DELETE() {
   const auth = await currentTenant()
   if (!auth.ok) return auth.response
   try {
@@ -91,3 +92,9 @@ export async function DELETE() {
     return NextResponse.json({ error: { code: 'DB_ERROR', message: 'Could not disconnect. Try again.' } }, { status: 500 })
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+const routePUT = jsonRoute(PUT)
+const routeDELETE = jsonRoute(DELETE)
+export { routeGET as GET, routePUT as PUT, routeDELETE as DELETE }

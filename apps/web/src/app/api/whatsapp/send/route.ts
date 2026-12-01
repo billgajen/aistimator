@@ -5,6 +5,7 @@ import { sendTextMessage, decryptToken } from '@/lib/whatsapp'
 import { META_ERROR } from '@/lib/whatsapp-graph'
 import { lastInboundAt, windowOpen } from '@/lib/whatsapp-window'
 import { accessRefusal, whatsappAccess } from '@/lib/whatsapp-access'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -27,7 +28,7 @@ interface SendMessageRequest {
  * says whether we hold such a message (`windowOpen`), so the page does not
  * say "sent" about a message that will not arrive.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   const auth = await currentTenant()
   if (!auth.ok) return auth.response
   const tenantId = auth.tenantId
@@ -142,7 +143,7 @@ export async function POST(request: Request) {
  * it), 'delivered', 'read' or 'failed', as Meta's status webhook reported it.
  * The business's own messages only (row-level security).
  */
-export async function GET(request: Request) {
+async function GET(request: Request) {
   const auth = await currentTenant()
   if (!auth.ok) return auth.response
   const messageId = new URL(request.url).searchParams.get('messageId') ?? ''
@@ -160,3 +161,8 @@ export async function GET(request: Request) {
   if (!status) return NextResponse.json({ error: { code: 'NOT_FOUND', message: 'No such message.' } }, { status: 404 })
   return NextResponse.json({ status })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+const routeGET = jsonRoute(GET)
+export { routePOST as POST, routeGET as GET }

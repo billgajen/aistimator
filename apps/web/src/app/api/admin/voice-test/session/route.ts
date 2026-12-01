@@ -14,6 +14,7 @@ import { HUMAN_CHECK_MESSAGE, HUMAN_CHECK_TIMEOUT_MS, humanCheckOf, mayStartCall
 import { openAiEnabled } from '@/lib/assistant/openai-live'
 import { sessionSecret } from '@/lib/assistant/session'
 import { openCall } from '@/lib/assistant/start'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -30,7 +31,7 @@ const shortText = (value: unknown, max: number): string => (typeof value === 'st
  * The page gets what it needs to connect and a signed call session; it never gets an API key.
  * Nothing is stored but the call's counts and strikes (lib/assistant/guard.ts).
  */
-export async function POST(request: NextRequest) {
+async function POST(request: NextRequest) {
   const admin = await voiceTestAdmin()
   if (!admin) return notThere()
   const ip = getClientIp(request)
@@ -95,3 +96,7 @@ export async function POST(request: NextRequest) {
     return fail(500, 'INTERNAL_ERROR', 'The call could not be started.')
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

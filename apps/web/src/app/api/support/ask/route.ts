@@ -5,6 +5,7 @@ import { readJson } from '@/lib/auth-route'
 import { createAdminClient } from '@/lib/supabase/server'
 import { answerQuestion, askedToday, doneEvent, isConversationId, suggestionsFor, underAskLimit } from '@/lib/help/ask'
 import { loadConnection } from '@/lib/whatsapp-connect'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 /** An answer is given up on at twenty seconds (ASK_TIMEOUT_MS); the function is allowed a little longer to say so */
@@ -25,7 +26,7 @@ const whatsappConnected = (tenantId: string) => async () => {
  * GET /api/support/ask?page=/app/services
  * Three questions to start from, chosen from the business's own state. No AI is asked.
  */
-export async function GET(request: Request) {
+async function GET(request: Request) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   const page = new URL(request.url).searchParams.get('page')
@@ -47,7 +48,7 @@ export async function GET(request: Request) {
  * now." with the report form offered. The limit (60 a day) is counted in the
  * database, and a count that cannot be read allows the question.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   const body = await readJson(request)
@@ -89,3 +90,8 @@ export async function POST(request: Request) {
     headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no', 'X-Conversation-Id': conversationId },
   })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+const routePOST = jsonRoute(POST)
+export { routeGET as GET, routePOST as POST }

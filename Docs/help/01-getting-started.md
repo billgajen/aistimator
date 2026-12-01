@@ -38,10 +38,12 @@ You can change everything afterwards, on "Services" and in "Settings".
 Pick "Something else" on the first setup screen. {{product}} then reads your website, or your own description, and suggests your services.
 
 1. On "What kind of work do you do?", pick "Something else". You can type what you do under "What do you do?". Press "Continue".
-2. Choose "Read my website" and type your website address, or choose "I'll describe it" and say what you offer and how you charge. Press "Continue". This takes up to 30 seconds.
+2. Choose "Read my website" and type your website address, or choose "I'll describe it" and say what you offer and how you charge. Press "Continue". This usually takes less than a minute, and the screen says what it is doing. If you reload the page, it carries on from where it was. If it cannot finish you see one plain sentence, such as "This took longer than it should. Nothing was saved. Try again.", and what you typed is still there.
 3. On "Here's what we found", untick anything you do not offer and press "Looks right — continue".
-4. For a service with no price found, you are asked "How do you charge for" that service. Explain it the way you would to a customer and press "Set Pricing". Read "Here's what your pricing will do:", then press "That's right", or "Let me rephrase" to try again. "Skip for now" leaves that service without prices for the moment.
+4. For a service with no price found, you are asked "How do you charge for" that service. Explain it the way you would to a customer and press "Set Pricing". Read "Here's what your pricing will do:" and the two examples under it ("A small job" and "A typical job", each with the answers used and the total), then press "That's right", or "Let me rephrase" to change your words and try again. If a question is marked "This question doesn't change the price", decide it first: "Set a price for each option" or "Keep as information only". "Skip for now" saves that service as "Not priced": customers do not see it, and no price is ever sent for it, until you set its prices. What you typed about its prices is kept with the service.
 5. Carry on with "Check your prices" and the rest of setup.
+
+The last screen of setup lists any service that is not switched on yet, with the reason (usually "Not priced") and a "Set prices" button. Pressing the last button of setup twice never creates a service twice.
 
 If you would rather build your services by hand, press "Skip — set up manually instead" on the first screen. It opens "Services", and "Home" stops sending you to setup.
 

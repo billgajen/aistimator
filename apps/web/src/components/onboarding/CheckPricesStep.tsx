@@ -3,7 +3,8 @@
 import { useState } from 'react'
 import { formatMoney } from '@qolumns/shared'
 import { toPriceList, applyPriceList, unitWords, type PriceList, type PriceItem } from '@/lib/price-list'
-import { applyCompile, type DraftService } from '@/lib/onboarding-service'
+import { NOT_PRICED_LABEL } from '@qolumns/shared'
+import { applyCompile, isUnpriced, type DraftService } from '@/lib/onboarding-service'
 import { PricingComposer } from '@/components/services/PricingComposer'
 
 /**
@@ -58,8 +59,12 @@ export function CheckPricesStep({
             <section key={index} className="rounded-xl border border-border bg-surface p-5" aria-label={svc.name}>
               <h2 className="font-display text-lg font-bold text-text-primary">{svc.name}</h2>
 
-              {list.items.length === 0 && list.baseFee === 0 && (
-                <p className="mt-2 text-sm text-text-muted">No prices yet. Describe how you charge below.</p>
+              {/* T-222: the one rule for "has a price" (a base fee or a minimum alone is not one) */}
+              {isUnpriced(svc) && (
+                <p className="mt-2 text-sm text-text-primary" data-testid="check-not-priced">
+                  <span className="rounded-sm border border-tertiary-line px-1.5 py-0.5 text-xs font-medium text-tertiary">{NOT_PRICED_LABEL}</span>{' '}
+                  No prices yet. Describe how you charge below. If you carry on without, customers will not see this service, and no price is sent for it, until you set its prices.
+                </p>
               )}
 
               {list.items.length > 0 && (
@@ -162,8 +167,11 @@ export function CheckPricesStep({
                       expectedSignals: svc.draft.expectedSignals,
                       currentConfig: svc.draft,
                     }}
-                    onApply={(result) => {
-                      onChange(index, applyCompile(svc, result))
+                    slot={`setup:check:${index}`}
+                    otherServiceNames={services.filter((other) => other.index !== index).map((other) => other.svc.name)}
+                    startWith={svc.told?.kind === 'typed' && svc.told.compiled === false ? svc.told.text : undefined}
+                    onApply={(result, told) => {
+                      onChange(index, applyCompile(svc, result, told))
                       setDescribing(null)
                     }}
                   />

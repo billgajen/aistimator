@@ -11,6 +11,7 @@
 import type { AiClient, GenerationOptions, UsageSink } from './client'
 import { parseModelJson } from './client'
 import { AiProviderError, isBusyAnswer, parseRetryAfter, retryDelayFromBody } from './busy'
+import { AI_HARD_TIMEOUT_DEFAULT_MS, AiCallAbortedError, requestSignal } from './timeouts'
 import type { ModelRoute, ThinkingLevel } from '@qolumns/shared'
 import { resolveModelRoute, modelCapabilities, type ModelCapabilities } from '@qolumns/shared'
 
@@ -25,6 +26,8 @@ export interface GeminiConfig {
   usage?: UsageSink
   /** T-203, local checks only: a stand-in for the provider (factory.ts honours it only in development) */
   baseUrl?: string
+  /** T-222: the hard limit of every request this client sends, in ms (0 = none). The request is really stopped at it. */
+  timeoutMs?: number
 }
 
 export interface GeminiMessage {
@@ -60,10 +63,12 @@ export class GeminiClient implements AiClient {
   private usage?: UsageSink
   private caps: ModelCapabilities
   private baseUrl: string
+  private timeoutMs: number
   readonly route: ModelRoute
 
   constructor(config: GeminiConfig) {
     this.baseUrl = config.baseUrl || GEMINI_API_BASE
+    this.timeoutMs = config.timeoutMs ?? AI_HARD_TIMEOUT_DEFAULT_MS
     this.apiKey = config.apiKey
     this.model = config.model || resolveModelRoute('wording').model
     this.maxTokens = config.maxTokens || 4096
@@ -74,17 +79,18 @@ export class GeminiClient implements AiClient {
   }
 
   /** Generate content with text prompt */
-  async generateText(prompt: string, systemPrompt?: string): Promise<string> {
-    return this.generate(this.buildRequest(prompt, [], systemPrompt))
+  async generateText(prompt: string, systemPrompt?: string, options?: GenerationOptions): Promise<string> {
+    return this.generate(this.buildRequest(prompt, [], systemPrompt), undefined, options)
   }
 
   /** Generate content with images (vision) */
   async generateWithImages(
     prompt: string,
     images: Array<{ mimeType: string; base64: string }>,
-    systemPrompt?: string
+    systemPrompt?: string,
+    options?: GenerationOptions
   ): Promise<string> {
-    return this.generate(this.buildRequest(prompt, images, systemPrompt))
+    return this.generate(this.buildRequest(prompt, images, systemPrompt), undefined, options)
   }
 
   /**
@@ -198,28 +204,44 @@ export class GeminiClient implements AiClient {
     }
 
     const startedAt = Date.now()
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': this.apiKey,
-      },
-      body: JSON.stringify(body),
-      signal: options?.signal,
-    })
+    // T-222: every request has a hard limit and is really stopped at it (ai/timeouts.ts); the
+    // limit covers the whole answer, body included
+    const limitMs = options?.timeoutMs ?? this.timeoutMs
+    const limit = requestSignal(limitMs, options?.signal)
+    let data: GeminiResponse
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': this.apiKey,
+        },
+        body: JSON.stringify(body),
+        signal: limit.signal,
+      })
 
-    if (!response.ok) {
-      const errorText = await response.text()
-      // T-203: the same message as before, with what the busy retry needs (ai/busy.ts)
-      throw new AiProviderError(
-        `Gemini API error: ${response.status} ${errorText}`,
-        response.status,
-        isBusyAnswer(response.status, errorText),
-        parseRetryAfter(response.headers.get('retry-after')) ?? retryDelayFromBody(errorText)
-      )
+      if (!response.ok) {
+        const errorText = await response.text()
+        // T-203: the same message as before, with what the busy retry needs (ai/busy.ts)
+        throw new AiProviderError(
+          `Gemini API error: ${response.status} ${errorText}`,
+          response.status,
+          isBusyAnswer(response.status, errorText),
+          parseRetryAfter(response.headers.get('retry-after')) ?? retryDelayFromBody(errorText)
+        )
+      }
+
+      data = await response.json()
+    } catch (error) {
+      if (limit.timedOut()) {
+        // the model and the limit: nothing of the request
+        console.warn(`[AI] a request to ${this.model} was stopped at its limit of ${limitMs} ms`)
+        throw new AiCallAbortedError(limitMs)
+      }
+      throw error
+    } finally {
+      limit.done()
     }
-
-    const data: GeminiResponse = await response.json()
 
     if (data.usageMetadata) {
       this.usage?.(

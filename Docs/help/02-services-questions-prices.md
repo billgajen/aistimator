@@ -5,7 +5,7 @@
 
 A service is one kind of job you sell. Each service has its own questions for the customer, its own photos to ask for and its own price list. Your website form and your quote link offer every service that is "Active", and {{product}} works out the estimate from that service's prices. The price always comes from the amounts you set.
 
-The "Services" page lists your services. Each row shows the name, "Active" or "Inactive", and the buttons "Edit", "Disable" (or "Enable") and "Delete". A row marked "AI Draft" is a service that was started from a draft, a template or an import.
+The "Services" page lists your services. Each row shows the name, "Active" or "Inactive", and the buttons "Edit", "Disable" (or "Enable") and "Delete". A row marked "AI Draft" is a service that was started from a draft, a template or an import. A row marked "Not priced" has no prices yet, and a row marked "Check questions" has a price line that cannot work; each has its own button, "Set prices" or "Review".
 
 ## How do I add a service?
 <!-- id: services-add; page: /app/services -->
@@ -57,9 +57,9 @@ Yes. On "Pricing Setup", the box "Describe your pricing" turns your own words, o
 1. Press "Edit" beside the service and go to "Pricing Setup".
 2. Under "Describe your pricing", write how you charge, with your amounts and rates.
 3. Press "Compile Pricing".
-4. Wait while it works: it shows "Reading your prices…", "Making questions…" and "Checking…", and usually takes about half a minute.
+4. Wait while it works: it shows "Reading your prices…", "Making questions…" and "Checking…", and usually takes less than half a minute. You can leave the page: it carries on, and the result is there when you come back. If it cannot finish you see one plain sentence and the button reads "Try again"; your words stay in the box.
 5. Read "Here's what your pricing will do:". If it shows "A few things weren't clear", add the answers to your description and press "Compile Pricing" again.
-6. Press "Apply This Pricing" to use it, or "Discard" to drop it.
+6. Read the two examples, "A small job" and "A typical job". If a question is marked "This question doesn't change the price", decide it (see below). Then press "Apply This Pricing" to use it, or "Discard" to drop it.
 7. Go to "Test & Publish", test it, and press "Save Changes".
 
 When you write that a price depends on something, the result links the line to the question it made for it, and the review says so in words:
@@ -68,7 +68,7 @@ When you write that a price depends on something, the result links the line to t
 - "So much for the first system and so much for each additional one" becomes a line whose quantity is the customer's count minus 1, never below 0.
 - "So much per pound, only if needed" becomes a line whose quantity is an optional question. If the customer leaves it empty it counts as 0, never 1.
 
-If something is left loose, the review shows "Worth a look before you apply". It lists any question that changes no price line ("This question does not change the price") and any line whose name says "if", "only", "per", "each additional" or "weekend" but which nothing decides, so it would be charged on every quote. You can still apply and save. The same list stays on "Test & Publish" until you link the line, or remove the question, on "Pricing Setup".
+If a line's name says "if", "only", "per", "each additional" or "weekend" but nothing decides it, the review shows "Worth a look": that line would be charged on every quote. A question that changes no price is not left loose any more: you decide it before you apply or save (see "Why does a question say it doesn't change the price?"). A price per unit that came with nothing to multiply by is given its own required question ("how many?"), and the review says so.
 
 To change prices later, open "Your current pricing in plain English" in the same box and describe only the change. Anything you do not mention stays as it is. You can still change every amount by hand in the boxes below, under "Or fine-tune manually".
 
@@ -238,12 +238,65 @@ Yes. Each service has its own setting, on the "Basic Info" step under "When a cu
 
 You approve estimates on the "Quotes" page.
 
+## What does "Not priced" mean?
+<!-- id: services-not-priced; page: /app/services -->
+
+A service marked "Not priced" has no price yet. A minimum charge or a base fee alone is not a price: every customer would be quoted the same figure whatever they asked for.
+
+- It is saved switched off. Your website form and your quote link do not offer it, and no price is sent for it.
+- It gets this mark when you skip the pricing step in setup, when the pricing step cannot finish, or when you save a service with no price line.
+- Press "Set prices" on its row to open it at "Pricing Setup". Add a price line, or describe your prices, then press "Save and switch on" on "Test & Publish".
+- If the job really is one price for everyone, tick "This is one flat price for every job" on "Test & Publish" (or on the review). The service then has a price and can be switched on.
+- If you press "Enable" anyway, you are told what it means first: customers can ask for the service, but every request waits for you and no price is sent until you set one. On such a request you read "This service has no prices set, so no price was sent to the customer."
+
+## Why does a question say it doesn't change the price?
+<!-- id: services-question-no-price; page: /app/services -->
+
+Because no price line, quantity or adjustment reads its answer. A choice such as a size, with no price for each size, would give every customer the same price whatever they pick. You decide it before the service is saved or switched on.
+
+- "Set a price for each option": type an amount beside each option and press "Add these prices". Each amount becomes a price line that is charged only when the customer picks that option.
+- "Keep as information only": the question stays on the form for you to read, and changes no price.
+
+You see this on the review after "Describe your pricing" and on "Test & Publish". You cannot apply the prices or save the service from those screens until each such question is decided. It takes one press a question.
+
+A different mark, "Check questions" on "Services", means a price line cannot work: it points at a question the service no longer has, or it is priced per unit with nothing to multiply by. Such a service stays switched off until it is put right. Press "Review": the page says which line, and what to choose again.
+
+## Which questions must a customer answer?
+<!-- id: services-required-questions; page: /app/services -->
+
+Every question a price is worked out from. {{product}} marks these as required for you when you save, and the review says which ones it marked ("Customers must answer").
+
+- A count a price is multiplied by, and a choice that decides which price applies, are required.
+- A size that the customer's photos can give stays optional. If neither the photos nor the customer gives it, the customer is asked before any price is shown.
+- Where every price of a service is an optional count (so many of this, so many of that), the form asks for "at least one of these". A customer cannot send a request that asks for none of them. If such a request reaches you another way, it waits for you and no price is sent.
+
+## What are the two examples under my prices?
+<!-- id: services-worked-examples; page: /app/services -->
+
+They are two made-up jobs priced with your own rules, by the same engine that prices a real request: "A small job" and "A typical job". Each shows the answers used and the total.
+
+- The small job uses 1 of each thing counted and the first option of each choice.
+- The typical job uses the smallest round number (3, 5, 10, 20 and so on, up to 500) that brings your prices above your minimum charge, and the middle option of each choice.
+- A count or a size that comes from the customer's photos is given the same way, and is marked "from the photos".
+- If both come out at your minimum charge, the review says so. That usually means a price or a question is missing.
+
+Use "Test Your Pricing" on "Test & Publish" to try any other answers.
+
+## What is "What you told us"?
+<!-- id: services-what-you-told-us; page: /app/services -->
+
+It is what you typed about a service's prices, or the website or document they were read from, kept with the service. You find it at the top of "Pricing Setup".
+
+- It is kept even when no prices could be made from it, so nothing you typed is lost.
+- Press "Run it again" to put your words back into "Describe your pricing", change them if you like, and press "Compile Pricing".
+
 ## How do I turn a service off or delete it?
 <!-- id: services-disable-delete; page: /app/services -->
 
 Press "Disable" to stop offering a service and keep everything about it. Press "Delete" to remove it for good.
 
 - "Disable": the service shows "Inactive", and your website form and quote link stop offering it. It happens at once. Nothing is removed. Press "Enable" to offer it again.
+- "Enable" on a service marked "Check questions" is refused until the line is put right; the message names it. On a service marked "Not priced" you are asked first (see "What does "Not priced" mean?").
 - You can also switch a service on from inside it: on "Test & Publish", a service that is switched off shows "This service is switched off." with two buttons. "Save Changes" saves it and leaves it off. "Save and switch on" saves it and offers it to customers at once.
 - "Delete": you are asked "Are you sure you want to delete" with the service's name. The service and its prices are removed and cannot be brought back.
 

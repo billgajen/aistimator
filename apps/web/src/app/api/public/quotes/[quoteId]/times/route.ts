@@ -5,6 +5,7 @@ import { checkRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-lim
 import { neededOf, quoteTimes } from '@/lib/calendar/customer'
 import { notFound, quoteByLink } from '@/lib/calendar/public-quote'
 import { bookingOfQuote, customerCanChange, customersCanPick, loadCalendar } from '@/lib/calendar/store'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -20,7 +21,7 @@ export const dynamic = 'force-dynamic'
  * other times, and never another customer's name, address or booking. For a business the calendar
  * is not open for, the route is not there (404).
  */
-export async function GET(request: Request, { params }: { params: { quoteId: string } }) {
+async function GET(request: Request, { params }: { params: { quoteId: string } }) {
   try {
     const byAddress = await checkRateLimit('quote_times', { ip: getClientIp(request) })
     if (!byAddress.allowed) return rateLimitedResponse(byAddress)
@@ -51,3 +52,7 @@ export async function GET(request: Request, { params }: { params: { quoteId: str
     return NextResponse.json({ error: { code: 'INTERNAL_ERROR', message: 'Internal server error' } }, { status: 500 })
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

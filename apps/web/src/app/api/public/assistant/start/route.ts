@@ -20,6 +20,7 @@ import { loadCalendar } from '@/lib/calendar/store'
 import { checkRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
 import { createAdminClient } from '@/lib/supabase/server'
 import { verifyTurnstileToken } from '@/lib/turnstile'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
@@ -43,7 +44,7 @@ const NOT_FOR_A_CUSTOMER = ['prices', 'minutePrice', 'backendPrice', 'tuning', '
  * the "Request a call-back" form), never a reason that tells a visitor about the business's plan.
  * For a business the assistant is not open for, the route is not there (404).
  */
-export async function POST(request: NextRequest) {
+async function POST(request: NextRequest) {
   const ip = getClientIp(request)
   const body = await readBody(request, 40_000)
   if (!body) return fail(400, 'INVALID_REQUEST', 'Something is missing. Reload the page and try again.')
@@ -175,3 +176,7 @@ export async function POST(request: NextRequest) {
     return fail(500, 'INTERNAL_ERROR', 'The call could not be started.', { callBack: true })
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

@@ -12,6 +12,7 @@ import type { ModelRoute, ThinkingLevel } from '@qolumns/shared'
 import type { AiClient, GenerationOptions, ImageInput, UsageSink } from './client'
 import { parseModelJson } from './client'
 import { AiProviderError, isBusyAnswer, parseRetryAfter } from './busy'
+import { AI_HARD_TIMEOUT_DEFAULT_MS } from './timeouts'
 
 type ClaudeImageType = 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp'
 const CLAUDE_IMAGE_TYPES = new Set<string>(['image/jpeg', 'image/png', 'image/gif', 'image/webp'])
@@ -114,7 +115,8 @@ export class AnthropicClient implements AiClient {
     this.client = new Anthropic({
       apiKey: config.apiKey,
       ...(config.maxRetries !== undefined && { maxRetries: config.maxRetries }),
-      ...(config.timeoutMs !== undefined && { timeout: config.timeoutMs }),
+      // T-222: every request has a hard limit and is really stopped at it (the SDK's own default is 10 minutes)
+      timeout: config.timeoutMs ?? AI_HARD_TIMEOUT_DEFAULT_MS,
       ...(config.baseUrl && { baseURL: config.baseUrl }),
     })
     this.model = config.model
@@ -123,12 +125,12 @@ export class AnthropicClient implements AiClient {
     this.route = { provider: 'anthropic', model: config.model }
   }
 
-  generateText(prompt: string, systemPrompt?: string): Promise<string> {
-    return this.run(prompt, [], systemPrompt)
+  generateText(prompt: string, systemPrompt?: string, options?: GenerationOptions): Promise<string> {
+    return this.run(prompt, [], systemPrompt, options)
   }
 
-  generateWithImages(prompt: string, images: ImageInput[], systemPrompt?: string): Promise<string> {
-    return this.run(prompt, images, systemPrompt)
+  generateWithImages(prompt: string, images: ImageInput[], systemPrompt?: string, options?: GenerationOptions): Promise<string> {
+    return this.run(prompt, images, systemPrompt, options)
   }
 
   async generateWithSchema<T>(prompt: string, schema: Record<string, unknown>, systemPrompt?: string): Promise<T> {
@@ -180,7 +182,7 @@ export class AnthropicClient implements AiClient {
             },
           }
         : {}),
-    }, options?.signal ? { signal: options.signal } : undefined).catch((error: unknown) => {
+    }, options?.signal || options?.timeoutMs ? { ...(options.signal && { signal: options.signal }), ...(options.timeoutMs && { timeout: options.timeoutMs }) } : undefined).catch((error: unknown) => {
       // T-203: a busy answer (rate limited or overloaded) is told apart for the busy retry
       // (ai/busy.ts). Every other error is thrown exactly as the SDK gave it.
       if (error instanceof Anthropic.APIError && isBusyAnswer(error.status, error.message)) {

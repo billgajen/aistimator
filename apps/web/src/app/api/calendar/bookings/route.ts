@@ -4,6 +4,7 @@ import { calendarFor, upcomingBookings } from '@/lib/calendar/portal'
 import { blockTime } from '@/lib/calendar/store'
 import { zoneLabel } from '@/lib/calendar/words'
 import { addDays, isCivilDate, parseClock, zonedToUtc } from '@/lib/calendar/zone'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,7 +12,7 @@ export const dynamic = 'force-dynamic'
  * GET /api/calendar/bookings
  * T-213: what is coming up for the business: booked and blocked time, soonest first.
  */
-export async function GET() {
+async function GET() {
   const cal = await calendarFor()
   if (!cal.ok) return cal.response
   try {
@@ -31,7 +32,7 @@ export async function GET() {
  * "Block time": a date and hours, or whole days, with a note. Customers are offered nothing in it.
  * Refused when a booking is already in that time (move or cancel it first).
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   const cal = await calendarFor()
   if (!cal.ok) return cal.response
   const body = (await request.json().catch(() => null)) as { date?: unknown; toDate?: unknown; wholeDay?: unknown; start?: unknown; end?: unknown; note?: unknown } | null
@@ -66,3 +67,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: { code: 'CALENDAR_ERROR', message: 'Could not block that time. Please try again.' } }, { status: 500 })
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+const routePOST = jsonRoute(POST)
+export { routeGET as GET, routePOST as POST }

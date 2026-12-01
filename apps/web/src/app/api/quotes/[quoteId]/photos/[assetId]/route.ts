@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { generateDownloadUrl, isR2Configured } from '@/lib/r2'
 import { assetIdsOf, DASHBOARD_PHOTO_URL_SECONDS } from '@/lib/quote-photos'
 import { photoKeyToServe, photoSizeOf } from '@/lib/small-photo-server'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,7 +25,7 @@ const notFound = () => NextResponse.json({ error: { code: 'NOT_FOUND', message: 
  * that passes the server's check, and the original when it has not. The
  * sign-in and tenant checks are the same for both sizes.
  */
-export async function GET(request: Request, { params }: { params: { quoteId: string; assetId: string } }) {
+async function GET(request: Request, { params }: { params: { quoteId: string; assetId: string } }) {
   try {
     const { quoteId, assetId } = params
     const supabase = await createClient()
@@ -74,3 +75,7 @@ export async function GET(request: Request, { params }: { params: { quoteId: str
     return NextResponse.json({ error: { code: 'INTERNAL_ERROR', message: 'Internal server error' } }, { status: 500 })
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

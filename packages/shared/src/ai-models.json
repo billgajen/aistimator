@@ -1,19 +1,22 @@
 {
-  "_comment": "T-135 model registry: the ONLY place model names live. Override any task at runtime with AI_MODEL_<TASK> (e.g. AI_MODEL_ADJUDICATION=anthropic:claude-opus-5-5). Prices are USD per 1M tokens, copied from the providers' published pages on the asOf date; update them here, never in code. `thinkingLevel` on a task is sent only to models whose capabilities list it (override with AI_THINKING_<TASK>=low|medium|high|default). `models` holds per-model request capabilities; a model not listed keeps the legacy request shape (response schema, system prompt as a primed turn, temperature). T-203: `overflow` on a task is the second provider a busy call is sent to after the in-place retries (apps/worker/src/ai/busy.ts): \"none\", or { provider, model }. Override per deployment with AI_OVERFLOW_<TASK> (\"none\", \"model\" or \"provider:model\"). A task's overflow is switched on only after scripts/load-test/overflow-proof.mts passes for it; `overflowCandidate` is the model that proof runs for a task still set to \"none\". T-210: `voice_call` is a Live API model (speech in, speech out, over a WebSocket); it has no entry in `prices` because the Live API is priced per modality. `live` holds that: per model, USD per 1M tokens for text in, audio in, text out and audio out (thinking tokens are charged as text out), copied from the model's page on the asOf date, and the Live API's prebuilt voices with the default. T-211: `comparison` holds models that are NOT part of the product: the private voice test page can run the same call on a second engine to compare it. They are kept out of `tasks` on purpose (every product task runs on the product's providers). Override with AI_MODEL_<NAME> (e.g. AI_MODEL_VOICE_CALL_OPENAI). `live.minutePrices` is for a voice model billed by the minute of session: active and standby USD per minute, and the seconds billed when a session starts (credited against the session's own time). T-212: `call_referee` reads the caller's words of one turn of a voice call and labels them (on topic, small talk, off topic, abusive, goodbye); it has no tools and sets nothing by itself. A `comparison` entry may carry `reasoningEffort` (override AI_REASONING_<NAME>): the reasoning setting its model is asked for. T-216: `knowledge_learn` draws facts about a business from its own website and documents (and reads a scanned document); `knowledge_lookup` answers one caller's question from that stored text on a call, so it is the fast model.",
+  "_comment": "T-135 model registry: the ONLY place model names live. Override any task at runtime with AI_MODEL_<TASK> (e.g. AI_MODEL_ADJUDICATION=anthropic:claude-opus-5-5). Prices are USD per 1M tokens, copied from the providers' published pages on the asOf date; update them here, never in code. `thinkingLevel` on a task is sent only to models whose capabilities list it (override with AI_THINKING_<TASK>=low|medium|high|default). `models` holds per-model request capabilities; a model not listed keeps the legacy request shape (response schema, system prompt as a primed turn, temperature). T-203: `overflow` on a task is the second provider a busy call is sent to after the in-place retries (apps/worker/src/ai/busy.ts): \"none\", or { provider, model }. Override per deployment with AI_OVERFLOW_<TASK> (\"none\", \"model\" or \"provider:model\"). A task's overflow is switched on only after scripts/load-test/overflow-proof.mts passes for it; `overflowCandidate` is the model that proof runs for a task still set to \"none\". T-210: `voice_call` is a Live API model (speech in, speech out, over a WebSocket); it has no entry in `prices` because the Live API is priced per modality. `live` holds that: per model, USD per 1M tokens for text in, audio in, text out and audio out (thinking tokens are charged as text out), copied from the model's page on the asOf date, and the Live API's prebuilt voices with the default. T-211: `comparison` holds models that are NOT part of the product: the private voice test page can run the same call on a second engine to compare it. They are kept out of `tasks` on purpose (every product task runs on the product's providers). Override with AI_MODEL_<NAME> (e.g. AI_MODEL_VOICE_CALL_OPENAI). `live.minutePrices` is for a voice model billed by the minute of session: active and standby USD per minute, and the seconds billed when a session starts (credited against the session's own time). T-212: `call_referee` reads the caller's words of one turn of a voice call and labels them (on topic, small talk, off topic, abusive, goodbye); it has no tools and sets nothing by itself. A `comparison` entry may carry `reasoningEffort` (override AI_REASONING_<NAME>): the reasoning setting its model is asked for. T-216: `knowledge_learn` draws facts about a business from its own website and documents (and reads a scanned document); `knowledge_lookup` answers one caller's question from that stored text on a call, so it is the fast model. T-222: EVERY task says its `thinkingLevel` in so many words (a unit test fails if one is missing): low, medium or high, or \"default\" for a task that is deliberately left on its provider's own default (the three photo-reading steps of a quote, which T-222 did not change, and the Live API voice model, which takes no level). On 30 Nov 2026 `compile` had none, ran at the provider's default and passed the web host's 60-second limit twice.",
   "tasks": {
     "extraction_pass": {
       "provider": "gemini",
       "model": "gemini-3.8-flash",
+      "thinkingLevel": "default",
       "overflow": "none"
     },
     "adjudication": {
       "provider": "gemini",
       "model": "gemini-3.1-pro-preview",
+      "thinkingLevel": "default",
       "overflow": "none"
     },
     "compile": {
       "provider": "gemini",
       "model": "gemini-3.8-flash",
+      "thinkingLevel": "low",
       "overflow": "none"
     },
     "wording": {
@@ -40,6 +43,7 @@
     "identification": {
       "provider": "gemini",
       "model": "gemini-3.8-flash",
+      "thinkingLevel": "default",
       "overflow": {
         "provider": "anthropic",
         "model": "claude-sonnet-5-5"
@@ -78,6 +82,7 @@
     "voice_call": {
       "provider": "gemini",
       "model": "gemini-3.8-live",
+      "thinkingLevel": "default",
       "overflow": "none"
     },
     "call_referee": {

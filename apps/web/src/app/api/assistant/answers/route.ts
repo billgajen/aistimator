@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { ASSISTANT } from '@qolumns/shared'
 import { assistantFor } from '@/lib/assistant/portal'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -15,7 +16,7 @@ const clean = (value: unknown, max: number): string => (typeof value === 'string
  *   DELETE { id }
  * Own business only: every write names the business's own id beside the row's.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   const mine = await assistantFor()
   if (!mine.ok) return mine.response
   const body = (await request.json().catch(() => null)) as { question?: unknown; answer?: unknown } | null
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
   return NextResponse.json({ ok: true, id: (data as { id: string }).id })
 }
 
-export async function PATCH(request: Request) {
+async function PATCH(request: Request) {
   const mine = await assistantFor()
   if (!mine.ok) return mine.response
   const body = (await request.json().catch(() => null)) as { id?: unknown; question?: unknown; answer?: unknown } | null
@@ -50,7 +51,7 @@ export async function PATCH(request: Request) {
   return NextResponse.json({ ok: true })
 }
 
-export async function DELETE(request: Request) {
+async function DELETE(request: Request) {
   const mine = await assistantFor()
   if (!mine.ok) return mine.response
   const body = (await request.json().catch(() => null)) as { id?: unknown } | null
@@ -60,3 +61,9 @@ export async function DELETE(request: Request) {
   if (!data || data.length === 0) return fail(404, 'NOT_FOUND', 'Not found')
   return NextResponse.json({ ok: true })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+const routePATCH = jsonRoute(PATCH)
+const routeDELETE = jsonRoute(DELETE)
+export { routePOST as POST, routePATCH as PATCH, routeDELETE as DELETE }

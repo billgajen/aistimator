@@ -20,13 +20,15 @@ export interface GenerationOptions {
   maxOutputTokens?: number
   /** Cancels an in-flight call (measurement early stop) */
   signal?: AbortSignal
+  /** T-222: this request's own hard limit, in ms, in place of the client's (ai/timeouts.ts). The request is really stopped at it. */
+  timeoutMs?: number
 }
 
 /** The four call shapes the worker uses. */
 export interface AiClient {
   readonly route: ModelRoute
-  generateText(prompt: string, systemPrompt?: string): Promise<string>
-  generateWithImages(prompt: string, images: ImageInput[], systemPrompt?: string): Promise<string>
+  generateText(prompt: string, systemPrompt?: string, options?: GenerationOptions): Promise<string>
+  generateWithImages(prompt: string, images: ImageInput[], systemPrompt?: string, options?: GenerationOptions): Promise<string>
   generateWithSchema<T>(prompt: string, schema: Record<string, unknown>, systemPrompt?: string): Promise<T>
   generateWithImagesAndSchema<T>(
     prompt: string,

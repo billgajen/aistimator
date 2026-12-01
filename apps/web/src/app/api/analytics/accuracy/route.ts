@@ -1,13 +1,14 @@
 import { NextResponse } from 'next/server'
 import { computeAccuracy, hasSections, type InvoicedQuote } from '@qolumns/shared'
 import { requireTenant } from '@/lib/auth-tenant'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * GET /api/analytics/accuracy (T-143) — estimate accuracy against recorded
  * final invoices, per service and per estimate grade (computeAccuracy).
  * Quotes are compared on the total the customer was quoted (pricing_json.total).
  */
-export async function GET() {
+async function GET() {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
 
@@ -41,3 +42,7 @@ export async function GET() {
   })
   return NextResponse.json(computeAccuracy(rows))
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

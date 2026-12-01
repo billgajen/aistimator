@@ -2,6 +2,7 @@ import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
 import type { AssetType } from '@qolumns/shared'
 import { generateUploadUrl, isR2Configured } from '@/lib/r2'
+import { jsonRoute } from '@/lib/api-route'
 
 interface FileInput {
   fileName: string
@@ -39,7 +40,7 @@ function getMaxSize(assetType: AssetType): number {
  * Initialize upload intents for authenticated dashboard users.
  * Accepts images, PDFs, and Word documents.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   try {
     const supabase = await createClient()
 
@@ -163,3 +164,7 @@ export async function POST(request: Request) {
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

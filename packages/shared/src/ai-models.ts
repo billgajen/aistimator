@@ -215,6 +215,28 @@ export function resolveThinkingLevel(task: AiTask, model: string, env: EnvLike =
   return modelCapabilities(model).thinkingLevels.includes(level) ? level : null
 }
 
+/** T-222: the registry's word for "deliberately the provider's own default": no level is sent */
+export const THINKING_DEFAULT = 'default'
+
+/**
+ * T-222: what the registry says for a task's thinking, exactly as written: a level, "default",
+ * or null when the entry says nothing (which a unit test refuses: every task must say).
+ */
+export function taskThinkingSetting(task: AiTask): ThinkingLevel | typeof THINKING_DEFAULT | null {
+  const level = TASKS[task].thinkingLevel
+  if (level === THINKING_DEFAULT) return THINKING_DEFAULT
+  return level && isThinkingLevel(level) ? level : null
+}
+
+/**
+ * T-222: the fastest thinking level a model accepts, for the one retry of a call that timed out
+ * ("try again with a faster setting"); null when the model takes no level.
+ */
+export function fastestThinkingLevel(model: string): ThinkingLevel | null {
+  const levels = modelCapabilities(model).thinkingLevels
+  return THINKING_LEVELS.find((level) => levels.includes(level)) ?? null
+}
+
 /** Pinned model for test tooling (the simulated customer must not drift between comparisons). */
 export function harnessModel(name: keyof typeof registry.harness): ModelRoute {
   return registry.harness[name] as ModelRoute

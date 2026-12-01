@@ -35,6 +35,15 @@ export * from './formula'
 export * from './answer-compare'
 // T-204: the links between a service's questions and its price lines
 export * from './pricing-links'
+export * from './working-price'
+export * from './pricing-match'
+export * from './service-readiness'
+export * from './photos-required'
+export * from './setup/draft-normalize'
+export * from './setup/left-out'
+export * from './setup/compile'
+export * from './setup/prompts'
+export * from './setup/jobs'
 // T-204: a quote whose photos could not be read is held, and says why
 export * from './photos-unread'
 

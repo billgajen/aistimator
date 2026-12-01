@@ -62,7 +62,7 @@ The price is built only from the service's own price list, so a low price means 
 There are two causes you can check on "Services".
 
 1. The changes were not saved. Questions are saved only when you reach "Test & Publish" and press "Save Changes". Closing the window before that loses them.
-2. The service is "Inactive". The form does not offer it. Press "Enable". A service added with "Add from a template" starts "Inactive".
+2. The service is "Inactive". The form does not offer it. Press "Enable". A service added with "Add from a template" starts "Inactive". A service marked "Not priced" or "Check questions" is also switched off until its prices are set or its price line is put right.
 
 Questions are saved for every service, however it was made. Removing a question, even the last one, takes it off the form when you save.
 
@@ -312,3 +312,14 @@ Tell the team. Press "Help" at the bottom of the menu and press "Report a proble
 If the problem is with one estimate, open that quote and press "Report a problem with this estimate" at the bottom of its page.
 
 You can also email {{support.email}}.
+
+## Setup says "This took longer than it should". What now?
+<!-- id: problems-setup-took-too-long; page: /app/services -->
+
+Reading a website or a document, drafting a service and turning your words into prices are done in the background. If one cannot finish, you see one plain sentence and nothing is saved.
+
+1. Press "Try again". What you typed is still in the box, and a document you uploaded does not need uploading again unless the message says so.
+2. If it fails a second time, shorten what you sent: one service's prices at a time, or the page of your website that lists your services.
+3. You can also carry on without it. In setup, "Skip for now" saves the service as "Not priced" and keeps your words with it; set its prices later from "Services".
+
+Nothing is created twice by pressing a button again, and no service is switched on without prices.

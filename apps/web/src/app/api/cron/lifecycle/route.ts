@@ -15,11 +15,14 @@ import { dueReminders } from '@/lib/quote-reminders'
 import { sendBookingReminders } from '@/lib/calendar/reminders'
 import { abandonedCalls, emptyOldCalls, endCall, leftUnfinished } from '@/lib/assistant/calls'
 import { emptyExpiredCounters } from '@/lib/abuse-db-store'
+import { deleteOldSetupJobs } from '@/lib/setup-jobs'
+import { SETUP_JOB_LIMITS } from '@qolumns/shared'
 import { sameSecret } from '@/lib/secret-compare'
 import { cleanUpStaleUploads } from '@/lib/stale-uploads'
 import { assistantOpen } from '@/lib/assistant-open'
 import { remindDue } from '@/lib/assistant/handover-store'
 import { afterCall, rereadDueWebsites, retryRefusedEmails } from '@/lib/assistant/notify'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * GET /api/cron/lifecycle — Vercel Cron (daily, see vercel.json)
@@ -52,7 +55,7 @@ export const maxDuration = 60
 
 const AWAITING_DECISION = ['sent', 'viewed', 'feedback_received', 'revised']
 
-export async function GET(request: Request) {
+async function GET(request: Request) {
   const cronSecret = process.env.CRON_SECRET
   if (!cronSecret) {
     console.error('[Lifecycle] CRON_SECRET not configured — refusing to run')
@@ -221,6 +224,12 @@ export async function GET(request: Request) {
   } catch (countersError) {
     console.error('[Lifecycle] Counters clean-up failed:', countersError instanceof Error ? countersError.message : 'unknown error')
   }
+  // T-222: setup jobs (a description compiled, a website or a document read) are kept 7 days, then deleted
+  try {
+    await deleteOldSetupJobs(supabase, SETUP_JOB_LIMITS.keepDays)
+  } catch (jobsError) {
+    console.error('[Lifecycle] Setup jobs clean-up failed:', jobsError instanceof Error ? jobsError.name : 'unknown error')
+  }
 
   // ---- 4. T-175: WhatsApp connections close to running out -----------------
   let whatsapp = { checked: 0, renewed: 0, warned: 0 }
@@ -276,3 +285,7 @@ export async function GET(request: Request) {
   )
   return NextResponse.json({ expired: expiredCount, remindersSent, remindersFailed, demoDeleted: demo, uploadsDeleted: uploads, countersEmptied, whatsapp, ...(bookingReminders && { bookingReminders }), ...(assistant && { assistant }) })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

@@ -1,7 +1,10 @@
 'use client'
 
 import { useState, useRef, type DragEvent } from 'react'
-import type { ServiceDraftConfig } from '@qolumns/shared'
+import { readinessLabel, type PricingSource, type ServiceDraftConfig, type ServiceReadiness } from '@qolumns/shared'
+import { apiFetch } from '@/lib/api-fetch'
+import { uploadDocument } from '@/lib/upload-document'
+import { newRequestKey, useSetupJob } from '@/lib/use-setup-job'
 
 interface ExtractedService {
   name: string
@@ -84,8 +87,24 @@ export function BulkServiceUpload({ open, onClose, onServicesCreated }: BulkServ
   const [sourceTab, setSourceTab] = useState<'document' | 'website'>('website')
   const [websiteUrl, setWebsiteUrl] = useState('')
   const fileInputRef = useRef<HTMLInputElement>(null)
+  // T-222: reading a website or a document is a background job; a failure is one plain sentence
+  const siteJob = useSetupJob('site_services')
+  const documentJob = useSetupJob('document_services')
+  /** What the services on screen were read from, kept with each one that is created */
+  const [told, setTold] = useState<PricingSource | null>(null)
+  /** Each service's own name for "create this": a second press never makes a second copy */
+  const createKeys = useRef<Record<string, string>>({})
+  /** What became of the services that were not simply created and switched on */
+  const [notReady, setNotReady] = useState<Array<{ name: string; label: string }>>([])
+  const [notSaved, setNotSaved] = useState<Array<{ name: string; message: string }>>([])
 
   if (!open) return null
+
+  const take = (found: Array<{ name: string; description: string; draft: ServiceDraftConfig }>) => {
+    setServices(found.map((svc) => ({ ...svc, selected: true, createMode: 'one' as const })))
+    createKeys.current = {}
+    setState('review')
+  }
 
   /** Extract services from the business's website (T-105) */
   const handleWebsiteExtract = async () => {
@@ -93,33 +112,15 @@ export function BulkServiceUpload({ open, onClose, onServicesCreated }: BulkServ
     setError(null)
     setState('extracting')
 
-    try {
-      const res = await fetch('/api/services/ai-draft/extract-from-website', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: websiteUrl.trim() }),
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error?.message || 'Website extraction failed')
-
-      if (!data.services || data.services.length === 0) {
-        setError('No services found on that website. Try a page that lists your services, or upload a pricing document instead.')
-        setState('idle')
-        return
-      }
-
-      setServices(
-        data.services.map((svc: { name: string; description: string; draft: ServiceDraftConfig }) => ({
-          ...svc,
-          selected: true,
-          createMode: 'one' as const,
-        }))
-      )
-      setState('review')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong')
+    const outcome = await siteJob.run('/api/services/ai-draft/extract-from-website', { url: websiteUrl.trim() })
+    if (!outcome.ok) {
+      setError(outcome.message)
       setState('idle')
+      return
     }
+    siteJob.done(outcome.jobId)
+    setTold({ kind: 'website', url: websiteUrl.trim(), pages: outcome.result.pagesRead, at: new Date().toISOString(), compiled: true })
+    take(outcome.result.services)
   }
 
   const handleFile = async (file: File) => {
@@ -131,57 +132,25 @@ export function BulkServiceUpload({ open, onClose, onServicesCreated }: BulkServ
     setError(null)
     setState('uploading')
 
-    try {
-      // 1. Init upload
-      const initRes = await fetch('/api/uploads/init', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          files: [{ fileName: file.name, contentType: file.type, sizeBytes: file.size }],
-        }),
-      })
-
-      const initData = await initRes.json()
-      if (!initRes.ok) throw new Error(initData.error?.message || 'Upload init failed')
-
-      const { assetId, uploadUrl, method } = initData.uploads[0]
-
-      // 2. Upload file to R2
-      await fetch(uploadUrl, {
-        method,
-        headers: { 'Content-Type': file.type },
-        body: file,
-      })
-
-      // 3. Extract services from document
-      setState('extracting')
-      const extractRes = await fetch('/api/services/ai-draft/extract-services', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ assetId }),
-      })
-
-      const extractData = await extractRes.json()
-      if (!extractRes.ok) throw new Error(extractData.error?.message || 'Extraction failed')
-
-      if (!extractData.services || extractData.services.length === 0) {
-        setError('No services found in the document. Try a different file.')
-        setState('idle')
-        return
-      }
-
-      setServices(
-        extractData.services.map((svc: { name: string; description: string; draft: ServiceDraftConfig }) => ({
-          ...svc,
-          selected: true,
-          createMode: 'one' as const,
-        }))
-      )
-      setState('review')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong')
+    // 1 and 2. The file goes to private storage (a plain sentence if it does not arrive)
+    const uploaded = await uploadDocument(file)
+    if (!uploaded.ok) {
+      setError(uploaded.message)
       setState('error')
+      return
     }
+
+    // 3. The document is read for its services: a background job, in parts when it is long
+    setState('extracting')
+    const outcome = await documentJob.run('/api/services/ai-draft/extract-services', { assetId: uploaded.assetId })
+    if (!outcome.ok) {
+      setError(outcome.message)
+      setState('error')
+      return
+    }
+    documentJob.done(outcome.jobId)
+    setTold({ kind: 'document', assetId: uploaded.assetId, fileName: file.name, at: new Date().toISOString(), compiled: true })
+    take(outcome.result.services)
   }
 
   const handleDrop = (e: DragEvent<HTMLDivElement>) => {
@@ -213,47 +182,54 @@ export function BulkServiceUpload({ open, onClose, onServicesCreated }: BulkServ
     setTotalToCreate(toCreate.length)
     let created = 0
 
-    for (const svc of toCreate) {
-      try {
-        const pricingRules = {
-          baseFee: svc.draft.pricing.baseFee,
-          minimumCharge: svc.draft.pricing.minimumCharge,
-          addons: [],
-          multipliers: [],
+    const off: Array<{ name: string; label: string }> = []
+    const failed: Array<{ name: string; message: string }> = []
+    for (const [index, svc] of toCreate.entries()) {
+      // T-222: each service has its own name for the request, so pressing again after a failure makes nothing twice
+      const key = (createKeys.current[`${index}:${svc.name}`] ??= newRequestKey())
+      const res = await apiFetch<{ service?: { active: boolean }; readiness?: { state: ServiceReadiness } }>('/api/services', {
+        method: 'POST',
+        json: {
+          createKey: key,
+          ...(told && { pricingSource: told }),
+          name: svc.name,
+          description: svc.description,
+          scopeIncludes: svc.draft.scope.included,
+          scopeExcludes: svc.draft.scope.excluded,
+          defaultAssumptions: svc.draft.scope.assumptions,
+          mediaConfig: {
+            minPhotos: svc.draft.media.minPhotos,
+            maxPhotos: svc.draft.media.maxPhotos,
+            photoGuidance: svc.draft.media.photoGuidance,
+            // Guided-capture slots (T-107) — same fix as OnboardingFlow
+            requiredAngles: svc.draft.media.requiredAngles,
+          },
           workSteps: svc.draft.pricing.workSteps,
-        }
-
-        const res = await fetch('/api/services', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name: svc.name,
-            description: svc.description,
-            scopeIncludes: svc.draft.scope.included,
-            scopeExcludes: svc.draft.scope.excluded,
-            defaultAssumptions: svc.draft.scope.assumptions,
-            mediaConfig: {
-              minPhotos: svc.draft.media.minPhotos,
-              maxPhotos: svc.draft.media.maxPhotos,
-              photoGuidance: svc.draft.media.photoGuidance,
-              // Guided-capture slots (T-107) — same fix as OnboardingFlow
-              requiredAngles: svc.draft.media.requiredAngles,
-            },
+          expectedSignals: svc.draft.expectedSignals,
+          pricingRules: {
+            baseFee: svc.draft.pricing.baseFee,
+            minimumCharge: svc.draft.pricing.minimumCharge,
+            addons: [],
+            multipliers: [],
             workSteps: svc.draft.pricing.workSteps,
-            expectedSignals: svc.draft.expectedSignals,
-            pricingRules,
-            draftConfig: svc.draft,
-          }),
-        })
-
-        if (res.ok) {
-          created++
-          setCreatedCount(created)
-        }
-      } catch {
-        // Continue creating other services even if one fails
+          },
+          draftConfig: svc.draft,
+        },
+        fallback: 'This service could not be saved.',
+      })
+      if (res.ok && res.data?.service) {
+        created++
+        setCreatedCount(created)
+        // a service with no working price (or a question to decide) is created switched off, and said so
+        const label = res.data.readiness ? readinessLabel(res.data.readiness.state) : null
+        if (label) off.push({ name: svc.name, label: label.label })
+      } else {
+        // nothing is skipped in silence: which one, and why
+        failed.push({ name: svc.name, message: res.ok ? 'This service could not be saved.' : res.message })
       }
     }
+    setNotReady(off)
+    setNotSaved(failed)
 
     setState('done')
     onServicesCreated()
@@ -266,6 +242,10 @@ export function BulkServiceUpload({ open, onClose, onServicesCreated }: BulkServ
     setCreatedCount(0)
     setTotalToCreate(0)
     setWebsiteUrl('')
+    setTold(null)
+    setNotReady([])
+    setNotSaved([])
+    createKeys.current = {}
     onClose()
   }
 
@@ -523,12 +503,38 @@ export function BulkServiceUpload({ open, onClose, onServicesCreated }: BulkServ
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                 </svg>
               </div>
-              <p className="mt-4 text-sm font-medium text-text-primary">
-                Created {createdCount} service{createdCount !== 1 ? 's' : ''} successfully
+              <p className="mt-4 text-sm font-medium text-text-primary" data-testid="bulk-created">
+                Created {createdCount} of {totalToCreate} service{totalToCreate !== 1 ? 's' : ''}
               </p>
               <p className="mt-1 text-xs text-text-muted">
                 You can edit each service individually from the list
               </p>
+              {/* T-222: what is not switched on, and what was not saved, by name */}
+              {notReady.length > 0 && (
+                <div className="mt-4 w-full rounded-lg border border-tertiary-line bg-background p-3 text-left text-sm text-text-primary" role="note" data-testid="bulk-not-ready">
+                  <p className="font-medium text-tertiary">{notReady.length === 1 ? 'One is switched off until you set it up' : `${notReady.length} are switched off until you set them up`}</p>
+                  <ul className="mt-1 space-y-0.5">
+                    {notReady.map((item) => (
+                      <li key={item.name}>
+                        {item.name}: <span className="font-medium">{item.label}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-1 text-xs text-text-muted">Customers do not see these, and no price is sent for them, until then.</p>
+                </div>
+              )}
+              {notSaved.length > 0 && (
+                <div className="mt-4 w-full rounded-lg border border-danger-line bg-danger-light p-3 text-left text-sm text-danger" role="alert" data-testid="bulk-not-saved">
+                  <p className="font-medium">{notSaved.length === 1 ? 'One service was not saved' : `${notSaved.length} services were not saved`}</p>
+                  <ul className="mt-1 space-y-0.5">
+                    {notSaved.map((item) => (
+                      <li key={item.name}>
+                        {item.name}: {item.message}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
           )}
         </div>

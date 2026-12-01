@@ -4,12 +4,13 @@ import { checkPlanLimit } from '@/lib/plan-limits'
 import { getPlan } from '@qolumns/shared'
 import type { AnalyticsResponse, AnalyticsMetrics, UsageData } from '@qolumns/shared'
 import { analyticsMetrics, type AnalyticsQuoteRow } from '@/lib/analytics-metrics'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * GET /api/analytics
  * Get quote metrics and usage data for the current tenant
  */
-export async function GET() {
+async function GET() {
   try {
     const supabase = await createClient()
 
@@ -103,3 +104,7 @@ export async function GET() {
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

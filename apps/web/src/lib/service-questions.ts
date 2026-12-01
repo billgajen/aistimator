@@ -23,6 +23,7 @@
  * Relative imports only: scripts load this with tsx.
  */
 import type { AddonConfig, ExpectedSignalConfig, MultiplierConfig, ServiceDraftConfig, ServiceMediaConfig, SuggestedField, WorkStepConfig } from '@qolumns/shared'
+import { linesNeverCharged } from '@qolumns/shared'
 
 /** A question's answer key, from its label: "Number of Rooms" → number_of_rooms */
 export function deriveFieldId(label: string): string {
@@ -296,17 +297,8 @@ export function syncQuestions(input: QuestionSync): { fields: SuggestedField[]; 
   return { fields: next, signals }
 }
 
-/**
- * Fixed price lines that can never be charged: ticked "Only include when
- * condition is met" with no question chosen. The pricing engine leaves such a
- * line off every estimate (it has no condition to meet and no quantity to go
- * by), so it is not saved. A "Per Unit" or "Per Hour" line is not listed: one
- * with a quantity is charged whenever that quantity is given, and one without
- * is already stopped by "needs a quantity link".
- */
-export function linesNeverCharged<T extends Pick<WorkStepConfig, 'costType' | 'optional' | 'triggerSignal' | 'when' | 'quantitySource'>>(workSteps: readonly T[] | undefined): T[] {
-  return (workSteps ?? []).filter((step) => step.costType === 'fixed' && step.optional === true && !step.triggerSignal && !step.when?.fieldId && !step.quantitySource)
-}
+// T-222: `linesNeverCharged` lives in the shared package (the worker's setup jobs use it too)
+export { linesNeverCharged }
 
 /** What the editor and the save route say about such a line */
 export const lineNeedsQuestion = (step: Pick<WorkStepConfig, 'name'>): string =>

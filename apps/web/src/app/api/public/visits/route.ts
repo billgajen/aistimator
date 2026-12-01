@@ -8,6 +8,7 @@ import { bookingToken, checkVisit, visitNeeded, visitNote } from '@/lib/calendar
 import { checkContact } from '@/lib/contact-rules'
 import { checkPublicRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
 import { HUMAN_CHECK_FAILED_MESSAGE, verifyTurnstileToken } from '@/lib/turnstile'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
@@ -17,7 +18,7 @@ export const maxDuration = 30
  * T-217: a business's free times for a visit of its own length. Times only: nothing about any
  * other customer. Not there for a business that does not offer visits.
  */
-export async function GET(request: Request) {
+async function GET(request: Request) {
   const tenantKey = new URL(request.url).searchParams.get('tenantKey') ?? ''
   const rate = await checkPublicRateLimit('visit_times', { ip: getClientIp(request), tenantKey })
   if (!rate.allowed) return rateLimitedResponse(rate)
@@ -40,7 +41,7 @@ export async function GET(request: Request) {
  * The customer gets the confirmation with the invite and the link to change it; the business gets
  * its email and its phones.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   const ip = getClientIp(request)
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
   if (!body) return fail(400, 'INVALID_REQUEST', 'Something is missing. Please try again.')
@@ -88,3 +89,8 @@ export async function POST(request: Request) {
     return fail(500, 'INTERNAL_ERROR', 'Internal server error')
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+const routePOST = jsonRoute(POST)
+export { routeGET as GET, routePOST as POST }

@@ -222,12 +222,12 @@ export class BusyRetryClient implements AiClient {
     this.route = primary.route
   }
 
-  generateText(prompt: string, systemPrompt?: string): Promise<string> {
-    return this.call((client) => client.generateText(prompt, systemPrompt))
+  generateText(prompt: string, systemPrompt?: string, options?: GenerationOptions): Promise<string> {
+    return this.call((client) => client.generateText(prompt, systemPrompt, options), options?.signal)
   }
 
-  generateWithImages(prompt: string, images: ImageInput[], systemPrompt?: string): Promise<string> {
-    return this.call((client) => client.generateWithImages(prompt, images, systemPrompt))
+  generateWithImages(prompt: string, images: ImageInput[], systemPrompt?: string, options?: GenerationOptions): Promise<string> {
+    return this.call((client) => client.generateWithImages(prompt, images, systemPrompt, options), options?.signal)
   }
 
   generateWithSchema<T>(prompt: string, schema: Record<string, unknown>, systemPrompt?: string): Promise<T> {

@@ -7,6 +7,7 @@ import { REPORT_COLUMNS, myReportOf, one, openInternal, planName, requestSupport
 import { conversationTurns, isConversationId } from '@/lib/help/ask'
 import { helpExcerpt } from '@/lib/help/guide'
 import { UPLOAD_IMAGE_TYPES, UPLOAD_MAX_IMAGE_BYTES } from '@/lib/upload-limits'
+import { jsonRoute } from '@/lib/api-route'
 
 const fail = (status: number, code: string, message: string) => NextResponse.json({ error: { code, message } }, { status })
 
@@ -23,7 +24,7 @@ const fail = (status: number, code: string, message: string) => NextResponse.jso
  *
  * `expectedTotal` is stored on the report and read by nothing that prices.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   const body = await readJson(request)
@@ -130,3 +131,7 @@ export async function POST(request: Request) {
   }
   return NextResponse.json({ report, message: SUPPORT_COPY.problem.thanks })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

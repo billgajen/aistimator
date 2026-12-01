@@ -1,19 +1,21 @@
 import { createAdminClient } from '@/lib/supabase/server'
 import { checkPublicRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
 import { getRegion, DEMO_LOGO_PATH } from '@qolumns/shared'
+import { menuQuestions, type MatchField, type MatchStep } from '@qolumns/shared'
 import { generateDownloadUrl, isR2Configured } from '@/lib/r2'
 import { hasCustomBranding } from '@/lib/plan-features'
 import { startFor } from '@/lib/start-screen-server'
 import { NextResponse } from 'next/server'
 import type { TenantBranding } from '@qolumns/shared'
 import { ownLogoKey } from '@/lib/tenant-assets'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * GET /api/public/widget/config
  * Returns widget configuration for a tenant.
  * Used by the embeddable widget to load services and form fields.
  */
-export async function GET(request: Request) {
+async function GET(request: Request) {
   try {
     const url = new URL(request.url)
     const tenantKey = url.searchParams.get('tenantKey')
@@ -71,7 +73,7 @@ export async function GET(request: Request) {
     // Fetch active services with their media config and expected signals
     const { data: services, error: servicesError } = await supabase
       .from('services')
-      .select('id, name, media_config, expected_signals')
+      .select('id, name, media_config, expected_signals, work_steps')
       .eq('tenant_id', tenantId)
       .eq('active', true)
       .order('name')
@@ -93,7 +95,10 @@ export async function GET(request: Request) {
 
     // Map pricing rules by service_id
     const pricingByService: Record<string, { measurementModel?: unknown }> = {}
+    // T-222 (item 17): the price lines of each service, to work out its "menu" below
+    const stepsByService: Record<string, MatchStep[]> = {}
     for (const rule of pricingRules || []) {
+      stepsByService[rule.service_id] = ((rule.rules_json as { workSteps?: MatchStep[] } | null)?.workSteps ?? []) as MatchStep[]
       const rulesJson = rule.rules_json as { measurementModel?: unknown } | null
       if (rulesJson?.measurementModel) {
         pricingByService[rule.service_id] = {
@@ -163,7 +168,16 @@ export async function GET(request: Request) {
     }
     const enhancedServices = (services || []).map((service) => {
       const mediaConfig = (service.media_config as MediaConfig) || {}
+      // T-222 (item 17): where every price of a service is an optional count, the form requires at
+      // least one of them (a customer who answered none asked for nothing). The key is absent for
+      // every other service, so their answer is what it always was.
+      const ownSteps = (service as { work_steps?: MatchStep[] | null }).work_steps
+      const requireOneOf = menuQuestions({
+        workSteps: Array.isArray(ownSteps) ? ownSteps : (stepsByService[service.id] ?? []),
+        fields: [...globalFields, ...(serviceFieldsMap[service.id] ?? [])] as unknown as MatchField[],
+      })
       return {
+        ...(requireOneOf.length > 0 && { requireOneOf }),
         id: service.id,
         name: service.name,
         mediaConfig: {
@@ -237,3 +251,7 @@ export async function GET(request: Request) {
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

@@ -4,6 +4,7 @@ import type { AssetType } from '@qolumns/shared'
 import { generateUploadUrl, isR2Configured } from '@/lib/r2'
 import { checkPublicRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
 import { smallPhotoDeclarationOk, smallPhotoKey } from '@/lib/small-photo'
+import { jsonRoute } from '@/lib/api-route'
 
 // Request body types
 interface FileInput {
@@ -46,7 +47,7 @@ function getMaxSize(assetType: AssetType): number {
  * Note: For v1, we create asset records immediately.
  * Actual R2 signed URL generation requires R2 configuration (T-012).
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   try {
     const body: InitUploadsRequest = await request.json()
 
@@ -233,3 +234,7 @@ export async function POST(request: Request) {
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

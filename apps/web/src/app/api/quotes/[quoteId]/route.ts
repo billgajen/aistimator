@@ -49,6 +49,7 @@ import type {
   TenantBranding,
   QuoteFeedback,
 } from '@qolumns/shared'
+import { jsonRoute } from '@/lib/api-route'
 
 /** Auth helper — returns user ID + tenant ID or an error response */
 async function getAuthContext(supabase: Awaited<ReturnType<typeof createClient>>) {
@@ -101,7 +102,7 @@ async function firstPricingOf(supabase: Awaited<ReturnType<typeof createClient>>
  * GET /api/quotes/[quoteId]
  * Get a single quote with all details including amendments and feedback
  */
-export async function GET(
+async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ quoteId: string }> }
 ) {
@@ -399,7 +400,7 @@ function formatTotal(pricing: QuotePricing, locale: string): string {
  * PATCH /api/quotes/[quoteId]
  * Edit a quote: update pricing, content, business notes. Optionally resend to customer.
  */
-export async function PATCH(
+async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ quoteId: string }> }
 ) {
@@ -845,7 +846,7 @@ async function triggerLearningAnalysisIfNeeded(
  * (409 NOT_A_TEST), and another business's quote is not found (404). The
  * rules and what is removed: lib/test-estimate-delete.ts.
  */
-export async function DELETE(_request: NextRequest, { params }: { params: Promise<{ quoteId: string }> }) {
+async function DELETE(_request: NextRequest, { params }: { params: Promise<{ quoteId: string }> }) {
   try {
     const { quoteId } = await params
     const supabase = await createClient()
@@ -864,3 +865,9 @@ export async function DELETE(_request: NextRequest, { params }: { params: Promis
     return NextResponse.json({ error: { code: 'INTERNAL_ERROR', message: TRY_IT_COPY.delete.failed } }, { status: 500 })
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+const routePATCH = jsonRoute(PATCH)
+const routeDELETE = jsonRoute(DELETE)
+export { routeGET as GET, routePATCH as PATCH, routeDELETE as DELETE }

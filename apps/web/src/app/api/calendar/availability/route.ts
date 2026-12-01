@@ -3,6 +3,7 @@ import { isTimeZone } from '@qolumns/shared'
 import { availabilityToRow, checkAvailability } from '@/lib/calendar/availability'
 import { calendarFor } from '@/lib/calendar/portal'
 import { zoneLabel } from '@/lib/calendar/words'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,7 +12,7 @@ export const dynamic = 'force-dynamic'
  * T-213: the business's availability (the defaults until it saves once), its time zone, and
  * whether its calendar feed has an address. Own business only; 404 when the calendar is not open.
  */
-export async function GET() {
+async function GET() {
   const cal = await calendarFor()
   if (!cal.ok) return cal.response
   const { state } = cal
@@ -32,7 +33,7 @@ export async function GET() {
  * Saves the availability. From the first save, customers can pick a time when they accept (unless
  * the business switches that off). The time zone is kept only when the business has none yet.
  */
-export async function PUT(request: Request) {
+async function PUT(request: Request) {
   const cal = await calendarFor()
   if (!cal.ok) return cal.response
   const body = (await request.json().catch(() => null)) as { availability?: unknown; timeZone?: unknown } | null
@@ -55,3 +56,8 @@ export async function PUT(request: Request) {
   }
   return NextResponse.json({ ok: true, saved: true, availability: check.value })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+const routePUT = jsonRoute(PUT)
+export { routeGET as GET, routePUT as PUT }

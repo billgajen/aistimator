@@ -249,7 +249,7 @@ describe('T-189 item 3: add a service from a template after setup', () => {
     expect(page).toContain("setActiveStep('pricing')")
     const picker = code('components/services/TemplatePicker.tsx')
     expect(picker).toContain('You have this')
-    expect(picker).toContain("fetch('/api/services', { method: 'POST'")
+    expect(picker).toContain("apiFetch<{ service?: Service }>('/api/services', { method: 'POST'")
     // nothing about a trade is typed into the picker: it is all the packs' data
     expect(picker).not.toMatch(/paint|plumb|hvac|electric|garage/i)
   })

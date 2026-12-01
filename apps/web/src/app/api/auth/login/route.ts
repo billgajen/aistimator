@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { checkRateLimit, emailKey, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
 import { validEmail } from '@/lib/auth-flow'
 import { authError, readJson } from '@/lib/auth-route'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -12,7 +13,7 @@ export const dynamic = 'force-dynamic'
  * before the password is checked. The session cookies are set here, exactly
  * as the browser's own call to Supabase used to set them.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   const body = await readJson(request)
   const email = body?.email
   const password = body?.password
@@ -37,3 +38,7 @@ export async function POST(request: Request) {
   }
   return NextResponse.json({ ok: true })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

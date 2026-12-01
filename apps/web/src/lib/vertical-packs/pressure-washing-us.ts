@@ -75,7 +75,8 @@ export const pressureWashingPackUS: VerticalPack = {
             label: surface.label,
             fieldId: surface.fieldId,
             type: 'dropdown' as const,
-            required: false,
+            // T-222: each decides a price, so the customer must answer it (the first option is "none of this")
+            required: true,
             options: [NONE, ...surface.sizes.map(([size]) => size)],
           })),
           {
@@ -84,6 +85,8 @@ export const pressureWashingPackUS: VerticalPack = {
             type: 'dropdown',
             required: true,
             options: ['Yes', 'No', 'Not sure'],
+            // T-222: it changes no price; the business needs to know before the visit
+            infoOnly: true,
           },
         ],
       },

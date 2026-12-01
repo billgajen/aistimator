@@ -8,6 +8,7 @@ import { isStrike, strikeOnce } from '@/lib/assistant/guard'
 import { testPageGuardStore } from '@/lib/assistant/guard-store'
 import { readSession, sessionSecret, signSession, type CallSession } from '@/lib/assistant/session'
 import { runTool, toolResponse } from '@/lib/assistant/tools'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,7 +25,7 @@ const fail = (status: number, code: string, message: string) => NextResponse.jso
  *
  * Nothing of a call is logged: not the arguments, not the answer.
  */
-export async function POST(request: NextRequest) {
+async function POST(request: NextRequest) {
   const admin = await voiceTestAdmin()
   if (!admin) return notThere()
   const limit = await checkRateLimit('voice_test_tool', { ip: getClientIp(request), key: admin.userId })
@@ -76,3 +77,7 @@ export async function POST(request: NextRequest) {
     return fail(500, 'INTERNAL_ERROR', 'That could not be done.')
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

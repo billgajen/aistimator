@@ -7,6 +7,7 @@ import { NextResponse } from 'next/server'
 import { createHash } from 'crypto'
 import type { ClarifyQuoteRequest } from '@qolumns/shared'
 import { isMadeByBusiness } from '@qolumns/shared'
+import { jsonRoute } from '@/lib/api-route'
 
 // Vercel function budget: this route runs the full AI pipeline synchronously
 // (Cloudflare Queues needs the paid Workers plan - revisit post-launch)
@@ -17,7 +18,7 @@ export const maxDuration = 60
  * Accepts customer answers to clarification questions.
  * Validates token + quote status, stores answers, re-enqueues for processing.
  */
-export async function POST(
+async function POST(
   request: Request,
   { params }: { params: { quoteId: string } }
 ) {
@@ -151,3 +152,7 @@ export async function POST(
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

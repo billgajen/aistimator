@@ -34,7 +34,6 @@ import { AC_TUNE_UP_CASES, AC_TUNE_UP_FIELDS, AC_TUNE_UP_STEPS } from './ac-tune
 import { servicePayload } from '../../../apps/web/src/lib/onboarding-service'
 import { waterHeaterPackUS } from '../../../apps/web/src/lib/vertical-packs/water-heater-us'
 import { photoKey } from '../../../apps/web/src/lib/pricing-preview'
-import { QUESTION_UNUSED_MESSAGE } from '../../../packages/shared/src/pricing-links'
 import { PHOTOS_UNREAD_NOTE, photosUnreadSentence } from '../../../packages/shared/src/photos-unread'
 
 type Biz = Awaited<ReturnType<Harness['business']>>
@@ -193,11 +192,15 @@ export async function run(h: Harness): Promise<void> {
     check('…and that "Additional Systems" counts the answer minus 1 (it used to read "needs link")', pricingText.includes('"Number of AC Systems" minus 1') && !pricingText.includes('needs link'))
     await next() // test & publish
     await p.locator('[data-testid=pricing-test]').waitFor({ timeout: 20_000 })
-    const flags = p.locator('[data-testid=pricing-flags]')
-    const flagText = (await flags.count()) ? await flags.innerText() : ''
-    check('"Test & Publish" flags the two questions no price line reads, in the ticket’s words', flagText.includes('Is your AC currently cooling?') && flagText.includes('When was the system last serviced?') && flagText.includes(QUESTION_UNUSED_MESSAGE), flagText)
-    check('…flags none of the questions a line does read, and no line', !flagText.includes('weekend visit') && !flagText.includes('Number of AC Systems') && (await p.locator('[data-testid=flag-line_unlinked]').count()) === 0, flagText)
-    check('…and saving is still allowed', await p.getByRole('button', { name: 'Save Changes' }).isEnabled())
+    // T-222: a question no price line reads is no longer a flag that can be saved past. It is decided
+    // here: one card a question, in T-222's words, and "Save Changes" waits for the decision.
+    const undecided = p.locator('[data-testid=publish-undecided]')
+    const flagText = (await undecided.count()) ? await undecided.innerText() : ''
+    check('"Test & Publish" names the two questions no price line reads, each with the two ways to decide it', flagText.includes('Is your AC currently cooling?') && flagText.includes('When was the system last serviced?') && flagText.includes("This question doesn't change the price.") && flagText.includes('Keep as information only'), flagText)
+    check('…names none of the questions a line does read, and flags no line', !flagText.includes('weekend visit') && !flagText.includes('Number of AC Systems') && (await p.locator('[data-testid=flag-line_unlinked]').count()) === 0, flagText)
+    check('…and saving waits until they are decided', await p.getByRole('button', { name: 'Save Changes' }).isDisabled())
+    while ((await p.locator('[data-testid=decide-info]').count()) > 0) await p.locator('[data-testid=decide-info]').first().click()
+    check('…each kept as information only, saving is allowed', (await undecided.count()) === 0 && (await p.getByRole('button', { name: 'Save Changes' }).isEnabled()))
 
     await p.locator('#test-system_count').fill('2')
     await p.locator('#test-indoor_location').selectOption('Attic')

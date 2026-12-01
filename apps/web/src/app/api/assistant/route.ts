@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { assistantFor, assistantPage, checkSettings, settleSetup } from '@/lib/assistant/portal'
 import { ensureSettings, loadAssistant } from '@/lib/assistant/settings'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -11,7 +12,7 @@ export const maxDuration = 60
  * what counts as urgent, the minutes used, the business's "Questions for you" and its calls.
  * Own business only; 404 when the assistant is not open for it.
  */
-export async function GET() {
+async function GET() {
   const mine = await assistantFor()
   if (!mine.ok) return mine.response
   try {
@@ -28,7 +29,7 @@ export async function GET() {
  * Changes what was sent and nothing else. T-216: she is switched on by the last step of the guided
  * setup (`setupDone`), or by a business that has finished it; then she stays on until it turns her off.
  */
-export async function PUT(request: Request) {
+async function PUT(request: Request) {
   const mine = await assistantFor()
   if (!mine.ok) return mine.response
   const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>
@@ -44,3 +45,8 @@ export async function PUT(request: Request) {
   const state = await loadAssistant(mine.db, mine.tenantId)
   return NextResponse.json(state ? await assistantPage(mine.db, state) : { ok: true })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+const routePUT = jsonRoute(PUT)
+export { routeGET as GET, routePUT as PUT }

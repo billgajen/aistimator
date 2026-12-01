@@ -9,6 +9,7 @@ import { handleCustomerMessage, recordOwnerReply } from '@/lib/whatsapp-assistan
 import { whatsappAccess } from '@/lib/whatsapp-access'
 import type { WhatsAppConversation, WhatsAppIntakeState } from '@qolumns/shared'
 import { NextResponse } from 'next/server'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -18,7 +19,7 @@ export const maxDuration = 60
  * Meta's verification handshake: answer the challenge when the verify token
  * matches. With no token set, nothing verifies.
  */
-export async function GET(request: Request) {
+async function GET(request: Request) {
   const url = new URL(request.url)
   const mode = url.searchParams.get('hub.mode')
   const token = url.searchParams.get('hub.verify_token')
@@ -64,7 +65,7 @@ interface StoredConfig {
  *   app (Meta's `smb_message_echoes`), the assistant leaves that chat alone
  *   for 24 hours.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   const rawBody = await request.text()
   const signature = request.headers.get('x-hub-signature-256')
   if (!signature) return NextResponse.json({ error: 'Missing signature' }, { status: 401 })
@@ -285,3 +286,8 @@ async function handleEntry(supabase: Admin, config: StoredConfig, whatsappConfig
     await supabase.from('whatsapp_messages').update({ status: status.status }).eq('tenant_id', tenantId).eq('wa_message_id', status.messageId)
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+const routePOST = jsonRoute(POST)
+export { routeGET as GET, routePOST as POST }

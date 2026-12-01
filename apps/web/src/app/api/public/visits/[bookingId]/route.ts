@@ -9,6 +9,7 @@ import { bookingTokenMatches, hasOwnLink } from '@/lib/calendar/visits'
 import { hasCustomBranding } from '@/lib/plan-features'
 import { checkRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
 import { parseTimeNeeded } from '@qolumns/shared'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -39,7 +40,7 @@ async function byLink(request: Request, bookingId: string, token: unknown): Prom
  * T-217: a customer's own booking: when it is, whether it can still be changed, and (while it can)
  * the business's free times to move it to.
  */
-export async function GET(request: Request, { params }: { params: { bookingId: string } }) {
+async function GET(request: Request, { params }: { params: { bookingId: string } }) {
   try {
     const found = await byLink(request, params.bookingId, new URL(request.url).searchParams.get('token'))
     if (!found.ok) return found.response
@@ -74,7 +75,7 @@ async function changeable(request: Request, bookingId: string) {
 }
 
 /** PATCH /api/public/visits/:bookingId   { token, window }: move it to another free time, up to the cut-off */
-export async function PATCH(request: Request, { params }: { params: { bookingId: string } }) {
+async function PATCH(request: Request, { params }: { params: { bookingId: string } }) {
   try {
     const found = await changeable(request, params.bookingId)
     if (!found.ok) return found.response
@@ -99,7 +100,7 @@ export async function PATCH(request: Request, { params }: { params: { bookingId:
 }
 
 /** DELETE /api/public/visits/:bookingId   { token }: cancel it; the time is free again */
-export async function DELETE(request: Request, { params }: { params: { bookingId: string } }) {
+async function DELETE(request: Request, { params }: { params: { bookingId: string } }) {
   try {
     const found = await changeable(request, params.bookingId)
     if (!found.ok) return found.response
@@ -115,3 +116,9 @@ export async function DELETE(request: Request, { params }: { params: { bookingId
     return fail(500, 'INTERNAL_ERROR', 'Internal server error')
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+const routePATCH = jsonRoute(PATCH)
+const routeDELETE = jsonRoute(DELETE)
+export { routeGET as GET, routePATCH as PATCH, routeDELETE as DELETE }

@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/server'
 import { requireTenant } from '@/lib/auth-tenant'
 import { checkRateLimit, rateLimitedResponse } from '@/lib/rate-limit'
 import { addressLater, addressView, checkAddress, chooseAddress } from '@/lib/own-address'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,7 +17,7 @@ const refuse = (status: number, code: string, message: string) => NextResponse.j
  * cannot be used. The live check is rate limited per business and fails open
  * like every limit (AD-055).
  */
-export async function GET(request: Request) {
+async function GET(request: Request) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   const admin = createAdminClient()
@@ -35,7 +36,7 @@ export async function GET(request: Request) {
  * The business's one choice. Only for a business that can use an address
  * (the one rule) and has none; fixed once made.
  */
-export async function PUT(request: Request) {
+async function PUT(request: Request) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   const body = (await request.json().catch(() => null)) as { address?: unknown } | null
@@ -47,7 +48,7 @@ export async function PUT(request: Request) {
 }
 
 /** PATCH /api/tenant/address  { later: true }: "Later" on Home's card */
-export async function PATCH(request: Request) {
+async function PATCH(request: Request) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   const body = (await request.json().catch(() => null)) as { later?: unknown } | null
@@ -56,3 +57,9 @@ export async function PATCH(request: Request) {
   await addressLater(admin, auth.tenantId)
   return NextResponse.json({ address: await addressView(admin, auth.tenantId) })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+const routePUT = jsonRoute(PUT)
+const routePATCH = jsonRoute(PATCH)
+export { routeGET as GET, routePUT as PUT, routePATCH as PATCH }

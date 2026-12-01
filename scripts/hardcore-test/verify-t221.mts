@@ -413,7 +413,8 @@ try {
       const route = file.slice(file.indexOf('/api/'), -'/route.ts'.length).replace(/\[(\w+)\]/g, (_, param: string) => idFor(file, param))
       const source = readFileSync(file, 'utf8')
       for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']) {
-        if (!new RegExp(`export (async )?function ${method}\\b`).test(source)) continue
+        // T-222: a handler is no longer exported bare; it is defined, then exported through the JSON wrapper
+        if (!new RegExp(`(^|\\n)(export )?(async )?function ${method}\\b`).test(source)) continue
         asked++
         const res = await raw(method, route, { headers: B.cookie, ...(method !== 'GET' && method !== 'DELETE' && { body: { status: 'cancelled', business_notes: 'changed by the other business', notes: 'x', answers: [], action: 'cancel', amount: 1, businessStatus: 'done', name: 'Taken over', active: false, pricing: {} } }) })
         if (res.status >= 200 && res.status < 300) allowed.push(`${method} ${route} → ${res.status}`)

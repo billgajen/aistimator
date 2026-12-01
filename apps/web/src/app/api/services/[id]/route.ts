@@ -1,9 +1,10 @@
 import { calendarOpen } from '@/lib/calendar-open'
 import { assistantOpen } from '@/lib/assistant-open'
 import { cleanTypicalJob } from '@/lib/assistant/typical-job'
-import { isServiceTimeNeeded } from '@qolumns/shared'
+import { NOT_PRICED_LABEL, cleanPricingSource, isServiceTimeNeeded, requireDrivingQuestions, serviceReadiness, type MatchField } from '@qolumns/shared'
 import { createClient } from '@/lib/supabase/server'
 import { normalizeFieldOption } from '@/lib/field-options'
+import { questionsOf } from '@/lib/service-fields'
 import { priceLinesProblem } from '@/lib/service-questions'
 import { photosRequired } from '@/lib/photos-required'
 import { type NextRequest, NextResponse } from 'next/server'
@@ -13,12 +14,13 @@ import type {
   ExpectedSignalConfig,
   ServiceDraftConfig,
 } from '@qolumns/shared'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * GET /api/services/[id]
  * Get a single service by ID
  */
-export async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function GET(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params
     const supabase = await createClient()
@@ -94,7 +96,7 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
  * PATCH /api/services/[id]
  * Update a service
  */
-export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params
     const supabase = await createClient()
@@ -143,9 +145,14 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       mediaConfig,
       workSteps,
       expectedSignals,
-      draftConfig,
       pricingRules,  // BUG-003 FIX: Extract pricingRules from request body
+      pricingSource,
+      showUnpriced,
     } = body as {
+      /** T-222: what the business told us about this service's prices, kept with the service */
+      pricingSource?: unknown
+      /** T-222: the business chose to switch a "Not priced" service on anyway (its requests are then held, and no price is sent) */
+      showUnpriced?: boolean
       name?: string
       description?: string | null
       active?: boolean
@@ -181,14 +188,78 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           multiplier: number
         }>
         workSteps?: WorkStepConfig[]
+        /** T-222: the business ticked "This is one flat price for every job" */
+        flatPriceConfirmed?: boolean
       }
     }
+    let draftConfig = (body as { draftConfig?: ServiceDraftConfig | null }).draftConfig
 
     // T-201: a fixed line ticked "Only include when condition is met" with no question could never
     // be charged, so it is not saved; the answer says which line and what is missing
     const linesProblem = priceLinesProblem(pricingRules?.workSteps ?? workSteps)
     if (linesProblem) {
       return NextResponse.json({ error: { code: 'INVALID_INPUT', message: linesProblem } }, { status: 400 })
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // T-222: what the service is now, and what it would be after this save. A live service is
+    // never left without a working price (item 12), or with a price line that cannot work (item
+    // 14); and every question a price is worked out from is saved as required (item 17). A question
+    // that changes no price is reported back (`undecided`, item 15) for the review to hold the
+    // business at; it does not by itself stop a save. Checked on every save, by the same shared
+    // functions as everywhere else.
+    // ---------------------------------------------------------------------------------------
+    const { data: current } = await supabase
+      .from('services')
+      .select('id, active, work_steps, expected_signals, draft_config, service_pricing_rules ( rules_json )')
+      .eq('id', id)
+      .eq('tenant_id', profile.tenant_id)
+      .maybeSingle()
+    if (!current) {
+      return NextResponse.json({ error: { code: 'NOT_FOUND', message: 'Service not found' } }, { status: 404 })
+    }
+    // its questions, wherever they are kept: the editor's list, its own row of the form's settings, and the business-wide row
+    const { data: formRows } = await supabase.from('widget_configs').select('service_id, config_json').eq('tenant_id', profile.tenant_id).or(`service_id.eq.${id},service_id.is.null`)
+    const formOf = (serviceId: string | null) => (((formRows ?? []) as Array<{ service_id: string | null; config_json: { fields?: MatchField[] } | null }>).find((row) => row.service_id === serviceId)?.config_json?.fields ?? [])
+    const form = { own: formOf(id), shared: formOf(null) }
+    type Rules = NonNullable<Parameters<typeof serviceReadiness>[0]['rules']>
+    const ruleRow = Array.isArray(current.service_pricing_rules) ? current.service_pricing_rules[0] : current.service_pricing_rules
+    const currentRules = ((ruleRow as { rules_json?: Rules } | null)?.rules_json ?? {}) as Rules
+    const currentFields = questionsOf(id, (current.draft_config as ServiceDraftConfig | null)?.suggestedFields as MatchField[] | undefined, form)
+
+    const nextRules: Rules = pricingRules
+      ? ({
+          baseFee: pricingRules.baseFee ?? 0,
+          minimumCharge: pricingRules.minimumCharge ?? 0,
+          multipliers: pricingRules.multipliers || [],
+          workSteps: pricingRules.workSteps || workSteps || [],
+          flatPriceConfirmed: pricingRules.flatPriceConfirmed === true,
+        } as unknown as Rules)
+      : currentRules
+    const nextServiceSteps = workSteps !== undefined ? workSteps : (current.work_steps as WorkStepConfig[] | null)
+    const nextSignals = expectedSignals !== undefined ? expectedSignals : ((current.expected_signals as ExpectedSignalConfig[] | null) ?? [])
+    const stepsPricedFrom = Array.isArray(nextServiceSteps) ? nextServiceSteps : ((nextRules.workSteps ?? []) as WorkStepConfig[])
+    if (draftConfig) {
+      const required = requireDrivingQuestions({ workSteps: stepsPricedFrom, fields: draftConfig.suggestedFields ?? [], multipliers: nextRules.multipliers ?? [], expectedSignals: nextSignals })
+      draftConfig = { ...draftConfig, suggestedFields: required.fields }
+    }
+    // a draft sent with this save replaces the editor's list and the service's own row; the business-wide questions stay
+    const nextFields = draftConfig !== undefined ? questionsOf(id, (draftConfig?.suggestedFields ?? []) as MatchField[], { shared: form.shared }) : currentFields
+    const before = serviceReadiness({ rules: currentRules, workSteps: current.work_steps as WorkStepConfig[] | null, fields: currentFields, expectedSignals: (current.expected_signals as ExpectedSignalConfig[] | null) ?? [] })
+    const after = serviceReadiness({ rules: nextRules, workSteps: nextServiceSteps, fields: nextFields, expectedSignals: nextSignals })
+    const changesPricing = pricingRules !== undefined || workSteps !== undefined || draftConfig !== undefined || expectedSignals !== undefined
+    const wantsActive = active !== undefined ? Boolean(active) : current.active === true
+    let switchedOff = false
+
+    if (wantsActive && after.state === 'check_questions' && (changesPricing || active === true)) {
+      // the sentence names the line or the question, and says what to do
+      return NextResponse.json({ error: { code: 'NOT_READY', message: after.problem } }, { status: 400 })
+    }
+    if (active === true && !after.priced && showUnpriced !== true) {
+      return NextResponse.json(
+        { error: { code: 'NOT_PRICED', message: `This service is "${NOT_PRICED_LABEL}": it has no prices yet. Set its prices to switch it on.` } },
+        { status: 400 }
+      )
     }
 
     // Build update object
@@ -207,6 +278,13 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     }
     if (active !== undefined) {
       updates.active = Boolean(active)
+    } else if (current.active === true && before.priced && !after.priced) {
+      // T-222: this save took the service's last price away. It is switched off with the save, and the answer says so.
+      updates.active = false
+      switchedOff = true
+    }
+    if (pricingSource !== undefined) {
+      updates.pricing_source_json = cleanPricingSource(pricingSource)
     }
     if (typeof autoSend === 'boolean') {
       updates.auto_send = autoSend
@@ -258,6 +336,30 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       )
     }
 
+    // T-222: the prices first. When they cannot be saved nothing of the service is changed, and the
+    // business is told (it used to be "logged, and the request not failed").
+    if (pricingRules) {
+      const { error: pricingError } = await supabase
+        .from('service_pricing_rules')
+        .upsert({
+          tenant_id: profile.tenant_id,
+          service_id: id,
+          rules_json: {
+            baseFee: pricingRules.baseFee ?? 0,
+            minimumCharge: pricingRules.minimumCharge ?? 0,
+            addons: pricingRules.addons || [],
+            multipliers: pricingRules.multipliers || [],
+            workSteps: pricingRules.workSteps || workSteps || [],
+            ...(pricingRules.flatPriceConfirmed === true && { flatPriceConfirmed: true }),
+          },
+        }, { onConflict: 'service_id' })
+
+      if (pricingError) {
+        console.error('[API] Failed to update pricing rules:', pricingError.code ?? 'no code')
+        return NextResponse.json({ error: { code: 'DB_ERROR', message: 'Your prices could not be saved. Nothing was changed. Try again.' } }, { status: 500 })
+      }
+    }
+
     // Update service
     const { data: service, error: updateError } = await supabase
       .from('services')
@@ -282,28 +384,6 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       )
     }
 
-    // BUG-003 FIX: Update pricing rules if provided
-    if (pricingRules) {
-      const { error: pricingError } = await supabase
-        .from('service_pricing_rules')
-        .upsert({
-          tenant_id: profile.tenant_id,
-          service_id: id,
-          rules_json: {
-            baseFee: pricingRules.baseFee ?? 0,
-            minimumCharge: pricingRules.minimumCharge ?? 0,
-            addons: pricingRules.addons || [],
-            multipliers: pricingRules.multipliers || [],
-            workSteps: pricingRules.workSteps || workSteps || [],
-          },
-        }, { onConflict: 'service_id' })
-
-      if (pricingError) {
-        console.error('[API] Failed to update pricing rules:', pricingError)
-        // Don't fail the request - service was updated successfully
-      }
-    }
-
     // Sync widget_configs with the service's questions. T-201: whenever the draft is sent, not only
     // when it holds questions, so removing the last question takes it off the customer's form too
     // (a service with no form settings yet and no questions still gets no row).
@@ -317,6 +397,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         helpText: f.helpText || undefined,
         criticalForPricing: f.criticalForPricing || false,
         mapsToSignal: f.mapsToSignal || undefined,
+        // T-222: "information only" is the business's own decision about a question that changes no price
+        ...(f.infoOnly === true && { infoOnly: true }),
         ...(f.options && f.options.length > 0 && {
           options: f.options.map(normalizeFieldOption),
         }),
@@ -369,7 +451,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       pricing_rules: pricingRules || null,
     }
 
-    return NextResponse.json({ service: serviceWithPricing })
+    // `readiness` is what the service is after this save; `switchedOff` says the save itself switched it off
+    return NextResponse.json({ service: serviceWithPricing, readiness: { state: after.state, problem: after.problem, undecided: after.undecided }, ...(switchedOff && { switchedOff: true }) })
   } catch (error) {
     console.error('Service PATCH error:', error)
     return NextResponse.json(
@@ -383,7 +466,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
  * DELETE /api/services/[id]
  * Delete a service
  */
-export async function DELETE(
+async function DELETE(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -466,3 +549,9 @@ export async function DELETE(
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+const routePATCH = jsonRoute(PATCH)
+const routeDELETE = jsonRoute(DELETE)
+export { routeGET as GET, routePATCH as PATCH, routeDELETE as DELETE }

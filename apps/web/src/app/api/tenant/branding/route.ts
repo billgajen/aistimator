@@ -6,6 +6,7 @@ import { DEFAULT_PRIMARY_COLOR, badgeLineFor, canUse, formatMoney, resolveRegion
 import { loadAccess } from '@/lib/access'
 import { brandingSample, type PreviewServiceRow, type PreviewTax } from '@/lib/branding-preview'
 import { ownLogoKey } from '@/lib/tenant-assets'
+import { jsonRoute } from '@/lib/api-route'
 
 const DEFAULT_BRANDING: TenantBranding = {
   logoAssetId: null,
@@ -25,7 +26,7 @@ const DEFAULT_TEMPLATE: TenantTemplate = {
  * GET /api/tenant/branding
  * Get the current tenant's branding and template settings
  */
-export async function GET() {
+async function GET() {
   try {
     const supabase = await createClient()
 
@@ -146,7 +147,7 @@ export async function GET() {
  * PUT /api/tenant/branding
  * Update the current tenant's branding and template settings
  */
-export async function PUT(request: NextRequest) {
+async function PUT(request: NextRequest) {
   try {
     const supabase = await createClient()
 
@@ -283,3 +284,8 @@ export async function PUT(request: NextRequest) {
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+const routePUT = jsonRoute(PUT)
+export { routeGET as GET, routePUT as PUT }

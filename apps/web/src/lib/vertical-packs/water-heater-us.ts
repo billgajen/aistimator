@@ -153,7 +153,8 @@ export const waterHeaterPackUS: VerticalPack = {
             label: 'Where is the water heater?',
             fieldId: 'heater_location',
             type: 'dropdown',
-            required: false,
+            // T-222: it decides a price, so the customer must answer it
+            required: true,
             options: ['Garage', 'Basement', 'Closet or utility room', 'Attic'],
           },
         ],

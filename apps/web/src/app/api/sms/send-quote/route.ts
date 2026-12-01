@@ -18,10 +18,11 @@ import { requireTenant } from '@/lib/auth-tenant'
 import { generateQuoteToken, getTokenExpiry } from '@/lib/tokens'
 import { normalizePhone, sendSmsChecked } from '@/lib/sms'
 import { createAdminClient } from '@/lib/supabase/server'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
-export async function POST(request: NextRequest) {
+async function POST(request: NextRequest) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   const { supabase, tenantId } = auth
@@ -98,3 +99,7 @@ export async function POST(request: NextRequest) {
   }
   return NextResponse.json({ sent: true, to, segments: result.segments, test: Boolean(result.test) })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

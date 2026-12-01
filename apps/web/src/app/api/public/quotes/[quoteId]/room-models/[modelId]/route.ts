@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/server'
 import { checkPublicRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
 import { signedRoomModelUrl } from '@/lib/room-models'
 import { quoteTokenFilter } from '@/lib/tokens'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,7 +19,7 @@ const notFound = () => NextResponse.json({ error: { code: 'NOT_FOUND', message: 
  * customer opens the viewer. Every refusal is the same 404. Neither the
  * token, the key nor the address is logged.
  */
-export async function GET(request: Request, { params }: { params: { quoteId: string; modelId: string } }) {
+async function GET(request: Request, { params }: { params: { quoteId: string; modelId: string } }) {
   const token = new URL(request.url).searchParams.get('token')
   if (!token) return notFound()
   const limited = await checkPublicRateLimit('room_model', { ip: getClientIp(request), tenantKey: params.quoteId })
@@ -38,3 +39,7 @@ export async function GET(request: Request, { params }: { params: { quoteId: str
   if (!url) return notFound()
   return NextResponse.json({ url }, { headers: { 'Cache-Control': 'no-store' } })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

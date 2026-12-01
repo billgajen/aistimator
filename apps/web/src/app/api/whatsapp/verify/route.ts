@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/server'
 import { currentTenant } from '@/lib/current-tenant'
 import { decryptToken } from '@/lib/whatsapp'
 import { GraphError, META_ERROR, numberDetails } from '@/lib/whatsapp-graph'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * POST /api/whatsapp/verify (T-112)
@@ -12,7 +13,7 @@ import { GraphError, META_ERROR, numberDetails } from '@/lib/whatsapp-graph'
  * read-only call to Meta; nothing is stored here. T-175: the stored row is
  * read with the service role, for the caller's own tenant.
  */
-export async function POST(request: NextRequest) {
+async function POST(request: NextRequest) {
   const auth = await currentTenant()
   if (!auth.ok) return auth.response
   try {
@@ -62,3 +63,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: { code: 'INTERNAL_ERROR', message: 'Could not reach the WhatsApp API. Try again.' } }, { status: 500 })
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

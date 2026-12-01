@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * Widget Form Field type
@@ -35,7 +36,7 @@ interface WidgetConfig {
  * - merged: optional - if true, merge global + service-specific fields for the given serviceId
  * - all: optional - if true, return all configs (global + per-service) for this tenant
  */
-export async function GET(request: Request) {
+async function GET(request: Request) {
   try {
     const supabase = await createClient()
     const { searchParams } = new URL(request.url)
@@ -187,7 +188,7 @@ export async function GET(request: Request) {
  * - config: the widget config to save
  * - serviceId: optional - if provided, saves as service-specific config
  */
-export async function PUT(request: Request) {
+async function PUT(request: Request) {
   try {
     const supabase = await createClient()
 
@@ -330,3 +331,8 @@ export async function PUT(request: Request) {
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+const routePUT = jsonRoute(PUT)
+export { routeGET as GET, routePUT as PUT }

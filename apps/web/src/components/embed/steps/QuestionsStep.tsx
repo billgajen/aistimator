@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { MENU_NEEDS_ONE, menuAnswered } from '@qolumns/shared'
 import { fieldExample } from '@qolumns/shared'
 import type { MeasurementModel, WidgetField } from '../EstimateWidget'
 import { RequiredMark, StepTitle } from '../StepTitle'
@@ -72,7 +73,10 @@ export function QuestionsStep({
   onQuantityChange,
   onBack,
   onNext,
+  requireOneOf = [],
 }: {
+  /** T-222: the optional counts of a "menu" service: at least one must be a number above 0 */
+  requireOneOf?: string[]
   fields: WidgetField[]
   answers: Record<string, string | number | boolean | string[]>
   jobQuantity: number | null
@@ -84,10 +88,15 @@ export function QuestionsStep({
 }) {
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [touched, setTouched] = useState<Record<string, boolean>>({})
+  const [menuError, setMenuError] = useState(false)
+  const menuLabels = requireOneOf.map((id) => fields.find((f) => f.fieldId === id)?.label).filter((label): label is string => Boolean(label))
 
   function handleContinue() {
     const validationErrors = validateRequiredFields(fields, answers)
     setErrors(validationErrors)
+    // T-222: a request that asks for none of the things this service prices is not sent on
+    const menuMissing = menuLabels.length > 0 && !menuAnswered(requireOneOf, answers)
+    setMenuError(menuMissing)
 
     // Mark all fields as touched to show errors
     const allTouched: Record<string, boolean> = {}
@@ -96,7 +105,7 @@ export function QuestionsStep({
     })
     setTouched(allTouched)
 
-    if (Object.keys(validationErrors).length === 0) {
+    if (Object.keys(validationErrors).length === 0 && !menuMissing) {
       onNext()
     }
   }
@@ -133,6 +142,11 @@ export function QuestionsStep({
   return (
     <div className="p-4 sm:p-6">
       <StepTitle>About the job</StepTitle>
+      {menuLabels.length > 0 && (
+        <p className={`mb-3 text-[13px] ${menuError ? 'font-semibold text-danger' : 'text-text-secondary'}`} role={menuError ? 'alert' : undefined} data-testid="menu-needs-one">
+          {MENU_NEEDS_ONE} ({menuLabels.join(', ')})
+        </p>
+      )}
 
       <div className="space-y-4">
         {/* Quantity field - shown when measurement model asks for customer quantity */}

@@ -5,6 +5,7 @@ import { checkRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-lim
 import { createHash } from 'crypto'
 import { generateDownloadUrl, isR2Configured } from '@/lib/r2'
 import { photoKeyToServe, photoSizeOf } from '@/lib/small-photo-server'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * GET /api/public/assets/:assetId
@@ -14,7 +15,7 @@ import { photoKeyToServe, photoSizeOf } from '@/lib/small-photo-server'
  * If R2 is configured, redirects to a signed download URL.
  * Otherwise returns asset metadata (for development).
  */
-export async function GET(
+async function GET(
   request: Request,
   { params }: { params: { assetId: string } }
 ) {
@@ -87,3 +88,7 @@ export async function GET(
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

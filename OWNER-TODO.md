@@ -5077,3 +5077,54 @@ pushed.
 - A business writing its own line in place of "How can we help today?".
 - The on-site app: the list under T-217 stands; add to it that the app's menu or tab for her should carry the
   same label, "Assistant Murph", from the shared constant.
+
+## T-222 — Service setup can never fail silently
+
+@@DEPLOYED@@
+
+### For you to do
+
+- [ ] **Remove `AI_THINKING_COMPILE` from Vercel.** It does nothing there any more: the web app no longer turns
+  words into prices (the worker does, as a job), and the registry now says "low" for that task itself. No
+  redeploy is needed for the removal to be safe; it takes effect at the next deploy.
+- [ ] **Re-enter the two test businesses** (you said you would):
+  - Bliva Limited, "Window Cleaning": it has only a minimum charge and a base fee. It now shows "Not priced"
+    with "Set prices". Until you set its prices, a request for it waits for you and no price is sent.
+  - Pravien's Ltd, "Alloy Repair": the same, and its "Size of your Wheel in inches" question changes no
+    price. Open it, describe the prices again ("Describe your pricing"), and on the review either set a price
+    for each size or keep the question as information only.
+  - Pravien's Ltd, "Wheel Repair": its four per-wheel counts are all optional. Nothing to re-enter: the form
+    now asks for "at least one of these", and a request with none of them waits for you.
+- [ ] **Billiom has four services with no price at all** (Commercial Decorating, Domestic Decorating, Painting
+  & Decorating, Wallpaper Hanging: no price line, no minimum, no base fee). They are switched on and now show
+  "Not priced". Every request for one waits for you with "This service has no prices set". Set their prices, or
+  switch them off.
+
+### For you to try (signed in, on production)
+
+@@TRY@@
+
+### What you will notice
+
+- **"Compile Pricing" and setup's "Set Pricing" no longer hold the page.** They show their steps, and you can
+  leave or reload: the result is there when you come back.
+- **Under the prices, two examples** ("A small job", "A typical job") with the answers used and the total.
+- **A question that changes no price must be decided once** when you next edit a service that has one: "Set a
+  price for each option" or "Keep as information only". Ten services on production have such a question
+  (17 questions; the list is in the changelog under T-222, item 20).
+- **Every question a price is worked out from is saved as required**, whatever was ticked.
+- **"What you told us"** at the top of a service's "Pricing Setup", for services whose prices are described
+  from now on. Services described before today have no words kept (they were held nowhere).
+
+### Not proven
+
+@@NOTPROVEN@@
+
+### Later (not built)
+
+- Murph's notes of unfinished calls are still written inside a page load and the daily job (up to 100 calls,
+  20 seconds each at most). This ticket was told not to change Murph; it wants a ticket of its own.
+- Fifteen dashboard and admin pages still read answers by hand and could show an error's own text (none talks
+  to an AI route). The list is in `apps/web/src/__tests__/no-raw-errors-t222.test.ts`.
+- A second provider for "Describe your pricing" when the first is busy (today: a plain "very busy, try again in
+  a minute").

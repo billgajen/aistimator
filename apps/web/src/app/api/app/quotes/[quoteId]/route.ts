@@ -7,6 +7,7 @@ import { generateDownloadUrl, isR2Configured } from '@/lib/r2'
 import { photoKeyToServe } from '@/lib/small-photo-server'
 import { signedRoomModelUrl } from '@/lib/room-models'
 import { canScanAgain, resolveRegionContext, roomScanOfAnswers, roomScanView, type AppQuoteView } from '@qolumns/shared'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -26,7 +27,7 @@ const MAX_PHOTOS = 10
  * nor the address is logged. (The dashboard's photo route answers with a
  * redirect; a phone does not carry the sign-in across one.)
  */
-export async function GET(_request: Request, { params }: { params: { quoteId: string } }) {
+async function GET(_request: Request, { params }: { params: { quoteId: string } }) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   const { supabase, tenantId } = auth
@@ -130,3 +131,7 @@ async function signedPhotos(
   }
   return { count: ids.length, signed }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

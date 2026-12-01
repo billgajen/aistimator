@@ -7,7 +7,6 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { callGemini } from '@/app/api/services/ai-draft/shared'
 import { validateServiceMatch } from '@/lib/ai/service-matcher'
 import { classifyPriceIntent } from '@/lib/ai/whatsapp-intent'
 
@@ -43,10 +42,19 @@ function expectKeyInHeaderOnly(asked: Asked[]): void {
 describe('T-221 the model key travels in a header', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('service drafting (ai-draft/shared.ts callGemini)', async () => {
-    const asked = standIn('{"ok":true}')
-    await callGemini({ apiKey: KEY, systemPrompt: 'system', userPrompt: 'user' })
-    expectKeyInHeaderOnly(asked)
+  it('service drafting asks no model from the web app at all since T-222: it is a job in the worker, whose client sends the key in a header', () => {
+    // (the worker's own test, setup-jobs-t222.test.ts, reads the request its client makes)
+    const folder = 'apps/web/src/app/api/services/ai-draft'
+    const files = [`${folder}/route.ts`, `${folder}/shared.ts`, ...readdirSync(join(ROOT, folder), { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => `${folder}/${d.name}/route.ts`)]
+    expect(files.length).toBeGreaterThanOrEqual(7)
+    for (const file of files) {
+      const text = read(file)
+      expect(text, file).not.toContain('generativelanguage')
+      expect(text, file).not.toContain('GEMINI_API_KEY')
+      expect(text, file).not.toContain(HEADER)
+      expect(text, file).not.toContain('fetch(')
+    }
+    expect(read('apps/worker/src/ai/gemini.ts')).toContain(`'${HEADER}': this.apiKey`)
   })
 
   it('the service-match check', async () => {
@@ -84,8 +92,8 @@ describe('T-221 the model key travels in a header', () => {
     expect(found.sort()).toEqual([...STILL_IN_THE_ADDRESS].sort())
   })
 
-  it('the first-draft route, and the test customer of the terminal harness, as text', () => {
-    for (const file of ['apps/web/src/app/api/services/ai-draft/route.ts', 'scripts/hardcore-test/customer-sim.mjs']) {
+  it('the test customer of the terminal harness, as text', () => {
+    for (const file of ['scripts/hardcore-test/customer-sim.mjs']) {
       const text = read(file)
       expect(text, file).not.toContain('?key=')
       expect(text, file).toContain(`'${HEADER}'`)

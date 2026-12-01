@@ -4,6 +4,7 @@ import { currentTenant } from '@/lib/current-tenant'
 import { connectWithEmbeddedSignup } from '@/lib/whatsapp-connect'
 import { accessRefusal, whatsappAccess } from '@/lib/whatsapp-access'
 import { ensureEstimateTemplate } from '@/lib/whatsapp-template-service'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -24,7 +25,7 @@ export const maxDuration = 60
  *   only if it is not there (there is no button for it any more). That is
  *   tried once and never fails the connection: the page shows where it stands.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   const auth = await currentTenant()
   if (!auth.ok) return auth.response
   const admin = createAdminClient()
@@ -43,3 +44,7 @@ export async function POST(request: Request) {
   await ensureEstimateTemplate(admin, auth.tenantId).catch(() => undefined)
   return NextResponse.json({ ok: true, config: result.connection, registrationProblem: result.registrationProblem })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

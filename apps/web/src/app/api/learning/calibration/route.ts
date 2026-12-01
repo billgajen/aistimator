@@ -6,6 +6,7 @@ import {
   type CalibrationAmendmentInput,
 } from '@qolumns/shared'
 import type { QuotePricing } from '@qolumns/shared'
+import { jsonRoute } from '@/lib/api-route'
 
 const LOOKBACK_DAYS = 90
 const MAX_QUOTES = 500
@@ -19,7 +20,7 @@ const MAX_AMENDMENTS = 200
  * suggestions (see packages/shared/src/calibration.ts). Read-only; the business
  * applies changes themselves via the pricing composer (AD-001 holds).
  */
-export async function GET() {
+async function GET() {
   try {
     const supabase = await createClient()
 
@@ -116,3 +117,7 @@ export async function GET() {
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

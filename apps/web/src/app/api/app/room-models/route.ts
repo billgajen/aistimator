@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth-tenant'
 import { startModelUpload } from '@/lib/room-models'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -12,7 +13,7 @@ export const dynamic = 'force-dynamic'
  * the id on the room in the scan it sends with the quote. Neither the key nor
  * the address is logged.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   let body: { sizeBytes?: unknown }
@@ -25,3 +26,7 @@ export async function POST(request: Request) {
   if (!started.ok) return NextResponse.json({ error: { code: started.code, message: started.message } }, { status: started.status })
   return NextResponse.json({ modelId: started.modelId, uploadUrl: started.uploadUrl })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

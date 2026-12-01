@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/server'
 import { currentTenant } from '@/lib/current-tenant'
 import { slugProblem, slugProblemMessage } from '@/lib/tenant-slug'
 import { cleanSlugOptions, hasRandomLink } from '@/lib/clean-slug-server'
+import { jsonRoute } from '@/lib/api-route'
 
 type Admin = ReturnType<typeof createAdminClient>
 
@@ -40,7 +41,7 @@ async function check(admin: Admin, slug: string, tenantId: string, current: stri
  * such a link is free (it does not use up the one change), and `options`
  * carries up to three clean, free links built from the business's own details.
  */
-export async function GET(request: Request) {
+async function GET(request: Request) {
   const auth = await currentTenant()
   if (!auth.ok) return auth.response
   const { data: tenant } = await auth.supabase.from('tenants').select('id, name, slug, slug_changed_at').eq('id', auth.tenantId).single()
@@ -70,7 +71,7 @@ export async function GET(request: Request) {
  * the old link goes into the history table like any other. The one change
  * stays available afterwards.
  */
-export async function PUT(request: Request) {
+async function PUT(request: Request) {
   const auth = await currentTenant()
   if (!auth.ok) return auth.response
   const body = (await request.json().catch(() => null)) as { slug?: unknown } | null
@@ -118,3 +119,8 @@ export async function PUT(request: Request) {
   }
   return NextResponse.json({ slug, changeable: free, free })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+const routePUT = jsonRoute(PUT)
+export { routeGET as GET, routePUT as PUT }

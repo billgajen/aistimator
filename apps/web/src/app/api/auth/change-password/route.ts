@@ -5,6 +5,7 @@ import { checkRateLimit, emailKey, getClientIp, rateLimitedResponse } from '@/li
 import { passwordProblem } from '@/lib/auth-flow'
 import { authError, readJson } from '@/lib/auth-route'
 import { CHANGE_PASSWORD_COPY, changePasswordProblem } from '@/lib/change-password'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -20,7 +21,7 @@ export const dynamic = 'force-dynamic'
  *
  * The email address is not changed here. No password is logged.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   const C = CHANGE_PASSWORD_COPY
   const supabase = await createClient()
   const {
@@ -60,3 +61,7 @@ export async function POST(request: Request) {
   }
   return NextResponse.json({ ok: true })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

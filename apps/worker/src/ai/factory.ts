@@ -19,6 +19,7 @@ import { GeminiClient } from './gemini'
 import { AnthropicClient } from './anthropic'
 import { BUSY_WAITS_MS, BusyRetryClient, type AiBusyLog } from './busy'
 import { geminiKey } from './model-key'
+import { aiHardTimeoutMs } from './timeouts'
 
 let standInSaid = false
 const overflowOffSaid = new Set<string>()
@@ -57,7 +58,8 @@ function providerClient(task: AiTask, route: ModelRoute, env: AiEnv, meter: AiUs
       maxTokens: options.maxTokens,
       usage,
       effort: thinkingFor(task, route.model, env),
-      ...(options.overflow && { maxRetries: 0, timeoutMs: OVERFLOW_TIMEOUT_MS }),
+      // T-222: a hard limit on every request (ai/timeouts.ts); the overflow call keeps its own
+      ...(options.overflow ? { maxRetries: 0, timeoutMs: OVERFLOW_TIMEOUT_MS } : { timeoutMs: aiHardTimeoutMs(task, stringEnv(env)) }),
       ...(dev && env.AI_ANTHROPIC_BASE_URL && { baseUrl: env.AI_ANTHROPIC_BASE_URL }),
     })
   }
@@ -74,6 +76,8 @@ function providerClient(task: AiTask, route: ModelRoute, env: AiEnv, meter: AiUs
     maxTokens: options.maxTokens,
     thinkingLevel: thinkingFor(task, route.model, env),
     usage,
+    // T-222: a hard limit on every request, really stopped at it (ai/timeouts.ts)
+    timeoutMs: aiHardTimeoutMs(task, stringEnv(env)),
     ...(dev && env.AI_GEMINI_BASE_URL && { baseUrl: env.AI_GEMINI_BASE_URL }),
   })
 }

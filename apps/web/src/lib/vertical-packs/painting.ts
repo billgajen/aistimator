@@ -321,6 +321,8 @@ export const paintingPack: VerticalPack = {
             required: false,
             options: ['Front only', 'Front and back', 'All sides'],
             helpText: 'Helps us check the photo coverage matches the job',
+            // T-222: it changes no price line (the photos measure the area); the answer is for the measurement and the business
+            infoOnly: true,
           },
         ],
       },
@@ -457,7 +459,8 @@ export const paintingPack: VerticalPack = {
             label: 'Who supplies the wallpaper?',
             fieldId: 'wallpaper_supplied',
             type: 'dropdown',
-            required: false,
+            // T-222: it decides a price, so the customer must answer it
+            required: true,
             options: ["I'll supply it", 'Please supply it'],
           },
         ],

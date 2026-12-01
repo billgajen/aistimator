@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
 import { verifyAdmin, logAdminActivity } from '@/lib/admin'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,7 +24,7 @@ const refuse = (status: number, code: string, message: string) => NextResponse.j
  * Every change is written to `admin_activity_logs` with who did it and the
  * reason. The reason is the admin's note: the business never sees it.
  */
-export async function POST(request: Request, { params }: { params: { tenantId: string } }) {
+async function POST(request: Request, { params }: { params: { tenantId: string } }) {
   const admin = await verifyAdmin()
   if (!admin) return refuse(403, 'FORBIDDEN', 'Admin access required')
 
@@ -61,3 +62,7 @@ export async function POST(request: Request, { params }: { params: { tenantId: s
   const { data: after } = await supabase.from('tenants').select('suspended_at').eq('id', row.id).single()
   return NextResponse.json({ tenantId: row.id, suspended: Boolean((after as { suspended_at?: string | null } | null)?.suspended_at), changed: !already })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

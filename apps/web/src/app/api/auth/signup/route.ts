@@ -4,6 +4,7 @@ import { verifyTurnstileToken, HUMAN_CHECK_FAILED_MESSAGE } from '@/lib/turnstil
 import { BUSINESS_NAME_MAX_LENGTH, EMAIL_NOT_SENT_MESSAGE, passwordProblem, siteOrigin, startSignup, validEmail } from '@/lib/auth-flow'
 import { authError, readJson } from '@/lib/auth-route'
 import { cleanSignupSource } from '@/lib/signup-source'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -13,7 +14,7 @@ export const dynamic = 'force-dynamic'
  * human check, then the account and its confirmation email. The answer is the
  * same whether or not the address already has an account.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   const body = await readJson(request)
   if (!body) return authError(400, 'VALIDATION_ERROR', 'Something was missing. Please try again.')
 
@@ -59,3 +60,7 @@ export async function POST(request: Request) {
   }
   return NextResponse.json({ ok: true })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

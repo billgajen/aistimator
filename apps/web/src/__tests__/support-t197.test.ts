@@ -149,7 +149,7 @@ describe('the routes: every one is the signed-in business’s own, or the platfo
     expect(routes.length).toBe(8)
     for (const route of routes) {
       const source = read(route)
-      const handlers = source.split(/export async function (?:GET|POST)/).slice(1)
+      const handlers = source.split(/async function (?:GET|POST)/).slice(1)
       expect(handlers.length).toBeGreaterThan(0)
       for (const handler of handlers) {
         const first = handler.split('\n').slice(1, 3).join('\n')
@@ -167,7 +167,7 @@ describe('the routes: every one is the signed-in business’s own, or the platfo
     expect(routes.length).toBe(4)
     for (const route of routes) {
       const source = read(route)
-      for (const handler of source.split(/export async function (?:GET|POST)/).slice(1)) {
+      for (const handler of source.split(/async function (?:GET|POST)/).slice(1)) {
         const first = handler.split('\n').slice(1, 3).join('\n')
         expect(first, route).toMatch(/verifyAdmin\(\)/)
         expect(handler.indexOf('verifyAdmin()'), route).toBeLessThan(handler.indexOf('createAdminClient()'))

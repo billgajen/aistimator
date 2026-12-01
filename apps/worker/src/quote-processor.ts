@@ -60,7 +60,8 @@ import { createAiClient } from './ai/factory'
 import { AiBusyLog } from './ai/busy'
 import { PhotoReadLog, failureKind } from './ai/photo-read'
 import { aiStandInOn } from './ai/client'
-import { photosUnreadReason } from '@qolumns/shared'
+import { photosUnreadReason, type MatchField } from '@qolumns/shared'
+import { priceHold } from './price-hold'
 import type { BusyState } from './queue-consumer'
 import type { AiClient } from './ai/client'
 import type { QuantityProvenance } from '@qolumns/shared'
@@ -2296,7 +2297,24 @@ export async function processQuote(
   // T-148: wording the repair could not clean goes to the business, never to
   // a clarification round the customer would read it in
   const wordingReason = wordingUnresolved.length > 0 ? `The estimate's wording uses a word customers should not see (${wordingUnresolved[0]}). Edit the wording, then approve.` : null
-  if (photoRead.failed) {
+  // T-222 (items 13, 17): a request for a service without a working price, or for a "menu" service
+  // with none of its counts answered, is never sent by itself: it is held for the business with
+  // the reason, the customer is not asked anything and sees no price (price-hold.ts). Decided from
+  // the rules and the answers alone, so a service saved before these rules existed is held too.
+  const held = priceHold({
+    rules: rulesWithWorkSteps,
+    fields: [...(quoteData.widgetFields || []), ...((service.draft_config?.suggestedFields as WidgetField[] | undefined) || [])] as MatchField[],
+    answers: formAnswers,
+  })
+  if (held) {
+    finalStatus = 'pending_review'
+    qualityGateResult = {
+      action: 'require_review',
+      reason: [held.reason, photoRead.failed ? photosUnreadReason(photoRead.record(), wordingReason) : wordingReason].filter(Boolean).join(' '),
+      evaluatedAt: new Date().toISOString(),
+    }
+    console.log(`[Processor] Held for the business: ${held.why === 'not_priced' ? 'the service has no working price' : "none of the service's optional counts was answered"}`)
+  } else if (photoRead.failed) {
     // T-204 (item 29): the photos could not be read. The price was worked out without them, so it
     // goes to the business and nowhere else: no clarification round, no "shown early", no send.
     finalStatus = 'pending_review'

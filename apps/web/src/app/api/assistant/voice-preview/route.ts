@@ -7,6 +7,7 @@ import { voicesOffered } from '@/lib/assistant/settings'
 import { requireTenant } from '@/lib/auth-tenant'
 import { checkRateLimit, rateLimitedResponse } from '@/lib/rate-limit'
 import { getRegion } from '@qolumns/shared'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,7 +17,7 @@ export const dynamic = 'force-dynamic'
  * only say one line in that voice: no tools, no business information, no microphone. It uses none
  * of the business's minutes. Own business only; 404 when the assistant is not open for it.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   if (!assistantOpen(auth.tenantId)) return NextResponse.json({ error: { code: 'NOT_FOUND', message: 'Not found' } }, { status: 404 })
@@ -39,3 +40,7 @@ export async function POST(request: Request) {
   if (!minted.ok) return NextResponse.json({ error: { code: 'NO_TOKEN', message: 'That voice cannot be played right now.' } }, { status: 502 })
   return NextResponse.json({ token: minted.token, model: route.model })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

@@ -1,5 +1,6 @@
 'use client'
 
+import { PlainError, apiFetch, plainError } from '@/lib/api-fetch'
 import { questionsSpread } from './step-count'
 import { makeSmallPhoto, smallPhotoDeclaration, uploadSmallPhoto } from '@/lib/small-photo-client'
 import { useEffect, useState, useRef, useCallback } from 'react'
@@ -19,6 +20,9 @@ import { QuestionsStep } from '@/components/embed/steps/QuestionsStep'
 import { JobDetailsStep } from '@/components/embed/steps/JobDetailsStep'
 import { StepHeadingLevel, StepTitle } from '@/components/embed/StepTitle'
 import { MinimumNote } from '@/components/quote/MinimumNote'
+
+/** T-222: what a customer reads under a photo that did not upload (never an error's own text) */
+const UPLOAD_FAILED = 'This file did not upload. Check your connection and try again.'
 
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
 
@@ -962,6 +966,7 @@ export function EstimateWidget({ tenantKey, hosted = false, ownTest = false, dem
       )}
       {displayMode !== 'conversational' && step === 'questions' && widgetData && (
         <QuestionsStep
+          requireOneOf={(selectedServiceData as { requireOneOf?: string[] } | undefined)?.requireOneOf ?? []}
           fields={serviceQuestions}
           answers={fieldAnswers}
           jobQuantity={jobQuantity}
@@ -1267,22 +1272,17 @@ function FileUploadStep({
       const small = await makeSmallPhoto(file)
 
       // 1. Initialize upload
-      const initResponse = await fetch('/api/public/uploads/init', {
+      // T-222: read through apiFetch, so a customer is never shown an error's own text under a photo
+      const init = await apiFetch<{ uploads?: Array<{ assetId: string; uploadUrl: string; smallUploadUrl?: string }> }>('/api/public/uploads/init', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          tenantKey,
-          files: [{ fileName: file.name, contentType: file.type, sizeBytes: file.size, ...smallPhotoDeclaration(small) }],
-        }),
+        json: { tenantKey, files: [{ fileName: file.name, contentType: file.type, sizeBytes: file.size, ...smallPhotoDeclaration(small) }] },
+        fallback: UPLOAD_FAILED,
       })
-
-      const initData = await initResponse.json()
-
-      if (!initResponse.ok || !initData.uploads?.[0]) {
-        throw new Error(initData.error?.message || 'Failed to initialize upload')
+      if (!init.ok || !init.data.uploads?.[0]) {
+        throw new PlainError(init.ok ? UPLOAD_FAILED : init.message)
       }
 
-      const { assetId, uploadUrl, smallUploadUrl } = initData.uploads[0]
+      const { assetId, uploadUrl, smallUploadUrl } = init.data.uploads[0]
 
       // Update with assetId
       setFiles((prev) =>
@@ -1303,7 +1303,7 @@ function FileUploadStep({
       ])
 
       if (!uploadResponse.ok) {
-        throw new Error('Upload failed')
+        throw new PlainError(UPLOAD_FAILED)
       }
 
       // Mark as complete
@@ -1317,7 +1317,7 @@ function FileUploadStep({
       setFiles((prev) =>
         prev.map((f) =>
           f.id === tempId
-            ? { ...f, status: 'error' as const, error: err instanceof Error ? err.message : 'Upload failed' }
+            ? { ...f, status: 'error' as const, error: plainError(err, UPLOAD_FAILED) }
             : f
         )
       )

@@ -5,6 +5,7 @@ import { enqueueQuoteJob, repriceQuoteNow } from '@/lib/queue'
 import { createAdminClient } from '@/lib/supabase/server'
 import { recordMeasurementExamples } from '@/lib/measurement-memory'
 import { answerNote } from '@qolumns/shared'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * POST /api/app/quotes/:quoteId/answers (T-137) — the business confirms the
@@ -22,7 +23,7 @@ import { answerNote } from '@qolumns/shared'
  * the worker needs the raw token to email the customer their link. It is
  * only passed on when it matches the stored hash.
  */
-export async function POST(request: Request, { params }: { params: { quoteId: string } }) {
+async function POST(request: Request, { params }: { params: { quoteId: string } }) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   const { supabase, tenantId } = auth
@@ -99,3 +100,7 @@ export async function POST(request: Request, { params }: { params: { quoteId: st
   }
   return NextResponse.json({ success: true })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

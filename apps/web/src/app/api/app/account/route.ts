@@ -5,6 +5,7 @@ import { appAccount } from '@/lib/app-account'
 import { checkPlanLimit } from '@/lib/plan-limits'
 import { generateDownloadUrl, isR2Configured } from '@/lib/r2'
 import { appUrlFrom, ownAddressHost } from '@/lib/own-address'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,7 +20,7 @@ export const dynamic = 'force-dynamic'
  * `Authorization: Bearer <access token>`; tenant-scoped by RLS and an
  * explicit filter. The logo is a signed address that lasts a few minutes.
  */
-export async function GET() {
+async function GET() {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   const { supabase, tenantId } = auth
@@ -59,3 +60,7 @@ export async function GET() {
   })
   return NextResponse.json(body)
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

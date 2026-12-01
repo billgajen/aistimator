@@ -29,6 +29,8 @@ export interface LinkField {
   criticalForPricing?: boolean | null
   options?: ReadonlyArray<string | { value: string; label?: string | null }> | null
   mapsToSignal?: string | null
+  /** T-222: the business said this question is for its own information and changes no price */
+  infoOnly?: boolean | null
 }
 
 export interface LinkStep {
@@ -188,7 +190,8 @@ export function pricingChecks(config: PricingConfigLike): PricingFlag[] {
 
   for (const field of fields) {
     if (!field.fieldId || !PRICE_QUESTION_TYPES.has(field.type ?? '')) continue
-    if (read.has(field.fieldId)) continue
+    // T-222: a question the business marked "information only" is decided, not loose
+    if (read.has(field.fieldId) || field.infoOnly === true) continue
     flags.push({ kind: 'question_unused', fieldId: field.fieldId, label: field.label || field.fieldId, message: measured ? QUESTION_UNUSED_MEASURED_MESSAGE : QUESTION_UNUSED_MESSAGE })
   }
   return flags

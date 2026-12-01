@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/server'
 import { checkPublicRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
 import { cleanAnswers, cleanAssetIds, hashLeadToken, isLeadProgress, laterProgress, type LeadProgress } from '@/lib/request-leads'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * PATCH /api/public/leads/:leadId  { tenantKey, leadToken, progress, answers?, postcode?, assetIds? }
@@ -10,7 +11,7 @@ import { cleanAnswers, cleanAssetIds, hashLeadToken, isLeadProgress, laterProgre
  * and (T-204) the answers and photos saved at the furthest step are kept when
  * an earlier step reports in.
  */
-export async function PATCH(request: Request, { params }: { params: { leadId: string } }) {
+async function PATCH(request: Request, { params }: { params: { leadId: string } }) {
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
   const tenantKey = typeof body?.tenantKey === 'string' ? body.tenantKey : ''
   const leadToken = typeof body?.leadToken === 'string' ? body.leadToken : ''
@@ -47,3 +48,7 @@ export async function PATCH(request: Request, { params }: { params: { leadId: st
   if (error) return NextResponse.json({ error: { code: 'DB_ERROR', message: 'Could not save' } }, { status: 500 })
   return NextResponse.json({ ok: true })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePATCH = jsonRoute(PATCH)
+export { routePATCH as PATCH }

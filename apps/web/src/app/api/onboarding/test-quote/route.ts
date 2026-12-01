@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { currentTenant } from '@/lib/current-tenant'
 import { splitMinimum } from '@qolumns/shared'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * GET /api/onboarding/test-quote?since=<ISO time>
@@ -8,7 +9,7 @@ import { splitMinimum } from '@qolumns/shared'
  * (own tenant only, RLS + explicit tenant filter). `quote` is null until the
  * request arrives.
  */
-export async function GET(request: Request) {
+async function GET(request: Request) {
   const auth = await currentTenant()
   if (!auth.ok) return auth.response
   const since = new URL(request.url).searchParams.get('since')
@@ -46,3 +47,7 @@ export async function GET(request: Request) {
     },
   })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

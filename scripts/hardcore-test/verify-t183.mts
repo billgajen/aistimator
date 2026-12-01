@@ -95,6 +95,8 @@ async function makeService(b: Business, name: string, description: string, steps
   const serviceId = created.service.id as string
   for (const row of (await sb.select('widget_configs', `tenant_id=eq.${b.tenantId}&service_id=eq.${serviceId}&select=id`)) as Row[]) await call('DELETE', `${cfg.supabaseUrl}/rest/v1/widget_configs?id=eq.${row.id}`, { headers: admin })
   await sb.insert('widget_configs', { tenant_id: b.tenantId, service_id: serviceId, config_json: { fields, files: { minPhotos: 0, maxPhotos: 4, maxDocs: 0 } } })
+  // T-222: a service created before its question exists is saved switched off (its line points at a question it does not have yet). With the question written, it is switched on, as a business would.
+  expectOk(`service ${name} on`, await call('PATCH', `${app}/api/services/${serviceId}`, { headers: b.cookie, body: { active: true } }))
   return serviceId
 }
 

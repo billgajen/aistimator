@@ -295,7 +295,7 @@ describe('isolation: a business reaches only its own', () => {
   it('every route of the assistant starts from the signed-in user’s business; the owner’s routes from the platform admin', () => {
     for (const route of ['apps/web/src/app/api/support/ask/route.ts', 'apps/web/src/app/api/support/ask/[id]/route.ts']) {
       const source = read(route)
-      for (const handler of source.split(/export async function (?:GET|POST)/).slice(1)) {
+      for (const handler of source.split(/async function (?:GET|POST)/).slice(1)) {
         expect(handler.split('\n').slice(1, 3).join('\n'), route).toMatch(/const auth = await requireTenant\(\)\s*\n\s*if \(!auth\.ok\) return auth\.response/)
       }
       expect(source, route).toContain('auth.tenantId')
@@ -303,7 +303,7 @@ describe('isolation: a business reaches only its own', () => {
       expect(source, route).not.toContain('help-admin')
     }
     const owner = read('apps/web/src/app/api/admin/support/questions/[id]/route.ts')
-    for (const handler of owner.split(/export async function (?:GET|POST)/).slice(1)) expect(handler.indexOf('verifyAdmin()')).toBeLessThan(handler.indexOf('createAdminClient()'))
+    for (const handler of owner.split(/async function (?:GET|POST)/).slice(1)) expect(handler.indexOf('verifyAdmin()')).toBeLessThan(handler.indexOf('createAdminClient()'))
     // the owner's reading of every business's questions is used by admin routes and admin pages only
     const users = filesUnder('apps/web/src').filter((file) => !file.includes('__tests__') && read(file).includes("'@/lib/help-admin'"))
     for (const file of users) expect(file, file).toMatch(/app\/(api\/)?admin\//)

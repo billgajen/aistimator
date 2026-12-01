@@ -6,6 +6,7 @@ import { checkContact, contactRequirementOf } from '@/lib/contact-rules'
 import { hashLeadToken, newLeadToken, openLeadFor } from '@/lib/request-leads'
 import { decideTestRequest, publicSource } from '@/lib/test-estimates'
 import { currentTenant } from '@/lib/current-tenant'
+import { jsonRoute } from '@/lib/api-route'
 
 interface CreateLeadBody {
   tenantKey?: string
@@ -35,7 +36,7 @@ const fail = (status: number, code: string, message: string, extra?: Record<stri
  * visit), that row is used again with a fresh token: no second row is made, and
  * how far the person got before is kept.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as CreateLeadBody | null
   if (!body?.tenantKey || !body.serviceId) return fail(400, 'VALIDATION_ERROR', 'tenantKey and serviceId are required')
   if (typeof body.website === 'string' && body.website.trim() !== '') return fail(400, 'VALIDATION_ERROR', 'Invalid submission')
@@ -118,3 +119,7 @@ export async function POST(request: Request) {
   }
   return NextResponse.json({ leadId: lead.id, leadToken: token })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

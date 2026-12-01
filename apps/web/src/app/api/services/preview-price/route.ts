@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { type NextRequest, NextResponse } from 'next/server'
 import { previewInput, previewPriceNow, type PreviewRequest } from '@/lib/pricing-preview'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * POST /api/services/preview-price (T-204)
@@ -9,7 +10,7 @@ import { previewInput, previewPriceNow, type PreviewRequest } from '@/lib/pricin
  * editor holds it, priced from sample answers by the worker's own pipeline.
  * Nothing is saved, no quote is made and nothing is counted.
  */
-export async function POST(request: NextRequest) {
+async function POST(request: NextRequest) {
   try {
     const supabase = await createClient()
     const {
@@ -55,3 +56,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: { code: 'INTERNAL_ERROR', message: 'The test price could not be worked out' } }, { status: 500 })
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

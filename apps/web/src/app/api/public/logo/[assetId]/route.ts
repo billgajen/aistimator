@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { headers as requestHeaders } from 'next/headers'
 import { createAdminClient } from '@/lib/supabase/server'
 import { generateDownloadUrl, isR2Configured } from '@/lib/r2'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,7 +25,7 @@ const notFound = () => NextResponse.json({ error: { code: 'NOT_FOUND', message: 
  * removed is 404, whatever id is asked for. A logo is public by its nature:
  * it is on the business's request form and on every estimate it sends.
  */
-export async function GET(_request: Request, { params }: { params: { assetId: string } }) {
+async function GET(_request: Request, { params }: { params: { assetId: string } }) {
   // Reading the request's headers makes every call look the row up afresh (as /api/public/address does)
   requestHeaders()
   const assetId = (params.assetId || '').trim()
@@ -47,3 +48,7 @@ export async function GET(_request: Request, { params }: { params: { assetId: st
     return notFound()
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

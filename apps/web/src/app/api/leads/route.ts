@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { currentTenant } from '@/lib/current-tenant'
 import { PROGRESS_WORDS, isLeadProgress } from '@/lib/request-leads'
 import { UNFINISHED_READ_LIMIT, UNFINISHED_WINDOW_DAYS, collapseLeads, unfinishedFilter } from '@/lib/unfinished-leads'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * GET /api/leads[?days=30]
@@ -13,7 +14,7 @@ import { UNFINISHED_READ_LIMIT, UNFINISHED_WINDOW_DAYS, collapseLeads, unfinishe
  * T-204: one entry per person per service (`collapseLeads`): the row that got
  * furthest, with when the person first started and was last active.
  */
-export async function GET(request: Request) {
+async function GET(request: Request) {
   const auth = await currentTenant()
   if (!auth.ok) return auth.response
   const days = Math.min(90, Math.max(1, Number(new URL(request.url).searchParams.get('days')) || UNFINISHED_WINDOW_DAYS))
@@ -47,3 +48,7 @@ export async function GET(request: Request) {
     })),
   })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

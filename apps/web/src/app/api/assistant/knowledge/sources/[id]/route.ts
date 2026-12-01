@@ -1,5 +1,6 @@
 import { failed, knowledgeAnswer, refused, teachingFor } from '@/lib/assistant/knowledge-route'
 import { readStoredDocument, removeSource, sourceById } from '@/lib/assistant/knowledge-store'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -10,7 +11,7 @@ export const maxDuration = 60
  * (a file that is not what its name says is turned away), then its text is kept. Another
  * business's document is not found.
  */
-export async function POST(_request: Request, { params }: { params: { id: string } }) {
+async function POST(_request: Request, { params }: { params: { id: string } }) {
   const asked = await teachingFor()
   if (!asked.ok) return asked.response
   const { mine } = asked
@@ -29,7 +30,7 @@ export async function POST(_request: Request, { params }: { params: { id: string
  * Remove the website or a document: its file from storage, its stored text, and every fact drawn
  * only from it.
  */
-export async function DELETE(_request: Request, { params }: { params: { id: string } }) {
+async function DELETE(_request: Request, { params }: { params: { id: string } }) {
   const asked = await teachingFor()
   if (!asked.ok) return asked.response
   const { mine } = asked
@@ -42,3 +43,8 @@ export async function DELETE(_request: Request, { params }: { params: { id: stri
     return failed('removing a source', error)
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+const routeDELETE = jsonRoute(DELETE)
+export { routePOST as POST, routeDELETE as DELETE }

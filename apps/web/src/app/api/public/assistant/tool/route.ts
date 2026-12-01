@@ -15,6 +15,7 @@ import { TOOL_NAMES, runTool, toolResponse, type ToolName, type ToolOutcome } fr
 import { previewPriceNow } from '@/lib/pricing-preview'
 import { checkRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
 import { createAdminClient } from '@/lib/supabase/server'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -36,7 +37,7 @@ const fail = (status: number, code: string, message: string) => NextResponse.jso
  * nothing: no second estimate, no visit past the cap, nothing more passed on. And a session works
  * only while its call is live.
  */
-export async function POST(request: NextRequest) {
+async function POST(request: NextRequest) {
   const body = await readBody(request, 30_000)
   if (!body) return fail(400, 'INVALID_REQUEST', 'A tool call needs a session and a name.')
   const secret = sessionSecret()
@@ -120,3 +121,7 @@ export async function POST(request: NextRequest) {
     return fail(500, 'INTERNAL_ERROR', 'That could not be done.')
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

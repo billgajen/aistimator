@@ -8,6 +8,7 @@ import { checkPublicRateLimit, getClientIp, rateLimitedResponse } from '@/lib/ra
 import { verifyTurnstileToken, HUMAN_CHECK_FAILED_MESSAGE } from '@/lib/turnstile'
 import { checkDemoAllowance, demoBusyResponse } from '@/lib/demo/demo-guard'
 import { NextResponse } from 'next/server'
+import { jsonRoute } from '@/lib/api-route'
 
 // Vercel function budget: sync processing (SYNC_QUOTE_PROCESSING=true) holds
 // this request for the pipeline; production enqueues instead (AD-031)
@@ -60,7 +61,7 @@ interface CreateQuoteRequest {
  * Create a quote request from widget submission.
  * Validates tenant, creates records, and enqueues for processing.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   try {
     const body: CreateQuoteRequest = await request.json()
 
@@ -231,3 +232,7 @@ export async function POST(request: Request) {
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

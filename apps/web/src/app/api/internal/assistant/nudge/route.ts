@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import { assistantOpen } from '@/lib/assistant-open'
 import { remindIfStillNew } from '@/lib/assistant/handover-store'
 import { createAdminClient } from '@/lib/supabase/server'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,10 +29,14 @@ function fromTheWorker(request: Request): boolean {
  * The answer: { sent: true }, or { sent: false, why } where `not_due` carries `waitSeconds` (the
  * job waits and asks again). 404 for a business the assistant is no longer open for.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   if (!fromTheWorker(request)) return fail(404, 'NOT_FOUND')
   const body = (await request.json().catch(() => null)) as { tenantId?: unknown; callId?: unknown } | null
   if (typeof body?.tenantId !== 'string' || typeof body.callId !== 'string') return fail(400, 'INVALID_REQUEST')
   if (!assistantOpen(body.tenantId)) return fail(404, 'NOT_FOUND')
   return NextResponse.json(await remindIfStillNew(createAdminClient(), body.tenantId, body.callId))
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

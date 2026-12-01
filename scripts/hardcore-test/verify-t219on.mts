@@ -138,7 +138,10 @@ try {
         const ended = await o.p.locator('[data-testid=call-ended]').innerText({ timeout: 15_000 }).catch(() => '')
         check(`${label}: it ends on "${DEMO_WORDS.ended}"`, ended.includes(DEMO_WORDS.ended), ended)
       }
-      await sleep(2500)
+      // T-222: wait for the call's end to be recorded, not for a fixed time. (The end is one request to a
+      // route the development server compiles when it is first asked for; that compile has been seen to take
+      // 3 seconds, longer than the 2.5 this used to wait, and the check then read the row a moment too early.)
+      for (let i = 0; i < 60 && ((await demoCalls()).at(-1) as Json | undefined)?.status !== 'ended'; i++) await sleep(250)
       const calls = await demoCalls()
       const mine = calls.at(-1) as Json | undefined
       check(`${label}: one call is kept, the example business's own, of its own kind, with what it cost us`, calls.length === callsBefore + 1 && mine?.kind === 'demo' && mine.placed_on === 'site' && mine.status === 'ended' && !!mine.cost_json && (mine.cost_json as Json).engine === 'gemini', { n: calls.length - callsBefore, kind: mine?.kind, status: mine?.status, cost: mine?.cost_json })

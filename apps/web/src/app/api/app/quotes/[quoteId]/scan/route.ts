@@ -4,6 +4,7 @@ import { requireTenant } from '@/lib/auth-tenant'
 import { enqueueQuoteJob, repriceQuoteNow } from '@/lib/queue'
 import { createAdminClient } from '@/lib/supabase/server'
 import { answersWithNewScan, planHasRoomScan, SCAN_NOT_IN_PLAN } from '@/lib/room-scan-intake'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * POST /api/app/quotes/:quoteId/scan (T-194) — the business scans an area
@@ -16,7 +17,7 @@ import { answersWithNewScan, planHasRoomScan, SCAN_NOT_IN_PLAN } from '@/lib/roo
  * Only a quote of the signed-in business, made in the app, not yet approved,
  * on a plan with room scan.
  */
-export async function POST(request: Request, { params }: { params: { quoteId: string } }) {
+async function POST(request: Request, { params }: { params: { quoteId: string } }) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   const { tenantId } = auth
@@ -94,3 +95,7 @@ export async function POST(request: Request, { params }: { params: { quoteId: st
   }
   return NextResponse.json({ success: true })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

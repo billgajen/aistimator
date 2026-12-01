@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth-tenant'
 import { approveQuote } from '@/lib/quote-approval'
 import { bearerToken } from '@/lib/supabase/server'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -10,7 +11,7 @@ export const dynamic = 'force-dynamic'
  * that is awaiting its review; the customer gets the quote page and email.
  * Works from the dashboard (cookie) and the mobile app (Bearer, AD-033).
  */
-export async function POST(request: Request, { params }: { params: { quoteId: string } }) {
+async function POST(request: Request, { params }: { params: { quoteId: string } }) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   // T-213: the quote page sends "Time needed"; the app and Home's one-tap approve send no body
@@ -35,3 +36,7 @@ export async function POST(request: Request, { params }: { params: { quoteId: st
     ...(result.whatsapp && { whatsapp: result.whatsapp }),
   })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

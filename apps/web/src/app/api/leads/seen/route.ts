@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth-tenant'
 import { createAdminClient } from '@/lib/supabase/server'
 import { unfinishedFilter } from '@/lib/unfinished-leads'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * POST /api/leads/seen  { asOf }
@@ -13,7 +14,7 @@ import { unfinishedFilter } from '@/lib/unfinished-leads'
  * The business cannot write to request_leads itself (no policy), so the write
  * uses the service role, filtered by the signed-in user's tenant.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
 
@@ -36,3 +37,7 @@ export async function POST(request: Request) {
   }
   return NextResponse.json({ marked: data?.length ?? 0 })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

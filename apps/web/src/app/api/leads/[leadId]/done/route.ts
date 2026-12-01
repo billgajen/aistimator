@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth-tenant'
 import { createAdminClient } from '@/lib/supabase/server'
 import { LEAD_ID, LEAD_ROW_COLUMNS, UNFINISHED_READ_LIMIT, collapseLeads, unfinishedFilter, type LeadRow } from '@/lib/unfinished-leads'
+import { jsonRoute } from '@/lib/api-route'
 
 const notFound = () => NextResponse.json({ error: { code: 'NOT_FOUND', message: 'Request not found' } }, { status: 404 })
 
@@ -17,7 +18,7 @@ const notFound = () => NextResponse.json({ error: { code: 'NOT_FOUND', message: 
  * the service role (the business has no write policy on request_leads) with
  * the same two filters.
  */
-export async function POST(_request: Request, { params }: { params: { leadId: string } }) {
+async function POST(_request: Request, { params }: { params: { leadId: string } }) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   const { leadId } = params
@@ -54,3 +55,7 @@ export async function POST(_request: Request, { params }: { params: { leadId: st
   }
   return NextResponse.json({ ok: true })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

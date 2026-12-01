@@ -224,8 +224,8 @@ describe('T-173: the account flow’s own rules', () => {
 
   it('the link is used by a button press, and where it sends the person is fixed', () => {
     const src = route('auth/confirm')
-    expect(src).toContain('export async function POST')
-    expect(src).not.toContain('export async function GET')
+    expect(src).toContain('async function POST')
+    expect(src).not.toContain('async function GET')
     expect(src).not.toMatch(/get\('next'\)|searchParams/)
     const page = code('apps/web/src/app/(auth)/auth/confirm/page.tsx')
     expect(page).toContain('<form method="POST" action="/api/auth/confirm">')

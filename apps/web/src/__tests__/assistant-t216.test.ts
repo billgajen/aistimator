@@ -466,9 +466,9 @@ describe('T-216 the status of a call, and the tabs', () => {
 
   it('opening a call does not change its status: reading a call writes nothing', () => {
     const route = code('apps/web/src/app/api/assistant/calls/[id]/route.ts')
-    const get = route.slice(route.indexOf('export async function GET'), route.indexOf('export async function PATCH'))
+    const get = route.slice(route.indexOf('async function GET'), route.indexOf('async function PATCH'))
     expect(get).not.toMatch(/\.update\(|\.insert\(|\.upsert\(/)
-    expect(route.slice(route.indexOf('export async function PATCH'))).toContain(".update({ business_status: body.status }).eq('id', params.id).eq('tenant_id', mine.tenantId)")
+    expect(route.slice(route.indexOf('async function PATCH'))).toContain(".update({ business_status: body.status }).eq('id', params.id).eq('tenant_id', mine.tenantId)")
   })
 
   it('the tab the page opens on: Calls once there has been a call (a test call counts), Settings before', () => {

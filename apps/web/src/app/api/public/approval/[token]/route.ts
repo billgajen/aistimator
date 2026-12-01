@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/server'
 import { approveByLink } from '@/lib/approval-link'
 import { TIME_NEEDED_HEADER } from '@/lib/calendar/time-needed-header'
 import { checkPublicRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -28,7 +29,7 @@ const STATUS: Record<ApprovalOutcome, number> = {
  * Response: { outcome, title, body, dashboardPath, emailed? }. No customer
  * details beyond what the page already shows; none are logged.
  */
-export async function POST(request: Request, { params }: { params: { token: string } }) {
+async function POST(request: Request, { params }: { params: { token: string } }) {
   const token = params.token
   const keyPart = isApprovalTokenShape(token) ? (await hashApprovalToken(token)).slice(0, 32) : 'invalid'
   const limited = await checkPublicRateLimit('approval_link', { ip: getClientIp(request), tenantKey: keyPart })
@@ -53,3 +54,7 @@ export async function POST(request: Request, { params }: { params: { token: stri
     return NextResponse.json({ outcome: 'error', title: 'Something went wrong', body: 'Nothing was sent. Try again, or open the quote in your dashboard.' }, { status: 500 })
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

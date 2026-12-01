@@ -802,7 +802,7 @@ section('K. The home page’s first example is what the product does (live, with
 {
   const who = person('Megan Grant')
   const message = NOTICES.examples[0].message
-  const wrongPick = await call('POST', '/api/public/quotes', { ip: newIp(), body: quoteBody(a, aWallpaper, who, [{ fieldId: '_project_description', value: message }, { fieldId: 'wall_count', value: 3 }, { fieldId: 'needs_removal', value: false }], { turnstileToken: GOOD_TOKEN, assetIds: await roomPhoto(a) }), timeoutMs: 300_000 })
+  const wrongPick = await call('POST', '/api/public/quotes', { ip: newIp(), body: quoteBody(a, aWallpaper, who, [{ fieldId: '_project_description', value: message }, { fieldId: 'wall_count', value: 3 }, { fieldId: 'needs_removal', value: false }, { fieldId: 'wallpaper_supplied', value: "I'll supply it" }], { turnstileToken: GOOD_TOKEN, assetIds: await roomPhoto(a) }), timeoutMs: 300_000 })
   // T-178: this used to be refused with "did you mean Interior Painting?" (SERVICE_MISMATCH). A request that
   // answers one of the chosen service's questions is never refused for what its note says: the customer chose it.
   check('the service: sent to Wallpaper Installation with its questions answered and a photo, the home page’s message is accepted, not refused', wrongPick.status === 200 && !wrongPick.json?.error && typeof wrongPick.json?.quoteId === 'string', wrongPick.json?.error)

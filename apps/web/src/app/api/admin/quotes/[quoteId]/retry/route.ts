@@ -5,6 +5,7 @@ import { generateQuoteToken, getTokenExpiry } from '@/lib/tokens'
 import { markQuoteFailed } from '@/lib/failed-quote'
 import { RETRY_CODE_HEADER, contentForRetry, looksLikeRetryCode, retryCodeValid } from '@/lib/retry-code'
 import { NextResponse } from 'next/server'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,7 +20,7 @@ const forbidden = () => NextResponse.json({ error: { code: 'FORBIDDEN', message:
  * The quote gets a new link for the emails the worker sends; the link the
  * customer already has keeps working (every earlier link is kept, T-157).
  */
-export async function POST(
+async function POST(
   request: Request,
   { params }: { params: { quoteId: string } }
 ) {
@@ -123,3 +124,7 @@ export async function POST(
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

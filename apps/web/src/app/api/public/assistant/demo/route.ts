@@ -12,6 +12,7 @@ import { launched } from '@/lib/marketing/launch'
 import { checkRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
 import { createAdminClient } from '@/lib/supabase/server'
 import { verifyTurnstileToken } from '@/lib/turnstile'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
@@ -33,7 +34,7 @@ const NOT_FOR_A_VISITOR = ['prices', 'minutePrice', 'backendPrice', 'tuning', 'g
  * the answer says `sample: true` and the page shows a sample call instead. A demo call is kept
  * like any call (so what it cost us is recorded), under the example business, as its own kind.
  */
-export async function POST(request: NextRequest) {
+async function POST(request: NextRequest) {
   // T-220: and only where the live demo is switched on (DEMO_LIVE); the site's demo is the pre-made sample call
   if (!launched('assistant') || !demoLive()) return fail(404, 'NOT_FOUND', 'Not found')
   const ip = getClientIp(request)
@@ -91,3 +92,7 @@ export async function POST(request: NextRequest) {
     return fail(500, 'INTERNAL_ERROR', DEMO_WORDS.notNow, { sample: true })
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

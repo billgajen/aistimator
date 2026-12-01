@@ -1,6 +1,7 @@
 import { createClient, createAdminClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
 import { OWNER_ROLE } from '@/lib/roles'
+import { jsonRoute } from '@/lib/api-route'
 
 interface SetupTenantRequest {
   businessName: string
@@ -11,7 +12,7 @@ interface SetupTenantRequest {
  * Creates a new tenant and links the current user to it.
  * Called after signup to complete account setup.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   try {
     const supabase = await createClient()
 
@@ -104,3 +105,7 @@ export async function POST(request: Request) {
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

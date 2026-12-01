@@ -80,7 +80,8 @@ const LOCATION_FIELD = {
   label: 'Where is the indoor unit?',
   fieldId: 'indoor_location',
   type: 'dropdown' as const,
-  required: false,
+  // T-222: it decides a price, so the customer must answer it
+  required: true,
   options: ['Basement', 'Garage', 'Closet or utility room', 'Attic', 'Crawl space'],
 }
 

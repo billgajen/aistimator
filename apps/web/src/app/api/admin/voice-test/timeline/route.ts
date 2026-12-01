@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { notThere, voiceTestAdmin } from '@/lib/assistant/access'
 import { timelineOf, timelineRows } from '@/lib/assistant/timeline'
 import { createAdminClient } from '@/lib/supabase/server'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -13,7 +14,7 @@ export const dynamic = 'force-dynamic'
  * as that page): to anyone else this address is not there. It answers names, times and outcomes
  * (lib/assistant/timeline.ts): never who called, what was said, or a tool's arguments.
  */
-export async function GET(request: NextRequest) {
+async function GET(request: NextRequest) {
   const admin = await voiceTestAdmin()
   if (!admin) return notThere()
   const db = createAdminClient()
@@ -40,3 +41,7 @@ export async function GET(request: NextRequest) {
   const timeline = timelineOf(call.timeline_json)
   return NextResponse.json({ call: { id: call.id, kind: call.kind, status: call.status, startedAt: call.started_at, seconds: call.seconds ?? 0, endReason: call.end_reason }, kept: call.timeline_json != null, rows: timelineRows(timeline) })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

@@ -69,3 +69,89 @@ export async function withAiTimeout<T>(call: TimedAiCall, timeoutMs: number, run
     if (timer !== undefined) clearTimeout(timer)
   }
 }
+
+// ---------------------------------------------------------------------------
+// T-222: every AI call is bounded, and a call past its bound is really stopped
+// ---------------------------------------------------------------------------
+/**
+ * The caps above are races: the caller stops waiting, and the request already sent runs on. Until
+ * T-222 nothing ever stopped that request, and a call with no cap at all (a photo reading, a
+ * measurement pass) could hang for as long as the provider held the connection open.
+ *
+ * So every request the worker sends to a model now carries an abort signal of its own, set here
+ * by task. These are HARD limits, well above what each task takes when it works (a photo reading
+ * of a large job has been seen at 53 s; wording answers in 3 to 5 s) and well below the queue
+ * consumer's own limit: they exist for the call that never answers. A call stopped by one fails
+ * like any failed call, and the job's own retries take it from there. No prompt, model or step of
+ * the quote pipeline is changed by them.
+ *
+ * `AI_TIMEOUT_HARD_MS` replaces every limit below for a deployment (0 = no limit).
+ */
+export const AI_HARD_TIMEOUT_DEFAULT_MS = 120_000
+
+export const AI_HARD_TIMEOUTS_MS: Readonly<Record<string, number>> = {
+  // reading and measuring photos: the long calls of a quote
+  extraction_pass: 180_000,
+  adjudication: 180_000,
+  identification: 90_000,
+  // text in, text out, a few seconds when it works
+  wording: 60_000,
+  service_match: 30_000,
+  support_sort: 60_000,
+  feature_match: 60_000,
+  support_reply: 60_000,
+  // setup jobs give each call its own, shorter limit (packages/shared/src/setup/jobs.ts); this is the ceiling
+  compile: 120_000,
+}
+
+export interface AiHardTimeoutEnv {
+  AI_TIMEOUT_HARD_MS?: string
+}
+
+/** The hard limit of one request for a task, in ms; 0 means none */
+export function aiHardTimeoutMs(task: string, env: AiHardTimeoutEnv = {}): number {
+  const raw = env.AI_TIMEOUT_HARD_MS
+  if (raw !== undefined && raw.trim() !== '') {
+    const value = Number(raw)
+    if (Number.isFinite(value) && value >= 0) return Math.floor(value)
+  }
+  return AI_HARD_TIMEOUTS_MS[task] ?? AI_HARD_TIMEOUT_DEFAULT_MS
+}
+
+/** A request stopped at its limit. Carries the limit, and nothing from the request. */
+export class AiCallAbortedError extends Error {
+  constructor(readonly timeoutMs: number) {
+    super(`AI request stopped after ${timeoutMs} ms`)
+    this.name = 'AiCallAbortedError'
+  }
+}
+
+export const isAiCallAborted = (error: unknown): error is AiCallAbortedError => error instanceof AiCallAbortedError || (error as { name?: unknown } | null)?.name === 'AiCallAbortedError'
+
+/**
+ * The abort signal for one request: it fires at `timeoutMs`, or when the caller's own signal does,
+ * whichever is first. `done()` must be called when the request ends, so no timer is left running;
+ * `timedOut()` says whether it was the limit that fired (and not the caller).
+ */
+export function requestSignal(timeoutMs: number, caller?: AbortSignal): { signal: AbortSignal | undefined; done: () => void; timedOut: () => boolean } {
+  if (!(timeoutMs > 0)) return { signal: caller, done: () => undefined, timedOut: () => false }
+  const controller = new AbortController()
+  let fired = false
+  const timer = setTimeout(() => {
+    fired = true
+    controller.abort()
+  }, timeoutMs)
+  const onCallerAbort = () => controller.abort()
+  if (caller) {
+    if (caller.aborted) controller.abort()
+    else caller.addEventListener('abort', onCallerAbort, { once: true })
+  }
+  return {
+    signal: controller.signal,
+    done: () => {
+      clearTimeout(timer)
+      caller?.removeEventListener('abort', onCallerAbort)
+    },
+    timedOut: () => fired,
+  }
+}

@@ -1,7 +1,9 @@
 'use client'
 
 import { useState, useRef, type DragEvent, type KeyboardEvent } from 'react'
-import type { ServiceDraftConfig } from '@qolumns/shared'
+import type { PricingSource, ServiceDraftConfig } from '@qolumns/shared'
+import { uploadDocument } from '@/lib/upload-document'
+import { useSetupJob } from '@/lib/use-setup-job'
 
 interface AIDraftRefinementPanelProps {
   formData: {
@@ -18,6 +20,8 @@ interface AIDraftRefinementPanelProps {
   }
   aiDraft: ServiceDraftConfig | null
   onApplyDraft: (draft: Partial<ServiceDraftConfig>) => void
+  /** T-222: the document a service's prices were read from, to be kept with the service */
+  onTold?: (told: PricingSource) => void
 }
 
 type ActiveTab = 'upload' | 'chat'
@@ -42,8 +46,12 @@ export function AIDraftRefinementPanel({
   formData,
   aiDraft,
   onApplyDraft,
+  onTold,
 }: AIDraftRefinementPanelProps) {
   const [collapsed, setCollapsed] = useState(false)
+  // T-222: reading a document and changing a draft are background jobs
+  const pricingJob = useSetupJob('document_pricing')
+  const refineJob = useSetupJob('refine')
   const [activeTab, setActiveTab] = useState<ActiveTab>('chat')
 
   // Upload state
@@ -101,45 +109,29 @@ export function AIDraftRefinementPanel({
     setUploading(true)
 
     try {
-      // Init upload
-      const initRes = await fetch('/api/uploads/init', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          files: [{ fileName: file.name, contentType: file.type, sizeBytes: file.size }],
-        }),
-      })
-
-      const initData = await initRes.json()
-      if (!initRes.ok) throw new Error(initData.error?.message || 'Upload failed')
-
-      const { assetId, uploadUrl, method } = initData.uploads[0]
-
-      // Upload to R2
-      await fetch(uploadUrl, { method, headers: { 'Content-Type': file.type }, body: file })
-
-      // Extract pricing
-      const extractRes = await fetch('/api/services/ai-draft/extract-pricing', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          assetId,
-          serviceName: formData.name,
-          serviceDescription: formData.description,
-        }),
-      })
-
-      const extractData = await extractRes.json()
-      if (!extractRes.ok) throw new Error(extractData.error?.message || 'Extraction failed')
+      // T-222: the upload and the reading both answer with a plain sentence when they fail; the
+      // reading is a background job (the worker reads the document, in parts when it is long)
+      const uploaded = await uploadDocument(file)
+      if (!uploaded.ok) {
+        setUploadError(uploaded.message)
+        return
+      }
+      const outcome = await pricingJob.run('/api/services/ai-draft/extract-pricing', { assetId: uploaded.assetId, serviceName: formData.name, serviceDescription: formData.description })
+      if (!outcome.ok) {
+        setUploadError(outcome.message)
+        return
+      }
+      pricingJob.done(outcome.jobId)
+      const draft = outcome.result.draft
 
       // Apply extracted pricing to form
-      onApplyDraft(extractData.draft)
+      onApplyDraft(draft)
+      // the document these prices came from is kept with the service ("What you told us")
+      onTold?.({ kind: 'document', assetId: uploaded.assetId, fileName: file.name, at: new Date().toISOString(), compiled: true })
 
-      const stepCount = extractData.draft.pricing?.workSteps?.length || 0
-      const fieldCount = extractData.draft.suggestedFields?.length || 0
+      const stepCount = draft.pricing?.workSteps?.length || 0
+      const fieldCount = draft.suggestedFields?.length || 0
       setUploadSuccess(`Extracted ${stepCount} pricing items${fieldCount > 0 ? ` and ${fieldCount} questions` : ''} from document.`)
-    } catch (err) {
-      setUploadError(err instanceof Error ? err.message : 'Failed to extract pricing')
     } finally {
       setUploading(false)
     }
@@ -167,32 +159,21 @@ export function AIDraftRefinementPanel({
     setChatLoading(true)
 
     try {
-      const res = await fetch('/api/services/ai-draft/refine', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: msg,
-          currentConfig: buildCurrentConfig(),
-          conversationHistory,
-        }),
-      })
-
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error?.message || 'Refinement failed')
-
-      setMessages(prev => [...prev, { role: 'assistant', content: data.explanation }])
-      setConversationHistory(data.conversationHistory || [])
+      // T-222: a background job; a failure is one plain sentence in the conversation, never an error's own text
+      const outcome = await refineJob.run('/api/services/ai-draft/refine', { message: msg, currentConfig: buildCurrentConfig(), conversationHistory })
+      if (!outcome.ok) {
+        setMessages(prev => [...prev, { role: 'assistant', content: `That change was not made. ${outcome.message}` }])
+        return
+      }
+      refineJob.done(outcome.jobId)
+      setMessages(prev => [...prev, { role: 'assistant', content: outcome.result.explanation }])
+      setConversationHistory(outcome.result.conversationHistory || [])
 
       // Apply the updated config
-      onApplyDraft(data.updatedConfig)
+      onApplyDraft(outcome.result.updatedConfig)
 
       // Scroll to bottom
       setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }), 100)
-    } catch (err) {
-      setMessages(prev => [...prev, {
-        role: 'assistant',
-        content: `Error: ${err instanceof Error ? err.message : 'Something went wrong'}`,
-      }])
     } finally {
       setChatLoading(false)
     }

@@ -9,6 +9,7 @@ import type {
   QuotePricing,
 } from '@qolumns/shared'
 import { limitAiSetup } from '@/lib/ai-setup-limit'
+import { jsonRoute } from '@/lib/api-route'
 
 const MIN_PATTERN_FREQUENCY = 3
 const MIN_PATTERN_CONSISTENCY = 0.7
@@ -18,7 +19,7 @@ const MAX_AMENDMENTS = 50
  * POST /api/learning/analyze
  * Trigger amendment pattern analysis for a service
  */
-export async function POST(request: NextRequest) {
+async function POST(request: NextRequest) {
   try {
     const supabase = await createClient()
 
@@ -262,3 +263,7 @@ export async function POST(request: NextRequest) {
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

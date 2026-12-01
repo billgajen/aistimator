@@ -3,7 +3,8 @@
  * them. T-150: shared by the setup flow and its live check, so "edit a price
  * in setup → the next quote charges it" is tested on the same code path.
  */
-import type { AddonConfig, MultiplierConfig, ServiceDraftConfig } from '@qolumns/shared'
+import type { AddonConfig, MultiplierConfig, PricingSource, ServiceDraftConfig } from '@qolumns/shared'
+import { hasWorkingPrice } from '@qolumns/shared'
 
 export interface DraftService {
   name: string
@@ -14,6 +15,10 @@ export interface DraftService {
   selected: boolean
   /** T-204: the trade template it came from, by name (setup's list groups by it; never saved) */
   trade?: string
+  /** T-222: what the business told us about this service's prices (its own words, the website), saved with the service */
+  told?: PricingSource
+  /** T-222: the business ticked "This is one flat price for every job" */
+  flatPriceConfirmed?: boolean
 }
 
 interface PackLike {
@@ -45,13 +50,21 @@ export function packServices(packs: readonly PackLike[]): DraftService[] {
   return offered
 }
 
-export function isUnpriced(svc: Pick<DraftService, 'draft'>): boolean {
-  return svc.draft.pricing.workSteps.length === 0 && svc.draft.pricing.baseFee === 0
+/**
+ * T-222: a draft with no working price (the one shared rule, packages/shared/src/working-price.ts).
+ * It was "no price lines and no base fee", so a draft holding only a base fee or a minimum counted
+ * as priced, and was created live with every quote at that figure.
+ */
+export function isUnpriced(svc: Pick<DraftService, 'draft' | 'flatPriceConfirmed'>): boolean {
+  return !hasWorkingPrice({ baseFee: svc.draft.pricing.baseFee, minimumCharge: svc.draft.pricing.minimumCharge, workSteps: svc.draft.pricing.workSteps, flatPriceConfirmed: svc.flatPriceConfirmed === true })
 }
 
 /** The POST /api/services body — the same pricing config the service editor writes (AD-001) */
-export function servicePayload(svc: Omit<DraftService, 'selected'>) {
+export function servicePayload(svc: Omit<DraftService, 'selected'>, createKey?: string) {
   return {
+    // T-222: the same request again returns the service already made; and the business's own words are kept with it
+    ...(createKey && { createKey }),
+    ...(svc.told && { pricingSource: svc.told }),
     name: svc.name,
     description: svc.description,
     scopeIncludes: svc.draft.scope.included,
@@ -72,6 +85,7 @@ export function servicePayload(svc: Omit<DraftService, 'selected'>) {
       addons: svc.addons,
       multipliers: svc.multipliers,
       workSteps: svc.draft.pricing.workSteps,
+      ...(svc.flatPriceConfirmed === true && { flatPriceConfirmed: true }),
     },
     draftConfig: svc.draft,
   }
@@ -83,10 +97,14 @@ export function servicePayload(svc: Omit<DraftService, 'selected'>) {
  */
 export function applyCompile<T extends Omit<DraftService, 'selected'>>(
   svc: T,
-  result: { updatedConfig: ServiceDraftConfig; addons: AddonConfig[]; multipliers: MultiplierConfig[] }
+  result: { updatedConfig: ServiceDraftConfig; addons: AddonConfig[]; multipliers: MultiplierConfig[]; flatPriceConfirmed?: boolean },
+  told?: PricingSource
 ): T {
   return {
     ...svc,
+    // T-222: the words these prices were made from, and the business's own "this is a flat price"
+    ...(told && { told }),
+    ...(result.flatPriceConfirmed !== undefined && { flatPriceConfirmed: result.flatPriceConfirmed === true }),
     draft: result.updatedConfig,
     addons: result.addons.length > 0 ? result.addons : svc.addons,
     multipliers: result.multipliers.length > 0 ? result.multipliers : svc.multipliers,

@@ -1,162 +1,63 @@
 import { createClient } from '@/lib/supabase/server'
 import { type NextRequest, NextResponse } from 'next/server'
-import type { ServiceDraftConfig } from '@qolumns/shared'
-import { validateAndNormalizeDraft, callGemini, parseGeminiJson, loadTenantRegionBlock } from '../shared'
+import { SETUP_INPUT_LIMITS, REFINE_HISTORY_TURNS, type RefineInput } from '@qolumns/shared'
+import { jsonRoute } from '@/lib/api-route'
 import { limitAiSetup } from '@/lib/ai-setup-limit'
+import { jobStarted, startSetupJob } from '@/lib/setup-jobs'
 
 /**
  * POST /api/services/ai-draft/refine
- * Refine a service draft config via natural language chat
+ * A service draft changed by a typed instruction.
+ *
+ * T-222: this route asks no model. It checks the request, writes a setup job and answers at once
+ * (202, `{ job }`); the worker does the AI work, and the page reads the job's state from
+ * GET /api/setup-jobs/{id}. See packages/shared/src/setup/jobs.ts.
  */
 
-const REFINE_SYSTEM_PROMPT = `You are an expert pricing consultant helping a business refine their service configuration.
+const invalid = (message: string) => NextResponse.json({ error: { code: 'INVALID_REQUEST', message } }, { status: 400 })
 
-You receive the current service configuration and a natural language instruction from the business owner.
-Your job is to modify the configuration according to their instruction and return the updated config.
+async function POST(request: NextRequest) {
+  const supabase = await createClient()
 
-RULES:
-- Only modify what the user asks for — preserve everything else
-- If they say "add a line item", add to workSteps
-- If they mention prices, update defaultCost accordingly
-- If they mention minimum charges, update minimumCharge
-- If they mention discounts or adjustments, consider using multipliers or adjusting prices
-- If they mention customer questions, add/modify suggestedFields
-- Keep all IDs stable when modifying existing items (don't regenerate IDs)
-- Return the COMPLETE updated config, not just changed fields
+  const {
+    data: { user },
+    error: userError,
+  } = await supabase.auth.getUser()
 
-LINKING WORK STEPS TO QUANTITIES:
-When the user wants a work step's cost to depend on a measurement or quantity (e.g., "price per linear foot of gutter", "based on number of bedrooms"):
-- Set the work step's costType to "per_unit"
-- Add a quantitySource object to the work step using this PRIORITY ORDER:
-  1. FIRST CHOICE — form_field: Check if a matching suggestedField already exists (e.g., "Approximate Gutter Length" for gutter-related steps, "Number of Bedrooms" for bedroom-based pricing). If yes, use { "type": "form_field", "fieldId": "<that_field's_fieldId>" }. If no matching field exists, CREATE one in suggestedFields with an appropriate label, type "number", and required: true, then link to it.
-  2. LAST RESORT — ai_signal: Only use { "type": "ai_signal", "signalKey": "<signal_key>" } when the quantity truly cannot be asked as a customer question (rare). AI signals are estimated from photos/text and are less reliable.
-  3. constant: Use { "type": "constant", "value": <number> } for fixed quantities (e.g., always 1 for a flat item).
-- Set unitLabel to describe the unit (e.g., "linear ft", "bedrooms", "sq ft")
-- IMPORTANT: form_field is deterministic (customer provides exact value) while ai_signal is an estimate. Always prefer form_field.
-
-Return ONLY a JSON object with the updated ServiceDraftConfig.`
-
-interface RefineRequest {
-  message: string
-  currentConfig: ServiceDraftConfig
-  conversationHistory: Array<{ role: 'user' | 'assistant'; content: string }>
-}
-
-export async function POST(request: NextRequest) {
-  try {
-    const supabase = await createClient()
-
-    const {
-      data: { user },
-      error: userError,
-    } = await supabase.auth.getUser()
-
-    if (userError || !user) {
-      return NextResponse.json(
-        { error: { code: 'UNAUTHORIZED', message: 'Not authenticated' } },
-        { status: 401 }
-      )
-    }
-
-    const { data: profile } = await supabase
-      .from('user_profiles')
-      .select('tenant_id')
-      .eq('id', user.id)
-      .single()
-
-    if (!profile?.tenant_id) {
-      return NextResponse.json(
-        { error: { code: 'NO_TENANT', message: 'User has no tenant' } },
-        { status: 404 }
-      )
-    }
-
-    // T-221: every call here asks a model: counted for the business and the address, with a day's number for an account with no paid plan
-
-    const limited = await limitAiSetup(request, profile.tenant_id)
-
-    if (limited) return limited
-
-
-    const body: RefineRequest = await request.json()
-
-    if (!body.message?.trim()) {
-      return NextResponse.json(
-        { error: { code: 'INVALID_REQUEST', message: 'message is required' } },
-        { status: 400 }
-      )
-    }
-
-    if (!body.currentConfig) {
-      return NextResponse.json(
-        { error: { code: 'INVALID_REQUEST', message: 'currentConfig is required' } },
-        { status: 400 }
-      )
-    }
-
-    const apiKey = process.env.GEMINI_API_KEY
-    if (!apiKey) {
-      return NextResponse.json(
-        { error: { code: 'AI_NOT_CONFIGURED', message: 'AI service not configured' } },
-        { status: 503 }
-      )
-    }
-
-    // Build conversation context
-    const historyContext = (body.conversationHistory || [])
-      .slice(-6) // Keep last 6 messages for context
-      .map(m => `${m.role === 'user' ? 'Business' : 'Assistant'}: ${m.content}`)
-      .join('\n')
-
-    // T-133: region conventions (language variant, currency, units)
-    const regionBlock = await loadTenantRegionBlock(supabase, profile.tenant_id)
-    const userPrompt = `${regionBlock}
-
-Current service configuration:
-\`\`\`json
-${JSON.stringify(body.currentConfig, null, 2)}
-\`\`\`
-
-${historyContext ? `Previous conversation:\n${historyContext}\n\n` : ''}Business owner says: "${body.message}"
-
-Apply the requested changes and return the COMPLETE updated ServiceDraftConfig as JSON.
-Also include a brief "explanation" field describing what you changed.
-
-Return format:
-{
-  "updatedConfig": { ... complete ServiceDraftConfig ... },
-  "explanation": "Brief description of changes made"
-}`
-
-    const responseText = await callGemini({
-      apiKey,
-      systemPrompt: REFINE_SYSTEM_PROMPT,
-      userPrompt,
-      temperature: 0.5,
-      maxOutputTokens: 4096,
-    })
-
-    const result = parseGeminiJson<{
-      updatedConfig: Partial<ServiceDraftConfig>
-      explanation?: string
-    }>(responseText)
-
-    const updatedConfig = validateAndNormalizeDraft(result.updatedConfig || body.currentConfig)
-
-    return NextResponse.json({
-      updatedConfig,
-      explanation: result.explanation || 'Configuration updated.',
-      conversationHistory: [
-        ...(body.conversationHistory || []),
-        { role: 'user' as const, content: body.message },
-        { role: 'assistant' as const, content: result.explanation || 'Configuration updated.' },
-      ],
-    })
-  } catch (error) {
-    console.error('Refine error:', error)
-    return NextResponse.json(
-      { error: { code: 'INTERNAL_ERROR', message: 'Failed to refine configuration' } },
-      { status: 500 }
-    )
+  if (userError || !user) {
+    return NextResponse.json({ error: { code: 'UNAUTHORIZED', message: 'Not authenticated' } }, { status: 401 })
   }
+
+  const { data: profile } = await supabase.from('user_profiles').select('tenant_id').eq('id', user.id).single()
+
+  if (!profile?.tenant_id) {
+    return NextResponse.json({ error: { code: 'NO_TENANT', message: 'User has no tenant' } }, { status: 404 })
+  }
+
+  // T-221: every call here asks a model (now through a job): counted for the business and the address, with a day's number for an account with no paid plan
+  const limited = await limitAiSetup(request, profile.tenant_id)
+  if (limited) return limited
+
+  // the guard: a body that is not JSON is a bad request, said plainly
+  const body = (await request.json().catch(() => null)) as (RefineInput & { requestKey?: unknown; slot?: unknown }) | null
+  if (!body || typeof body !== 'object') return invalid('The request could not be read')
+
+  if (typeof body.message !== 'string' || !body.message.trim()) return invalid('message is required')
+  if (body.message.length > SETUP_INPUT_LIMITS.refineMessageChars) return invalid(`That message is too long (max ${SETUP_INPUT_LIMITS.refineMessageChars.toLocaleString('en')} characters)`)
+  if (!body.currentConfig || typeof body.currentConfig !== 'object') return invalid('currentConfig is required')
+  if (JSON.stringify(body.currentConfig).length > SETUP_INPUT_LIMITS.configChars) return invalid('This service is too large to change this way')
+
+  const input: RefineInput = {
+    message: body.message,
+    currentConfig: body.currentConfig,
+    conversationHistory: (Array.isArray(body.conversationHistory) ? body.conversationHistory : [])
+      .filter((turn) => turn && (turn.role === 'user' || turn.role === 'assistant') && typeof turn.content === 'string')
+      .slice(-REFINE_HISTORY_TURNS)
+      .map((turn) => ({ role: turn.role, content: turn.content.slice(0, SETUP_INPUT_LIMITS.refineMessageChars) })),
+  }
+  return jobStarted(await startSetupJob({ tenantId: profile.tenant_id, userId: user.id, kind: 'refine', input, requestKey: body.requestKey, slot: body.slot }))
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

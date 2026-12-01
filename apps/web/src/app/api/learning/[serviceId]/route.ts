@@ -1,12 +1,13 @@
 import { createClient } from '@/lib/supabase/server'
 import { type NextRequest, NextResponse } from 'next/server'
 import type { LearningContextResponse, LearningPattern } from '@qolumns/shared'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * GET /api/learning/[serviceId]
  * Get learning patterns and prompt context for a service
  */
-export async function GET(
+async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ serviceId: string }> }
 ) {
@@ -81,3 +82,7 @@ export async function GET(
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

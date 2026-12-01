@@ -25,13 +25,14 @@ import type {
   SignalRecommendation,
 } from '@qolumns/shared'
 import { ownLogoKey } from '@/lib/tenant-assets'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * GET /api/public/quotes/:quoteId
  * Returns quote view data for the hosted quote page.
  * Requires valid token in query param.
  */
-export async function GET(
+async function GET(
   request: Request,
   { params }: { params: { quoteId: string } }
 ) {
@@ -471,3 +472,7 @@ export async function GET(
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

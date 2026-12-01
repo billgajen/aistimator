@@ -10,12 +10,13 @@ import { createClient } from '@/lib/supabase/server'
 import { customerReminderOn, getRegion, isRegionCode, isUnitSystem } from '@qolumns/shared'
 import { type NextRequest, NextResponse } from 'next/server'
 import type { ServiceAreaMode, TenantTemplate } from '@qolumns/shared'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * GET /api/tenant
  * Get the current tenant's settings
  */
-export async function GET() {
+async function GET() {
   try {
     const supabase = await createClient()
 
@@ -117,7 +118,7 @@ export async function GET() {
  * PUT /api/tenant
  * Update the current tenant's settings
  */
-export async function PUT(request: NextRequest) {
+async function PUT(request: NextRequest) {
   try {
     const supabase = await createClient()
 
@@ -456,3 +457,8 @@ export async function PUT(request: NextRequest) {
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+const routePUT = jsonRoute(PUT)
+export { routeGET as GET, routePUT as PUT }

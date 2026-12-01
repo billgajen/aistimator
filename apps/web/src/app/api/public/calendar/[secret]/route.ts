@@ -7,6 +7,7 @@ import { feedSecretFrom, hashFeedSecret } from '@/lib/calendar/feed'
 import { INVITE_CONTENT_TYPE, feedFile, type CalendarEvent } from '@/lib/calendar/ics'
 import { upcomingBookings } from '@/lib/calendar/portal'
 import { loadCalendar } from '@/lib/calendar/store'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,7 +18,7 @@ export const dynamic = 'force-dynamic'
  * booked and blocked time and nothing else. A wrong, replaced or closed address is a plain 404.
  * The secret is never logged.
  */
-export async function GET(request: Request, { params }: { params: { secret: string } }) {
+async function GET(request: Request, { params }: { params: { secret: string } }) {
   noStore()
   try {
     const limited = await checkRateLimit('quote_times', { ip: getClientIp(request) })
@@ -50,3 +51,7 @@ export async function GET(request: Request, { params }: { params: { secret: stri
     return new NextResponse('Not found', { status: 404 })
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

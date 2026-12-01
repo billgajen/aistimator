@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth-tenant'
 import { billingNotice } from '@/lib/billing-notice'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -10,7 +11,7 @@ export const dynamic = 'force-dynamic'
  * on its account: a payment that failed, or an account that is paused. Null
  * when there is nothing to say. Read by the dashboard layout.
  */
-export async function GET() {
+async function GET() {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   const [{ data: subscription }, { data: tenant }] = await Promise.all([
@@ -25,3 +26,7 @@ export async function GET() {
     }),
   })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

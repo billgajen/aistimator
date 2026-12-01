@@ -5,6 +5,7 @@ import { loadAccess } from '@/lib/access'
 import { loadWonLines, rememberTimeZone } from '@/lib/won'
 import { getOrCreateTenantKey } from '@/lib/tenant-site'
 import { createAdminClient } from '@/lib/supabase/server'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * GET /api/app/bootstrap (T-137) — what the business app needs to start:
@@ -26,7 +27,7 @@ import { createAdminClient } from '@/lib/supabase/server'
  * outside sign-up's pages (the store reviewer's account) could not start a
  * quote in the app, and nothing in the app could put that right.
  */
-export async function GET(request: Request) {
+async function GET(request: Request) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   const { supabase, tenantId } = auth
@@ -75,3 +76,7 @@ export async function GET(request: Request) {
   }
   return NextResponse.json(body)
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

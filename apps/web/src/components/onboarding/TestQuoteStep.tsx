@@ -1,5 +1,6 @@
 'use client'
 
+import { apiFetch } from '@/lib/api-fetch'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { formatMoney } from '@qolumns/shared'
@@ -86,16 +87,14 @@ export function TestQuoteStep({
     if (!quote) return
     setApproving(true)
     setError(null)
-    try {
-      const res = await fetch(`/api/quotes/${quote.id}/approve`, { method: 'POST' })
-      const json = await res.json()
-      if (!res.ok) throw new Error(json.error?.message || 'Could not approve')
-      setApproved(true)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not approve')
-    } finally {
-      setApproving(false)
+    // T-222: read through apiFetch: a failure is a plain sentence
+    const res = await apiFetch(`/api/quotes/${quote.id}/approve`, { method: 'POST', fallback: 'This estimate could not be approved just now. Try again.' })
+    setApproving(false)
+    if (!res.ok) {
+      setError(res.message)
+      return
     }
+    setApproved(true)
   }
 
   const money = (n: number) => formatMoney(n, quote?.currency || fallbackCurrency, locale)

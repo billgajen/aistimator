@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth-tenant'
 import { myReports, myRequests, planName } from '@/lib/support'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,7 +12,7 @@ export const dynamic = 'force-dynamic'
  * T-197. Own business only: every read is through the signed-in user's own
  * client, so the database's row-level rules decide what comes back.
  */
-export async function GET(request: Request) {
+async function GET(request: Request) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   const quoteId = new URL(request.url).searchParams.get('quoteId')
@@ -21,3 +22,7 @@ export async function GET(request: Request) {
   const [reports, requests, plan] = await Promise.all([myReports(auth.supabase, auth.tenantId), myRequests(auth.supabase, auth.tenantId), planName(auth.supabase, auth.tenantId)])
   return NextResponse.json({ plan, reports, requests, unread: reports.filter((r) => r.unread).length })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

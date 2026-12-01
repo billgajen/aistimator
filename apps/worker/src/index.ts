@@ -23,11 +23,13 @@ import { PRODUCT_NAME, errorNameOf } from '@qolumns/shared'
 import { aiStandInOn } from './ai/client'
 import { geminiKey } from './ai/model-key'
 import { helpCleanup, isSupportJob, matchFeatures, runSupportJob, supportDaily, type SupportJob } from './support'
+import { SETUP_JOB_LIMITS, isSetupQueueJob, type SetupQueueJob } from '@qolumns/shared'
+import { runSetupJob } from './setup-jobs'
 import { REREAD_RETRY_SECONDS, afterFailure, afterNudge, isAssistantJob, isNudgeJob, nudgeDelay, rereadDelay, runAssistantJob, runNudgeJob, type AssistantNudgeJob, type AssistantRereadJob } from './assistant-jobs'
 
 export interface Env {
   // Queue binding (production only — see wrangler.toml). T-197: it also carries the support inbox's jobs.
-  QUOTE_JOBS?: Queue<QuoteJobMessage | SupportJob | AssistantRereadJob | AssistantNudgeJob>
+  QUOTE_JOBS?: Queue<QuoteJobMessage | SupportJob | AssistantRereadJob | AssistantNudgeJob | SetupQueueJob>
 
   // Shared secret the web app sends as a Bearer token to /process, /trigger, /stats
   CLOUDFLARE_WORKER_TOKEN?: string
@@ -97,6 +99,11 @@ export interface Env {
   SECTION_AI_BASE_URL?: string
   /** T-183, local checks only: 'off' = ask no model (ai/client.ts) */
   AI_STAND_IN?: string
+  /** T-222, local checks only (ignored unless ENVIRONMENT=development): a stand-in for the model the setup jobs ask, and shorter time limits for their calls (setup-jobs.ts) */
+  SETUP_AI_BASE_URL?: string
+  SETUP_CALL_TIMEOUTS_MS?: string
+  /** T-222: replaces every AI request's hard time limit for this deployment, in ms (ai/timeouts.ts); not set = the limits there */
+  AI_TIMEOUT_HARD_MS?: string
   /** T-203, local checks only (ignored unless ENVIRONMENT=development): provider stand-ins and shorter busy waits (ai/client.ts) */
   AI_GEMINI_BASE_URL?: string
   AI_ANTHROPIC_BASE_URL?: string
@@ -316,6 +323,35 @@ export default {
       return jsonResponse({ success: true, matches: await matchFeatures(supabase, env, words) }, 200)
     }
 
+    // T-222: the AI work of setting a service up (a description compiled into prices, a website or a
+    // document read, a draft made or changed). The web app has already written the job's row; this
+    // only starts it, and answers at once. The page reads the row's state.
+    //   mode "queue"  the job goes on the queue, like a quote in production
+    //   otherwise     it runs after the answer is sent (local development, where quotes run directly)
+    // A job the queue cannot take is run directly instead: starting it late is worse than starting it here.
+    if (url.pathname === '/setup/job' && request.method === 'POST') {
+      const body = (await request.json().catch(() => null)) as (Partial<SetupQueueJob> & { mode?: string }) | null
+      const job = { kind: 'setup_job', jobId: body?.jobId, tenantId: body?.tenantId }
+      if (!isSetupQueueJob(job)) return jsonResponse({ error: 'Invalid request body' }, 400)
+      if (body?.mode === 'queue' && env.QUOTE_JOBS) {
+        try {
+          await env.QUOTE_JOBS.send(job)
+          return jsonResponse({ success: true, queued: true }, 202)
+        } catch (error) {
+          console.error(`[Worker] Setup job could not be queued (${errorNameOf(error)}); running it directly`)
+        }
+      }
+      const supabase = getSupabaseClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY)
+      if (!supabase) return jsonResponse({ error: 'Supabase not configured' }, 503)
+      const work = runSetupJob(supabase, env, job).catch((error) => {
+        console.error(`[Worker] Setup job error: ${errorNameOf(error)}`)
+        return 'failed' as const
+      })
+      if (body?.mode === 'wait' || !ctx) return jsonResponse({ success: true, outcome: await work }, 200)
+      ctx.waitUntil(work)
+      return jsonResponse({ success: true, queued: false }, 202)
+    }
+
     // Enqueue endpoint — the web app's production path (SYNC_QUOTE_PROCESSING=false)
     if (url.pathname === '/trigger' && request.method === 'POST') {
       let body: QuoteJobMessage
@@ -478,7 +514,7 @@ export default {
   },
 
   // Queue consumer handler
-  async queue(batch: MessageBatch<QuoteJobMessage | SupportJob | AssistantRereadJob | AssistantNudgeJob>, env: Env): Promise<void> {
+  async queue(batch: MessageBatch<QuoteJobMessage | SupportJob | AssistantRereadJob | AssistantNudgeJob | SetupQueueJob>, env: Env): Promise<void> {
     // Initialize services
     const rateLimiter: RateLimiter | null = createRateLimiter(
       env.UPSTASH_REDIS_URL,
@@ -502,6 +538,20 @@ export default {
       // T-217: reading one business's website again. The web app does the reading; a job that fails is put back
       // for later a few times, and one whose site is no longer there is finished. No part in the quote rules below.
       // T-219: a reminder about something the assistant passed on: it asks the web app, and waits again if it came back early
+      // T-222: a setup job runs once, whatever happens: its row is claimed by the first delivery and
+      // finished as done or failed by that run (setup-jobs.ts). Only a run that could not even be
+      // started (the consumer itself threw before the claim) is given back, a few times.
+      if (isSetupQueueJob(message.body)) {
+        try {
+          await runSetupJob(supabase, env, message.body)
+          message.ack()
+        } catch (error) {
+          console.error(`[Worker] Setup job error: ${errorNameOf(error)}`)
+          if (message.attempts < SETUP_JOB_LIMITS.deliveries) message.retry({ delaySeconds: 5 })
+          else message.ack()
+        }
+        continue
+      }
       if (isNudgeJob(message.body)) {
         const next = afterNudge(await runNudgeJob(env, message.body), message.attempts)
         if (next.then === 'done') message.ack()

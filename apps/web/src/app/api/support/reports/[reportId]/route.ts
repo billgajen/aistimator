@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth-tenant'
 import { createAdminClient } from '@/lib/supabase/server'
 import { REPORT_COLUMNS, myReportOf, threadOf } from '@/lib/support'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -13,7 +14,7 @@ const isId = (value: string) => /^[0-9a-f-]{36}$/i.test(value)
  * our reply as read (the dot on the Help item goes). Another business's
  * report is not found: the read is through the user's own client.
  */
-export async function GET(_request: Request, { params }: { params: { reportId: string } }) {
+async function GET(_request: Request, { params }: { params: { reportId: string } }) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   const notFound = NextResponse.json({ error: { code: 'NOT_FOUND', message: 'That report could not be found.' } }, { status: 404 })
@@ -32,3 +33,7 @@ export async function GET(_request: Request, { params }: { params: { reportId: s
   }
   return NextResponse.json({ report: { ...report, unread: false }, messages })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

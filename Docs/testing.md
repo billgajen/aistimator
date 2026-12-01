@@ -328,6 +328,40 @@ what `pnpm check:failed` reads. The exit code is 0 only when everything passed.
   wrote in `brand/icons-made.json`; `apps/mobile/src/__tests__/icons-t202.test.ts` fails when the drawing and
   the record disagree. To look at old against new: `python3 scripts/make-icons.py --compare out.png <revision>`.
 
+## T-222: what the full level asks the model for, two scripts, and a report
+
+- **The full level asks the real model only for the scripts that are about it.** A script marked `model: 'none'`
+  in the manifest is given servers with the AI stand-in at BOTH levels: it proves the same thing and costs
+  nothing. Each set of servers is therefore started once for its `none` scripts and, only if it has any, once
+  more with the real model for its `real` scripts (the web app is built once and served twice). A `none` script
+  that adds checks of the model's own answers at the full level (it reads `CHECK_LEVEL`) says so in the manifest
+  with `fullAsksModel: true`; today that is `t173` and `t183`. Before T-222 every script of a full run was given
+  real-model servers.
+- **`verify-t222` (full level, no model; the `t222` set):** service setup as background jobs, against the real
+  web app, worker and database. The script starts one stand-in (port 8807) for the model the setup jobs ask and
+  for a made-up website of 30 pages. The model can be told, by a marker in the text, to hang (`[[HANG]]`), hang
+  once and then answer (`[[HANG-ONCE]]`), answer slowly (`[[SLOW]]`), fail (`[[FAIL]]`) or answer nonsense
+  (`[[NOT-JSON]]`), and the script reads whether the worker really closed each hanging connection. It makes a
+  20-page PDF by hand and stores it as a business would. The last section is setup in a browser. Alone:
+  `node scripts/checks/run.mjs quick --only t222 --sets t222` (about two minutes).
+- **`SETUP_AI_BASE_URL` and `SETUP_CALL_TIMEOUTS_MS`** (worker, honoured only when `ENVIRONMENT` is
+  "development") are that stand-in's address and shorter time limits for a job's two tries ("6000,4000"). The
+  stand-in is asked even when `AI_STAND_IN` is "off". Without them, a setup job on a stand-in worker fails at
+  once with "This is not available right now", which is what a worker with no model key does.
+- **The worker asks the web app to read a website or a document** (`/api/internal/setup/read`) with the secret
+  the two share, so a set whose scripts do that gives BOTH servers the same `CLOUDFLARE_WORKER_TOKEN`.
+- **`verify-t222live` (full level, the real model; the standard set):** the ticket's compile cases through the
+  real routes and worker, twice each (`T222_RUNS`), with the tests' own key: per window and per door with a
+  minimum, a price by wheel size, and a 60-line price list. It prints each job's time and its slowest call.
+  Alone: `node scripts/checks/run.mjs full --only t222live`.
+- **`scripts/t222-production-report.mts`** is not a check: it is the ticket's item 20. One SELECT in a read-only
+  transaction; it prints ids and names only. `--local` reads the local database instead, to try the script.
+- **A page measured at a phone's width is LOADED at that width.** The dashboard's menu decides its shape when
+  the page loads, so a window resized from 1280 to 390 without a reload still has the wide menu and reads as
+  146 px too wide. `verify-t222` reloads after resizing.
+- **The deploy script for migration 61** is tried against the local database put back to 60, as for every
+  migration since 44.
+
 ## T-221: two scripts, and what the runner now does about rate limits
 
 - **`verify-t221` (full level, no model; the `t221` set):** attacks the local stack as a signed-out visitor and as

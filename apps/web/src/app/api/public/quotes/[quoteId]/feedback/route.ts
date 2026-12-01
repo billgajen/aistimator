@@ -13,12 +13,13 @@ import { resolveBusinessEmail } from '@/lib/business-email'
 import { notifyPhones } from '@/lib/push'
 import type { SubmitFeedbackRequest, SubmitFeedbackResponse } from '@qolumns/shared'
 import type { TenantBranding } from '@qolumns/shared'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * POST /api/public/quotes/:quoteId/feedback
  * Customer submits feedback or review request on a quote.
  */
-export async function POST(
+async function POST(
   request: Request,
   { params }: { params: { quoteId: string } }
 ) {
@@ -218,3 +219,7 @@ export async function POST(
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

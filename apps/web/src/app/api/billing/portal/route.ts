@@ -2,12 +2,13 @@ import { createClient } from '@/lib/supabase/server'
 import { getStripeClient, isStripeConfigured, createPortalSession } from '@/lib/stripe'
 import { NextResponse } from 'next/server'
 import type { CreatePortalResponse } from '@qolumns/shared'
+import { jsonRoute } from '@/lib/api-route'
 
 /**
  * POST /api/billing/portal
  * Create a Stripe Customer Portal session
  */
-export async function POST() {
+async function POST() {
   try {
     // Check Stripe configuration
     if (!isStripeConfigured()) {
@@ -83,3 +84,7 @@ export async function POST() {
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

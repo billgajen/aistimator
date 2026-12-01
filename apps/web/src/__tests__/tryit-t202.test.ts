@@ -300,7 +300,7 @@ describe('T-202: deleting a test', () => {
 
   it('the route answers 409 for a real quote and 404 for someone else’s', () => {
     const route = read('apps/web/src/app/api/quotes/[quoteId]/route.ts')
-    expect(route).toContain('export async function DELETE(')
+    expect(route).toContain('async function DELETE(')
     expect(route).toMatch(/code: 'NOT_A_TEST', message: TRY_IT_COPY\.delete\.notATest \} \}, \{ status: 409 \}/)
     expect(route).toMatch(/code: 'NOT_FOUND', message: 'Quote not found' \} \}, \{ status: 404 \}/)
   })

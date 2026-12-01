@@ -346,6 +346,8 @@ export interface SuggestedField {
    * For criticalForPricing fields, this MUST match a signalKey from expectedSignals.
    */
   mapsToSignal?: string
+  /** T-222: the business marked this question "information only": it changes no price, by its own choice */
+  infoOnly?: boolean
 }
 
 /**
@@ -530,6 +532,11 @@ export interface PricingRules {
   itemCatalog?: ItemCatalogEntry[]
   /** Work-step pricing — persisted in rules_json by the services API (T-115: now typed) */
   workSteps?: WorkStepConfig[]
+  /**
+   * T-222: the business ticked "This is one flat price for every job". Only with it does a base
+   * fee or a minimum charge alone count as a working price (packages/shared/src/working-price.ts).
+   */
+  flatPriceConfirmed?: boolean
 }
 
 export interface ServicePricingRule {
@@ -557,6 +564,8 @@ export interface WidgetField {
   mapsToSignal?: string
   /** Whether this field is critical for accurate pricing */
   criticalForPricing?: boolean
+  /** T-222: the business marked this question "information only": it changes no price, by its own choice */
+  infoOnly?: boolean
 }
 
 export interface WidgetFileConfig {

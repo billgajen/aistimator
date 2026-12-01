@@ -729,7 +729,7 @@ describe('T-211 the page is still private and off by default', () => {
   it('the page and all four routes ask the one rule first: switched on, and a platform admin', () => {
     expect(voiceTestEnabled({ VOICE_TEST_ENABLED: 'true' })).toBe(true)
     for (const value of [undefined, '', 'false', '1', 'TRUE']) expect(voiceTestEnabled({ VOICE_TEST_ENABLED: value }), String(value)).toBe(false)
-    for (const file of ROUTES) expect(code(file), file).toMatch(/export async function POST\(request: NextRequest\) \{\s+const admin = await voiceTestAdmin\(\)\s+if \(!admin\) return notThere\(\)/)
+    for (const file of ROUTES) expect(code(file), file).toMatch(/async function POST\(request: NextRequest\) \{\s+const admin = await voiceTestAdmin\(\)\s+if \(!admin\) return notThere\(\)/)
     expect(code(PAGE)).toMatch(/const admin = await voiceTestAdmin\(\)\s+if \(!admin\) notFound\(\)/)
     expect(code(SESSION_ROUTE)).toContain("checkRateLimit('voice_test_start', { ip, key: admin.userId })")
     expect(code(TOOL_ROUTE)).toContain("checkRateLimit('voice_test_tool', { ip: getClientIp(request), key: admin.userId })")

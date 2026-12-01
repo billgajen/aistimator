@@ -5,6 +5,7 @@ import { readJson } from '@/lib/auth-route'
 import { createAdminClient } from '@/lib/supabase/server'
 import { featureDetail, markShipped, mergeFeature, renameFeature, setFeatureStatus, shippedPreview, splitFeature } from '@/lib/support-admin'
 import { supportMailer } from '@/lib/support-mailer'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -13,7 +14,7 @@ const fail = (status: number, message: string) => NextResponse.json({ error: { c
 const isId = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f-]{36}$/i.test(value)
 
 /** GET /api/admin/support/features/:id — one request, the businesses that asked and their own words. Platform admin only. */
-export async function GET(_request: Request, { params }: { params: { id: string } }) {
+async function GET(_request: Request, { params }: { params: { id: string } }) {
   if (!(await verifyAdmin())) return forbidden()
   if (!isId(params.id)) return fail(404, 'That request could not be found.')
   const detail = await featureDetail(createAdminClient(), params.id)
@@ -28,7 +29,7 @@ export async function GET(_request: Request, { params }: { params: { id: string 
  *   merge    { into }
  *   split    { voteId }      one business's ask becomes a request of its own
  */
-export async function POST(request: Request, { params }: { params: { id: string } }) {
+async function POST(request: Request, { params }: { params: { id: string } }) {
   if (!(await verifyAdmin())) return forbidden()
   if (!isId(params.id)) return fail(404, 'That request could not be found.')
   const body = await readJson(request)
@@ -66,3 +67,8 @@ export async function POST(request: Request, { params }: { params: { id: string 
       return fail(400, 'Unknown action.')
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+const routePOST = jsonRoute(POST)
+export { routeGET as GET, routePOST as POST }

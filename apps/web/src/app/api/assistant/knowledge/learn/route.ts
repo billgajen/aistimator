@@ -1,5 +1,6 @@
 import { failed, knowledgeAnswer, teachingFor } from '@/lib/assistant/knowledge-route'
 import { learnFrom, listSources } from '@/lib/assistant/knowledge-store'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -14,7 +15,7 @@ const BUDGET_MS = 30_000
  * source at a time, within the function's time; the answer's `toLearn` says how many are left
  * (the page asks again).
  */
-export async function POST() {
+async function POST() {
   const asked = await teachingFor()
   if (!asked.ok) return asked.response
   const { mine } = asked
@@ -35,3 +36,7 @@ export async function POST() {
     return failed('learning', error)
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

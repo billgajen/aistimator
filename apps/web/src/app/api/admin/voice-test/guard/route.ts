@@ -4,6 +4,7 @@ import { notThere, voiceTestAdmin } from '@/lib/assistant/access'
 import { clearGuard, deviceIdOf, guardStatus, ipHashOf } from '@/lib/assistant/guard'
 import { testPageGuardStore } from '@/lib/assistant/guard-store'
 import { sessionSecret } from '@/lib/assistant/session'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,7 +15,7 @@ export const dynamic = 'force-dynamic'
  * business. With `clear: true` (the test page's "Clear my block" button) they are forgotten
  * first. Test only: the real build has no such button. The address is hashed and never kept.
  */
-export async function POST(request: NextRequest) {
+async function POST(request: NextRequest) {
   const admin = await voiceTestAdmin()
   if (!admin) return notThere()
   const ip = getClientIp(request)
@@ -31,3 +32,7 @@ export async function POST(request: NextRequest) {
   const cleared = body?.clear === true ? await clearGuard(store, visitor, tenantId, now) : undefined
   return NextResponse.json({ guard: await guardStatus(store, visitor, tenantId, now), ...(cleared !== undefined && { cleared }) })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

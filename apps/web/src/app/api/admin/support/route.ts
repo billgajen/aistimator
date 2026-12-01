@@ -3,6 +3,7 @@ import { verifyAdmin } from '@/lib/admin'
 import { createAdminClient } from '@/lib/supabase/server'
 import { listFeatures, listProblems, newSupportCount } from '@/lib/support-admin'
 import { listQuestions, questionsToLookAt } from '@/lib/help-admin'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,7 +17,7 @@ export const dynamic = 'force-dynamic'
  * T-197. Platform admin only. A business never reaches this: it reads every
  * business's reports.
  */
-export async function GET(request: Request) {
+async function GET(request: Request) {
   const admin = await verifyAdmin()
   if (!admin) return NextResponse.json({ error: { code: 'FORBIDDEN', message: 'Admin access required' } }, { status: 403 })
   try {
@@ -32,3 +33,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: { code: 'INTERNAL_ERROR', message: 'The inbox could not be loaded.' } }, { status: 500 })
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

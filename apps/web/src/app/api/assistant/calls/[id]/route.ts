@@ -6,6 +6,7 @@ import { isCallStatus } from '@/lib/assistant/call-status'
 import { assistantFor, assistantNotFound, portalCall, setupWords } from '@/lib/assistant/portal'
 import { businessTimeZone } from '@/lib/won'
 import { getRegion } from '@qolumns/shared'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,7 +17,7 @@ export const dynamic = 'force-dynamic'
  * T-215: and how she was set for that call, in words. That is kept beside the cost (a column a
  * business cannot read), so it is read here by the server and only its `setup` part is passed on.
  */
-export async function GET(_request: Request, { params }: { params: { id: string } }) {
+async function GET(_request: Request, { params }: { params: { id: string } }) {
   const mine = await assistantFor()
   if (!mine.ok) return mine.response
   const { data } = await mine.db.from('assistant_calls').select(CALL_COLUMNS_FOR_BUSINESS).eq('id', params.id).eq('tenant_id', mine.tenantId).maybeSingle()
@@ -47,7 +48,7 @@ export async function GET(_request: Request, { params }: { params: { id: string 
  * done. One tap, from the call or from the list. Reading a call (GET, above) never changes it.
  * Another business's call is not found.
  */
-export async function PATCH(request: Request, { params }: { params: { id: string } }) {
+async function PATCH(request: Request, { params }: { params: { id: string } }) {
   const mine = await assistantFor()
   if (!mine.ok) return mine.response
   const body = (await request.json().catch(() => null)) as { status?: unknown } | null
@@ -58,3 +59,8 @@ export async function PATCH(request: Request, { params }: { params: { id: string
   if (!row) return assistantNotFound()
   return NextResponse.json(portalCall(row))
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+const routePATCH = jsonRoute(PATCH)
+export { routeGET as GET, routePATCH as PATCH }

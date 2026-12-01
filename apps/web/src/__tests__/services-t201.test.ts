@@ -124,8 +124,9 @@ describe('T-201 item 5: a service made by hand keeps its questions', () => {
     expect(page).toContain('const draftConfig = draftToSave(')
     // T-204: one body (`serviceBody`) is built once and sent by both, and by the test price
     expect(page.match(/draftConfig,\n/g)?.length).toBe(1)
-    expect(page).toContain('body: JSON.stringify(body),')
-    expect(page).toContain('body: JSON.stringify(switchOn ? { ...body, active: true } : body),')
+    // T-222: both go through apiFetch (a failure is a plain sentence), still with the one body
+    expect(page).toContain("await apiFetch<Saved>('/api/services', { method: 'POST', json: body,")
+    expect(page).toContain('json: switchOn ? { ...body, active: true } : body,')
     expect(page).not.toContain('? { ...aiDraft, suggestedFields: formData.suggestedFields }')
     expect(page).toContain('{isAiDraft(service.draft_config) && <AIDraftBadge compact />}')
     expect(page).toContain('setAiDraft(isAiDraft(service.draft_config) ? service.draft_config : null)')
@@ -349,14 +350,16 @@ describe('T-201 item 8: "Describe your pricing" says what it left out', () => {
 
   it('the route names them from what the compiler wrote, and both reviews show them before "Apply"', () => {
     // T-204: what is done to the compiler's answer moved to lib/pricing-compile.ts (the route calls it)
-    expect(code('app/api/services/ai-draft/compile/route.ts')).toContain('return NextResponse.json(finishCompile(responseText, body))')
-    const route = code('lib/pricing-compile.ts')
+    // T-222: the compile is a job in the worker, and its library lives in the shared package
+    expect(code('app/api/services/ai-draft/compile/route.ts')).toContain('return jobStarted(await startSetupJob(')
+    const route = code('../../../packages/shared/src/setup/compile.ts')
     expect(route).toContain('const leftOut = leftOutOf({')
     expect(route).toContain('...(leftOut && { leftOut }),')
     expect(route).toContain('.slice(0, COMPILE_KEEPS.addons)')
     expect(route).toContain('.slice(0, COMPILE_KEEPS.adjustments)')
-    expect(code('components/services/PricingComposer.tsx')).toContain('<LeftOutNote leftOut={result.leftOut} />')
-    expect(code('components/onboarding/OnboardingFlow.tsx')).toContain('<LeftOutNote leftOut={compileResult.leftOut} />')
+    expect(code('components/services/CompileReview.tsx')).toContain('<LeftOutNote leftOut={result.leftOut} />')
+    // T-222: setup shows the same review (CompileReview), which holds the note
+    expect(code('components/onboarding/OnboardingFlow.tsx')).toContain('<CompileReview')
   })
 
   it('the bulk limit the compiler is cut to is still ten lines and ten questions', () => {
@@ -493,6 +496,6 @@ describe('T-201 item 12: a template’s service is added switched off', () => {
     expect(page).toContain('data-testid="template-added-note"')
     expect(page).toContain('Its prices are examples, not yours.')
     expect(page).toContain('data-testid="template-prices-note"')
-    expect(page).toContain('if (data.service?.active) setAddedOff((note) => (note?.id === service.id ? null : note))')
+    expect(page).toContain('if (saved.active) setAddedOff((note) => (note?.id === service.id ? null : note))')
   })
 })

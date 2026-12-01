@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { currentTenant } from '@/lib/current-tenant'
 import { readTryItState } from '@/lib/try-it'
 import { TRY_IT_PATH } from '@/lib/try-it-copy'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,7 +18,7 @@ export const dynamic = 'force-dynamic'
  * `now` is the server's clock, for the caller that then waits for the test to
  * arrive (GET /api/onboarding/test-quote?since=).
  */
-export async function GET() {
+async function GET() {
   const auth = await currentTenant()
   if (!auth.ok) return auth.response
   const state = await readTryItState(auth.tenantId)
@@ -31,3 +32,7 @@ export async function GET() {
     now: new Date().toISOString(),
   })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

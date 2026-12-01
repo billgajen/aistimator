@@ -6,6 +6,7 @@ import { quoteTokenMatches } from '@/lib/tokens'
 import { SECTION_QUOTE_COLUMNS, addSectionForCustomer, removeSectionForCustomer } from '@/lib/quote-sections-service'
 import type { RawSectionAnswer, SectionQuoteRow } from '@/lib/quote-sections-service'
 import { notifyRequestUpdated } from '@/lib/request-updated'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 // The worker prices the section while the customer waits (no AI: about a second)
@@ -49,7 +50,7 @@ const view = (result: { status: string }) => NextResponse.json({ ok: true, statu
  * service's own rules; no AI. 422 ANSWERS_NEEDED carries the questions still
  * to answer.
  */
-export async function POST(request: Request, { params }: { params: { quoteId: string } }) {
+async function POST(request: Request, { params }: { params: { quoteId: string } }) {
   const body = (await request.json().catch(() => null)) as { token?: unknown; serviceId?: unknown; answers?: unknown } | null
   const loaded = await open(request, params.quoteId, body?.token)
   if ('response' in loaded) return loaded.response
@@ -82,7 +83,7 @@ export async function POST(request: Request, { params }: { params: { quoteId: st
  * DELETE /api/public/quotes/:quoteId/sections  { token, serviceId }
  * The customer takes an added service off again, before accepting.
  */
-export async function DELETE(request: Request, { params }: { params: { quoteId: string } }) {
+async function DELETE(request: Request, { params }: { params: { quoteId: string } }) {
   const body = (await request.json().catch(() => null)) as { token?: unknown; serviceId?: unknown } | null
   const loaded = await open(request, params.quoteId, body?.token)
   if ('response' in loaded) return loaded.response
@@ -107,3 +108,8 @@ export async function DELETE(request: Request, { params }: { params: { quoteId: 
   }
   return view(result)
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+const routeDELETE = jsonRoute(DELETE)
+export { routePOST as POST, routeDELETE as DELETE }

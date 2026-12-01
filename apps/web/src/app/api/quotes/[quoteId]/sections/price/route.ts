@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth-tenant'
 import { priceSectionNow } from '@/lib/quote-sections-service'
 import type { RawSectionAnswer } from '@/lib/quote-sections-service'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 30
@@ -19,7 +20,7 @@ const fail = (status: number, code: string, message: string, extra?: Record<stri
  * 200 { section }  ·  422 ANSWERS_NEEDED { questions }  ·  404 not one of
  * the business's priced services.
  */
-export async function POST(request: Request, { params }: { params: { quoteId: string } }) {
+async function POST(request: Request, { params }: { params: { quoteId: string } }) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   const body = (await request.json().catch(() => null)) as { serviceId?: unknown; answers?: unknown } | null
@@ -45,3 +46,7 @@ export async function POST(request: Request, { params }: { params: { quoteId: st
   if (!priced.ready) return fail(422, 'ANSWERS_NEEDED', 'A few answers are needed to price this service', { questions: priced.questions, serviceName: priced.serviceName })
   return NextResponse.json({ section: priced.section })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

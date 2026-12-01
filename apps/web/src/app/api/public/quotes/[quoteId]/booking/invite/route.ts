@@ -6,6 +6,7 @@ import { INVITE_CONTENT_TYPE, INVITE_FILE_NAME, inviteFile } from '@/lib/calenda
 import { bookingEvent, bookingFacts } from '@/lib/calendar/notify'
 import { notFound, quoteByLink } from '@/lib/calendar/public-quote'
 import { bookingOfQuote, loadCalendar } from '@/lib/calendar/store'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,7 +15,7 @@ export const dynamic = 'force-dynamic'
  * T-213: "Add to my calendar" on the accepted page: the booking's invite (.ics), for a customer
  * who holds the quote's link. The same file as the one attached to their confirmation.
  */
-export async function GET(request: Request, { params }: { params: { quoteId: string } }) {
+async function GET(request: Request, { params }: { params: { quoteId: string } }) {
   try {
     const byAddress = await checkRateLimit('quote_times', { ip: getClientIp(request) })
     if (!byAddress.allowed) return rateLimitedResponse(byAddress)
@@ -33,3 +34,7 @@ export async function GET(request: Request, { params }: { params: { quoteId: str
     return NextResponse.json({ error: { code: 'INTERNAL_ERROR', message: 'Internal server error' } }, { status: 500 })
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

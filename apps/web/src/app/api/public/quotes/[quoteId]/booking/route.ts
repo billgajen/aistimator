@@ -5,6 +5,7 @@ import { customerBooking } from '@/lib/calendar/customer'
 import { tellBusiness, tellCustomer } from '@/lib/calendar/notify'
 import { notFound, quoteByLink } from '@/lib/calendar/public-quote'
 import { bookingById, bookingOfQuote, cancelBooking, customerCanChange, loadCalendar, moveBooking } from '@/lib/calendar/store'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -35,7 +36,7 @@ async function load(request: Request, quoteId: string) {
  * T-213: the customer moves their booking to another free window, up to the business's cut-off.
  * The same all-or-nothing rule as booking: a time taken a moment ago changes nothing.
  */
-export async function PATCH(request: Request, { params }: { params: { quoteId: string } }) {
+async function PATCH(request: Request, { params }: { params: { quoteId: string } }) {
   try {
     const found = await load(request, params.quoteId)
     if (!found.ok) return found.response
@@ -65,7 +66,7 @@ export async function PATCH(request: Request, { params }: { params: { quoteId: s
  * DELETE /api/public/quotes/:quoteId/booking   { token }
  * T-213: the customer cancels their booked time. The time is free again; the quote stays accepted.
  */
-export async function DELETE(request: Request, { params }: { params: { quoteId: string } }) {
+async function DELETE(request: Request, { params }: { params: { quoteId: string } }) {
   try {
     const found = await load(request, params.quoteId)
     if (!found.ok) return found.response
@@ -81,3 +82,8 @@ export async function DELETE(request: Request, { params }: { params: { quoteId: 
     return NextResponse.json({ error: { code: 'INTERNAL_ERROR', message: 'Internal server error' } }, { status: 500 })
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePATCH = jsonRoute(PATCH)
+const routeDELETE = jsonRoute(DELETE)
+export { routePATCH as PATCH, routeDELETE as DELETE }

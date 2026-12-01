@@ -472,7 +472,7 @@ describe('T-176: nothing secret is logged or returned', () => {
     const route = code('apps/web/src/app/api/whatsapp/template/route.ts')
     expect(route.match(/await currentTenant\(\)/g)).toHaveLength(1)
     expect(route.match(/if \(!auth\.ok\) return auth\.response/g)).toHaveLength(1)
-    expect(route).not.toMatch(/export async function (POST|PUT|PATCH|DELETE)/)
+    expect(route).not.toMatch(/async function (POST|PUT|PATCH|DELETE)/)
     expect(route).not.toMatch(/request\.json|searchParams/)
     expect(route).toMatch(/auth\.tenantId/)
   })

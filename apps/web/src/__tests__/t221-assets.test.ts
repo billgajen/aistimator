@@ -61,7 +61,7 @@ describe('T-221 A1: a stored file is looked up by its business as well as by its
 
   it('saving a logo: the id must be one of this business\'s own images', () => {
     const text = read('apps/web/src/app/api/tenant/branding/route.ts')
-    const put = text.slice(text.indexOf('export async function PUT'))
+    const put = text.slice(text.indexOf('async function PUT'))
     expect(put).toMatch(/branding\.logoAssetId !== undefined && branding\.logoAssetId !== null[\s\S]{0,200}ownLogoKey\(supabase, profile\.tenant_id, branding\.logoAssetId\)/)
     expect(put.indexOf('ownLogoKey(')).toBeLessThan(put.indexOf('updates.branding_json ='))
   })

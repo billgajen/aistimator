@@ -1,5 +1,7 @@
 'use client'
 
+import { apiFetch } from '@/lib/api-fetch'
+
 import { useState } from 'react'
 import type { RegionCode, Service } from '@qolumns/shared'
 import { templateGroups, templatePayload } from '@/lib/service-templates'
@@ -38,12 +40,13 @@ export function TemplatePicker({
     setAdding(key)
     setError(null)
     try {
-      const res = await fetch('/api/services', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
-      const data = await res.json().catch(() => null)
-      if (!res.ok || !data?.service) throw new Error(data?.error?.message || 'Could not add the service. Please try again.')
-      onAdded(data.service as Service)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not add the service. Please try again.')
+      // T-222: read through apiFetch: a failure is a plain sentence, never an error's own text
+      const res = await apiFetch<{ service?: Service }>('/api/services', { method: 'POST', json: payload, fallback: 'Could not add the service. Please try again.' })
+      if (!res.ok || !res.data?.service) {
+        setError(res.ok ? 'Could not add the service. Please try again.' : res.message)
+        return
+      }
+      onAdded(res.data.service)
     } finally {
       setAdding(null)
     }

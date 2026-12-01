@@ -5,6 +5,7 @@ import { createAdminClient } from '@/lib/supabase/server'
 import { createQuoteSubmission } from '@/lib/quote-intake'
 import { answersWithScan, SCAN_NOT_IN_PLAN } from '@/lib/room-scan-intake'
 import { loadAccess } from '@/lib/access'
+import { jsonRoute } from '@/lib/api-route'
 
 export const maxDuration = 60
 
@@ -28,7 +29,7 @@ const CLIENT_REQUEST_ID = /^[A-Za-z0-9_-]{8,64}$/
  *     id; the quote that was already made is answered, and no second quote
  *     is made or counted on the plan.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
 
@@ -131,3 +132,7 @@ export async function POST(request: Request) {
   })
   return NextResponse.json(result.json, { status: result.status })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

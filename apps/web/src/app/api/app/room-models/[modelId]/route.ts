@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth-tenant'
 import { generateDownloadUrl, isR2Configured } from '@/lib/r2'
 import { isRoomModelId, roomModelKey, ROOM_MODEL_URL_SECONDS } from '@/lib/room-models'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,7 +15,7 @@ const notFound = () => NextResponse.json({ error: { code: 'NOT_FOUND', message: 
  * own folder, so another business's id opens nothing. Answers { url }, signed
  * for a few minutes. Neither the key nor the address is logged.
  */
-export async function GET(_request: Request, { params }: { params: { modelId: string } }) {
+async function GET(_request: Request, { params }: { params: { modelId: string } }) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   if (!isRoomModelId(params.modelId) || !isR2Configured()) return notFound()
@@ -26,3 +27,7 @@ export async function GET(_request: Request, { params }: { params: { modelId: st
     return notFound()
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

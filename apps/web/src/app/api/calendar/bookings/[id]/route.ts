@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { calendarFor, calendarNotFound, portalBooking } from '@/lib/calendar/portal'
 import { tellCustomer } from '@/lib/calendar/notify'
 import { bookingById, cancelBooking, moveBooking } from '@/lib/calendar/store'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,7 +12,7 @@ export const dynamic = 'force-dynamic'
  * customer of a moved or cancelled booking gets an email with the updated or cancelling invite.
  * Cancelling frees the time and leaves the quote accepted.
  */
-export async function PATCH(request: Request, { params }: { params: { id: string } }) {
+async function PATCH(request: Request, { params }: { params: { id: string } }) {
   const cal = await calendarFor()
   if (!cal.ok) return cal.response
   const body = (await request.json().catch(() => null)) as { action?: unknown; window?: { start?: unknown; end?: unknown } } | null
@@ -49,3 +50,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     return NextResponse.json({ error: { code: 'CALENDAR_ERROR', message: 'Could not do that. Please try again.' } }, { status: 500 })
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePATCH = jsonRoute(PATCH)
+export { routePATCH as PATCH }

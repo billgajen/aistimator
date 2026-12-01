@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth-tenant'
 import { signedRoomModelUrl } from '@/lib/room-models'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -13,7 +14,7 @@ const notFound = () => NextResponse.json({ error: { code: 'NOT_FOUND', message: 
  * for a few minutes. The quote must be the caller's tenant's and the model
  * one of the rooms in its own scan; anything else is the same 404.
  */
-export async function GET(_request: Request, { params }: { params: { quoteId: string; modelId: string } }) {
+async function GET(_request: Request, { params }: { params: { quoteId: string; modelId: string } }) {
   const auth = await requireTenant()
   if (!auth.ok) return auth.response
   const { data: quote } = await auth.supabase
@@ -28,3 +29,7 @@ export async function GET(_request: Request, { params }: { params: { quoteId: st
   if (!url) return notFound()
   return NextResponse.json({ url }, { headers: { 'Cache-Control': 'no-store' } })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

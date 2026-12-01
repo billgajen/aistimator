@@ -7,6 +7,7 @@ import { refereePrompt, refereeStep, type RefereeTurn } from '@/lib/assistant/re
 import { askReferee } from '@/lib/assistant/referee-model'
 import { readTicket, signTicket } from '@/lib/assistant/referee-ticket'
 import { sessionSecret } from '@/lib/assistant/session'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -24,7 +25,7 @@ const fail = (status: number, code: string, message: string) => NextResponse.jso
  * A referee that fails or is slow answers "no label": the page then does nothing, and the call
  * carries on. Nothing of what the caller said is logged or kept.
  */
-export async function POST(request: NextRequest) {
+async function POST(request: NextRequest) {
   const admin = await voiceTestAdmin()
   if (!admin) return notThere()
   const limit = await checkRateLimit('voice_test_tool', { ip: getClientIp(request), key: admin.userId })
@@ -59,3 +60,7 @@ export async function POST(request: NextRequest) {
   const guard = step.action.kind === 'end' && isStrike(step.action.reason) ? await strikeOnce(testPageGuardStore(), ticket.callId, { deviceId: ticket.deviceId, ipHash: ticket.ipHash }, nowSeconds) : undefined
   return NextResponse.json({ label: answer.label, action: step.action, ticket: signTicket({ ...ticket, state: step.state }, secret), ms: answer.ms, tokensIn: answer.tokensIn, tokensOut: answer.tokensOut, usd: answer.usd, guard })
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

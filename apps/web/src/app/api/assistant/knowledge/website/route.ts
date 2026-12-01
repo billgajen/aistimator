@@ -1,6 +1,7 @@
 import { failed, knowledgeAnswer, refused, teachingFor } from '@/lib/assistant/knowledge-route'
 import { listSources, readWebsite, startWebsite } from '@/lib/assistant/knowledge-store'
 import { validatePublicUrl } from '@/lib/website-extract'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 // reading up to fifteen pages, a few at a time
@@ -13,7 +14,7 @@ export const maxDuration = 60
  * The page asks GET /api/assistant/knowledge while this runs, to show how far it has got. What is
  * read is kept as text; its facts are drawn afterwards (…/learn) and wait for the business.
  */
-export async function POST(request: Request) {
+async function POST(request: Request) {
   const asked = await teachingFor()
   if (!asked.ok) return asked.response
   const { mine } = asked
@@ -33,3 +34,7 @@ export async function POST(request: Request) {
     return failed('reading a website', error)
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }

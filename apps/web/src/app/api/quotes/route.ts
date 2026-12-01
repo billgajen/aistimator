@@ -7,6 +7,7 @@ import { applyGroupFilter, businessAskedQuoteIds, groupFilter, questionCountOf, 
 import { countUnfinished as countUnfinishedEntries } from '@/lib/unfinished-leads'
 import { assetIdsOf, firstPhotoUrls } from '@/lib/quote-photos'
 import type { QuoteGroup, QuoteListCounts, QuoteListGroup, QuoteListItem, QuotesListResponse, QuoteStatus } from '@qolumns/shared'
+import { jsonRoute } from '@/lib/api-route'
 
 const VALID_STATUSES: QuoteStatus[] = [
   'queued',
@@ -94,7 +95,7 @@ async function countTabs(supabase: Supabase, tenantId: string, search: string, b
  * With `group` the response also carries the tab counts and the group used.
  * Without it the route behaves as before (every quote; the mobile app's call).
  */
-export async function GET(request: Request) {
+async function GET(request: Request) {
   try {
     const supabase = await createClient()
 
@@ -283,3 +284,7 @@ export async function GET(request: Request) {
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routeGET = jsonRoute(GET)
+export { routeGET as GET }

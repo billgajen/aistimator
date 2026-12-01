@@ -18,6 +18,7 @@ import { statusAfterQuestionAnswered } from '@qolumns/shared'
 import type { MarkFeedbackAnsweredResponse, QuoteStatus } from '@qolumns/shared'
 import { requireTenant } from '@/lib/auth-tenant'
 import { createAdminClient } from '@/lib/supabase/server'
+import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
 
@@ -26,7 +27,7 @@ const FEEDBACK_ID = /^[A-Za-z0-9_-]{1,80}$/
 const notFound = () =>
   NextResponse.json({ error: { code: 'NOT_FOUND', message: 'Question not found' } }, { status: 404 })
 
-export async function POST(
+async function POST(
   _request: Request,
   { params }: { params: { quoteId: string; feedbackId: string } }
 ) {
@@ -116,3 +117,7 @@ export async function POST(
     )
   }
 }
+
+// T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
+const routePOST = jsonRoute(POST)
+export { routePOST as POST }
