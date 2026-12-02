@@ -133,8 +133,8 @@ export class AnthropicClient implements AiClient {
     return this.run(prompt, images, systemPrompt, options)
   }
 
-  async generateWithSchema<T>(prompt: string, schema: Record<string, unknown>, systemPrompt?: string): Promise<T> {
-    return parseModelJson<T>(await this.run(prompt, [], systemPrompt, undefined, schema))
+  async generateWithSchema<T>(prompt: string, schema: Record<string, unknown>, systemPrompt?: string, options?: GenerationOptions): Promise<T> {
+    return parseModelJson<T>(await this.run(prompt, [], systemPrompt, options, schema))
   }
 
   async generateWithImagesAndSchema<T>(

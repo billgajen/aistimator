@@ -58,6 +58,10 @@ const row = async (id: string) => (await rows('assistant_calls', `id=eq.${id}&se
 const to = (address: string, tag?: string) => mails.filter((m) => m.To === address && (tag === undefined || m.Tag === tag))
 const tagged = (tag: string) => mails.filter((m) => m.Tag === tag)
 const ownerMail = (tag: string) => tagged(tag).filter((m) => m.To === biz.email)
+// T-224: the daily job this script runs also sends whatever else is due in the LOCAL database: the three-day
+// reminders of other checks' old quotes (on 1 Dec 2026 thousands of them crossed that line and this script failed,
+// on the code before T-224 as well). Only this script's own people count here: its business and its caller.
+const ours = () => mails.filter((m) => m.To === biz.email || m.To === megan.email)
 const cron = () => http('GET', `${app}/api/cron/lifecycle`, { headers: { Authorization: `Bearer ${process.env.CRON_SECRET || 'local-cron-t153'}` }, timeoutMs: 180_000 })
 const nudgeByWorker = (callId: string) => http('POST', `${WORKER}/assistant/nudge`, { headers: worker, body: { tenantId: OPEN, callId, delaySeconds: 0 }, timeoutMs: 60_000 })
 const nudgeAsked = (callId: string) => http('POST', `${app}/api/internal/assistant/nudge`, { headers: worker, body: { tenantId: OPEN, callId }, timeoutMs: 60_000 })
@@ -131,8 +135,8 @@ try {
     const again = await nudgeByWorker(waiting.id)
     const daily = await cron()
     await sleep(1500)
-    check('never a second: the worker asked again, and the daily job run, send nothing more', (again.json as Json).sent === false && daily.status === 200 && JSON.stringify((daily.json as { assistant?: { reminders?: unknown } }).assistant?.reminders) === JSON.stringify({ due: 0, sent: 0 }) && mails.length === 1 && pushes.length === 1, { again: again.json, reminders: (daily.json as { assistant?: { reminders?: unknown } }).assistant?.reminders, mails: mails.length })
-    check('the reminder went to the business only: the caller is sent nothing more', mails.every((m) => m.To === biz.email))
+    check('never a second: the worker asked again, and the daily job run, send nothing more', (again.json as Json).sent === false && daily.status === 200 && JSON.stringify((daily.json as { assistant?: { reminders?: unknown } }).assistant?.reminders) === JSON.stringify({ due: 0, sent: 0 }) && ours().length === 1 && pushes.length === 1, { again: again.json, reminders: (daily.json as { assistant?: { reminders?: unknown } }).assistant?.reminders, mails: ours().length, toOthers: mails.length - ours().length })
+    check('the reminder went to the business only: the caller is sent nothing more', ours().every((m) => m.To === biz.email))
 
     // one that was dealt with in time
     const dealt = await startCall({ ...megan, name: 'Lena Fischer', email: `lena.${shortId()}@example.com` })

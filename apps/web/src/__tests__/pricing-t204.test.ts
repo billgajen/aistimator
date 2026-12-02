@@ -137,7 +137,7 @@ describe('T-204 item 1: the same check on every template’s own lines', () => {
     expect(lines).toBeGreaterThan(50)
   })
 
-  it('three template questions change no price line: since T-222 each is marked "information only" in so many words, so none is flagged', () => {
+  it('the template questions that change no price line: since T-222 each is marked "information only" in so many words, so none is flagged', () => {
     const marked: string[] = []
     for (const pack of listPacks()) for (const svc of pack.services) {
       // T-222: a question that changes no price must be decided; a template decides it in its own data
@@ -145,10 +145,17 @@ describe('T-204 item 1: the same check on every template’s own lines', () => {
       for (const field of svc.draft.suggestedFields ?? []) if ((field as { infoOnly?: boolean }).infoOnly === true) marked.push(`${pack.id} / ${svc.name} / ${field.label}`)
     }
     // A new template question that no line reads fails the line above: link it, or mark it knowingly.
+    // T-224: six questions of the new templates are for the business to know before the visit, and say so
     expect(marked.sort()).toEqual([
+      'cleaning-us / House Cleaning / Do you have pets?',
+      'cleaning-us / Recurring House Cleaning / Do you have pets?',
+      'handyman-us / Handyman by the Hour / Who supplies the materials?',
       'painting-decorating / Exterior Painting / Which sides need painting?',
       'painting-decorating-us / Exterior Painting / Which sides need painting?',
+      'pest-control-us / General Pest Treatment / Which pest is the problem?',
+      'pest-control-us / Rodent Control / Mice or rats?',
       'pressure-washing-us / Pressure Washing / Is there an outdoor water tap we can use?',
+      'roofing-us / Roof Repair / Is water coming in right now?',
     ])
     // the words of the flag on a photo-measured service are unchanged for a question that is not marked
     const measuredSteps = [{ id: 'a', name: 'Painting', costType: 'per_unit', quantitySource: { type: 'ai_signal', signalKey: 'area' } }] as LinkStep[]

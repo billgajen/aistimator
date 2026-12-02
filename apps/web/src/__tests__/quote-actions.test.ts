@@ -387,9 +387,12 @@ describe('T-157: quoteTokenFilter', () => {
   })
 
   it('every public token route goes through the rule', () => {
-    for (const path of ['', '/accept', '/decline', '/feedback', '/pdf']) {
+    for (const path of ['/accept', '/decline', '/feedback', '/pdf']) {
       expect(code(`apps/web/src/app/api/public/quotes/[quoteId]${path}/route.ts`), path).toContain('.or(quoteTokenFilter(tokenHash))')
     }
+    // T-224: the quote's own read moved, unchanged, to lib/quote-view.ts; the route and the page's first read both go through it
+    expect(code('apps/web/src/lib/quote-view.ts')).toContain('.or(quoteTokenFilter(tokenHash))')
+    expect(code('apps/web/src/app/api/public/quotes/[quoteId]/route.ts')).toContain('readQuoteView(createAdminClient(), {')
     expect(code('apps/web/src/app/api/public/assets/[assetId]/route.ts')).toContain('.or(quoteTokenFilter(tokenHash))')
     expect(code('apps/web/src/app/api/public/quotes/[quoteId]/clarify/route.ts')).toContain('quoteTokenMatches(quote, tokenHash)')
   })
@@ -511,7 +514,7 @@ describe('T-157: mark as answered', () => {
 
   it('the customer can accept or decline with a question open; a second question stays off', () => {
     expect(ALL_STATUSES.filter(canCustomerDecide)).toEqual(['sent', 'viewed', 'feedback_received', 'revised'])
-    const page = code('apps/web/src/app/q/[quoteId]/page.tsx')
+    const page = code('apps/web/src/app/q/[quoteId]/QuotePageClient.tsx')
     expect(page).toContain('const canDecide = canCustomerDecide(status) && !settled')
     expect(page).toContain('const questionOpen = feedbackSubmitted || quote.questionPending === true')
     // Accept and Decline hang off canDecide, not off "no question sent yet"
@@ -530,7 +533,7 @@ describe('T-157: mark as answered', () => {
       expect(code(`apps/web/src/app/api/public/quotes/[quoteId]/${name}/route.ts`), name).toContain('canCustomerDecide(quote.status)')
     }
     // and the public API says when a question is open, so a reload keeps the note
-    expect(code('apps/web/src/app/api/public/quotes/[quoteId]/route.ts')).toContain('questionPending: true')
+    expect(code('apps/web/src/lib/quote-view.ts')).toContain('questionPending: true')
   })
 })
 
@@ -636,7 +639,7 @@ describe('T-157: the maths label rule', () => {
   })
 
   it('the customer page and the edit route use the shared helpers', () => {
-    const customerPage = code('apps/web/src/app/q/[quoteId]/page.tsx')
+    const customerPage = code('apps/web/src/app/q/[quoteId]/QuotePageClient.tsx')
     expect(customerPage).toMatch(/import \{[^}]*splitLabelMath[^}]*\} from '@qolumns\/shared'/)
     expect(customerPage).not.toMatch(/function splitLabelMath/)
     expect(code('apps/web/src/app/api/quotes/[quoteId]/route.ts')).toContain('dropStaleLabelMath(')

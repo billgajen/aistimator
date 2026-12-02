@@ -1,50 +1,54 @@
 /**
  * T-204: Home and Quotes update by themselves.
  *
- * The dashboard asks one small question every few seconds while its tab is
- * on screen: "has anything changed for this business?" The answer is a short
- * stamp. Only when the stamp differs from the last one does a page read its
- * data again, so a quiet business costs one small request and no redraw.
+ * The dashboard asks one small question while its tab is on screen: "has
+ * anything changed for this business?" The answer is a short stamp. Only when
+ * the stamp differs from the last one does a page read its data again, so a
+ * quiet business costs one small request and no redraw.
  *
  * Short polling was chosen over a database subscription: it needs no
- * migration, no publication and no second connection from the browser, and it
- * goes through the same signed-in session and row rules as every other read.
+ * publication and no second connection from the browser, and it goes through
+ * the same signed-in session and row rules as every other read.
+ *
+ * T-224: it asks every 20 seconds, not every 5, and the question about quotes
+ * is one read of an index: `quotes.updated_at` is set by the database on every
+ * new quote and every change to one (migration 63), so "the quotes that
+ * changed last" says everything the five reads before it said. The same
+ * answer now carries the menu's numbers, which the menu no longer fetches on
+ * every click.
  *
  * What moves the stamp: a request arriving (a new quote, a new unfinished
- * request), a quote being priced, sent, opened, accepted, declined or edited,
- * a customer's question, and an unfinished request moving on or being cleared.
+ * request), a quote being priced, sent, opened, accepted, declined, edited or
+ * deleted, a customer's question, an unfinished request moving on or being
+ * cleared, and a finished call with the assistant changing.
  */
 
 /** How often the dashboard asks, while its tab is visible */
-export const PULSE_INTERVAL_MS = 5_000
+export const PULSE_INTERVAL_MS = 20_000
 /** After a failed ask (offline, signed out) it asks less often until one works */
 export const PULSE_RETRY_MS = 30_000
 
 /** The browser event a page listens for to read its data again */
 export const DASHBOARD_CHANGED_EVENT = 'dashboard-data-changed'
 
-/** How far back a change to an older quote is looked for (opened, accepted, declined, edited) */
-export const PULSE_RECENT_HOURS = 24
-/** The newest quotes whose status is part of the stamp */
-export const PULSE_NEWEST_QUOTES = 100
+/**
+ * How many of the last-changed quotes' times are part of the stamp. One would
+ * do if changes were always saved in the order they were stamped. They are
+ * not quite: a change stamped a moment before another can be saved a moment
+ * after it, and would then sit just under the newest time, unseen. With a
+ * handful of times in the stamp it is seen wherever it lands among them.
+ */
+export const PULSE_LATEST_QUOTES = 20
 
 export interface PulseParts {
-  /** The newest quotes: id, status and version (an edit raises the version) */
-  newest: ReadonlyArray<{ id: string; status: string; version?: number | null }>
-  /** Quotes something happened to lately, with the times that say what */
-  recent: ReadonlyArray<{
-    id: string
-    status: string
-    sent_at?: string | null
-    viewed_at?: string | null
-    accepted_at?: string | null
-    declined_at?: string | null
-    last_amended_at?: string | null
-  }>
+  /** The business's quotes: how many there are (a deleted one changes it), and when the last-changed ones changed */
+  quotes: { count: number; latest: ReadonlyArray<string> }
   /** Unfinished requests as listed: how many, how many are new, and the last time one moved */
   unfinished: { listed: number; fresh: number; lastActiveAt: string | null }
   /** Customer questions waiting for the business */
   questions: number
+  /** Finished calls with the assistant: how many, and when one last changed. Absent when the assistant is not open for the business. */
+  calls?: { ended: number; latest: string | null } | null
 }
 
 /** FNV-1a over a string, as eight hex digits: a short stamp, not a secret */
@@ -58,36 +62,27 @@ function hash(text: string): string {
 }
 
 /**
- * The stamp for what a business's dashboard shows. Pure: the same rows give
+ * The stamp for what a business's dashboard shows. Pure: the same facts give
  * the same stamp, in any order.
- *
- * A quote is taken once, by id, with its facts merged: a quote that only
- * drops out of the "lately" window (nothing happened to it) must not move
- * the stamp, so the times are part of it only through the newest of each.
  */
 export function pulseStamp(parts: PulseParts): string {
-  const newest = [...parts.newest].map((q) => `${q.id}:${q.status}:${q.version ?? 0}`).sort()
-  const latest = (pick: (row: PulseParts['recent'][number]) => string | null | undefined) =>
-    parts.recent.map(pick).filter((value): value is string => !!value).sort().at(-1) ?? ''
-  const times = [
-    latest((q) => q.sent_at),
-    latest((q) => q.viewed_at),
-    latest((q) => q.accepted_at),
-    latest((q) => q.declined_at),
-    latest((q) => q.last_amended_at),
-  ]
+  const q = parts.quotes
   const u = parts.unfinished
-  return hash([newest.join(','), times.join(','), `${u.listed}:${u.fresh}:${u.lastActiveAt ?? ''}`, String(parts.questions)].join('|'))
-}
-
-/** The start of the "lately" window, to the hour, so the question asked of the database is steady */
-export function pulseRecentSince(now: Date = new Date(), hours: number = PULSE_RECENT_HOURS): string {
-  const hour = 60 * 60 * 1000
-  return new Date(Math.floor((now.getTime() - hours * hour) / hour) * hour).toISOString()
+  const c = parts.calls
+  return hash(
+    [
+      `${q.count}:${[...q.latest].sort().join(',')}`,
+      `${u.listed}:${u.fresh}:${u.lastActiveAt ?? ''}`,
+      String(parts.questions),
+      c ? `${c.ended}:${c.latest ?? ''}` : '',
+    ].join('|')
+  )
 }
 
 export interface PulseAnswer {
   stamp: string
   /** Unfinished requests the business has not seen: the menu's badge */
   newUnfinished: number
+  /** T-224: reports with a reply nobody at the business has opened: the dot on the menu's Help item */
+  helpUnread: number
 }

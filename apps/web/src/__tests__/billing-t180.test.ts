@@ -735,6 +735,6 @@ describe('T-180: the suspend switch', () => {
   })
 
   it('quotes already sent stay open: the public quote page never reads the switch', () => {
-    for (const file of ['apps/web/src/app/api/public/quotes/[quoteId]/route.ts']) expect(read(file), file).not.toMatch(/suspended_at/)
+    for (const file of ['apps/web/src/lib/quote-view.ts']) expect(read(file), file).not.toMatch(/suspended_at/)
   })
 })

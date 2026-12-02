@@ -15,6 +15,16 @@ export class PhotoReadLog {
     console.warn(`[Photos] ${step} could not be read (${why}); the quote will be held for the business`)
   }
 
+  /** T-224 (A8): the steps as they stand, to keep with the photo stage's results */
+  get steps(): Array<{ step: PhotoStep; why: PhotoFailure }> {
+    return this.failures.map((f) => ({ ...f }))
+  }
+
+  /** T-224 (A8): what an earlier run of the same quote could not read still holds the quote */
+  restore(steps: Array<{ step: PhotoStep; why: PhotoFailure }>): void {
+    for (const f of steps) if (!this.failures.some((have) => have.step === f.step && have.why === f.why)) this.failures.push({ ...f })
+  }
+
   get failed(): boolean {
     return this.failures.length > 0
   }

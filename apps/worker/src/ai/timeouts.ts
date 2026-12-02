@@ -52,19 +52,30 @@ export class AiCallTimeoutError extends Error {
  * Run an AI call with its cap. On a timeout it logs one line (the call's name
  * and the cap: no customer text, no prompt) and rejects with
  * `AiCallTimeoutError`, which the caller treats as it treats any failed call.
- * The request already sent is not waited for; its late answer is dropped.
+ *
+ * T-224 (A9): the request is really STOPPED at the cap. `run` is handed an abort signal, which it
+ * passes to the model call (`GenerationOptions.signal`); at the cap the signal fires, the request
+ * in flight is cancelled and so is any retry or second attempt the call would have made. Until
+ * T-224 the caller only stopped waiting: the request ran on to its hard limit (a minute or more)
+ * and its answer, already paid for, was dropped. The signal also fires when `run` ends by itself,
+ * so nothing the call started is left running behind it.
  */
-export async function withAiTimeout<T>(call: TimedAiCall, timeoutMs: number, run: () => Promise<T>): Promise<T> {
-  if (!(timeoutMs > 0)) return run()
+export async function withAiTimeout<T>(call: TimedAiCall, timeoutMs: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController()
+  if (!(timeoutMs > 0)) return run(controller.signal)
   let timer: ReturnType<typeof setTimeout> | undefined
   const timedOut = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
-      console.warn(`[AI] ${call} timed out after ${timeoutMs} ms; continuing with the fallback`)
+      console.warn(`[AI] ${call} timed out after ${timeoutMs} ms; its request is stopped and the quote continues with the fallback`)
       reject(new AiCallTimeoutError(call, timeoutMs))
+      controller.abort()
     }, timeoutMs)
   })
+  const running = run(controller.signal)
+  // the call's own late failure (it was stopped) must not become an unhandled rejection
+  running.catch(() => undefined)
   try {
-    return await Promise.race([run(), timedOut])
+    return await Promise.race([running, timedOut])
   } finally {
     if (timer !== undefined) clearTimeout(timer)
   }

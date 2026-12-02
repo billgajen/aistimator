@@ -999,7 +999,9 @@ export async function detectAddonsFromDescription(
   client: AiClient,
   serviceName: string,
   customerDescription: string,
-  availableAddons: AddonForMatching[]
+  availableAddons: AddonForMatching[],
+  /** T-224 (A9): the caller's cap; when it fires, the request in flight is stopped */
+  options: { signal?: AbortSignal } = {}
 ): Promise<AddonDetectionResult[]> {
   if (!customerDescription || availableAddons.length === 0) {
     return []
@@ -1074,7 +1076,7 @@ Response format:
 Respond with ONLY the JSON array, no other text.`
 
   try {
-    const response = await client.generateText(prompt)
+    const response = await client.generateText(prompt, undefined, options.signal ? { signal: options.signal } : undefined)
     const results = GeminiClient.parseJSON<AddonDetectionResult[]>(response)
 
     if (!Array.isArray(results)) {

@@ -90,6 +90,8 @@ Press "Edit" on the quote's page. You can change any line, add or remove lines, 
 
 The total is worked out again from your lines. Tax is worked out again when you save.
 
+If your lines add up to less than zero, the save is refused: "These lines add up to less than zero. A total cannot be below zero: change or remove a line, then save again."
+
 If your lines come to less than your minimum charge, the total stays at the minimum and a note says so. Press "Remove" beside it to charge the lines only on this quote.
 
 "Save & Send" on an estimate that was waiting for your approval also approves it. On one the customer already had, they are emailed an updated quote, and their page shows it as revised.
@@ -188,6 +190,31 @@ Usually {{product}} asks the customer for the size before it gives a price. When
 3. Approve it.
 
 To stop this happening for a service, open it under "Services", go to "Questions" and make the question about that size required, or set "Photos" to "Required" on "Scope & Photos".
+
+A number that should come from a question, or from a sum of answers, is treated the same way when it never arrives, however small the price for each one is. The line then says the quantity "was not given, so it could only be priced as one." Put the right amount on that line and approve. To stop it, make that question required.
+
+## Why was an estimate held because of a number the customer gave?
+<!-- id: estimates-number-unusual; page: /app/quotes/[quoteId] -->
+
+The customer gave a size or an amount well outside what is usual for that service. It may be a real job or a slip. Only you can tell, so the estimate waits for you and the customer sees no price until you approve.
+
+The price is worked out from the customer's own number, unchanged. The line starting "Held because:" gives the number and the usual range, and says "That is outside the usual range for this service."
+
+1. If the number is right, press "Approve & send".
+2. If it is a slip, ask the customer, press "Edit", put the right amount on that line, then approve.
+
+A size measured from photos that falls outside the usual range is brought back to the range, and the customer is asked to confirm it.
+
+## Why was an estimate held because the credits came to more than the price?
+<!-- id: estimates-credits-over-price; page: /app/quotes/[quoteId] -->
+
+A line that takes money off, such as a credit or a discount, took off more than everything else on the estimate came to. A total is never below zero. It was set to zero, no price was sent, and the estimate waits for you.
+
+1. Open the quote. "Held because:" says by how much the credits were over. Under "Pricing" your lines are as you set them, with one more line, "Credit not applied (more than the price)", so the lines still add up.
+2. Press "Edit" and price this request yourself, then approve it.
+3. On "Services", check the service's lines that take money off on "Pricing Setup".
+
+With a minimum charge, the minimum is charged instead. "Calculate Preview" on "Test & Publish" shows the same zero total and extra line.
 
 ## What does "Photos could not be read" mean?
 <!-- id: estimates-photos-unread; page: /app/quotes/[quoteId] -->

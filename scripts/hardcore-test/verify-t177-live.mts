@@ -5,14 +5,19 @@
 // model did, and always exits 0 once it has run. The rules themselves are pinned by the unit
 // tests (mocked model) and by verify-t177.mts (model stood in for).
 //
-// It needs the web app started WITHOUT the model stand-in, so the question goes to the real model
-// (and with its AI key set):
+// It needs the web app started WITHOUT the model stand-in, so the question goes to the real model,
+// and with the tests' own model key (T-224: through with-test-key.mjs, see below):
 //
 //   CRON_SECRET=local-cron-t153 DEMO_DAILY_CAP=8 DEMO_IP_LIMIT_PER_HOUR=3 \
 //   WHATSAPP_GRAPH_BASE_URL=http://127.0.0.1:8799 \
 //   NEXT_PUBLIC_WHATSAPP_APP_ID=900000000000175 NEXT_PUBLIC_WHATSAPP_CONFIG_ID=900000000000176 \
 //   WHATSAPP_APP_SECRET=local-app-secret-t175 WHATSAPP_VERIFY_TOKEN=local-verify-t175 \
-//   WHATSAPP_ENCRYPTION_KEY=local-encryption-key-t175 pnpm dev:web
+//   WHATSAPP_ENCRYPTION_KEY=local-encryption-key-t175 node scripts/checks/with-test-key.mjs pnpm dev:web
+//
+// T-224 (E3): THE TESTS' OWN MODEL KEY ONLY. This script stops at once unless GEMINI_API_KEY_TEST is in
+// apps/web/.env.local and in apps/worker/.dev.vars. The local worker then asks with it by itself; the
+// web app reads GEMINI_API_KEY, so START THE WEB APP THROUGH `node scripts/checks/with-test-key.mjs`
+// (it hands the web app the tests' own key under that name). This script cannot see into a running server.
 //
 // Meta is still stood in for: nothing is sent to Meta and no WhatsApp message goes to anyone.
 // The worker should be running (a price request makes a real local request).
@@ -23,7 +28,9 @@ import crypto from 'node:crypto'
 import { loadEnv, makeSupabase, sessionCookieHeader, http as call, expectOk, shortId } from './lib.mjs'
 import { garageDoorsPackUS } from '../../apps/web/src/lib/vertical-packs/garage-doors-us'
 import { offeredPlansWithChannel } from '../../packages/shared/src/plans'
+import { requireTestModelKey } from '../checks/model-key.mjs'
 
+requireTestModelKey({ servers: true })
 type Row = Record<string, unknown>
 const MOCK_PORT = 8799
 const APP_ID = '900000000000175'

@@ -178,10 +178,13 @@ describe('T-195: one order, and the templates need no extra code to be offered',
   it('the registry’s order is the one every list follows; a UK business sees its own packs first', () => {
     expect(listPacks().map((p) => p.id)).toEqual([
       'water-heater-us', 'hvac-replacement-us', 'electrical-us', 'plumbing-fixtures-us', 'garage-doors-us', 'painting-decorating-us',
-      'fencing-us', 'junk-removal-us', 'pressure-washing-us', 'painting-decorating',
+      'fencing-us', 'junk-removal-us', 'pressure-washing-us',
+      // T-224: seven more US trades, in that ticket's order, before the UK pack
+      'cleaning-us', 'moving-us', 'pest-control-us', 'roofing-us', 'handyman-us', 'landscaping-us', 'tree-care-us',
+      'painting-decorating',
     ])
     expect(listPacks('GB')[0]!.region).toBe('GB')
-    expect(listPacks('US').filter((p) => p.region === 'US')).toHaveLength(9)
+    expect(listPacks('US').filter((p) => p.region === 'US')).toHaveLength(16)
   })
 
   it('setup and "Add from a template" list them from the registry', () => {

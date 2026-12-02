@@ -16,15 +16,17 @@
 //
 // Models: the task's own from the registry (resolveModelRoute), the candidate from the registry's
 // `overflowCandidate`, or from AI_OVERFLOW_<TASK> when that is set. No model name is typed here.
-// Keys: GEMINI_API_KEY and ANTHROPIC_API_KEY from the environment, else apps/worker/.dev.vars.
-// With no key for the overflow provider nothing is run on that side and every task is
-// "not proven: no key" (exit 2).
+// Keys (T-224, E3): THE TESTS' OWN ONLY. GEMINI_API_KEY_TEST and ANTHROPIC_API_KEY_TEST, from the
+// environment, else apps/worker/.dev.vars or apps/web/.env.local. Without GEMINI_API_KEY_TEST, or
+// (unless --primary-only) without ANTHROPIC_API_KEY_TEST, the script stops at once with one sentence
+// saying what to set (exit 2). It never reads GEMINI_API_KEY or ANTHROPIC_API_KEY.
 //
 // It asks real models, so it costs money: a full run is about 16 calls on each model.
 // It sends no email, writes nothing to a database and touches no environment.
 import path from 'node:path'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { ANTHROPIC_TEST_KEY_NAME, TEST_KEY_NAME, requireTestModelKey } from '../checks/model-key.mjs'
 import * as aiModels from '../../packages/shared/src/ai-models'
 import { AiUsageMeter, resolveModelRoute, resolveThinkingLevel, parseModelSpec, type AiTask, type ModelRoute, type AiUsageSummary } from '../../packages/shared/src/ai-models'
 import type { AiClient, GenerationOptions, ImageInput } from '../../apps/worker/src/ai/client'
@@ -76,8 +78,9 @@ function devVars(): Record<string, string> {
 }
 const fileVars = devVars()
 const setting = (name: string): string | undefined => process.env[name]?.trim() || fileVars[name]?.trim() || undefined
-const KEYS: Record<ModelRoute['provider'], string | undefined> = { gemini: setting('GEMINI_API_KEY'), anthropic: setting('ANTHROPIC_API_KEY') }
-const KEY_NAME: Record<ModelRoute['provider'], string> = { gemini: 'GEMINI_API_KEY', anthropic: 'ANTHROPIC_API_KEY' }
+const testKeys = requireTestModelKey({ anthropic: !PRIMARY_ONLY })
+const KEYS: Record<ModelRoute['provider'], string | undefined> = { gemini: testKeys.gemini, anthropic: testKeys.anthropic ?? undefined }
+const KEY_NAME: Record<ModelRoute['provider'], string> = { gemini: TEST_KEY_NAME, anthropic: ANTHROPIC_TEST_KEY_NAME }
 
 /** The model overrides a deployment may set, read the way the worker reads them */
 const routeEnv: Record<string, string | undefined> = {}

@@ -11,6 +11,10 @@
  * the price clears that column (an edit saved in the dashboard, a service
  * added or removed), so the next download makes a new one.
  *
+ * T-224: when a new one is made, the quote's earlier PDFs are removed from
+ * storage (`removeOldQuotePdfs`). They used to stay for ever: each one is the
+ * document for a price the quote no longer has, and nothing points at it.
+ *
  * Who may have it is not decided here: the routes ask the shared rules
  * (`canDownloadQuotePdf`, `customerCanDownloadPdf`) before they call this.
  */
@@ -20,7 +24,7 @@ import type { QuotePricing, QuoteContent, TenantBranding, TenantTemplate } from 
 import { generatePdf, isDocRaptorConfigured } from '@/lib/docraptor'
 import { generateQuotePdfHtml, type QuotePdfData } from '@/lib/pdf-template'
 import { customerTerms } from '@/lib/quote-terms'
-import { uploadToR2, generateDownloadUrl, isR2Configured } from '@/lib/r2'
+import { uploadToR2, generateDownloadUrl, isR2Configured, deleteFromR2 } from '@/lib/r2'
 import { ownLogoKey } from '@/lib/tenant-assets'
 
 /** Can a PDF be made and kept here at all? (The customer's page offers the button only then.) */
@@ -39,6 +43,98 @@ function pdfRoomScan(quote: { quote_requests?: unknown; content_json?: unknown }
   if (!scan) return {}
   const region = resolveRegionContext(tenant)
   return { roomScan: customerRoomScanView(scan, region.unitSystem, region.locale, { takeoff: (quote.content_json as { takeoff?: unknown } | null)?.takeoff ?? [] }) }
+}
+
+/** Where a quote's PDFs are stored: `<business>/pdfs/<quote>-<when it was made>.pdf` */
+export const quotePdfKeyPrefix = (ownerId: string, quoteId: string): string => `${ownerId}/pdfs/${quoteId}-`
+
+/** Is this stored key one of this quote's PDFs made here? The whole key is checked: the prefix, a number, ".pdf". */
+export function isQuotePdfKey(key: unknown, ownerId: string, quoteId: string): key is string {
+  const prefix = quotePdfKeyPrefix(ownerId, quoteId)
+  return typeof key === 'string' && key.startsWith(prefix) && /^[0-9]+[.]pdf$/.test(key.slice(prefix.length))
+}
+
+/** A value as a LIKE pattern that matches only itself (`%`, `_` and the escape sign are ordinary letters in it) */
+const likeLiteral = (value: string): string => value.replace(/[\\%_]/g, (sign) => `\\${sign}`)
+
+/** When a quote's PDF was made, read from its key (the number in it is the time it was stored). Null for any other key. */
+export function quotePdfMadeAt(key: unknown, ownerId: string, quoteId: string): number | null {
+  if (!isQuotePdfKey(key, ownerId, quoteId)) return null
+  const at = Number(key.slice(quotePdfKeyPrefix(ownerId, quoteId).length).replace(/[.]pdf$/, ''))
+  return Number.isSafeInteger(at) && at > 0 ? at : null
+}
+
+/** The most old PDFs removed in one go (a quote has one or two; what is left goes the next time) */
+const OLD_PDFS_PER_RUN = 50
+
+/**
+ * A PDF made less than this long before the new one is left alone. Two people can ask for the same
+ * quote's PDF in the same moment (the business and its customer): each makes one, and neither may
+ * remove the other's while it is being handed over. Making one takes seconds and a request is
+ * stopped after a minute, so two minutes covers it. What is left is removed the next time.
+ */
+export const OLD_PDF_MARGIN_MS = 2 * 60 * 1000
+
+/**
+ * T-224: remove the PDFs a quote had before the one just made: each stored
+ * object, then its row. Returns how many went.
+ *
+ * Called only after the new PDF is stored, has its row, and the quote points
+ * at it. What may go is decided narrowly:
+ *   - only this business's rows of type "pdf" whose key is exactly this
+ *     quote's (`isQuotePdfKey`), so never a photo, a document or a logo;
+ *   - never the PDF just made (not its row, not its key), and never one made
+ *     within two minutes of it (`OLD_PDF_MARGIN_MS`): that one may be another
+ *     request's, being handed over right now;
+ *   - never a row that any quote still points at (`quotes.pdf_asset_id`,
+ *     which is the only thing that can point at a PDF's row).
+ *
+ * The object goes first and the row after it, as the daily clean-up does: if
+ * storage fails the row stays, and the next PDF made for this quote tries
+ * again. It never throws and never fails the PDF that was just made: a miss
+ * is logged with the quote's id and nothing else (no key, no address).
+ */
+export async function removeOldQuotePdfs(
+  supabase: SupabaseClient,
+  made: { tenantId: string; quoteId: string; keepAssetId: string; keepKey: string },
+  deleteObjects: (keys: string[]) => Promise<number> = deleteFromR2
+): Promise<number> {
+  const { tenantId, quoteId, keepAssetId, keepKey } = made
+  try {
+    // the new PDF's own key says when it was made; without that nothing can be called "older"
+    const newMadeAt = quotePdfMadeAt(keepKey, tenantId, quoteId)
+    if (newMadeAt === null) return 0
+    const { data: rows, error: readError } = await supabase
+      .from('assets')
+      .select('id, r2_key')
+      .eq('tenant_id', tenantId)
+      .eq('type', 'pdf')
+      .like('r2_key', `${likeLiteral(quotePdfKeyPrefix(tenantId, quoteId))}%`)
+      .neq('id', keepAssetId)
+      .limit(OLD_PDFS_PER_RUN)
+    if (readError) throw new Error('read')
+    // older than the new one by the margin; a key that is not this quote's PDF has no time and is never touched
+    const before = newMadeAt - OLD_PDF_MARGIN_MS
+    const older = ((rows ?? []) as Array<{ id: string; r2_key: string | null }>).filter((row) => {
+      const madeAt = quotePdfMadeAt(row.r2_key, tenantId, quoteId)
+      return typeof row.id === 'string' && row.id !== keepAssetId && row.r2_key !== keepKey && madeAt !== null && madeAt <= before
+    })
+    if (older.length === 0) return 0
+
+    const { data: pointing, error: pointingError } = await supabase.from('quotes').select('pdf_asset_id').in('pdf_asset_id', older.map((row) => row.id))
+    if (pointingError) throw new Error('read')
+    const inUse = new Set(((pointing ?? []) as Array<{ pdf_asset_id: string | null }>).map((row) => row.pdf_asset_id))
+    const gone = older.filter((row) => !inUse.has(row.id))
+    if (gone.length === 0) return 0
+
+    await deleteObjects(gone.map((row) => row.r2_key as string))
+    const { error: deleteError } = await supabase.from('assets').delete().in('id', gone.map((row) => row.id)).eq('tenant_id', tenantId).eq('type', 'pdf')
+    if (deleteError) throw new Error('delete')
+    return gone.length
+  } catch (error) {
+    console.error('[PDF] an older PDF could not be removed, quote:', quoteId, error instanceof Error ? error.name : 'unknown error')
+    return 0
+  }
 }
 
 /** The file's name: what the business's and the customer's download are both called */
@@ -186,6 +282,12 @@ export async function makeQuotePdf(supabase: SupabaseClient, quoteId: string, te
   // Recorded only on the version it was made from: a price saved in the meantime keeps no stale PDF
   let record = supabase.from('quotes').update({ pdf_asset_id: asset.id }).eq('id', quoteId).eq('tenant_id', ownerId)
   if (typeof quote.version === 'number') record = record.eq('version', quote.version)
-  await record
+  const { data: recorded, error: recordError } = await record.select('id')
+  // T-224: the quote now points at the new PDF, so the ones it had before can go. Not when it was not
+  // recorded (the price was saved again in the meantime, or the write failed): then nothing is removed,
+  // and the next PDF made for this quote clears up, this one included.
+  if (!recordError && (recorded ?? []).length > 0) {
+    await removeOldQuotePdfs(supabase, { tenantId: ownerId, quoteId, keepAssetId: asset.id as string, keepKey: r2Key })
+  }
   return { ok: true, pdf: result.pdf, fileName, assetId: asset.id as string, r2Key }
 }

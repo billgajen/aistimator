@@ -127,7 +127,7 @@ A video you have watched, or opened and closed, gets a small tick beside its lin
 ## Do I need to refresh the page to see a new request?
 <!-- id: start-updates-itself; page: /app -->
 
-No. "Home" and "Quotes" update by themselves, within a few seconds.
+No. "Home" and "Quotes" update by themselves, within about 20 seconds.
 
 - A new request, an estimate a customer opened, accepted or declined, and a customer's question all show without a reload. So does someone who starts a request and does not finish: the number beside "Unfinished requests" in the menu follows too.
 - The page checks only while its tab is on screen. When you come back to a tab that was in the background, it checks at once.

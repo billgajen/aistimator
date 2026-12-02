@@ -18,6 +18,37 @@ export function underRoute(pathname: string, route: string): boolean {
   return pathname === route || pathname.startsWith(`${route}/`)
 }
 
+/**
+ * T-224 (C1): the API families that never read a dashboard cookie here. `/api/public` is the widget's, the
+ * customer's quote page's and Murph's calls; the others are called by a machine (Stripe and the other
+ * webhooks, the daily cron, the worker) or by a public marketing page. Every OTHER `/api/...` path belongs
+ * to the signed-in dashboard or the app and keeps its session check, so a new API family is checked until
+ * it is named here.
+ */
+const SESSION_FREE_API = ['/api/public', '/api/webhooks', '/api/cron', '/api/internal', '/api/marketing']
+
+/**
+ * T-224 (C1): does this path need the session looked up (and its cookie refreshed) before it is served?
+ *
+ * Only these do: the dashboard and setup pages, the admin area, the three sign-in pages, the
+ * choose-a-new-password page, and the signed-in API. Everything else is public and is served without a
+ * call to Supabase Auth: the marketing site, a customer's quote page (/q), the quote link (/quote), the
+ * form's frame (/embed), the public API, the widget's scripts and every file.
+ *
+ * Why skipping the refresh on a public path cannot sign a business out: no public PAGE reads the session
+ * on the server (so none can use up a refresh token without being able to store the new one), and the two
+ * public API routes that look for a signed-in business (POST /api/public/quotes and /api/public/leads, to
+ * mark its own test) are route handlers, which store a refreshed session themselves. The next protected
+ * page or dashboard API call refreshes the cookie here exactly as before.
+ */
+export function checksSession(pathname: string): boolean {
+  if (PROTECTED_ROUTES.some((route) => underRoute(pathname, route))) return true
+  if (ADMIN_ROUTES.some((route) => underRoute(pathname, route))) return true
+  if (AUTH_ROUTES.includes(pathname) || pathname === RESET_ROUTE) return true
+  if (underRoute(pathname, '/api')) return !SESSION_FREE_API.some((family) => underRoute(pathname, family))
+  return false
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
 
@@ -35,6 +66,9 @@ export async function middleware(request: NextRequest) {
     }
     if (limit && !limit.allowed) return tooManyPageResponse(limit)
   }
+
+  // T-224 (C1): a public path is served as it is, with no call to Supabase Auth
+  if (!checksSession(pathname)) return NextResponse.next({ request })
 
   // Create Supabase client
   let response = NextResponse.next({ request })
@@ -115,7 +149,9 @@ export const config = {
      * - _next/image (image optimization files)
      * - favicon.ico (favicon file)
      * - public folder assets (T-207: and the guide videos, so a video's requests are never held up by a sign-in check)
+     * - T-224 (C1): the public API, Murph's sample audio (.m4a) and the widget's two scripts (.js): nothing
+     *   here is for them, so they are not sent through at all. (`checksSession` says "no" for each as well.)
      */
-    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|mp4)$).*)',
+    '/((?!_next/static|_next/image|favicon.ico|api/public/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|m4a|js|mp4)$).*)',
   ],
 }

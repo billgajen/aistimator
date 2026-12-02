@@ -48,7 +48,11 @@ describe('T-210 get_estimate writes nothing', () => {
     // T-219: and a sixth, handover-store.ts, keeps what she passes on
     // T-221: and a seventh, call-state.ts, keeps what has happened on a real call on that call's own row. The test
     // page's routes and page never reach it (checked below), so the test page still writes nothing.
-    const writers = ['call-state.ts', 'calls.ts', 'handover-store.ts', 'knowledge-store.ts', 'notify.ts', 'questions.ts', 'settings.ts', 'timeline.ts'].map((f) => `${VOICE_DIR}/${f}`)
+    // T-224 (B1): and an eighth, typical-store.ts, keeps a service's typical price on the service's own row, for a
+    // call that is handed a database to keep it in. The test page's session route hands `openCall` none (checked
+    // below), so the test page still writes nothing.
+    const writers = ['call-state.ts', 'calls.ts', 'handover-store.ts', 'knowledge-store.ts', 'notify.ts', 'questions.ts', 'settings.ts', 'timeline.ts', 'typical-store.ts'].map((f) => `${VOICE_DIR}/${f}`)
+    expect(code(ROUTES[0]!)).not.toMatch(/\n\s+db,\n|keepOnService|typical-store/)
     for (const file of [...ROUTES, PAGE, 'apps/web/src/components/voice-test/VoiceTest.tsx']) expect(code(file), file).not.toMatch(/call-state/)
     for (const file of [...VOICE_FILES.filter((f) => !writers.includes(f)), ...ROUTES, PAGE, 'apps/web/src/components/voice-test/VoiceTest.tsx']) {
       // (the `.update(` in these files is a signature or a hash being computed, over a template string; strikes and
@@ -58,8 +62,10 @@ describe('T-210 get_estimate writes nothing', () => {
       expect(code(file), file).not.toMatch(/\.(insert|upsert|delete|rpc)\(|\.update\((?!`qolumns:voice-)/)
     }
     const loader = code(`${VOICE_DIR}/business.ts`)
-    expect(loader.match(/admin\.from\('/g)).toHaveLength(4)
-    expect(loader.match(/\.select\(/g)).toHaveLength(4)
+    // T-224 (B1): the services are read with their stored typical price, and once more without it when the database
+    // does not have that column yet: five reads written, four made, and still nothing but reads
+    expect(loader.match(/admin\.from\('/g)).toHaveLength(5)
+    expect(loader.match(/\.select\(/g)).toHaveLength(5)
     // nothing of a call is logged
     for (const file of ROUTES) expect(code(file), file).not.toMatch(/console\.(log|info|warn)\(|logAdminActivity/)
   })

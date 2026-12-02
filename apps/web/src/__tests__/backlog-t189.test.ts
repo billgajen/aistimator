@@ -462,7 +462,7 @@ describe('T-189 item 7: the customer reads an added line’s real source', () =>
   })
 
   it('the customer’s page words it from the line’s source, never from the engine’s one reason', () => {
-    const page = code('app/q/[quoteId]/page.tsx')
+    const page = code('app/q/[quoteId]/QuotePageClient.tsx')
     expect(page).toContain('{addedForCustomer(item.source)}')
     expect(page).not.toContain('recommendationReason')
     expect(page).not.toMatch(/detected from your description/i)

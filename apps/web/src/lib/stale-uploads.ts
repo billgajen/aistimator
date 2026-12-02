@@ -16,6 +16,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { smallPhotoKey } from './small-photo'
+import { visionPhotoKey } from '@qolumns/shared'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the service client is not typed with the schema
 type Db = SupabaseClient<any, any, any>
@@ -47,6 +48,8 @@ export async function cleanUpStaleUploads(db: Db, opts: { now?: Date; deleteObje
     out.objects = await opts.deleteObjects(keys)
     // a photo's small copy sits beside it under a derived key and has no row of its own
     await opts.deleteObjects(rows.filter((row) => row.kind === 'image').map((row) => smallPhotoKey(row.r2_key)))
+    // T-224: and so does its vision copy
+    await opts.deleteObjects(rows.filter((row) => row.kind === 'image').map((row) => visionPhotoKey(row.r2_key)))
   }
   // still unlinked, said again at the moment of deleting: a request that linked one in the meantime keeps its file's row.
   // A hundred ids at a time: the ids travel in the request's address, and three hundred of them are too long for one.

@@ -61,7 +61,7 @@ describe('T-200: saving Quote Template keeps customer acceptance as the business
     expect(updates[0]!.template_json).toEqual({ showLineItems: true, includeAssumptions: false, includeExclusions: true, validityDays: 45, acceptQuoteEnabled: false })
     // and the customer's page reads exactly this: off only when it is stored as false
     expect((stored.template_json as { acceptQuoteEnabled?: boolean }).acceptQuoteEnabled !== false).toBe(false)
-    expect(read('apps/web/src/app/api/public/quotes/[quoteId]/route.ts')).toContain('tenant.template_json?.acceptQuoteEnabled !== false')
+    expect(read('apps/web/src/lib/quote-view.ts')).toContain('tenant.template_json?.acceptQuoteEnabled !== false')
   })
 
   it('switched on, or never touched, it stays as it was', async () => {

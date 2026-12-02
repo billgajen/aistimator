@@ -219,7 +219,9 @@ describe('T-154: visuals priced from the packs', () => {
     const ids = listPacks('US').filter((p) => p.region === 'US').map((p) => p.id)
     const row = templateTrades(ids)
     // T-195: the three newest templates have no landing page yet; they are on "Who it's for" instead
-    expect(row.map((t) => t.packId)).toEqual(ids.filter((id) => !['fencing-us', 'junk-removal-us', 'pressure-washing-us'].includes(id)))
+    // T-224: nor have the seven after them (cleaning to tree care): they are offered in setup and "Add from a template"
+    const noPage = ['fencing-us', 'junk-removal-us', 'pressure-washing-us', 'cleaning-us', 'moving-us', 'pest-control-us', 'roofing-us', 'handyman-us', 'landscaping-us', 'tree-care-us']
+    expect(row.map((t) => t.packId)).toEqual(ids.filter((id) => !noPage.includes(id)))
     expect(row.map(tradeHref)).toContain('/painting')
     expect(row.map(tradeHref)).toContain('/trades/hvac')
   })

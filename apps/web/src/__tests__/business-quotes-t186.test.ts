@@ -234,7 +234,7 @@ describe('T-186: the dashboard quote page tells the same story as the app', () =
 
 describe('T-186: a customer is never asked a business-made quote’s questions', () => {
   it('the customer’s quote data: no questions, and the page reads as a quote still being prepared', () => {
-    const route = src('app/api/public/quotes/[quoteId]/route.ts')
+    const route = src('lib/quote-view.ts')
     expect(route).toContain("businessIsAsked(quote.status, isMadeByBusiness(requestOfQuote?.source_json)) ? 'pending_review' : quote.status")
     expect(route).toContain("...(customerStatus === 'awaiting_clarification' &&")
     expect(route).toContain('status: customerStatus,')

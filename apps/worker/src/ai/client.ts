@@ -29,7 +29,7 @@ export interface AiClient {
   readonly route: ModelRoute
   generateText(prompt: string, systemPrompt?: string, options?: GenerationOptions): Promise<string>
   generateWithImages(prompt: string, images: ImageInput[], systemPrompt?: string, options?: GenerationOptions): Promise<string>
-  generateWithSchema<T>(prompt: string, schema: Record<string, unknown>, systemPrompt?: string): Promise<T>
+  generateWithSchema<T>(prompt: string, schema: Record<string, unknown>, systemPrompt?: string, options?: GenerationOptions): Promise<T>
   generateWithImagesAndSchema<T>(
     prompt: string,
     images: ImageInput[],

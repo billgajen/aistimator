@@ -25,7 +25,8 @@ async function callGeminiJson(apiKey, systemPrompt, userPrompt) {
           body: JSON.stringify({
             contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
             systemInstruction: { parts: [{ text: systemPrompt }] },
-            generationConfig: { temperature: 0.3, maxOutputTokens: 8192, responseMimeType: 'application/json' },
+            // T-224: no sampling setting (the 3.x models take none), and the least thinking: the customer only fills in a form
+            generationConfig: { maxOutputTokens: 8192, responseMimeType: 'application/json', thinkingConfig: { thinkingLevel: 'low' } },
           }),
         }
       )

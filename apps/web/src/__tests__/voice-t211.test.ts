@@ -43,7 +43,8 @@ const START = `${VOICE_DIR}/start.ts`
 /** T-214: the modules of the engine that write a row (a real call is kept; the test page passes none of them) */
 // T-216: knowledge-store.ts keeps what a business gives her to read (its sources, their text, its facts)
 // T-221: call-state.ts keeps what has happened on a real call on that call's own row (its counts, notes and the referee's counts)
-const WRITERS = ['call-state.ts', 'calls.ts', 'handover-store.ts', 'knowledge-store.ts', 'notify.ts', 'questions.ts', 'settings.ts', 'timeline.ts']
+// T-224 (B1): typical-store.ts keeps a service's typical price on the service's own row
+const WRITERS = ['call-state.ts', 'calls.ts', 'handover-store.ts', 'knowledge-store.ts', 'notify.ts', 'questions.ts', 'settings.ts', 'timeline.ts', 'typical-store.ts']
 /** T-216: the tools every call is given; look_up is added only for a business that has given her something to read */
 // T-221: and the two that touch a booked visit only on a call from the customer's own estimate page
 const ALWAYS = TOOL_NAMES.filter((name) => name !== 'look_up' && !VISIT_TOOLS.includes(name))

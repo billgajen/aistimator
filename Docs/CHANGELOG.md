@@ -15,6 +15,954 @@
 
 ## Issues & Resolutions
 
+### 2026-12-01: T-224 — Cost and speed before the 1 January price rise, with no loss of quality (AD-124 to AD-138)
+
+LEAD-FILL: the deploy record (migration 63 by `scripts/deploy-migration-63.sh`, then the worker's and the web app's ids with the ids to go back to, what was checked on production, and what was left for the owner).
+
+**The order matters: migration 63 first, then the worker and the web app.** Without the migration the new web
+app's pulse answers 500 (the dashboard then quietly asks every 30 s and never refreshes itself),
+`/api/analytics` answers its 500 "Failed to fetch quotes", the admin list shows 0 quotes, and Murph's typical
+prices are kept nowhere (she works them out at each call, as before). The web app and worker of T-223 run
+unchanged against migration 63, and rolling the web app back needs nothing undone. Deploy the worker before the
+web app, as usual: see decision 6 below for why that order now matters to Murph's typical prices.
+
+**Why:** the provider's price for the main model doubles on 1 January 2027 (the registry's own figures: input
+0.75 to 1.50 and output 3.75 to 7.50 dollars per million tokens). The 30 Nov 2026 efficiency review listed where
+an estimate, a call with Murph, a page and a check run spend money and time. T-223 also left a list of estimate
+faults it had confirmed and not changed. One ticket, seven parts: A the AI cost of an estimate (the worker), B
+Murph and the chat form, C speed, D the database, storage and email, E what the checks cost, F the open items
+from T-223, G seven new US templates.
+
+**The ground rule: quality is not traded for cost.** A change was kept only when the same fixtures gave the
+same values and the same answers. A change that moved a measured value or made an answer worse was not made,
+and is listed with its measured reason under "Kept as it is because of quality". That list is as much the
+result of this ticket as the list of what was built.
+
+The lead built the worker's part. Seven helpers built or measured the rest at the same time, each in files of
+its own (Murph and the chat, the pages, the data, the templates and the test cost, the engine's open items, the
+four text tasks, and the ticket's verify script), and the parts were checked together afterwards.
+
+#### The numbers
+
+**Before and after, on the same fixtures (real models, the tests' own key; cost at the registry's prices
+today and from 1 January 2027). Read by `scripts/t224-cost-report.mts` from each quote's own record.**
+
+| What one quote costs and takes | Before (untouched code) | After (final code) |
+|---|---|---|
+| A quote priced from answers, no photo read (the six real-model scripts; 20 quotes before, 17 after): cost now / from 1 Jan | $0.0049 / $0.0097 | $0.0048 / $0.0095 |
+| …worker time, median | 13.9 s | 6.5 s |
+| A quote with photos read, nothing measured (9 before, 8 after): cost now / from 1 Jan | $0.0129 / $0.0258 | $0.0140 / $0.0279 |
+| …worker time, median | 23.7 s | 15.5 s |
+| A quote MEASURED from two photos (the painting templates, GB and US; 14 quotes each run): model calls | 7.4 | 7.1 and 7.4 (two runs) |
+| …cost now / from 1 Jan, as recorded on the quote | $0.0388 / $0.0744 | $0.0389 / $0.0777 and $0.0424 / $0.0848 |
+| …worker time, median (range) | 34.9 s (24 to 82) | 47.2 s (28 to 84) and 57.2 s (26 to 125) |
+| …the price that came out, GB: median (range) | 1,945 (1,792 to 1,975) | 1,813 (1,668 to 1,975) and 1,872 (1,632 to 1,923) |
+| …the price that came out, US: median (range) | 2,436 (2,232 to 2,817) | 2,529 (2,272 to 2,764) and 2,310 (1,564 to 2,706) |
+| The gauntlet's smallest mode, four scenarios that are like for like (tree work; three label readings from templates) | 2,312.50; 6,104; 2,150; 1,800 | the same four totals, to the cent |
+| …its two painting scenarios | 2,117.60 and 2,175.18 | 1,442 and 5,850: NOT like for like (see below) |
+
+How to read it:
+- **The recorded cost of a quote did not fall.** Every setting that would have lowered it changed a measured
+  value or an answer, and was not made ("Kept as it is because of quality"). What this ticket removed is spend
+  that no quote's record ever showed: the third measurement pass that was started and then cancelled on every
+  quote whose first two agreed (11 of 14 measured quotes before; up to one pass, about $0.009 today and $0.018
+  from 1 January, if the provider charges a cancelled request in full, which it does not publish), the senior
+  review that ran past its cap (3 of the 14 before: 85 seconds of waiting and about $0.09 each), a retry that
+  read the photos again, and a capped call that ran on after the worker had stopped waiting.
+- **The measured values are within today's own spread.** The same two photos gave 625 to 841 sq ft in seven runs
+  of the untouched code. The after-runs' prices sit in the same ranges; one US quote of fourteen came out lower
+  (1,564) than any before. No setting that reads the photos was changed.
+- **Time: the quotes that are not measured got faster; the measured ones did not, that evening.** The two
+  after-runs of the measured quotes were made while the provider was slow and uneven (a two-sentence request took
+  1.5 to 12.7 seconds; the call that reads the signals, whose code did not change, took 13.5 seconds before and
+  17.6 to 21.3 after). Two changes of this ticket also move the time of a measured quote, in opposite
+  directions: no quote waits 30 seconds for a senior review any more (3 of 14 before), and a third pass now
+  starts after the first two instead of beside them (3 to 5 of 14: one pass longer on those, 17 to 25 seconds).
+  That second one is the price of A4, and is the owner's to overrule.
+- **The two painting scenarios of the gauntlet are compiled afresh on every run** (the plain-language compiler
+  writes different questions each time, and a simulated customer answers them): after, one of them asked for
+  the wall area and the customer said 2,000 sq ft; before, it did not ask, the photos gave 664 sq ft, and the
+  checker held the quote for exactly that (a critical finding holding a real quote, on the untouched code).
+- **The chat form's first reply** is under B6; **the senior review** and **the templates** have sections of
+  their own.
+
+
+**Before, on the untouched code (1 Dec 2026, real models, the tests' own key):**
+- Six real-model scripts pass: `t148` 29/29, `t153` 41/41, `t169` 149/149, `t171` 98/98, `t172` 78/78, `t198`
+  68/68 with 32 of 33 questions right. `t223live` 30/31: the chat form's second turn came back empty (the route's
+  30 s limit), and its first turn took 28 s.
+- The same house front through the speed harness, seven runs: totals of 1,792 to 1,975 for the GB template and
+  2,232 to 2,817 for the US one (measured area 625 to 841 sq ft). That is today's own spread from run to run, and
+  it is what "the same value" is judged against below.
+- The chat form's first reply over HTTP, six tries: 2.1, 4.2, 6.3, 7.8 and 24.0 s, and one failure at 30.2 s.
+- The senior review of a measurement, at today's setting, ran past its own 30 s cap in 8 of 12 tries. Each such
+  try costs about $0.09 and is not recorded on the quote, because the request is cancelled.
+- The gauntlet could not run on the deployed code at all (see "Found broken along the way").
+
+#### A. The AI cost of an estimate (the worker)
+
+**A1. Thinking levels: measured, and left as they are.** See "Kept as it is because of quality", items 1 to 3.
+
+**A2. A cheaper model for five text tasks: measured, and none was moved.** See "Kept", item 4.
+
+**A3. A 1,280 px copy of each photo (built, and switched off).**
+- *What it is:* when a photo is uploaded from the form, the browser also makes a copy whose longest side is
+  1,280 px, as it already makes the 480 px copy for small pictures (T-172). The rules are shared
+  (`packages/shared/src/vision-photo.ts`): the key is `<key>.vision`, the copy is WebP or JPEG, at most 1,536 KB,
+  and the worker checks its first bytes before it uses one. The browser makes it in
+  `apps/web/src/lib/vision-photo-client.ts`; `POST /api/public/uploads/init` takes `vision` and answers
+  `visionUploadUrl`; `EstimateWidget` uploads both. The three clean-ups (uploads never linked, a deleted test
+  estimate, the demo) remove the copy with its photo.
+- *Who reads which:* the worker's `fetchPhotoSet` reads the copies for the photo notes, the measurement passes
+  and the senior review, where a usable copy exists and the worker's `VISION_COPY` setting says so. A label or
+  nameplate is always read from the original (`originals()`). A photo sent by chat (WhatsApp, SMS), from the
+  mobile app or from the dashboard gets no copy, so the original is read.
+- *Why it is off:* the measured values stayed in today's range, but the model cost did not fall. See "Kept",
+  item 5. The default is `VISION_COPY_READS_DEFAULT = false`; `VISION_COPY=on` on the worker switches the reading
+  on with no code change. When copies are read, the quote's trace says so
+  (`pricing_trace_json.visionCopy`, for example "2 of 5 photos read from the vision copy").
+
+**A4. Two measurement passes first, a third only when they disagree (AD-125).**
+- `measureQuantities` (`apps/worker/src/ai/measurement.ts`, `FIRST_PASSES = 2`) starts two passes together. A
+  further pass is asked only when those two do not agree on every quantity within the agreement threshold, or
+  when one failed or saw nothing. Three passes used to start together on every measured quote.
+- *How today's behaviour is kept:* the agreement rule and the threshold are the ones the three passes were
+  already judged by. When two disagree, the third is asked and the three are judged as before.
+- *The cost of it:* on a quote whose two passes disagree, the third starts after them, so that quote takes one
+  pass longer. *The saving is not visible in a quote's own figures:* a third pass that was cancelled was never
+  recorded in `aiUsage`.
+
+**A5. One senior review for all the quantities that need one (AD-126).**
+- `adjudicateMeasurements`: one request for every quantity that needs the senior review. For ONE quantity the
+  request is, byte for byte, the single request as it has always read. For several it begins "There are N
+  targets to review", names each with its passes, sends the photos once, and the answer is `{ results: [...] }`.
+  The system prompt is unchanged. The cap of a review of several is 1.5 times the cap of one
+  (`adjudicationBatchTimeoutMs`).
+
+**A6. Work that does not depend on the photos starts beside them.**
+- The check for another service in the customer's words is started beside the add-on detection, before the
+  photos are read. Its comment said "started early", but it was started and awaited just before the wording.
+- "Worth considering" is asked of the model only when a reading that no price uses actually says something:
+  it is skipped when EVERY such reading says nothing was found ("none", "n/a" and the like;
+  `hasActionableSignal`). A `false` or a number still asks the model, because a false can be the finding.
+- Folding the second add-on detection into the photo call was not done. See "Kept", item 6.
+
+**A7. The checker's place: left after the wording.** See "Kept", item 7.
+
+**A8. The photo stage is kept for a retry (AD-124).**
+- *What it was:* a job is delivered again when a model was busy on every provider (up to ten times, T-203) or a
+  step failed (up to three). Each delivery read the customer's photos again from the start, although the first
+  had already been answered and charged for them.
+- *Now:* `apps/worker/src/vision-checkpoint.ts` writes the photo stage's results to `quotes.vision_stage_json`
+  (migration 63) as soon as the stage ends cleanly: both shapes of the readings with measurements and labels
+  merged, the calibration used, and the stage's model usage and times. A later delivery of the same job reads
+  no photo and asks no model about photos; it carries the first delivery's usage forward (`AiUsageMeter.seed`)
+  and the trace says `pricing_trace_json.photoStageReused: true`. "The same job" is a fingerprint of the photos
+  in order, the service, its measured lines, the facts expected and the customer's answers: if any changed, the
+  photos are read again. The column is emptied when the quote is stored (the final store, and the stop for a
+  question to the customer).
+- *Never kept:* when a photo step failed or a model was busy during the stage. *Never read:* on a reprice, a
+  preview or an added section.
+- A guard trigger (`quotes_vision_stage_guard`) lets only the server write the column: what is in it prices
+  the quote.
+
+**A9. A request stopped at its time cap is really stopped.**
+- `apps/worker/src/ai/timeouts.ts`, `withAiTimeout(call, ms, run(signal))`: at the cap the request in flight is
+  aborted. The signal goes to the client through `GenerationOptions.signal`; `generateWithSchema` now takes
+  options in the interface, in both providers' clients and in the busy-retry client. Callers: the wording, the
+  two add-on calls and the checker. Proven: with a model that never answers, each request is closed by the
+  worker at its cap.
+- The wording makes no second (fallback) request when it was stopped at the cap: the template wording is used.
+
+**The price that comes on 1 January is in the registry.** `packages/shared/src/ai-models.json`:
+`prices[model].next = { from: '2027-01-01', inputPerMTok, outputPerMTok }` for the two models whose
+introductory price ends. `estimateCostUsd(model, in, out, at = now)` uses it from that day, so the AI cost
+recorded on a quote is right after 1 January with no code change.
+
+#### B. Murph and the chat form
+
+**B1. A service's typical price is kept, with a fingerprint (AD-131).**
+- *What it was:* every call started by asking the worker's `/preview` up to 40 times a service, for up to 12
+  services (`openCall`, `typicalPrices`).
+- *Now:* `services.typical_price_json` (migration 63) holds `{ v, fp, at, result }`: the price, or the lasting
+  reason there is none (`needs_photos`, `no_price`, `per_unit`). "Could not be worked out just now" is never
+  stored. `fp` is a SHA-256 of everything the result depends on: the service's row and rules and questions
+  exactly as the worker is sent them, the business's region, units, currency and tax, the locale, the web app's
+  build, and a version number (`TYPICAL_STORE_VERSION`). Files: `lib/assistant/typical-store.ts`,
+  `after-save.ts`, `after-response.ts`, `business.ts`, `start.ts`.
+- *At a call's start* a stored value with today's fingerprint is used with no `/preview`. A service with none,
+  or a stale one, is worked out by the SAME function with the same four-second wait, then stored. So the caller
+  hears the same number as before in every case.
+- *On a save* (a service, its pricing, Murph's settings, the business settings, the form's questions:
+  `murphAfterSave`) the price is worked out after the response has gone. The save does not wait for it and
+  cannot fail because of it. It runs only for a business she is open for.
+- *Each day* the lifecycle job fills services whose value is missing or stale (`fillTypicalPrices`, 40 services
+  and 20 s at most a run, starting from a different business each day). A second run asks nothing.
+- A web app deployed ahead of the migration still reads its services (the loader falls back when the column is
+  not there) and stores nothing.
+
+**B2. Murph is offered only the tools the business's switches allow.**
+- `toolsFor(setup)` in `lib/assistant/tools.ts` is the one place that turns a call's setup into the list.
+  `get_estimate` is declared only when prices are "full"; `get_free_times` and `book_time` are left out only on
+  a real call where she cannot book (bookings off, or no saved calendar). Look-up and the visit tools follow
+  their switches as before (T-216, T-221).
+- *How today's behaviour is kept:* her instructions are not changed by a word. A unit test builds them for all
+  192 combinations of the switches and finds no order to use a tool she was not given. Every server-side refusal
+  is as it was: if the engine ever sent a call for an undeclared tool, the route would answer as today.
+
+**B3. An explicit cache for `look_up`: measured, not built.** See "Kept", item 8.
+
+**B4. The referee is not asked about a short, plainly harmless answer.**
+- `lib/assistant/referee-skip.ts` (pure) and two lines in the referee route. The referee's prompt is unchanged.
+- A turn skips the model only when ALL of these hold: nothing is counted against the call; it answers a
+  question of hers that is still open, and not her "Is there anything else?"; it is four words or fewer; it was
+  not heard as another language; it has no link and only plain characters; it is no goodbye and not "say that
+  again"; and EVERY word is plainly harmless (yes or no, a number, a day or month, a small joining word, a word
+  of the question she just asked, or one of 56 plain words in `VOICE_GUARD.refereePlainWords`).
+- A skipped turn is labelled `on_topic` and goes through the same `refereeStep` and the same answer as a
+  model's label. It lets words IN; it has no list of bad words to be incomplete.
+
+**B5. A tool reads only what it needs of the business, and can keep it for five minutes.**
+- `lib/assistant/business-cache.ts`, `businessForTool`. Only `get_estimate` and `send_estimate` load services,
+  rules and questions. Every other tool reads one row and the four switches.
+- With Upstash, what was read is kept for 300 s. It never outlives a save: each business has a save counter,
+  a kept value is used only under the counter it was read under, and `murphAfterSave` adds one and deletes the
+  values. Nothing of a caller is kept. With no Upstash, or Upstash slow (250 ms) or failing, the database is
+  read as before.
+
+**B6. The chat form's first reply (AD-130).**
+- *What broke:* T-223 measured 25 s for a first turn and two "Internal server error" answers at the route's
+  30 s limit.
+- *Root cause, measured:* not the thinking level (the registry's `low` was sent and the model spent no thinking
+  tokens), not the size of the prompt (1,000 tokens in, about 190 out), not the temperature, not the database
+  reads. It was the `response_schema`. The same first turn, asked in turn with the very same instruction:
+  with the schema 7 of 11 answers took over 30 s; without it 0 of 11, each in 1.9 to 7.3 s. In a slower spell of
+  the provider's, the schema got no answer within 60 s six times out of seven. The registry already says of this
+  model `"structuredOutput": "prompt"`; the chat was the one request still sending a schema.
+- *Fix 1:* the answer's shape is told in words. `CHAT_RESPONSE_SCHEMA` stays the one place the shape is written;
+  `CHAT_ANSWER_FORMAT` is made from it and sent as a second part of the system instruction, after
+  `chatSystemPrompt(business)`, which is unchanged byte for byte. `readChatAnswer` now holds the answer to the
+  shape in code. An answer that is not a reply gets "I'm sorry, I had trouble understanding. Could you try
+  again?" (before, the customer was shown the raw text or an empty bubble).
+- *Fix 2:* when the first request has not answered after 6 s, the same request is sent once more beside it and
+  the first answer is used (`firstAnswer`, `CHAT_TIMING`). Never a third. It costs one more request (about
+  $0.0014) on those turns. Its benefit is not proven: see "Not done / unproven".
+- *Same answers:* the first turn gave the same name, email, service, two numbers and next question both ways,
+  with wording that varies from run to run both ways. A whole four-message conversation ended with the same
+  seven answers and contact fields both ways.
+- *Also in the route:* the three reads after the site lookup run together. Turnstile is checked before the
+  first message, exactly as the leads route does (500 ms, fails open; only Cloudflare's own "bad token" answers
+  403). The model is sent the last 12 turns as turns (was 40), and the customer's OWN words from older turns as
+  a fenced block of data, so only our own older questions are no longer sent. Nothing collected is dropped: the
+  route answers with what the page sent plus what the model gave (`mergeExtracted`); before, a field the model
+  once left out was lost. `maxDuration` is 45, so an answer that never comes ends as this route's own error.
+- The model, its thinking level, its temperature and its 30 s limit are unchanged.
+
+**Measured over HTTP on the built app, the same three first messages, six tries each.** Before (the untouched
+code): 2.1, 4.2, 6.3, 7.8 and 24.0 seconds, and one request that failed at the 30-second limit; the message
+that gives the most to take down took 24 to 30 seconds. After: 1.5, 1.7, 1.8, 2.3, 2.5 and 4.2 seconds, none
+failed. `verify-t223live`'s own first turn: 28.0 seconds before (and its second turn came back empty at the
+limit, so the script scored 30 of 31), 2.8 seconds after (31 of 31). The answers ask for the same things and
+take the same fields out of the message (name, email, phone, the service's own answers); the after-run's are
+in the script's log. The target was under 10 seconds.
+
+**D5, Murph's emails: a report, not a change.** A call that passes something on already sends the business ONE
+email at once; the notes email does not follow it. The two cases where a notes email still follows are the
+handover email not going (the notes are then the first email) and T-219's exception for an estimate that could
+not be sent and went later in the same call. "One email, with the full summary, with no delay" cannot all hold:
+the summary does not exist while the call is still going. The choices are in the decisions below.
+
+#### C. Speed
+
+**C1. The middleware asks Supabase Auth only where a session matters.** `checksSession(pathname)` in
+`apps/web/src/middleware.ts` is true only for the dashboard and setup, the admin pages, the three sign-in
+pages, the reset page and the signed-in API. Everything else returns at once: no client is made and no auth
+call. The quote link's rate limit (T-178) is still first. The matcher also leaves out `api/public/`, `.m4a` and
+`.js` (the two embed scripts). *Why this cannot sign a business out:* no public page reads the session on the
+server; the two public routes that look for a signed-in business (its own test request) are route handlers
+that store a refreshed cookie themselves; the next dashboard request refreshes it in the middleware as before.
+Proven with a session that is due a refresh (verify-t224).
+
+**C2. The dashboard's pulse: one question, every 20 seconds (AD-134).**
+- *What it was (T-204, AD-100):* every 5 s per visible tab, an auth check and four reads, one of them an OR
+  over five time columns with no index. The menu also fetched two counts on every page change.
+- *Now:* every 20 s (`PULSE_INTERVAL_MS`), one read of `quotes`: the last 20 values of a new column
+  `quotes.updated_at` and the exact count, from a new index. The unfinished requests and the pending questions
+  are read as before, plus the Help dot's count, plus (only where Murph is open) one question about finished
+  calls. The answer is `{ stamp, newUnfinished, helpUnread }`. The menu's counts are read once on load, from
+  each pulse answer, and when a page says it changed one. Per 20 s: one request (was four pulses of four reads).
+  Per click in the menu: none (was two).
+- *Every event that refreshed the dashboard before still does:* each is an insert or update of the quote's row,
+  which the database stamps. It now also moves for changes it did not see before (a note saved, a PDF recorded,
+  the worker's writes while pricing, an old quote of any age). A deleted quote is seen through the count.
+- `quotes.updated_at` is the database's alone: a trigger sets it with `clock_timestamp()` on every insert and
+  update, and overwrites whatever a client sent. The migration fills existing rows with the latest of their own
+  event times, not "now", so no old quote looks changed today, and the fill cannot run twice.
+
+**C3. A customer's estimate page arrives with the estimate in it (AD-132).**
+- `/q/[quoteId]` is now a server page (`page.tsx`) over the old page moved as it was (`QuotePageClient.tsx`).
+  The route's body moved, unchanged, to one reader: `readQuoteView` in `lib/quote-view.ts`. The access rule
+  exists once.
+- The public read had exactly one side effect: it records the view. The server page reads with
+  `recordView: false`; the browser's own request, the same one as before, still records it. So a mail scanner
+  or a link preview that opens the link causes one read and no write. Proven: read three times without a
+  browser, `viewed_at` stays empty; opened in a real browser, the view is recorded by exactly one request.
+- The page is never cached (`private, no-store`) and still `noindex`. A bad link shows its error card at once.
+  One thing depends on the reader's time zone, "Valid until": it shows the stored calendar day until the browser
+  has taken the page over, then the browser's own date as before.
+
+**C3. The request form gets its settings from the page (AD-133).**
+- The settings reader moved to `lib/widget-config.ts`: one read to find the business, then four at once, then
+  three at once (three steps in place of eight). The answer is the same, key for key (11 cases compared against
+  the committed route, and a pinned fixture), except the logo's address (D4).
+- `/quote/[slug]` and `/embed/[tenantKey]` read the settings on the server and hand them to the form, so the
+  form makes no request for them. `/embed` is now a server page, held to the settings route's own rate limit.
+- `GET /api/public/widget/config` answers `Cache-Control: public, s-maxage=60, stale-while-revalidate=300` on a
+  200 only. `?fresh=1` (the business trying its own form) is never cached.
+
+**C3. Murph's call screen is fetched when the page is idle.** `LazyAssistantCall` holds one `import()` of the
+call screen, so it is not in the first script of the estimate page or the form. It is fetched only where Murph
+is on: at idle (2 s at most), at once when the pointer or keyboard reaches her button, and at once when she is
+opened. Her button is drawn before it loads exactly as the call screen draws it. A press before it has loaded
+says "Starting…" and is carried over to the real button. The bot check's element (T-218b, AD-110) is not
+moved: it is still made once by the call screen and stays the same element to the end of the call.
+
+**C4. Small things.** `/widget.js` and `/iframe-loader.js` answer
+`public, max-age=300, stale-while-revalidate=86400` (they were revalidated on every page view of every
+business's site). The Meta Pixel loads under `lazyOnload` (it is off on production). The marketing pages and the
+fonts were left alone: see "Kept", items 9 and 10.
+
+**C5. The worker asks early for what it will need.** The learning context and the count of the customer's
+earlier requests are asked for before the photo work and read where they are needed. The count decides nothing
+about photos or price. Other services the customer asked for are priced and pre-filled side by side.
+
+#### D. Database, storage and email
+
+**D1. Indexes (migration 63).** `quotes (tenant_id, updated_at DESC)`; `quote_requests (tenant_id,
+customer_email)` for "has this customer asked before?"; `services (tenant_id) WHERE active`; and
+`assistant_calls (tenant_id, updated_at DESC) WHERE status = 'ended'` for the pulse's question about finished
+calls. The review's index on pending customer questions already exists since migration 17, so none was added.
+
+**D2. Counts are counted in the database.** Three read-only functions, callable by the service role only:
+`quote_analytics_counts`, `quote_counts_for_tenants`, `quote_status_counts`. `/api/analytics`, the admin's list
+of businesses and the admin's page of one business ask them in place of reading every row and counting in
+JavaScript. *Same numbers, proved three ways:* a unit test reads the functions' text out of the migration and
+holds it to the old counting on 168 made-up rows; read-only on the local database, 20,123 quotes of 5,307
+businesses, 0 differ on any of the three; and the real functions called on a throwaway copy. `/api/analytics`
+also reads `subscriptions` and `usage_counters` once (it read each twice); a unit test runs the route's usage
+sum and `checkPlanLimit` on the same rows, over more than 150 combinations, and holds them equal.
+
+**D3. A quote's older PDFs are removed when a new one is made.** `removeOldQuotePdfs` in `lib/quote-pdf.ts`,
+only after the new PDF is stored, has its row, and the quote has taken it. Old ones are found by what they are
+(this business, type PDF, a key of exactly this quote), never the new one, never one made in the last two
+minutes, never a row any quote points at. The stored object goes first, then the row. It never throws. The
+daily purge of uploads never attached to a request was already there (T-221) and was read, not changed.
+
+**D4. Storage.** One storage client per server instance (`lib/r2.ts`), made on first use with the same
+settings. The mobile app's quote photos are signed side by side, in the same order with the same fallbacks.
+**The logo by its own address:** the form's settings, the public quote and `/api/tenant/branding` now give
+`/api/public/logo/<assetId>` in place of a freshly signed storage address, which no browser could keep.
+T-221's ownership check (`ownLogoKey`) is kept at each of the three places, and the logo route enforces its own
+rule too. Emails and the PDF still use their own addresses.
+
+**D5, the worker's half.** The customer email's branding is read only when a customer's email is about to be
+sent (`customerEmailGoes`).
+
+#### E. What the checks cost
+
+**E1. A script marked `none` is never on the real model, and now by rule, not by order (AD-135).** New
+`scripts/checks/model-plan.mjs` (pure): `scriptAsksModel`, `serverGroups`, `scriptModelEnv`. `runScript` takes
+the group's `withModel` as an argument, and both tries of a script are handed the group's own answer. The same
+groups and the same settings as before.
+
+**E2. `verify-t198` asks a smoke set of five by default.** A fixed answer, a how-to from the guide, the
+estimate question, a refusal, and a thing that is not live; all five must be right. All 33 are asked at the old
+85% mark with `HELP_EVAL_ALL=true`, or when the help files or the registry's `help_answer` entry differ from
+the last commit (`scripts/checks/help-eval.mjs`). The script prints which set it asks and why. This ticket
+changes help files, so its own full run asks all 33.
+
+**E3. Every script run by hand asks only with the tests' own key (AD-136).** `requireTestModelKey` in
+`scripts/checks/model-key.mjs` stops with one sentence without `GEMINI_API_KEY_TEST` (and
+`ANTHROPIC_API_KEY_TEST` where Anthropic's models are asked). Eleven older scripts were moved to it. A unit test
+walks `scripts/hardcore-test` and `scripts/load-test`: every file must be a script of the manifest, a by-hand
+real-model script that calls the helper first, a file that names no model key, or historical.
+`scripts/checks/with-test-key.mjs` starts a command (the web app) with the tests' own key under the name the
+web app reads.
+
+#### F. The open items from T-223
+
+**F1. The engine's findings, each re-read against the code.** Every "before" and "after" below was produced by
+running the committed engine and the changed one side by side. *Real prices did not move:* all 16,119 stored
+quotes of the local database were priced by both; 16,102 are identical in every figure, line, note and trace
+step, and the other 17 differ only in the text of a trace sum (item e).
+
+- **a. Editing a quote for a tax-exempt service added the business's tax. Fixed (AD-129).** The editor's save
+  now applies the worker's rule (`editedQuoteTax`, `serviceIsTaxed`, shared `tax.ts`). Example: a business that
+  charges 20%, a service marked tax-exempt, lines of 500. Saved with no line changed: before, tax 100 and total
+  600; now tax 0 and total 500.
+- **b. Credits could take a total below zero. Fixed (AD-128).** With no minimum charge, a credit larger than
+  everything else gave a negative subtotal, tax and total. Now the lines stay as configured and the amount that
+  could not be taken off is ONE more entry, "Credit not applied (more than the price)", so the lines still add
+  up (the T-157 rule). Subtotal, tax and total are 0, and the result carries `creditsOverPrice: { by }`. The
+  quote waits for the business with the reason. Example: a line of 100 less a credit of 150 at 20% tax: before
+  -50, -10, -60; now 100, -150, +50 and three zeros. With a minimum charge nothing changes.
+- **c. A number sent as text was not read as a quantity on some lines. Fixed.** One reader (`numberGiven`) for
+  a form answer and a reading. Example: an optional line of 4 a metre, answer "50" as text: before 60 (the line
+  was skipped), now 260.
+- **d. A number the AI read in the note beat the form's own quantity (the older per-unit model only). Fixed.**
+  AD-002: the form answer wins. No local service uses that model.
+- **e. The trace printed the wrong sum for a second adjustment. Fixed, text only.** "1000 × 1.1 = 1320" now
+  reads "1200 × 1.1 = 1320". The amounts were always right.
+- **f. Tax: one function, one rounding (AD-129).** `taxAmountOn` works in whole pennies and rounds a half penny
+  up, always. The engine, the editor's save, the editor's preview and a quote with added services now agree to
+  the penny. The rate is cleaned too: a business charging 7% had `taxRate` stored as 7.000000000000001, and its
+  customers read "(7.000000000000001%)" on the quote, the PDF and the dashboard.
+- **g. "< 7 days" equalled "> 7 days". Fixed, narrowly.** When both sides carry signs and the signs differ they
+  are not the same answer. An answer with no sign still matches the option that has one, as before.
+- **h. Any text that was not a yes matched "equals false". Fixed.** `yesOrNo` (shared): text that says neither
+  yes nor no meets neither condition. Before, "not sure" met a condition on NO, and an unticked box "equalled"
+  any configured word, so such a rule ran inverted.
+- **i. The trade-word table that dropped add-ons. Removed.** It read the add-on's id for one of ten words. Of
+  the 107 add-ons with a trigger in the local database it matched none. Two rules built from the business's own
+  configuration were tried in its place and neither is safe (they would newly drop 36 and 6 of the 107), so
+  nothing replaces it.
+- **j. A quantity nobody gave is always asked about, and held when nothing asked.** A
+  line priced at one unit because the quantity its own configuration names never came was asked about only when
+  its rate was about 8.34 a unit or more, or the line was worth a ninetieth of the total. The clearest case: 2.50 a square foot, a formula over a measured area,
+  a minimum charge of 150: sent at 150. Now such a line is always asked about (`pricedAtPlaceholder`), and when
+  nothing asked the quote waits for the business (`missingQuantityHoldReason`, step 4.7575).
+- **k. The customer's own number is no longer cut to the usual range (AD-127).** T-223 confirmed it and left
+  the choice to the owner. A number from the form, a confirmed answer or a room scan is priced as given, and
+  the quote waits for the business with "…outside the usual range for this service…"
+  (`implausibleAnswerHoldReason`, step 4.758). A value the PHOTOS gave outside the range is still cut to it and
+  asked about. Proven end to end: 400 sq ft where 20 to 150 is usual is priced 7,200 and held; 60 is sent.
+- **Rejected as faults:** adjustments multiply one after another, and two rules on the job total both apply.
+  Both are the configured meaning (decision 20). `calculateCrossServicePricing` ignores price lines, but nothing
+  calls it since T-179.
+
+**F2. A critical finding holding a quote, end to end.** T-223 could only unit-test it. The ticket's script now
+runs the worker against a stand-in checker: no finding, sent; one "high" finding, still sent; a "high" and a
+"critical", held with exactly "Our check of this estimate found a problem and changed nothing: …", the total and
+lines untouched, and the checker's log says `sent_for_review`.
+
+**F3. `verify-t221` "passes only alone": it was never about what ran beside it.** Its check on calls that went
+silent compared a time as text with what the database gave back, and the database prints a time without its
+trailing zeros (`.120` comes back as `.12`, a whole second with no fraction at all). So about one run in ten
+failed, alone or not. The two are now compared as times. Nothing in the product was wrong.
+
+**F5. The real call with Murph, run once on the final code** (`scripts/hardcore-test/real-call-t214.mts`, a
+recorded caller, the real voice engine, the tests' own key; not run in T-223). The caller asked what the
+estimate includes, asked for a visit, took the first time offered, left a message for the team and said
+goodbye. She connected 7.1 seconds after the press, answered each line in 0.8 to 1.0 seconds (median 0.88),
+used four tools (free times 87 ms, book 205 ms, take a message 243 ms, end the call), booked the visit, passed
+the message on and ended the call herself: no blank turn, no repeated question. The business got ONE email
+(the handover, at once) and the caller two (the booking, and "we have your message"); no second notes email,
+as D5 reports. 80 seconds, $0.0945 ($0.071 a minute). It is one call after the change, not a before and
+after: Murph's part is otherwise held by the stand-in scripts (`t214`, `t216`, `t219`, `t219on`, `t220`), all
+passing at the full level, and by unit tests.
+
+**F4. `/get-app` is out of the sitemap.** It stays in the one page list as a redirect, marked
+`sitemap: false`, so the sitemap, `/llms.txt` and IndexNow all leave it out. (T-223's decision 5.)
+
+**The chat form's speed** (T-223, "Not proven") is B6 above.
+
+#### G. Seven new US templates
+
+Cleaning, Moving, Pest control, Roofing, Handyman, Landscaping and lawn care, Tree care: 20 services, data only,
+one file each in `apps/web/src/lib/vertical-packs/`. There are now 16 US templates and 17 in all (were 9 and
+10), and 39 template services (were 19). No code path knows a trade.
+
+- **Every price comes from the customer's answers.** None of the 20 needs a photo, by T-223's own function
+  (`photoNeed`): no line multiplies by something only photos measure. Photos are still asked for in words, for
+  the business to look at.
+- **Every template, old and new, is held to the same rules** by `templates-t224.test.ts` (204 tests): a working
+  price from its lines, no line pointing at a missing question, every question a price is worked out from
+  required, the photo number equal to what `decideMinPhotos` says (AD-137), the save routes' own checks on the
+  very bodies setup and "Add from a template" send, and the 20 new services priced by the real engine against
+  figures worked out by hand.
+- **Five are price lists of optional counts** (Small Jobs, Planting, Tree Trimming, Tree Removal, Stump
+  Grinding). The form asks for at least one, and the worker holds a request that answered none (T-222).
+- **The prices are typical US starting prices from the helper's own judgment, not researched data.** Each file
+  says so, and the three places that already tell a business to change a template's prices say it to them.
+- **Where a business meets them:** setup's first screen (16 trades for a US business) and "Add from a
+  template", with no change to either screen, and the help guide ("There are seventeen today.").
+
+#### Kept as it is because of quality
+
+Each of these was tried or judged, and left. The reason is what was measured.
+
+1. **The measurement passes' thinking level "low": rejected.** The same house-front photos, six readings a
+   setting: the GB wall area's median went from 65 to 110 sq m (range 48 to 80 became 107 to 116), the US one
+   from 740 to 1,273 sq ft. A measurement would have cost $0.0052 in place of $0.0196, and the values move
+   about 70%.
+2. **The passes' level "medium": the same values and the same cost as today** (GB 65.1 to 63.3, US 740 to 731,
+   the same tokens). The provider's default is in effect medium for this model. Nothing to gain; left at the
+   default.
+3. **Label reading at "low": rejected.** One of six readings of the water-heater label lost the fuel (six of
+   six today). At "medium": six of six on all three labels, at the same cost as today. Left at the default.
+4. **A cheaper model for the text tasks: none moved.** Each was run with the product's own functions and
+   prompts, twice per input per model.
+   - *The WhatsApp price-request reader:* the cheaper model stayed silent on the plainest price requests (a
+     service named and nothing more). With the follow-up it started on 4 of 12 such answers; today's model on
+     11 of 11. Every "stay silent" message, the stop messages among them, was silent on both.
+   - *The service match:* on a note with two jobs, the chosen service being one of them, the cheaper model
+     said "not a match" in 3 of 4 runs; today's model said "match" 4 of 4. Its sentence is shown to the business.
+   - *The draft reply to a support report:* on the billing report its draft told the business to "contact the
+     team at [email]", a hole where an address was, in 2 of 2 runs.
+   - *The notes of a call:* every fact held on both models, but the cheaper one's "promised" list was shorter
+     (1 and 2 of 3 promises) and one phrase was loose. It is shown to the business as written.
+   - The cheaper model costs about 40 to 50% of today's price a call and answers in a fifth to a seventh of
+     the time. Asked at "medium" to close the gap, it cost more than today's model does today.
+
+**The fifth task, `help_answer`: not moved either.** `verify-t198` with all 33 questions: 32 of 33 right on
+today's model before the ticket, 32 of 33 after it, and 17 of 33 with the task forced to the cheaper model
+(`AI_MODEL_HELP_ANSWER`), 14 of them with no usable answer in the time allowed. The registry line is unchanged.
+
+5. **Reading the 1,280 px copies: built, switched off.** The values stayed in today's range (GB median 56.5
+   against 65.1, inside the spread of repeated runs on originals; US 774 against 740), but the model cost did
+   not fall ($0.0212 a measurement against $0.0196): the provider charges an image the same whatever its pixel
+   size. The only possible gain is transfer time for large phone photos, which the fixtures (web-sized
+   pictures) cannot show.
+6. **The second add-on call was not folded into the photo call.** It would change the prompt of the call that
+   reads every fact from the photos, and which extras are added to a price, and no fixture set proves the extras
+   come out the same. It costs about a third of a cent on a quote that has detected conditions and a business
+   with add-ons.
+7. **The checker still runs after the wording.** Its prompt reads the finished wording (its scope check and its
+   notes check). Beside the wording it could not check them. A unit test pins the order and the reason.
+8. **`look_up`'s explicit cache: not built.** It works and the answers are the same (9 of 9 questions, the same
+   outcome, source and words), and a look-up from the cache costs 11% of today's. But the first look-up of a
+   call cannot wait 1.3 to 1.6 s for a cache to be made, so it is paid as today and the cache is made beside
+   it. On one call that is a saving only from the third look-up: one look-up costs 27% to 124% MORE, two cost
+   between 30% less and 18% more, three cost 17% to 49% less (the range is whether making a cache is charged,
+   which the provider does not publish). A call with one look-up, expected to be the usual case, would cost
+   more. Keeping a cache alive between calls costs more than three look-ups an hour, every hour.
+9. **The fonts on `/embed`: all three stay.** The form is drawn with all three families (the display font for
+   step titles and the business's name, the mono font for prices and "Step 2 of 3", the body font for the
+   rest). Taking one off changes how the form looks.
+10. **The fixed example date: not done.** The marketing pages were ALREADY static with hourly revalidation
+    (T-223). The date in the drawn app screen on Home and Features is today's as of the last hourly build. A
+    fixed date would be a visible change, would look stale in weeks, and buys nothing.
+11. **The dashboard's own API routes still get the middleware's session check.** Each relies on the cookie
+    being refreshed on the way in, several run at once on every page, and the refresh race could not be proven
+    safe.
+12. **The form itself is not drawn on the server**, only handed its settings. It is a 1,950-line component, and
+    its first state is the one the quote link already renders on the server.
+13. **`send_estimate` stays declared when prices are off**, because what it would answer is not a "switched
+    off" answer. **The comparison engine on the admin test page keeps the three tools on every call**, because
+    its own instruction names them whatever the switches say.
+14. **A word of thanks is not a "plain word" for the referee skip** ("ok thanks" can be a caller finishing),
+    and a turn heard as another language is never skipped.
+15. **The chat's thinking level, temperature, output limit and 30 s limit** stay. None was the slow part.
+16. **The pulse still reads the unfinished requests in full** (one per person per service cannot be a plain
+    count), and Murph's "New" count is not worked out every 20 s (it reads up to 200 calls): the pulse asks one
+    small question and the menu runs the real count only when that moves.
+17. **Trust on a credit line's quantity** is unchanged. Marking a credit counted from a reading as untrusted
+    would change what a customer reads and could move a grade. The local database has two credit lines,
+    neither with a quantity source.
+18. **The older templates' data, and the picker's "From $…" rule** (T-189) are untouched.
+19. **The site's "Who it's for" page** is untouched: pages must look identical, and `verify-t219` compares it
+    character for character.
+20. **The full set's pass mark for `t198` stays 85%.**
+
+#### The senior review: measured against true sizes, and switched off (AD-138)
+
+**What was asked.** The owner asked for the senior review to be judged against the true size, not against
+today's output: (a) today's estimate (the passes' median; the review runs past its cap and is discarded),
+(b) the review at the setting it had, given the time it needs, (c) the review at a lower thinking setting that
+finishes inside 30 seconds.
+
+**What the truth is.** No photo in `test-assets` has a recorded true size (they are web photos of unknown
+houses), and `verify-t148` sends no photo at all. So `scripts/hardcore-test/senior-truth-t224.mts` DRAWS five
+house fronts to an exact scale (brick courses of 75 mm, a standard door, windows, a bin; true wall 23.4 to
+61.6 sq m) and measures each three times through the worker's own functions. It is a real ground truth, of
+drawings, not of photos. The script also takes real photos with known sizes (`--fixtures <file.json>`); none
+exists yet. The five drawings, the table and every measurement's row are kept in
+`Docs/measurements/t224-senior-truth/` (the script writes new runs to `scripts/hardcore-test/results/t224-senior-truth/`, which is not in the repository).
+
+| 15 measurements of 5 drawn fronts | (a) passes' median | (b) review, the old setting | (c) review, "medium" |
+|---|---|---|---|
+| Error against the wall LESS windows and doors: median (worst) | 22% (39%) | 4% (37%) | 11% (47%) |
+| Error against the WHOLE wall: median (worst) | 8% (47%) | 23% (46%) | 22% (59%) |
+| Closer to "less openings" than (a) by more than 2 points / further | n/a | 12 / 2 | 10 / 3 |
+| Time on the drawings: median (slowest) | 43 s (the passes) | 16 s (30 s) | 10 s (19 s) |
+| Cost of one, on the drawings | $0.022 | $0.030 | $0.016 |
+| On the real house-front photos (no true size known), 12 reviews each | n/a | about 50 s, up to 108 s, 8 of 12 past the 30 s cap, about $0.09 | 8 to 27 s, about $0.02 |
+
+**What it shows.** The passes and the review measure two different things. A pass measures the whole wall
+(the anchored takeoff is width × height: it cannot take an opening off). The review takes the windows and
+doors off. That is the gap of about a fifth between them, on the drawings and on the real photos alike, and
+which of them is "closer to the truth" depends on which wall the business's rate is for. The painting
+templates' own words are "paintable wall area". The review is only asked for some quotes (2 of these 15: when
+the passes disagree, when only one pass was usable, or when the line is worth 2,500 or more), so with the
+review working, those customers would be priced on about a fifth less wall than everyone else.
+
+**The owner's decision (1 Dec 2026): stop calling the review; switch neither (b) nor (c) on.**
+`SENIOR_REVIEW_DEFAULT = false` in `apps/worker/src/ai/measurement.ts`; the processor decides it before
+anything is sent (`if (decision.shouldAdjudicate && !seniorReviewOn(env))`), logs that a review would have been
+asked for, and the passes' median stands. A quantity whose passes disagree is still put to the customer by
+the quality gate, as it was whenever the review timed out. Nothing of the review is removed (`decideAdjudication`,
+`adjudicateMeasurements` and the cap stay), and the worker setting `SENIOR_REVIEW=on` brings it back as it was.
+- **What changes for a quote:** on the two thirds of reviewed quotes where the review ran past its cap, nothing
+  (the median already stood), except that the customer no longer waits 30 seconds and about nine cents is no
+  longer spent on a discarded answer. On the third where it did answer in time, the size priced is now the
+  passes' median (the whole wall) and not the review's (less openings): the same measure every unreviewed
+  quote has always had.
+- **A5 (one review for several quantities) is built and tested and is dormant** with the review off.
+
+**AD-138: the senior review is not called until it measures what the passes measure.** Every quote is measured
+one way. The review comes back together with the follow-up below, not before, and not by a setting alone.
+
+**Follow-up, NOT in T-224 (the owner's words: "measure the wall the business's rate is for, from
+configuration").** Which wall a rate is for (the whole wall, or the wall less its openings) is the business's
+own fact and belongs in its configuration. The passes run on every quote, so that is where it must be
+measured; the review can then return, at the lower setting inside 30 seconds, as a second opinion on the same
+measure. Both to be judged against the drawn truth set and against real photos with known sizes.
+
+#### Found broken along the way
+**0. The form's settings in the browser (found by `verify-t170` on the first quick run of this ticket).** With
+the new cache header on `GET /api/public/widget/config`, a browser reached directly (no CDN in front: the
+local stack, a check) kept its own copy and refreshed it behind the page for five minutes, and a page
+waiting for the network to go quiet never saw it finish. The form now asks with `cache: 'no-store'`: the
+browser keeps no copy of its own, and only the CDN in front of the route holds the answer for a minute.
+
+
+- **The gauntlet had not run since T-222.** `scripts/hardcore-test/run.mjs` read the compile route's old
+  answer, so every scenario "compiled" nothing, and its simulated customer's model had been retired (it answers
+  404 to a new project). *Fix:* the compile step was repaired, and the registry's `harness.customer_sim` names
+  a current model.
+- **Two runner scripts were asking with the MAIN key.** `scripts/hardcore-test/lib.mjs` read `GEMINI_API_KEY`
+  from the web app's settings file, and `verify-t148` and `verify-t172` build their own client from it. So
+  since T-220 every full run made those two scripts' direct calls on the main key, although the runner set the
+  tests' key in their environment. *Fix:* one line: `geminiKey: testModelKeys(ROOT).web`. Seven of the by-hand
+  scripts read a main key too, one of them as a fallback (E3).
+- **The kept photo stage was never used.** `loadQuoteData` hands the quote's row on field by field, and
+  `vision_stage_json` was not in the list, so a later delivery never saw it. Found by the verify script's
+  author by reading, fixed by the lead before the first run, and pinned.
+- **The chat form's schema** (B6): the cause of T-223's 25 seconds.
+- **The chat form could lose what it had collected:** the page replaced its state with the model's fields, so
+  a field the model once left out was gone. Fixed with `mergeExtracted`.
+- **Analytics stopped counting at 1,000 quotes.** The old reads had no limit of their own, so the database API
+  cut them at its 1,000 rows. A business with more had figures that stopped growing, and the admin list was
+  wrong as soon as the listed businesses had more than 1,000 quotes together. The functions count everything.
+  Up to 1,000 rows the numbers are identical.
+- **A senior review that runs past its cap costs about $0.09 that no quote records**, because the request is
+  cancelled. It did so in 8 of 12 tries.
+- **A retry of a `none` script was on the stand-in "by accident of order"** (E1): true, but only because of
+  when a module-level value was read.
+- **Two of the review's premises did not hold:** the marketing pages were already static, and the index on
+  pending customer questions already existed.
+- **The help guide said "within a few seconds"** of Home and Quotes updating. It says "within about 20 seconds".
+
+#### Decisions
+
+**AD-124: what the photos gave is kept on the quote between deliveries of its job.** A retry never reads a
+photo twice. The kept stage is the worker's alone (a guard trigger), carries a fingerprint of everything it
+depends on, is written only after a clean stage, is never read on a reprice, a preview or a section, and is
+emptied when the quote is stored. A new field read from the quote's row must be added to `loadQuoteData`'s
+list, or the worker never sees it.
+
+**AD-125: two measurement passes first, a third only on disagreement.** Agreement is the rule the three passes
+were already judged by. *Rejected:* fewer passes on a cheaper setting (item 1 above).
+
+**AD-126: one senior review per quote, for every quantity that needs one.** One quantity is the single request
+unchanged, byte for byte. *Why:* the photos are sent once.
+
+**AD-127: a customer's own number is never cut to the usual range.** It is priced as given (AD-002) and the
+quote waits for the business. Only a value the photos gave is cut. *Rejected:* trusting it silently (a slip of
+a digit would go out); cutting it (a large job described correctly was under-priced).
+
+**AD-128: a total is never below zero, in the engine and in the editor.** The engine keeps the configured
+lines, adds one entry for the amount not taken off, and says so on its result; the worker holds the quote with
+the reason before the quality gate is asked, so its "£0 or below" sentence is never written for it. The editor
+refuses lines that total below zero: the lines are the business's own typing, so it is not floored for them.
+
+**AD-129: tax is worked out by one function.** `taxAmountOn` (shared `tax.ts`), in whole pennies, a half penny
+up. Whether a service is taxed is `serviceIsTaxed`. The rate shown is `taxRatePercent`. No other place may
+work out tax. *Rejected:* cleaning the rate and keeping the old rounding (some rates got worse).
+
+**AD-130: the chat form tells the model the answer's shape in words.** No `response_schema` for a model the
+registry marks `"structuredOutput": "prompt"`. The schema object stays the one place the shape is written, and
+the code holds the answer to it.
+
+**AD-131: a typical price is kept with a fingerprint of everything it came from.** A value is used only when
+its fingerprint is today's; anything else is worked out as before. The build is part of the fingerprint,
+because nothing else can see a change to the engine. A lasting "none" is kept; "not just now" never is.
+
+**AD-132: a public page's first read on the server never records a view.** A view is recorded by a real
+browser's own request. Any side effect added to a public read must sit behind `recordView`.
+
+**AD-133: the form settings' answer may be a minute old.** It depends on nothing about the visitor, so a
+shared cache may keep it. The quote link and the form's frame read it on the server and are always fresh; a
+business trying its own form asks with `fresh=1`. Anything that must be current the moment it is saved must not
+be read through the cached route.
+
+**AD-134: `quotes.updated_at` is the database's alone, and the pulse reads the last 20 changes and the count.**
+It replaces the reads AD-100's pulse made of `quotes`; AD-100's idea stands. *Why 20:* a change stamped a moment before another can be committed a moment
+after it; a "newest only" stamp would miss it.
+
+**AD-135: the check runner's decision "does this script get the real model?" is one pure module**, and a second
+try is handed its group's answer. The list of scripts that get the real model is pinned in a test.
+
+**AD-136: a script run by hand that asks a real model goes through one helper**, and a folder-walking test
+fails for a new script that is in none of its lists. No script reads a main key.
+
+**AD-137: a template's photo number is whatever the shared function says.** A test holds every template to
+`decideMinPhotos`. A template that wants a photo required must have a price line that only photos can measure.
+
+#### New constraints
+
+- **Migration 63 before the web app** (above).
+- **A BEFORE trigger on `quotes` whose name sorts after `quotes_touch_updated_at` must not write
+  `updated_at`.** Today the only one is `quotes_vision_stage_guard`, which changes nothing.
+- **A bulk UPDATE of `quotes` in a later migration stamps every row "now"** and makes every open dashboard read
+  its data again once. Harmless, but say so in that migration.
+- **The three count functions are for the service role only.** Call them with the server's client after the
+  route's own auth check, never with a business id that came from the browser.
+- **An older PDF is found by its key**, with a two-minute margin, and a row any quote points at is never
+  removed.
+- **A vision copy is not an asset.** It has no row, counts toward no limit, and every clean-up that removes a
+  photo must remove `<key>.vision` with it.
+- **The call screen is never imported directly** by the estimate page, the form or the start screen. A unit
+  test walks their imports. The bot check's element stays inside the call screen (AD-110).
+- **A new script in `scripts/hardcore-test` or `scripts/load-test`** fails `test-cost-t224` until it is put in
+  one of its lists. A ticket that adds a `real` script adds it to the pinned list knowingly.
+- **A new save that changes what a call's tools read** needs one line, `murphAfterSave`, or the kept business
+  can be up to 300 s old on a tool call.
+- **`verify-t224` needs migration 63 and port 8809.**
+
+#### How this relates to earlier fixes
+
+- **T-203 (busy requeues):** A8 exists because of them. A job delivered again for a busy model now starts from
+  the kept photo stage. The busy-retry client passes the stop signal on (A9).
+- **T-204 (the pulse, AD-100, and held quotes):** the pulse's idea stands ("has anything changed?"); its reads
+  of `quotes` became one, and 5 s became 20 s. `verify-t204` still passes, only slower. Its "holds still" line
+  may need a short settle, because the stamp now moves on ANY write to the row (see testing.md).
+- **T-221 (guards):** `quotes_system_guard` (migration 60) and the new stamp never disagree, and a refused
+  change raises before anything is stamped. The logo's ownership check is kept at all three places. The daily
+  purge of unlinked uploads is unchanged, with two gaps noted in "Not done". The chat form's fenced data and
+  history limits hold, with 12 turns in place of 40.
+- **T-222 (jobs, the runner, menus):** the full level still asks the real model only for the scripts about it,
+  now by one module. Route handlers are still exported through `jsonRoute`. The five new menu templates are
+  held like Fixture Replacement when a request answers none of their counts.
+- **T-223 (holds, the photo rule, "Deferred"):** the three holds of T-223 stand (no working price, the
+  checker's critical finding at 4.755, a size nobody gave at 4.757). T-224 adds three beside them: a quantity
+  nobody gave (4.7575), the customer's own number outside the usual range (4.758), and credits over the price
+  (before the gate). `photoNeed` and `decideMinPhotos` decide every new template's photos. Of the estimate
+  findings T-223 deferred, every one was re-read here except reference anchoring for lengths and volumes and
+  the access phrases in a note, which were not looked at. T-223's decision 5 (`/get-app`) is done.
+- **T-218b (AD-110):** the bot check's element was not moved by the lazy call screen.
+- **T-165 and T-157:** the minimum charge still brings a quote up before the credit floor is ever reached, and
+  the lines still add up to the subtotal.
+
+#### What was NOT changed
+
+Any model or thinking level of the quote pipeline, Murph or the chat form (the one open line is
+`help_answer`, above). Murph's instructions, the referee's prompt and `look_up`.
+The pricing of any stored quote (16,102 of 16,119 identical, the rest a trace text). Any stored service. The
+look of any page: nothing visible changed except the tax label of a business at a rate such as 7%, the three
+new "Held because" sentences, the editor's refusal below zero, and the seven new templates.
+
+#### Decisions the owner may want to overrule
+
+1. **The customer's own number is priced as given and the quote waits for you** (it was cut to the usual
+   range). More quotes will wait for you where an unusual number was typed.
+2. **A quantity nobody gave is always asked about, and held when nothing asked.** Expect more questions and
+   more holds where a wrong price went out before.
+3. **The senior review is switched off** (decided by the owner on this ticket's measurements; see "The senior
+   review: measured against true sizes"). `SENIOR_REVIEW=on` on the worker brings it back.
+4. **The chat form's answer shape is words, not a schema.** It is the fix for the 25 seconds. If you would
+   rather keep the schema, the 25 seconds stay: no setting was found that makes the schema fast.
+5. **The chat form sends a second request when the first has not answered in 6 s** (about $0.0014 on those
+   turns). In the one slow spell it could be tried in, it did not visibly help. To stop it, set
+   `CHAT_TIMING.secondAskAfterMs` to 30,000 or more.
+6. **A new web deploy works every stored typical price out once more** (the build is in the fingerprint),
+   because nothing else can see a change to the engine. **If the worker is ever deployed AFTER the web app,
+   prices stored in the minutes between are from the old engine:** deploy the web app again, or add one to
+   `TYPICAL_STORE_VERSION`.
+7. **The reading of the 1,280 px copies is off.** The copies are made at upload from now on. `VISION_COPY=on`
+   switches the reading on if large phone photos prove slow to transfer.
+8. **Murph's emails (D5).** Today is one email at once, with the full summary one button away. Choices, none
+   built: (a) leave it; (b) add the transcript so far to that email; (c) send the notes email as well when the
+   call went on to do something after the handover (two emails on those calls).
+9. **Home and Quotes follow within about 20 seconds**, not 5.
+10. **A business that saves a change may see its old form for up to a minute through the settings route.** Its
+    quote link, the form's frame and "Try it yourself" are always fresh. `/demo` and the mobile app can be a
+    minute behind. "Talk to Murph" can stay offered that long after the month's minutes run out; the call route
+    then refuses and offers the call-back.
+11. **The estimate is now in the page's HTML.** Anything that fetches the link without running scripts (a mail
+    scanner, a link preview) receives the estimate's content. It could always read the same from the API with
+    the same link, and the page is `noindex` and never cached.
+12. **A real view of a quote now costs two reads of it** (the server's, then the browser's, which records the
+    view). A small "seen" route would be cheaper and would change how a view is recorded.
+13. **The quote editor refuses lines that add up to less than zero.** It used to save, and could send, a
+    negative total.
+14. **Credits over the price: the lines are kept and one entry is added.** If you approve such a quote at
+    zero, the customer sees the line "Credit not applied (more than the price)".
+15. **A no said in other words no longer meets "equals No".** "none" or "not needed" as text used to count as
+    no by accident. Wider word lists are one line each in `answer-compare.ts`.
+16. **A half penny of tax rounds up: a penny more on some totals.** Never at 20%, 8% or 8.25%. At 10%, 3,277
+    of 2,000,000 subtotals; at 25%, the most, 1.6%. Always one penny up, never down.
+17. **Old PDFs are removed at once, with a two-minute margin.** An address handed out earlier and opened again
+    after a newer PDF was made now answers "not found" where it showed the outdated document.
+18. **The seven templates' prices are judgment, not research**, and Roof Replacement is priced on the home's
+    FLOOR area (7.00, 3.60 and 2.40 a square foot for one, two and three stories, the roof taken as 1.3 times
+    the floor it covers). **Roof Repair needs no photo:** it is priced by the kind of problem the customer picks.
+19. **The seven have no card on the site's "Who it's for" page**, and its pills still name four of them as
+    trades without a template. The ticket asked for setup, "Add from a template" and the guide only.
+20. **Two rules on the job total both apply, and the second tests the price after the first.** With 5% off over
+    1,000 and 10% off over 5,000, a 5,200 job is 4,940 and a 5,300 job is 4,531.50. If "job total" should mean
+    the price before any adjustment, that is a small change and a price change.
+21. **The engine no longer drops an add-on for a trade word, with nothing in its place.**
+22. **The referee skip is narrower than the review asked for:** it lets harmless words in, and only for answers
+    to her questions. Fewer turns are skipped; none can be abuse.
+23. **The kept business for a call's tools lives 300 s** and is cleared by a save of a service, her settings,
+    the business settings or the form's questions.
+24. **The stored typical price has no guard against the business writing it.** It could only change what Murph
+    says its OWN typical price is, which it can already do by changing its prices.
+25. **`/embed` is no longer a cached empty shell:** one server-rendered request that includes the settings. The
+    form appears sooner, but its first byte now waits for the database.
+26. **The embed scripts may be used once more for up to a day** by a returning visitor while the new one is
+    fetched. The form itself always comes fresh.
+27. **The dashboard's API routes still get the middleware's session check** (the ticket said protected pages
+    only). One line to change if the refresh race is proven safe.
+28. **`quotes.updated_at` is nullable** (kept non-null by the default and the trigger), **is stamped on every
+    update even one that changes nothing**, and **the pulse counts the business's quotes exactly** to see a
+    deleted one.
+29. **`verify-t198`'s smoke mark is all five**, and "the help files changed" does not see a change already
+    committed (ask for all once with `HELP_EVAL_ALL=true`).
+30. **`/api/analytics` works its usage out beside `checkPlanLimit`**, so that `subscriptions` is read once;
+    a test holds the two equal. The admin page of one business was converted too. One index the ticket did not
+    name was added (finished calls).
+31. **Smaller:** plain `import()` in place of `next/dynamic` for Murph (no blink, and a press can be carried
+    over); the pixel's later PageView; a logo's first load is one hop longer; pianos, safes and TV wraps are
+    add-ons in the moving templates; `with-test-key.mjs` is new and not asked for by name; the chat form
+    answers "I had trouble understanding" where it showed raw text.
+
+#### Tests and checks
+
+- **Unit tests, new:** worker `cost-t224` (31) and `engine-t224` (45); web `vision-copy-t224` (5),
+  `murph-t224` (33), `pages-t224` (61), `data-t224` (85), `templates-t224` (204), `test-cost-t224` (31, and 32
+  by the time the verify script was written), `quote-edit-tax-t224` (17).
+- **`verify-t224` (new, quick level, no model): 167 of 167**, the script 99 s, the whole run 2 min 27 s (45 s
+  of it the web build). Six sections; what each proves is in `Docs/testing.md`.
+
+**Results, on the final code (1 Dec 2026, late evening).**
+- Lint, typecheck, the unit suites (web 123 files, worker 66 files, mobile) and both builds: all pass
+  (`node scripts/checks/run.mjs quick --static`, 1 min 39 s).
+- `verify-t224` (new, quick level, no model): 172 of 172, 99 seconds.
+- Quick level, first run: 41 of 43 in 8 min 16 s. The two failures: the web unit step (the built copy of the
+  help guide had to be made again after a help line changed), and `verify-t170`, which found the form
+  settings fault recorded under "Found broken along the way". Both pass since (`t170` 417 of 417).
+- Full level with the stand-in, ONCE: 61 of 64 (56 scripts, 5,044 checks) in 40 min 48 s. The three: the web
+  unit step (two lines pinned by tests of this ticket and one docs table, corrected; the suite passes);
+  `verify-t180` (the known Stripe sandbox timing, 86 of 90; billing untouched); and `verify-t219`, which
+  fails the same way on the code BEFORE T-224 on the same evening: the daily job it runs also sent the
+  three-day reminders of thousands of old local test quotes (made on 28 and 29 November) that crossed that
+  line that night, into the script's own mailbox. The script now counts only its own people's emails and
+  passes (31 of 31). `verify-t221` passed in this run. No second whole full run was made.
+- Real models, the tests' own key, on the final code: `t148` 29 of 29, `t153` 41 of 41, `t169` 149 of 149,
+  `t171` 98 of 98, `t172` 78 of 78, `t198` 68 of 68 (32 of 33 questions), `t223live` 31 of 31. A first try of
+  the same scripts an hour earlier took 52 minutes and three of them failed on time limits: the provider was
+  answering a two-sentence request in anything from 2 to 60 seconds at that hour (measured), and the same
+  scripts passed in 8 minutes once it had recovered.
+- Older scripts changed, and why: `verify-t172` (the time-cap log line it reads now says the request is
+  stopped), `verify-t221` (F3), `verify-t219` (above), `verify-t170`: unchanged (the product was fixed), the
+  gauntlet (`run.mjs`, `customer-sim.mjs`: see "Found broken").
+
+- **Older tests changed, each only in the lines that pinned what was changed on purpose:** the estimate page's
+  markup and the public read moved files (paths in 18 and 17 test files); the pulse's fixture and interval
+  (`dashboard-t204`, two tests removed with the window they tested); `analytics-t201`, `dashboard-simplify`,
+  `app-t184`; `voice-t210`, `voice-t211`, `voice-t212`, `assistant-t214`, `assistant-t216`, `t221-widget-chat`;
+  `templates-t195`, `rules-t222`, `pricing-t204`, `who-its-for-t195`, `marketing-home`; the worker's
+  `measurement` (the third pass), `checker-t172`, `customer-email-t201`, `estimates-t223`; `public-demo` and
+  `t221-limits` (the vision copy goes with its photo). No expected price in any older test was touched, and no
+  test was loosened.
+- **Older scripts changed:** `verify-t221` line 157 (the logo's address), `t204/dashboard.mts` (the pulse's
+  keys), `verify-t198` (E2), and the key-reading lines of the eleven by-hand scripts (E3).
+- **The migration:** the data part was run three times on a throwaway copy of the schema with 7,593 real
+  quotes of 500 businesses: every other column identical before and after, no row stamped "now", and a second
+  and third run moved nothing. `scripts/deploy-migration-63.sh` was rehearsed twice on the local database.
+- **What the measurements cost** (the tests' own key): about $0.26 for Murph and the chat, $0.21 for the text
+  tasks. The engine, pages, data and templates work asked no model.
+
+#### Not done / unproven
+
+**Not built, on the measurements:** `look_up`'s cache (B3), the cheaper model (A2), the lower thinking levels
+(A1), the second add-on call folded in (A6), the checker beside the wording (A7).
+
+**Murph (Part B) is not proven end to end.** It is unit-tested. Every check on it needs a call or the chat
+form's model, which only the development-only sets have, and the ticket's script is one quick entry on the
+built app. Unproven end to end: typical prices kept on the service (B1), tools by the switches (B2), the
+referee skip (B4), the per-call cache (B5), and the chat form (B6: the token with the first message, 12 turns
+plus the older words, the second request after 6 s). Also:
+- **`afterResponse` on the real host.** It uses the host's own request context. If the host does not keep the
+  work alive, a typical price is simply not stored on save and the next call works it out: slower, never wrong.
+- **Whether the build's id is set at run time on this project.** If not, a deploy does not refresh the stored
+  prices (decision 6's other mode).
+- **The Upstash path of B5** was tested against a stand-in store, not Upstash.
+- **The second chat request's benefit.** In the slow spell, ten first turns through it took 1.8 to 27.4 s and
+  one got no answer in 30 s; a second request was sent on 7 of the 10.
+- **The 10-second target for the chat's first reply is met only when the provider answers normally** (2 to 8 s
+  for the model's part). In a slow spell about half the answers still take over 10 s.
+- **How many turns the referee skip saves on a real call** was not measured.
+- **How many look-ups a real call makes** is not known here; it decides B3. The query is in OWNER-TODO.
+
+**Pages.** Murph's button pressed before her script has loaded, on Safari on an iPhone (the call then starts
+from a programmatic press a moment after the real one); the first-load script sizes of the estimate page and
+the form (before: 166, 173 and 173 kB); the logo picture itself showing on every surface, and on a business's
+own address; the quote link over its rate limit; the Meta Pixel; the before and after pictures. The public
+quote's own reads are still one after another (only the form's settings were made parallel).
+
+**Data.** The stamp moving on approve, accept, decline, a customer's question, an unfinished request and a
+deleted test (three movers are scripted: a request arriving, the customer opening, an edit); the Unfinished
+badge and the Help dot appearing by the pulse; the tab hidden and shown; Murph's count; **an old PDF removed
+when a new one is made** (it needs the PDF service and more than two minutes); the mobile app's quote photos.
+Existing orphan PDFs (78 of 206 PDF rows locally) are not swept in bulk: each goes the next time its quote's
+PDF is made. A PDF made but not recorded stays until the next one. New functions are callable once the database
+API has reloaded its schema: if `/api/analytics` answers `DB_ERROR` right after the migration, look there first.
+**Two gaps in T-221's upload purge, found and not changed:** a customer who uploads photos and sends the form
+more than a day later gets "One or more asset IDs are invalid"; and a request that links a day-old upload in
+the second the purge runs keeps its row and loses its file.
+
+**Engine.** Not proven on real data, unit tests only: the older per-unit model, and `<` and `>` in a
+condition (no local service has either). The tax-exempt edit, credits over the price, the editor's refusal and
+the quantity nobody gave ARE proven end to end on the local stack; "with a model, the customer is asked" for
+that quantity is not. The editor's sentence in a browser and the trace page's second sum were not scripted.
+The editor's preview still guesses whether the main service is taxed from the stored tax, and shows no tax
+line when the stored rate is missing. Quotes already stored on production with a dusty rate keep it until they
+are edited. **Found, not this ticket's, not changed:** the worker's own "is this add-on already part of the
+service?" rule calls 36 of 107 triggered add-ons covered, "Expansion tank" and "Drain pan" on Water Heater
+Replacement and "Accent wall" on Interior Painting among them, so an add-on the model detected in the
+customer's words is skipped for those. A photo-measured line with no typical range can be asked about twice.
+The help guide says a line whose question was removed "is not applied"; a line that takes its QUANTITY from
+the removed question is priced at one, and would now be asked about or held.
+
+**Worker, smaller things seen and left:** `loadQuoteData` reads the photos in no set order and the kept
+stage's fingerprint depends on the order, so a different order reads the photos again (safe, only dearer). A
+delivery that starts from the kept stage stores no `visionCopy` line. `photoFailures` is always stored empty.
+Older than this ticket: when the wording's model is busy everywhere, the checker swallows the busy error of
+its own call and a "passed" row is written for a check that never ran, in a run that is thrown away.
+
+**Text tasks.** Two runs an input: a difference seen 2 of 2 is a pattern, a difference never seen in 2 is not
+proof of none. **Today's model was cut off by the product's own 8-second limit often** (the service match 8 of
+39 requests, the WhatsApp reader 9 of 65), each a silent "it matches" or "stay silent"; another real-model run
+shared the key and the machine at the time, so production's rate is not known. Whether production overrides
+any of these tasks' models in Vercel was not checked. A draft reply that quotes the support address comes out
+as "[email]"; both models end a feature-request reply with "we have recorded your request", which neither can
+know.
+
+**Templates and test cost.** `verify-t198`'s smoke mode has never run (this ticket asks all 33).
+`ANTHROPIC_API_KEY_TEST` does not exist on this machine, so the overflow proof refuses to run until it is
+made. **The local worker still takes the main Anthropic key for a busy call's overflow**, and two tasks have
+overflow switched on, so a real-model full run can still reach Anthropic on the main key. A UK business's one
+trade on setup's first screen was not scripted. "Setup takes one trade" is still in the templates help page
+although setup has taken up to four since T-204.
+
+**The verify script leaves out:** A8 through the real queue (`verify-t203` has the requeue), the browser half
+of A3 (making and uploading the copy), A4 with one or two passes configured, D5 (no email is sent locally),
+and whether Home is meant to list a request that was sent automatically (one was not there within 46 s; one
+waiting for approval was there at 21 s).
+
 ### 2026-12-01: T-223 — Estimates are right, photos are optional, and the site can be found (AD-118 to AD-123)
 
 **Deployed 1 Dec 2026**, in the ticket's order:

@@ -205,10 +205,51 @@ export interface ToolsOffered {
   lookUp?: boolean
   /** T-221: find_visit and change_visit, only on a call from the customer's own estimate page */
   visits?: boolean
+  /**
+   * T-224 (B2): false when the business gives no full estimates on a call (prices off, or typical
+   * prices only). get_estimate is then not declared: all it could answer was "We do not give
+   * estimates on a call" (the refusal in `getEstimate` stays). Left out: declared, as before.
+   */
+  estimates?: boolean
+  /**
+   * T-224 (B2): false on a real call of a business she cannot book for (bookings switched off, or
+   * no calendar to book into). get_free_times and book_time are then not declared: all either
+   * could answer was "We cannot book a time on this call" (both refusals stay). Left out: declared.
+   */
+  bookings?: boolean
 }
 /** T-221: the two tools that touch a booked visit */
 export const VISIT_TOOLS: readonly ToolName[] = ['find_visit', 'change_visit']
-const offered = (with_: ToolsOffered) => TOOLS.filter((tool) => (tool.name !== 'look_up' || with_.lookUp === true) && (!VISIT_TOOLS.includes(tool.name) || with_.visits === true))
+/** T-224: the two tools that find and book a time */
+export const BOOKING_TOOLS: readonly ToolName[] = ['get_free_times', 'book_time']
+const offered = (with_: ToolsOffered) =>
+  TOOLS.filter(
+    (tool) =>
+      (tool.name !== 'look_up' || with_.lookUp === true) &&
+      (!VISIT_TOOLS.includes(tool.name) || with_.visits === true) &&
+      (tool.name !== 'get_estimate' || with_.estimates !== false) &&
+      (!BOOKING_TOOLS.includes(tool.name) || with_.bookings !== false)
+  )
+
+/**
+ * T-224 (B2): which tools a call is given, from how the business has her set. One rule for both
+ * engines, and the same reading of the switches as her instructions (instructions.ts), so a tool
+ * she is told to use is always one she has.
+ *   look_up                    a real call, the business has given her something to read, and "Answering questions" is on
+ *   find_visit, change_visit   a real call from the customer's own estimate page, of a business she can book for
+ *   get_estimate               the business gives full estimates on a call (not "off", not "typical only")
+ *   get_free_times, book_time  every call but a real one she cannot book on
+ * Everything else is on every call. Pure.
+ */
+export function toolsFor(call: { real?: boolean; prices?: 'off' | 'typical' | 'full'; canBook?: boolean; questions?: boolean; canLookUp?: boolean; canChangeVisits?: boolean }): Required<ToolsOffered> {
+  const real = call.real === true
+  return {
+    lookUp: real && call.canLookUp === true && call.questions !== false,
+    visits: real && call.canChangeVisits === true && call.canBook !== false,
+    estimates: (call.prices ?? 'full') === 'full',
+    bookings: !(real && call.canBook === false),
+  }
+}
 
 /** The tools as the Gemini Live API is told of them. `BLOCKING`: she waits for the answer before she speaks again. */
 export function toolDeclarations(with_: ToolsOffered = {}) {
@@ -283,6 +324,8 @@ type Answer = { fieldId: string; value: string | number | boolean | string[] }
 
 const YES = new Set(['yes', 'y', 'true', 'yeah', 'yep'])
 const NO = new Set(['no', 'n', 'false', 'nope'])
+/** T-224: the words taken as yes and as no, for the referee's short-turn rule (referee-skip.ts) */
+export const YES_NO_WORDS: ReadonlySet<string> = new Set([...YES, ...NO])
 
 function toNumber(value: unknown): number | null {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null
@@ -339,7 +382,7 @@ export function readAnswers(service: VoiceService, given: unknown): { answers: A
 }
 
 /** A price as she is given it: the figure, and the words to say */
-const priceOut = (amount: number, currency: string, locale: string) => ({ amount, say: moneyWords(amount, currency) ?? formatMoney(amount, currency, locale) })
+export const priceOut = (amount: number, currency: string, locale: string) => ({ amount, say: moneyWords(amount, currency) ?? formatMoney(amount, currency, locale) })
 
 const serviceOf = (b: VoiceBusiness, id: unknown): VoiceService | undefined => {
   const serviceId = shortText(id, 120)

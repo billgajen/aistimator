@@ -326,7 +326,9 @@ describe('T-216 look_up: an answer with its source, or not found', () => {
     expect(buildBackendInstruction(business(), setup({ canLookUp: true }))).toContain('- look_up for a question about us')
     expect(buildVoiceInstruction(business(), setup({ canLookUp: true }))).not.toContain('look_up')
     expect(buildVoiceInstruction(business(), setup({ canLookUp: true }))).toContain('the backend can look it up in our documents')
-    expect(code('apps/web/src/lib/assistant/start.ts')).toContain('const lookUp = setup.real === true && setup.canLookUp === true && setup.questions !== false')
+    // T-224 (B2): the same rule, now beside the other tools' rules (tools.ts `toolsFor`), which the call's start reads
+    expect(code('apps/web/src/lib/assistant/tools.ts')).toContain('lookUp: real && call.canLookUp === true && call.questions !== false,')
+    expect(code('apps/web/src/lib/assistant/start.ts')).toContain('const tools = toolsFor(setup)')
   })
 
   it('the model is asked with the stored text first, and what it took is counted; a model that fails is "not found"', async () => {

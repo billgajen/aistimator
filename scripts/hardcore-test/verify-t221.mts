@@ -154,7 +154,10 @@ try {
     // the control: its OWN logo is served, so the three answers above are refusals and not a storage that is switched off
     await patch('tenants', `id=eq.${B.tenantId}`, { branding_json: { logoAssetId: bLogo.id, primaryColor: '#2563eb' } })
     const ownConfig = await raw('GET', `/api/public/widget/config?tenantKey=${B.key}`)
-    check("its own logo IS served (so the refusals above are refusals)", /"logoUrl":"https?:[^"]+"/.test(ownConfig.text) && ownConfig.text.includes(`${B.tenantId}/branding/`), ownConfig.status)
+    // T-224 (D4): the settings now give the logo's own lasting address (/api/public/logo/<id>), not a signed storage
+    // address; that address is the one that hands the picture over, so it is asked (not followed) for where it leads
+    const ownLogo = await raw('GET', `/api/public/logo/${bLogo.id}`)
+    check("its own logo IS served (so the refusals above are refusals)", ownConfig.text.includes(`"logoUrl":"/api/public/logo/${bLogo.id}"`) && ownLogo.status === 302 && ownLogo.location.includes(`${B.tenantId}/branding/`), [ownConfig.status, ownLogo.status])
     const ownSave = await http('PUT', `${app}/api/tenant/branding`, { headers: B.cookie, body: { branding: { logoAssetId: bLogo.id } } })
     const noLogo = await http('PUT', `${app}/api/tenant/branding`, { headers: B.cookie, body: { branding: { logoAssetId: null } } })
     check('saving its own image as the logo, and removing the logo, both still work', ownSave.status === 200 && noLogo.status === 200, [ownSave.status, noLogo.status])
@@ -303,11 +306,13 @@ try {
     check(`six calls started at the same instant: ${ASSISTANT.callsAtOnce} open, the rest are told a call cannot start now and offered a call back`, opened.length === ASSISTANT.callsAtOnce && (await liveNow()) === ASSISTANT.callsAtOnce && refused.every((t) => t.status === 409 && (t.json as Json | null)?.callBack === true && ((t.json as Json).error as Json).code === 'UNAVAILABLE'), tries.map((t) => t.status))
     check('…and a refusal says nothing of a limit, a plan or minutes', refused.every((t) => !/limit|plan|minute|at once/i.test(JSON.stringify(t.json))), refused[0]?.json)
     // both go silent (the pages were closed): a new call's start ends them at their last sign of life
+    // T-224 (F3): the database prints a time without trailing zeros (".12", or no fraction at all), so one run in ten
+    // compared ".120" with ".12" as text and failed, whatever ran beside it. The two are now compared as times.
     const silentSince = new Date(Date.now() - (ASSISTANT.abandonedAfterSeconds + 60) * 1000).toISOString()
     await patch('assistant_calls', `tenant_id=eq.${A.tenantId}&status=eq.live`, { last_seen_at: silentSince, started_at: new Date(Date.now() - (ASSISTANT.abandonedAfterSeconds + 100) * 1000).toISOString() })
     const next = await visitor(A, contact(9))
     const left = await rows('assistant_calls', `tenant_id=eq.${A.tenantId}&end_reason=eq.left&select=id,status,ended_at,billed_seconds`)
-    check('two calls that went silent are ended by the next call\'s start, at their last sign of life, and counted', left.length === ASSISTANT.callsAtOnce && left.every((c) => c.status === 'ended' && c.ended_at === silentSince.replace('Z', '+00:00') && Number(c.billed_seconds) > 0) && (await liveNow()) === 1, left)
+    check('two calls that went silent are ended by the next call\'s start, at their last sign of life, and counted', left.length === ASSISTANT.callsAtOnce && left.every((c) => c.status === 'ended' && new Date(String(c.ended_at)).getTime() === new Date(silentSince).getTime() && Number(c.billed_seconds) > 0) && (await liveNow()) === 1, left)
 
     // minutes: almost all used, and a call in progress takes the rest
     const used = async () => ((await rows('assistant_calls', `tenant_id=eq.${A.tenantId}&kind=eq.customer&select=billed_seconds`)) as Array<{ billed_seconds: number }>).reduce((sum, c) => sum + c.billed_seconds, 0)

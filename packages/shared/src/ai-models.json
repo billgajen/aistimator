@@ -102,7 +102,8 @@
   "harness": {
     "customer_sim": {
       "provider": "gemini",
-      "model": "gemini-2.5-flash"
+      "model": "gemini-3.5-flash-lite",
+      "note": "T-224: was gemini-2.5-flash, which the provider no longer serves to a new project (404 on the tests' own key, 1 Dec 2026): the gauntlet's simulated customer could not answer at all"
     }
   },
   "models": {
@@ -218,13 +219,15 @@
       "inputPerMTok": 0.75,
       "outputPerMTok": 3.75,
       "asOf": "2026-11-07",
-      "source": "aistudio.google.com/docs/pricing — introductory to 2026-12-31, then 1.50 / 7.50"
+      "source": "aistudio.google.com/docs/pricing — introductory to 2026-12-31, then 1.50 / 7.50",
+      "next": { "from": "2027-01-01", "inputPerMTok": 1.5, "outputPerMTok": 7.5 }
     },
     "gemini-3.8-flash": {
       "inputPerMTok": 0.75,
       "outputPerMTok": 3.75,
       "asOf": "2026-11-07",
-      "source": "aistudio.google.com/docs/pricing — introductory to 2026-12-31, then 1.50 / 7.50"
+      "source": "aistudio.google.com/docs/pricing — introductory to 2026-12-31, then 1.50 / 7.50",
+      "next": { "from": "2027-01-01", "inputPerMTok": 1.5, "outputPerMTok": 7.5 }
     },
     "gemini-3.5-flash-lite": {
       "inputPerMTok": 0.3,

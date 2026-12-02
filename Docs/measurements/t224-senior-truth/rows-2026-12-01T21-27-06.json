@@ -1,0 +1,410 @@
+[
+ {
+  "fixture": "bungalow",
+  "trueGross": 23.4,
+  "trueNet": 18.1,
+  "called": "no",
+  "a": {
+   "value": 12.5,
+   "ms": 49431,
+   "cost": 0.021632,
+   "passes": [
+    12.5,
+    12.5
+   ]
+  },
+  "b": {
+   "value": 18.5,
+   "ms": 14843,
+   "cost": 0.026636,
+   "within30": true
+  },
+  "c": {
+   "value": 9.6,
+   "ms": 13354,
+   "cost": 0.024248,
+   "within30": true
+  }
+ },
+ {
+  "fixture": "bungalow",
+  "trueGross": 23.4,
+  "trueNet": 18.1,
+  "called": "no",
+  "a": {
+   "value": 20.1,
+   "ms": 30866,
+   "cost": 0.02672,
+   "passes": [
+    22.9,
+    17.3
+   ]
+  },
+  "b": {
+   "value": 17.3,
+   "ms": 12084,
+   "cost": 0.016798,
+   "within30": true
+  },
+  "c": {
+   "value": 17.3,
+   "ms": 7577,
+   "cost": 0.011254,
+   "within30": true
+  }
+ },
+ {
+  "fixture": "bungalow",
+  "trueGross": 23.4,
+  "trueNet": 18.1,
+  "called": "no",
+  "a": {
+   "value": 23.9,
+   "ms": 27311,
+   "cost": 0.02057,
+   "passes": [
+    23.8,
+    24
+   ]
+  },
+  "b": {
+   "value": 18.3,
+   "ms": 16488,
+   "cost": 0.02843,
+   "within30": true
+  },
+  "c": {
+   "value": 24,
+   "ms": 5778,
+   "cost": 0.00737,
+   "within30": true
+  }
+ },
+ {
+  "fixture": "terrace",
+  "trueGross": 27.6,
+  "trueNet": 21.9,
+  "called": "no",
+  "a": {
+   "value": 27.3,
+   "ms": 86015,
+   "cost": 0.021584,
+   "passes": [
+    28.3,
+    26.3
+   ]
+  },
+  "b": {
+   "value": 21.2,
+   "ms": 15588,
+   "cost": 0.02735,
+   "within30": true
+  },
+  "c": {
+   "value": 21.5,
+   "ms": 6804,
+   "cost": 0.010958,
+   "within30": true
+  }
+ },
+ {
+  "fixture": "terrace",
+  "trueGross": 27.6,
+  "trueNet": 21.9,
+  "called": "no",
+  "a": {
+   "value": 27.8,
+   "ms": 55650,
+   "cost": 0.014924,
+   "passes": [
+    27.8,
+    27.7
+   ]
+  },
+  "b": {
+   "value": 21.5,
+   "ms": 12415,
+   "cost": 0.02099,
+   "within30": true
+  },
+  "c": {
+   "value": 22.5,
+   "ms": 8233,
+   "cost": 0.01337,
+   "within30": true
+  }
+ },
+ {
+  "fixture": "terrace",
+  "trueGross": 27.6,
+  "trueNet": 21.9,
+  "called": "no",
+  "a": {
+   "value": 27.7,
+   "ms": 77498,
+   "cost": 0.029124,
+   "passes": [
+    28,
+    20.1,
+    27.7
+   ]
+  },
+  "b": {
+   "value": 21,
+   "ms": 8212,
+   "cost": 0.014606,
+   "within30": true
+  },
+  "c": {
+   "value": 21.5,
+   "ms": 4851,
+   "cost": 0.009338,
+   "within30": true
+  }
+ },
+ {
+  "fixture": "semi",
+  "trueGross": 40,
+  "trueNet": 31.3,
+  "called": "no",
+  "a": {
+   "value": 36.6,
+   "ms": 42585,
+   "cost": 0.020458,
+   "passes": [
+    39.5,
+    33.7
+   ]
+  },
+  "b": {
+   "value": 30.6,
+   "ms": 19904,
+   "cost": 0.038144,
+   "within30": true
+  },
+  "c": {
+   "value": 36.2,
+   "ms": 10664,
+   "cost": 0.01766,
+   "within30": true
+  }
+ },
+ {
+  "fixture": "semi",
+  "trueGross": 40,
+  "trueNet": 31.3,
+  "called": "no",
+  "a": {
+   "value": 38.8,
+   "ms": 33906,
+   "cost": 0.02315,
+   "passes": [
+    43.3,
+    34.3
+   ]
+  },
+  "b": {
+   "value": 30.1,
+   "ms": 19066,
+   "cost": 0.034802,
+   "within30": true
+  },
+  "c": {
+   "value": 26,
+   "ms": 11745,
+   "cost": 0.018038,
+   "within30": true
+  }
+ },
+ {
+  "fixture": "semi",
+  "trueGross": 40,
+  "trueNet": 31.3,
+  "called": "no",
+  "a": {
+   "value": 36.4,
+   "ms": 47655,
+   "cost": 0.016378,
+   "passes": [
+    34.3,
+    38.5
+   ]
+  },
+  "b": {
+   "value": 29.2,
+   "ms": 14380,
+   "cost": 0.025112,
+   "within30": true
+  },
+  "c": {
+   "value": 34.3,
+   "ms": 6547,
+   "cost": 0.010436,
+   "within30": true
+  }
+ },
+ {
+  "fixture": "detached",
+  "trueGross": 61.6,
+  "trueNet": 52.1,
+  "called": "no",
+  "a": {
+   "value": 45.6,
+   "ms": 34718,
+   "cost": 0.014529,
+   "passes": [
+    40.2,
+    51
+   ]
+  },
+  "b": {
+   "value": 51,
+   "ms": 21380,
+   "cost": 0.032436,
+   "within30": true
+  },
+  "c": {
+   "value": 51.4,
+   "ms": 10601,
+   "cost": 0.017292,
+   "within30": true
+  }
+ },
+ {
+  "fixture": "detached",
+  "trueGross": 61.6,
+  "trueNet": 52.1,
+  "called": "high_variance",
+  "a": {
+   "value": 58,
+   "ms": 39735,
+   "cost": 0.026871,
+   "passes": [
+    39.6,
+    59.9,
+    58
+   ]
+  },
+  "b": {
+   "value": 38,
+   "ms": 18870,
+   "cost": 0.034384,
+   "within30": true
+  },
+  "c": {
+   "value": 37.1,
+   "ms": 12583,
+   "cost": 0.020824,
+   "within30": true
+  }
+ },
+ {
+  "fixture": "detached",
+  "trueGross": 61.6,
+  "trueNet": 52.1,
+  "called": "no",
+  "a": {
+   "value": 40.7,
+   "ms": 26362,
+   "cost": 0.015422,
+   "passes": [
+    41.1,
+    40.2
+   ]
+  },
+  "b": {
+   "value": 33,
+   "ms": 26584,
+   "cost": 0.045886,
+   "within30": true
+  },
+  "c": {
+   "value": 46.4,
+   "ms": 18609,
+   "cost": 0.031318,
+   "within30": true
+  }
+ },
+ {
+  "fixture": "townhouse",
+  "trueGross": 49.2,
+  "trueNet": 41,
+  "called": "high_variance",
+  "a": {
+   "value": 56.9,
+   "ms": 49870,
+   "cost": 0.038174,
+   "passes": [
+    57.6,
+    36.4,
+    56.9
+   ]
+  },
+  "b": {
+   "value": 51.3,
+   "ms": 13524,
+   "cost": 0.025128,
+   "within30": true
+  },
+  "c": {
+   "value": 48,
+   "ms": 9566,
+   "cost": 0.016296,
+   "within30": true
+  }
+ },
+ {
+  "fixture": "townhouse",
+  "trueGross": 49.2,
+  "trueNet": 41,
+  "called": "no",
+  "a": {
+   "value": 45.4,
+   "ms": 42755,
+   "cost": 0.022337,
+   "passes": [
+    45.5,
+    45.3
+   ]
+  },
+  "b": {
+   "value": 42.5,
+   "ms": 30495,
+   "cost": 0.056514,
+   "within30": false
+  },
+  "c": {
+   "value": 38.5,
+   "ms": 9632,
+   "cost": 0.01533,
+   "within30": true
+  }
+ },
+ {
+  "fixture": "townhouse",
+  "trueGross": 49.2,
+  "trueNet": 41,
+  "called": "no",
+  "a": {
+   "value": 46.3,
+   "ms": 36151,
+   "cost": 0.019479,
+   "passes": [
+    47,
+    45.5
+   ]
+  },
+  "b": {
+   "value": 47,
+   "ms": 10347,
+   "cost": 0.018832,
+   "within30": true
+  },
+  "c": {
+   "value": 48.5,
+   "ms": 8842,
+   "cost": 0.016816,
+   "within30": true
+  }
+ }
+]

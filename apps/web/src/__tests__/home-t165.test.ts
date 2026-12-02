@@ -110,7 +110,7 @@ describe('T-165: the home page', () => {
     expect(demo).toContain('brandStyleVars(content.primaryColor)')
     expect(demo).not.toMatch(/\b(bg|text|border)-(accent|on-accent)\b/)
     // the estimate document's parts are the quote page's own, moved to one file
-    expect(code('app/q/[quoteId]/page.tsx')).toContain("import { Money, SectionLabel } from '@/components/quote/document-parts'")
+    expect(code('app/q/[quoteId]/QuotePageClient.tsx')).toContain("import { Money, SectionLabel } from '@/components/quote/document-parts'")
     expect(code('components/quote/EstimateSheet.tsx')).toContain("import { Money, SectionLabel } from './document-parts'")
     expect(code('components/quote/EstimateSheet.tsx')).toContain('style={brandStyleVars(data.primaryColor)}')
     // our accent is never on the customer's screens

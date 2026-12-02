@@ -205,7 +205,7 @@ describe('T-151: accept asks for the next step', () => {
 })
 
 describe('T-151: quote page and widget', () => {
-  const quotePage = code('apps/web/src/app/q/[quoteId]/page.tsx')
+  const quotePage = code('apps/web/src/app/q/[quoteId]/QuotePageClient.tsx')
 
   it('no alert() and no "Send for review" on the quote page', () => {
     expect(quotePage).not.toMatch(/\balert\(/)

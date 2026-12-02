@@ -224,7 +224,7 @@ describe('T-193: the customer sees each room’s floor and wall area, the plan a
   })
 
   it('the quote page shows it as "Measured on site", the PDF the sizes and the plan with no model', () => {
-    const page = read('apps/web/src/app/q/[quoteId]/page.tsx')
+    const page = read('apps/web/src/app/q/[quoteId]/QuotePageClient.tsx')
     expect(page).toContain('<MeasuredOnSite')
     const card = read('apps/web/src/components/room-scan/RoomScanCard.tsx')
     expect(card).toContain('Measured on site')

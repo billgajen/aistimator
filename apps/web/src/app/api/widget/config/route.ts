@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
 import { jsonRoute } from '@/lib/api-route'
+import { murphAfterSave } from '@/lib/assistant/after-save'
 
 /**
  * Widget Form Field type
@@ -322,6 +323,9 @@ async function PUT(request: Request) {
       }
     }
 
+    // T-224 (B5): the business's questions changed. What a call's tools kept of the business is cleared, and
+    // the typical prices that depend on these questions are worked out again (never fails the save).
+    await murphAfterSave(profile.tenant_id, serviceId ? { serviceId } : { services: true })
     return NextResponse.json({ success: true, config })
   } catch (error) {
     console.error('Widget config PUT error:', error)

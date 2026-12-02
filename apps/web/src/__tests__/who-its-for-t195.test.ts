@@ -32,7 +32,10 @@ describe('T-195: the page', () => {
   })
 
   it('nine cards, in the one template order, each a US template', () => {
-    expect(TEMPLATE_CARDS.map((c) => c.packId)).toEqual(usIds())
+    // T-224: seven more US templates are offered in setup and in "Add from a template". That ticket leaves the
+    // site's pages as they are, so they have no card yet; they are named here, so a later template is still held to a card.
+    const noCardYet = ['cleaning-us', 'moving-us', 'pest-control-us', 'roofing-us', 'handyman-us', 'landscaping-us', 'tree-care-us']
+    expect([...TEMPLATE_CARDS.map((c) => c.packId), ...noCardYet]).toEqual(usIds())
     expect(TEMPLATE_CARDS).toHaveLength(9)
   })
 

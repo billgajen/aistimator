@@ -197,9 +197,10 @@ describe('T-201 (31): the badge while a payment is being retried', () => {
 
   it('every place the badge shows asks the one rule, and none reads a subscription status itself', () => {
     expect(read('apps/web/src/lib/plan-features.ts')).toContain("return businessCan(supabase, tenantId, 'no_badge')")
-    for (const file of ['apps/web/src/app/api/public/quotes/[quoteId]/route.ts', 'apps/web/src/app/api/public/widget/config/route.ts']) {
+    for (const file of ['apps/web/src/lib/quote-view.ts', 'apps/web/src/lib/widget-config.ts']) {
       const src = read(file)
-      expect(src, file).toMatch(/const whiteLabel = await hasCustomBranding\(/)
+      // T-224: the form's settings read the plan alongside their other reads, so the answer is taken a line later
+      expect(src, file).toMatch(file.endsWith('widget-config.ts') ? /hasCustomBranding\(supabase, tenantId\)[\s\S]+const whiteLabel = planRead\.value/ : /const whiteLabel = await hasCustomBranding\(/)
       expect(src, file).toContain('showPoweredBy: !whiteLabel')
       expect(src, file).not.toMatch(/\['active', 'trialing'\]/)
     }

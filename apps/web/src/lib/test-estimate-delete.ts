@@ -17,6 +17,7 @@
  * removed nothing else is, and the business can try again.
  */
 import { smallPhotoKey } from '@/lib/small-photo'
+import { visionPhotoKey } from '@qolumns/shared'
 import type { createAdminClient } from '@/lib/supabase/server'
 
 type Admin = ReturnType<typeof createAdminClient>
@@ -70,6 +71,8 @@ export async function deleteTestEstimate(
       await deleteObjects(keys)
       // a photo's small copy sits beside it under a derived key and has no row of its own (T-172)
       await deleteObjects(keys.map(smallPhotoKey))
+      // …and so does its vision copy (T-224)
+      await deleteObjects(keys.map(visionPhotoKey))
     } catch (error) {
       // nothing is removed from the database, so the business can try again
       console.error('[TestEstimate] file delete failed:', error instanceof Error ? error.message : 'unknown')

@@ -109,25 +109,32 @@ async function signedPhotos(
   const { data } = await supabase.from('assets').select('id, r2_key').eq('tenant_id', tenantId).eq('type', 'image').in('id', assetIds)
   const keyOf = new Map(((data ?? []) as Array<{ id: string; r2_key: string | null }>).map((asset) => [asset.id, asset.r2_key]))
   const ids = assetIds.filter((id) => keyOf.get(id))
-  const signed: Array<{ id: string; url: string; fullUrl: string }> = []
+  let signed: Array<{ id: string; url: string; fullUrl: string }> = []
   if (sign && isR2Configured()) {
-    for (const id of ids.slice(0, MAX_PHOTOS)) {
-      const key = keyOf.get(id)!
-      try {
-        const fullUrl = await generateDownloadUrl(key, DASHBOARD_PHOTO_URL_SECONDS)
-        // the small copy is a convenience: if it cannot be found or signed, the photo itself is shown
-        let url = fullUrl
+    // T-224: every photo is signed at the same time, not one after another (each small copy may be a
+    // read of storage). The answers keep the order the photos were sent in, and a photo that cannot
+    // be signed is left out as before, without touching the others.
+    const settled = await Promise.all(
+      ids.slice(0, MAX_PHOTOS).map(async (id) => {
+        const key = keyOf.get(id)!
         try {
-          url = await generateDownloadUrl(await photoKeyToServe(key, 'small'), DASHBOARD_PHOTO_URL_SECONDS)
-        } catch {
-          url = fullUrl
+          const fullUrl = await generateDownloadUrl(key, DASHBOARD_PHOTO_URL_SECONDS)
+          // the small copy is a convenience: if it cannot be found or signed, the photo itself is shown
+          let url = fullUrl
+          try {
+            url = await generateDownloadUrl(await photoKeyToServe(key, 'small'), DASHBOARD_PHOTO_URL_SECONDS)
+          } catch {
+            url = fullUrl
+          }
+          return { id, url, fullUrl }
+        } catch (error) {
+          // The error's name only: a message could carry a key or an address
+          console.error('[AppQuote] photo could not be signed:', error instanceof Error ? error.name : 'unknown')
+          return null
         }
-        signed.push({ id, url, fullUrl })
-      } catch (error) {
-        // The error's name only: a message could carry a key or an address
-        console.error('[AppQuote] photo could not be signed:', error instanceof Error ? error.name : 'unknown')
-      }
-    }
+      })
+    )
+    signed = settled.filter((photo): photo is { id: string; url: string; fullUrl: string } => photo !== null)
   }
   return { count: ids.length, signed }
 }

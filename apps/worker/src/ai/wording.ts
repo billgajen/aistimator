@@ -314,7 +314,9 @@ Respond with ONLY the JSON object, no other text.`
  */
 export async function generateWording(
   client: AiClient,
-  context: WordingContext
+  context: WordingContext,
+  /** T-224 (A9): the caller's cap; when it fires, the request in flight is stopped and no second one is made */
+  options: { signal?: AbortSignal } = {}
 ): Promise<QuoteContent> {
   // Build the prompt with context
   let prompt = WORDING_PROMPT
@@ -429,15 +431,18 @@ export async function generateWording(
     const content = await client.generateWithSchema<QuoteContent>(
       prompt,
       QUOTE_CONTENT_SCHEMA,
-      getSystemPrompt()
+      getSystemPrompt(),
+      options.signal ? { signal: options.signal } : undefined
     )
     return validateContent(content, context)
   } catch (error) {
+    // T-224 (A9): stopped at the caller's cap. No second request: the caller already has its fallback.
+    if (options.signal?.aborted) throw error
     console.error('[Wording] Structured output failed, falling back to text parsing:', error)
 
     // Fallback: use text-based generation + parseJSON
     try {
-      const response = await client.generateText(prompt, getSystemPrompt())
+      const response = await client.generateText(prompt, getSystemPrompt(), options.signal ? { signal: options.signal } : undefined)
       const content = GeminiClient.parseJSON<QuoteContent>(response)
       return validateContent(content, context)
     } catch (fallbackError) {

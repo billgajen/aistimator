@@ -389,7 +389,7 @@ describe('customer page words', () => {
   })
 
   it('the customer page takes the words from the shared map', () => {
-    const page = src('app/q/[quoteId]/page.tsx')
+    const page = src('app/q/[quoteId]/QuotePageClient.tsx')
     expect(page).toContain('customerDecisionWords(isReviewedQuote)')
     for (const old of ['Accept this estimate', 'Estimate accepted', 'Estimate declined', 'Decline this estimate', 'Keep the estimate', 'Decline estimate']) {
       expect(page, old).not.toContain(old)

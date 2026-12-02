@@ -12,7 +12,7 @@ You meet templates in two places: the first screen of setup ("What kind of work 
 ## Which templates are there?
 <!-- id: templates-list; page: /app/services -->
 
-There are ten today. You only see the ones for the country your business is set to.
+There are seventeen today. You only see the ones for the country your business is set to.
 
 For a business in the United States:
 
@@ -25,6 +25,13 @@ For a business in the United States:
 - "Fence installation (US)": Fence Installation.
 - "Junk removal (US)": Junk Removal.
 - "Pressure washing (US)": Pressure Washing.
+- "Cleaning (US)": House Cleaning, Deep or Move-Out Cleaning, Recurring House Cleaning.
+- "Moving (US)": Local Move, Packing Service, Labor-Only Moving Help.
+- "Pest control (US)": General Pest Treatment, Rodent Control, Termite Inspection.
+- "Roofing (US)": Roof Repair, Roof Replacement, Roof Inspection.
+- "Handyman (US)": Handyman by the Hour, Small Jobs.
+- "Landscaping and lawn care (US)": Lawn Mowing Plan, Yard Cleanup, Planting.
+- "Tree care (US)": Tree Trimming, Tree Removal, Stump Grinding.
 
 For a business in the United Kingdom:
 

@@ -124,7 +124,7 @@ describe('T-188: "Why (for your records)"', () => {
   })
 
   it('it never reaches a customer: their quote data carries no answers, and what is read from an answer is its value', () => {
-    const route = code('app/api/public/quotes/[quoteId]/route.ts')
+    const route = code('lib/quote-view.ts')
     expect(route).not.toMatch(/clarificationAnswers|answers: quote\.clarification_answers_json,?\s*\n\s*\}/)
     expect(route).toContain('customerReadLines({')
     const read = code('lib/customer-read.ts')

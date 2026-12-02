@@ -35,6 +35,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { SCRIPTS, SERVERS, STATIC_STEPS, BUILD_STEPS, WEB_BUILD_STEP } from './manifest.mjs'
 import { testModelKeys } from './model-key.mjs'
+import { scriptAsksModel as asksAtLevel, serverGroups, scriptModelEnv } from './model-plan.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const OUT = path.join(ROOT, 'scripts/hardcore-test/results/checks')
@@ -71,8 +72,8 @@ let standIn = flag('stand-in')
 let real = false
 /** Do the servers now running ask the real model? */
 const asksModel = () => real
-/** Does this script need the real model at this level? */
-const scriptAsksModel = (s, level) => level === 'full' && !standIn && (s.model === 'real' || s.fullAsksModel === true)
+/** Does this script need the real model at this level? (model-plan.mjs decides; a unit test holds it) */
+const scriptAsksModel = (s, level) => asksAtLevel(s, level, standIn)
 /** Web apps already built in this run, by set: a second group of the same set serves the same build */
 const builtSets = new Set()
 const jobs = Math.max(1, Number(option('jobs')) || 4)
@@ -297,12 +298,17 @@ function resultLine(log) {
   return last ? { passed: Number(last[1]), total: Number(last[2]) } : null
 }
 
-async function runScript(script, level, webLog, dir) {
+/**
+ * T-224 (E1): `withModel` is the script's GROUP's answer (model-plan.mjs), handed in by the caller for the
+ * first try and for a second try alone. It is never read from what happens to be running now, so a script
+ * marked `none` is given no key and the quick level's checks on every try.
+ */
+async function runScript(script, level, webLog, dir, withModel) {
   const log = path.join(dir, `${script.id}.log`)
   const started = Date.now()
   const { code, timedOut } = await run('npx', ['tsx', `scripts/hardcore-test/verify-${script.id}.mts`], {
     // T-220: a script that asks the model itself asks with the tests' own key too (never with none: the stand-in level gives it none)
-    env: { ...process.env, WEB_LOG: webLog, PLAYWRIGHT_DIR: BROWSER_DIR, CHECK_LEVEL: asksModel() ? level : 'quick', GEMINI_API_KEY: asksModel() ? (testModelKeys(ROOT).web ?? '') : '' },
+    env: { ...process.env, WEB_LOG: webLog, PLAYWRIGHT_DIR: BROWSER_DIR, ...scriptModelEnv(withModel, level, withModel ? testModelKeys(ROOT).web : null) },
     log,
     minutes: script.minutes ?? 10,
   })
@@ -454,7 +460,7 @@ async function main() {
   }
   // T-222: each set is started once for its scripts that ask no model (the AI stand-in), and once more,
   // with the real model, only if it has scripts that are about the model
-  const groups = Object.keys(SERVERS).flatMap((serverId) => [false, true].map((withModel) => ({ serverId, withModel, group: scripts.filter((s) => s.server === serverId && scriptAsksModel(s, level) === withModel) }))).filter((g) => g.group.length > 0)
+  const groups = serverGroups(scripts, Object.keys(SERVERS), level, standIn)
   for (const [groupIndex, { serverId, withModel, group }] of groups.entries()) {
     real = withModel
     // on the development server pages are compiled when first asked for, and scripts side by side overload it
@@ -477,7 +483,7 @@ async function main() {
     const alone = atOnce > 1 && !flag('no-retry')
     const again = []
     await runPool(group, atOnce, async (script) => {
-      const result = await runScript(script, level, webLog, dir)
+      const result = await runScript(script, level, webLog, dir, withModel)
       if (result.ok || !alone) record(result)
       else {
         say(`…    ${result.id.padEnd(14)}${(result.total !== undefined ? ` ${result.passed}/${result.total}` : '').padEnd(9)} ${seconds(result.ms).padStart(6)}   failed beside others; it will be tried alone`)
@@ -488,7 +494,9 @@ async function main() {
     for (const { script, result } of again) {
       const firstLog = path.join(dir, `${script.id}.first-try.log`)
       try { writeFileSync(firstLog, readFileSync(path.join(dir, `${script.id}.log`))) } catch { /* no log */ }
-      const second = await runScript(script, level, webLog, dir)
+      // T-224 (E1): the second try runs against the SAME servers (they are stopped only after this loop) and is
+      // given the same group's answer: a `none` script's second try is on the stand-in, with no key
+      const second = await runScript(script, level, webLog, dir, withModel)
       record({ ...second, retried: true, firstTry: { passed: result.passed, total: result.total, log: path.relative(ROOT, firstLog) } })
     }
     if (!(flag('keep-servers') && groupIndex === groups.length - 1)) await stopServers()

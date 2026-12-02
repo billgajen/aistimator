@@ -74,6 +74,10 @@ export interface Env {
 
   // Measurement Engine (T-117): ensemble pass count for AI-measured quantities
   MEASUREMENT_PASSES?: string
+  /** T-224 (A3): "on" or "off": read a photo's vision copy where there is one (default: packages/shared/src/vision-photo.ts) */
+  VISION_COPY?: string
+  /** T-224: "on" brings the senior review of a measurement back (default: off, apps/worker/src/ai/measurement.ts) */
+  SENIOR_REVIEW?: string
   // Measurement Engine (T-119): adjudication routing
   ADJUDICATION_MODEL?: string
   ADJUDICATION_VALUE_THRESHOLD?: string

@@ -78,7 +78,7 @@ describe('T-214 the opening rule', () => {
     // T-216: with the count of New calls beside it, asked for only when she is open
     expect(code('apps/web/src/app/api/leads/new-count/route.ts')).toContain('...(assistantOpen(auth.tenantId) && { assistant: true, assistantNew })')
     expect(code('apps/web/src/app/api/leads/new-count/route.ts')).toContain('const assistantNew = assistantOpen(auth.tenantId) ? ')
-    expect(code('apps/web/src/app/api/public/quotes/[quoteId]/route.ts')).toMatch(/if \(assistantOpen\(quote\.tenant_id\)/)
+    expect(code('apps/web/src/lib/quote-view.ts')).toMatch(/if \(assistantOpen\(quote\.tenant_id\)/)
     expect(code('apps/web/src/app/api/tenant/route.ts')).toContain('...(assistantOpen(tenant.id) && { assistantOpen: true })')
     // the daily job asks nothing of her tables while the setting is unset, and its answer has no new key
     const cron = code('apps/web/src/app/api/cron/lifecycle/route.ts')
@@ -481,7 +481,8 @@ describe('T-214 a call never changes a business it is not pinned to', () => {
 
   it('what a tool does is done for the SESSION\'s business: the route and the actions read it from nowhere else', () => {
     const route = code('apps/web/src/app/api/public/assistant/tool/route.ts')
-    expect(route).toContain('loadVoiceBusiness(db, session.tenantId)')
+    // T-224 (B5): the same business, read through business-cache.ts (which is handed the session's business and nothing of the request)
+    expect(route).toContain('businessForTool(db, session.tenantId, name)')
     // T-219: the website's demo call is the one call whose tools do nothing (lib/assistant/demo.ts); every other is real
     // T-221: the business and the call are still the session's; the quote a call is about is the one on the call's
     // own row (written by the server when the call began), never one the page sends

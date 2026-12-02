@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { callActions } from '@/lib/assistant/actions'
-import { loadVoiceBusiness } from '@/lib/assistant/business'
+import { businessForTool } from '@/lib/assistant/business-cache'
 import { addEvent } from '@/lib/assistant/calls'
 import { CAP_WORDS, TOOL_COUNTER, claim, keep, liveCall, release } from '@/lib/assistant/call-state'
 import { addTimelineTool } from '@/lib/assistant/timeline'
@@ -10,7 +10,6 @@ import { CALL_GUARD } from '@/lib/assistant/guard-config'
 import { guardStore } from '@/lib/assistant/guard-store'
 import { readBody, sessionOf } from '@/lib/assistant/route-session'
 import { kindOf, sessionSecret, type CallSession } from '@/lib/assistant/session'
-import { switchesOf } from '@/lib/assistant/settings'
 import { TOOL_NAMES, runTool, toolResponse, type ToolName, type ToolOutcome } from '@/lib/assistant/tools'
 import { previewPriceNow } from '@/lib/pricing-preview'
 import { checkRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
@@ -81,9 +80,12 @@ async function POST(request: NextRequest) {
     }
 
     // The business is the session's. Nothing in `body.args` is read to find it.
-    const [business, settings] = await Promise.all([loadVoiceBusiness(db, session.tenantId), db.from('assistant_settings').select('prices_mode, bookings, questions, advice').eq('tenant_id', session.tenantId).maybeSingle()])
-    if (!business) return fail(404, 'NO_BUSINESS', 'There is no such business.')
-    const switches = switchesOf(settings.data as never)
+    // T-224 (B5): a tool that prices nothing is given the business without its services, rules and questions; and
+    // where Upstash is set up, what was read is kept for a few minutes (business-cache.ts: the business's own
+    // configuration only, never anything of a caller, and never past a save of a service or of her settings).
+    const mine = await businessForTool(db, session.tenantId, name)
+    if (!mine) return fail(404, 'NO_BUSINESS', 'There is no such business.')
+    const { business, switches } = mine
     // the quote is the ROW'S: a call from the customer's own estimate page, and only that, may touch a booked visit
     const quoteId = kind === 'customer' && !demo ? call.quoteId : null
     let outcome: ToolOutcome

@@ -1,9 +1,11 @@
 import type { Metadata } from 'next'
+import { cache } from 'react'
 import { headers } from 'next/headers'
 import { notFound, permanentRedirect } from 'next/navigation'
 import { createAdminClient } from '@/lib/supabase/server'
 import { resolveQuoteLink, supabaseQuoteLinkStore } from '@/lib/quote-link'
 import { EstimateWidget } from '@/components/embed/EstimateWidget'
+import { firstWidgetConfig } from '@/lib/widget-config-first'
 
 export const dynamic = 'force-dynamic'
 
@@ -20,14 +22,17 @@ export const dynamic = 'force-dynamic'
  * mode here (a test request is made from inside the dashboard, /app/try-it,
  * and marked from the business's own session). `?test=` and `?own=1` from
  * older links are simply ignored.
+ *
+ * T-224 (C3): the link is looked up once for a request (the page's title and the page itself used
+ * to look it up one after the other: `cache` keeps the answer for the length of one request and no
+ * longer), and the form's settings are read here and handed to the form with the page, so it no
+ * longer loads its script and then asks for them. Both are still read afresh for every visit.
  */
 interface QuotePageProps {
   params: { slug: string }
 }
 
-async function resolve(slug: string) {
-  return resolveQuoteLink(supabaseQuoteLinkStore(createAdminClient()), slug)
-}
+const resolve = cache(async (slug: string) => resolveQuoteLink(supabaseQuoteLinkStore(createAdminClient()), slug))
 
 export async function generateMetadata({ params }: QuotePageProps): Promise<Metadata> {
   const found = await resolve(params.slug)
@@ -52,5 +57,7 @@ export default async function QuoteLinkPage({ params }: QuotePageProps) {
   if (result.kind === 'redirect') permanentRedirect(`/quote/${result.slug}`)
   if (result.kind === 'not_found') notFound()
 
-  return <EstimateWidget tenantKey={result.tenantKey} hosted />
+  // (not counted against the settings' own rate limit: this page is counted in the middleware, once)
+  const initialConfig = await firstWidgetConfig(result.tenantKey)
+  return <EstimateWidget tenantKey={result.tenantKey} hosted initialConfig={initialConfig} />
 }

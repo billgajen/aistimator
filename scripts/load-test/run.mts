@@ -19,6 +19,12 @@
 //
 // Without --keep the businesses made by the run are deleted at the end (their requests with them).
 // The report is printed and written to scripts/load-test/results/ (git-ignored).
+//
+// T-224 (E3): THE TESTS' OWN MODEL KEY ONLY. Every request is priced by a real model, so this script
+// stops at once without GEMINI_API_KEY_TEST. Against this machine it must be in apps/web/.env.local
+// and in apps/worker/.dev.vars: the local worker then asks with it by itself, and the web app must be
+// STARTED THROUGH `node scripts/checks/with-test-key.mjs` (it reads GEMINI_API_KEY; this script
+// cannot see into a running server).
 import path from 'node:path'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { ROOT, loadEnv, makeSupabase, sessionCookieHeader, http, expectOk, shortId, collectAssets, uploadAssets, runStamp } from '../hardcore-test/lib.mjs'
@@ -28,6 +34,7 @@ import {
   parseArgs, appRefusal, productionRefusal, namesProduction, isLocalHost, planRun, summarise, reportText, outcomeOf,
   WAITING_STATUSES, KIND_WORDS, type Kind, type PlannedRequest, type RequestResult,
 } from './lib.mjs'
+import { requireTestModelKey } from '../checks/model-key.mjs'
 
 type Row = Record<string, unknown>
 
@@ -52,6 +59,8 @@ const early = appRefusal(args.url)
 if (early) stop(`Refused: ${early}. ${REFUSED}`)
 
 const local = isLocalHost(args.url)
+// T-224 (E3): real models price every request: never without the tests' own key
+requireTestModelKey({ servers: local })
 const fromEnv = { supabaseUrl: process.env.LOAD_SUPABASE_URL, anonKey: process.env.LOAD_SUPABASE_ANON_KEY, serviceKey: process.env.LOAD_SUPABASE_SERVICE_KEY }
 let cfg: { appUrl: string; supabaseUrl: string; anonKey: string; serviceKey: string }
 if (fromEnv.supabaseUrl || fromEnv.anonKey || fromEnv.serviceKey) {

@@ -1,11 +1,12 @@
 import { createClient } from '@/lib/supabase/server'
 import { type NextRequest, NextResponse } from 'next/server'
-import { generateDownloadUrl, isR2Configured } from '@/lib/r2'
+import { isR2Configured } from '@/lib/r2'
 import type { TenantBranding, TenantTemplate } from '@qolumns/shared'
 import { DEFAULT_PRIMARY_COLOR, badgeLineFor, canUse, formatMoney, resolveRegionContext } from '@qolumns/shared'
 import { loadAccess } from '@/lib/access'
 import { brandingSample, type PreviewServiceRow, type PreviewTax } from '@/lib/branding-preview'
 import { ownLogoKey } from '@/lib/tenant-assets'
+import { logoAddress } from '@/lib/logo-address'
 import { jsonRoute } from '@/lib/api-route'
 
 const DEFAULT_BRANDING: TenantBranding = {
@@ -83,12 +84,13 @@ async function GET() {
       ...(tenant.template_json || {}),
     }
 
-    // Resolve a short-lived viewable URL for the logo, if one is set
+    // The logo's address, if one is set. T-224 (D4): its own lasting address (lib/logo-address.ts), which a
+    // browser can keep; it used to be a freshly signed storage address on every request.
     let logoUrl: string | null = null
     if (branding.logoAssetId && isR2Configured()) {
       // T-221: only this business's own image is ever given an address
       const logoKey = await ownLogoKey(supabase, profile.tenant_id, branding.logoAssetId)
-      if (logoKey) logoUrl = await generateDownloadUrl(logoKey)
+      if (logoKey) logoUrl = logoAddress(branding.logoAssetId)
     }
 
     // T-204: what the preview needs to show this business's own look: its currency, its tax (or

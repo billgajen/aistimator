@@ -167,11 +167,11 @@ describe('T-153: the demo flag', () => {
       'apps/web/src/app/api/tenant/branding/route.ts',
       'apps/web/src/app/api/quotes/[quoteId]/route.ts',
       'apps/web/src/app/api/quotes/route.ts',
-      'apps/web/src/app/api/public/quotes/[quoteId]/route.ts',
+      'apps/web/src/lib/quote-view.ts',
     ]) {
       expect(read(f)).not.toMatch(/is_demo|isDemo/)
     }
-    const config = read('apps/web/src/app/api/public/widget/config/route.ts')
+    const config = read('apps/web/src/lib/widget-config.ts')
     expect(config).not.toMatch(/isDemo\s*:|is_demo\s*:/)
   })
 
@@ -218,7 +218,8 @@ describe('T-153: clean-up after 24 hours', () => {
     const out = await cleanUpDemoRequests(supabase, { now: new Date('2026-11-10T12:00:00Z'), retentionHours: 24, deleteObjects: async (k) => (deleted.push(k), k.length) })
     expect(out).toEqual({ quotes: 1, requests: 1, assets: 1, objects: 1 })
     // T-172: the photo's small copy goes with it
-    expect(deleted).toEqual([['tnt_demo/req/1.png'], ['tnt_demo/req/1.png.small']])
+    // the photo, its small copy (T-172) and its vision copy (T-224)
+    expect(deleted).toEqual([['tnt_demo/req/1.png'], ['tnt_demo/req/1.png.small'], ['tnt_demo/req/1.png.vision']])
     expect(log[0]).toMatchObject({ table: 'tenants', filters: [['eq', 'is_demo', true]] })
     const deletes = log.filter((l) => l.op === 'delete').map((l) => l.table)
     expect(deletes).toEqual(['assets', 'quotes', 'quote_requests'])

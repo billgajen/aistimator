@@ -142,7 +142,7 @@ describe('T-165: the note every page shows', () => {
   })
 
   it('the customer quote page: real lines, the note above the total, no minimum row, no second copy among the notes or the takeoff', () => {
-    const page = code('app/q/[quoteId]/page.tsx')
+    const page = code('app/q/[quoteId]/QuotePageClient.tsx')
     expect(page).toContain('splitMinimum(pricing.breakdown)')
     expect(page).not.toMatch(/pricing\.breakdown(\s*\|\|\s*\[\])?\)?\.map\(/)
     expect(page).not.toMatch(/pricing\.notes(\?)?\.map\(/)

@@ -50,3 +50,39 @@ export function missingSizeHoldReason(missing: ReadonlyArray<{ stepName: string 
   const why = hasPhotos ? 'could not be measured from the photos, and the customer did not give it' : 'was not given: the customer sent no photo and no number'
   return `The size for ${what} ${why}. No price was sent. Ask the customer for it, or price this request yourself, then approve.`
 }
+
+/**
+ * T-224 (F1): the customer's own number is outside the usual range for the service.
+ *
+ * Until T-224 such an answer was silently cut to the range ("400 sq m" became "150"), so a large
+ * job the customer had described correctly was under-priced, and a small one over-priced. The
+ * customer's answer is now priced as given, and the quote waits for the business with this
+ * sentence. Only the business can say whether an unusual number is a real job or a slip.
+ */
+export interface ImplausibleAnswer {
+  stepName: string
+  value: number
+  min: number
+  max: number
+  unit?: string
+}
+
+const plain = (n: number) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10))
+
+export function implausibleAnswerHoldReason(answers: ReadonlyArray<ImplausibleAnswer>): string | null {
+  const seen = new Set<string>()
+  const parts = answers
+    .filter((a) => a.stepName.trim() && Number.isFinite(a.value) && !seen.has(a.stepName.trim()) && seen.add(a.stepName.trim()))
+    .map((a) => `${plain(a.value)}${a.unit ? ` ${a.unit}` : ''} for "${a.stepName.trim()}" (usually ${plain(a.min)} to ${plain(a.max)})`)
+  if (parts.length === 0) return null
+  const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`
+  return `The customer gave ${list}. That is outside the usual range for this service. The estimate is priced from the customer's own answer and nothing was changed: please check it before it is sent.`
+}
+
+/** T-224 (F1): a line takes its quantity from a question, or from a sum over answers, and nobody gave it. */
+export function missingQuantityHoldReason(missing: ReadonlyArray<{ stepName: string }>): string | null {
+  const names = [...new Set(missing.map((m) => m.stepName.trim()).filter(Boolean))]
+  if (names.length === 0) return null
+  const what = names.length === 1 ? `"${names[0]}"` : `${names.slice(0, -1).map((n) => `"${n}"`).join(', ')} and "${names[names.length - 1]}"`
+  return `The quantity for ${what} was not given, so it could only be priced as one. No price was sent. Ask the customer for it, or price this request yourself, then approve.`
+}

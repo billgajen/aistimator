@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo } from 'react'
-import { roundMoney, splitMinimum, minimumTopUp, minimumEntry, withoutMinimumNote, addedSections, MAX_ADDED_SECTIONS } from '@qolumns/shared'
+import { taxAmountOn, roundMoney, splitMinimum, minimumTopUp, minimumEntry, withoutMinimumNote, addedSections, MAX_ADDED_SECTIONS } from '@qolumns/shared'
 import type { QuotePricing, QuoteSection, SectionAnswer } from '@qolumns/shared'
 
 export interface LineItem {
@@ -120,7 +120,7 @@ export function useQuotePricing({ initialPricing, currency }: UseQuotePricingOpt
   const taxAmount = useMemo(() => {
     if (!(taxRate > 0)) return 0
     const taxable = (mainTaxable ? mainSubtotalValue : 0) + sections.reduce((sum, section, i) => sum + (section.taxExempt ? 0 : sectionTotals[i]?.subtotal ?? 0), 0)
-    return Math.round(taxable * (taxRate / 100) * 100) / 100
+    return taxAmountOn(taxable, taxRate) // T-224: the figure shown before saving is the one saved
   }, [mainSubtotalValue, taxRate, mainTaxable, sections, sectionTotals])
 
   const total = useMemo(

@@ -408,14 +408,18 @@ export async function validateQuote(
   quote: GeneratedQuoteForValidation,
   customerRequest: CustomerRequestContext,
   serviceConfig: ServiceConfigForValidation,
-  _widgetFields?: WidgetField[]
+  _widgetFields?: WidgetField[],
+  /** T-224 (A9): the caller's cap; when it fires, the request in flight is stopped */
+  options: { signal?: AbortSignal } = {}
 ): Promise<ValidationResult> {
   const prompt = buildValidationPrompt(customerRequest, serviceConfig, quote, _widgetFields)
 
   try {
     const result = await gemini.generateWithSchema<ValidationResult>(
       prompt,
-      VALIDATION_RESULT_SCHEMA
+      VALIDATION_RESULT_SCHEMA,
+      undefined,
+      options.signal ? { signal: options.signal } : undefined
     )
 
     // Validate and normalize the result

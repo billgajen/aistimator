@@ -20,15 +20,23 @@ export function isR2Configured(): boolean {
   return !!(R2_ACCESS_KEY_ID && R2_SECRET_ACCESS_KEY && (R2_ENDPOINT || R2_ACCOUNT_ID))
 }
 
-// Create S3 client for R2
+/**
+ * The S3 client for R2. T-224: one for the life of this server instance, made the first time it
+ * is needed, with the settings it always had. A new client used to be built on every call, so
+ * every signed address and every read set its own client up again, and no connection to storage
+ * was ever reused. A server with no credentials still throws on each call, and keeps nothing.
+ */
+let r2Client: S3Client | null = null
+
 function getR2Client(): S3Client {
+  if (r2Client) return r2Client
   if (!R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY) {
     throw new Error('R2 credentials not configured')
   }
 
   const endpoint = R2_ENDPOINT || `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`
 
-  return new S3Client({
+  r2Client = new S3Client({
     region: 'auto',
     endpoint,
     credentials: {
@@ -36,6 +44,7 @@ function getR2Client(): S3Client {
       secretAccessKey: R2_SECRET_ACCESS_KEY,
     },
   })
+  return r2Client
 }
 
 /**

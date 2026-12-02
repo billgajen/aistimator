@@ -230,8 +230,8 @@ export class BusyRetryClient implements AiClient {
     return this.call((client) => client.generateWithImages(prompt, images, systemPrompt, options), options?.signal)
   }
 
-  generateWithSchema<T>(prompt: string, schema: Record<string, unknown>, systemPrompt?: string): Promise<T> {
-    return this.call((client) => client.generateWithSchema<T>(prompt, schema, systemPrompt))
+  generateWithSchema<T>(prompt: string, schema: Record<string, unknown>, systemPrompt?: string, options?: GenerationOptions): Promise<T> {
+    return this.call((client) => client.generateWithSchema<T>(prompt, schema, systemPrompt, options), options?.signal)
   }
 
   generateWithImagesAndSchema<T>(

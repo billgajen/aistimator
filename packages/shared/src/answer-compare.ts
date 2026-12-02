@@ -34,33 +34,20 @@ export function compareAnswerValue(
       }
 
       // Handle boolean answer value → string compareValue
+      // T-224: the configured value has to SAY yes or no. Before, anything that was not a yes
+      // counted as a no, so an unticked box "equalled" any other word the condition named.
       if (typeof answer.value === 'boolean') {
-        // Normalize compareValue to boolean for comparison
-        const compareAsBool =
-          compareValue === true ||
-          compareValue === 'true' ||
-          compareValue === 'True' ||
-          compareValue === 'TRUE' ||
-          compareValue === 'Yes' ||
-          compareValue === 'yes' ||
-          compareValue === 'YES' ||
-          compareValue === '1' ||
-          compareValue === 1
-        return answer.value === compareAsBool
+        const wanted = yesOrNo(compareValue)
+        return wanted !== null && answer.value === wanted
       }
 
       // Handle string answer value that represents a boolean → boolean compareValue
       // E.g., form sends "true" string but config has boolean true
+      // T-224: the answer has to SAY yes or no. Before, any text that was not a yes ("not sure",
+      // "y", an empty answer) matched a condition on "no".
       if (typeof answer.value === 'string' && typeof compareValue === 'boolean') {
-        const answerAsBool =
-          answer.value === 'true' ||
-          answer.value === 'True' ||
-          answer.value === 'TRUE' ||
-          answer.value === 'Yes' ||
-          answer.value === 'yes' ||
-          answer.value === 'YES' ||
-          answer.value === '1'
-        return answerAsBool === compareValue
+        const said = yesOrNo(answer.value)
+        return said !== null && said === compareValue
       }
 
       // Handle number answer value → string compareValue (or vice versa)
@@ -92,7 +79,12 @@ export function compareAnswerValue(
         const normalizedCompare = normalize(compareValue)
 
         if (normalizedAnswer === normalizedCompare) {
-          return true
+          // T-224: "< 7 days" and "> 7 days" are two answers. The signs are still left out of the
+          // text that is compared (an answer may arrive with or without them), but when both
+          // sides carry signs and the signs differ, they are not the same answer.
+          const answerSigns = comparisonSigns(answer.value)
+          const compareSigns = comparisonSigns(compareValue)
+          return !(answerSigns && compareSigns && answerSigns !== compareSigns)
         }
 
         return false
@@ -141,6 +133,33 @@ export function compareAnswerValue(
     default:
       return false
   }
+}
+
+// The words Murph already takes as a yes and a no on a call (apps/web/src/lib/assistant/tools.ts),
+// and what a form or a script sends for a tick ("1", "on").
+const SAYS_YES = new Set(['true', 'yes', 'y', 'yeah', 'yep', '1', 'on'])
+const SAYS_NO = new Set(['false', 'no', 'n', 'nope', '0', 'off'])
+
+/**
+ * T-224: a yes or a no, when the value plainly says one (a tick, 1 or 0, or one of the words
+ * above, in any case, with or without a full stop); null when it says neither. A condition on a
+ * yes/no question is met only by a value that says the same thing: text that says neither meets
+ * no such condition.
+ */
+export function yesOrNo(value: unknown): boolean | null {
+  if (typeof value === 'boolean') return value
+  if (value === 1) return true
+  if (value === 0) return false
+  if (typeof value !== 'string') return null
+  const said = value.trim().toLowerCase().replace(/[.!]+$/, '')
+  if (SAYS_YES.has(said)) return true
+  if (SAYS_NO.has(said)) return false
+  return null
+}
+
+/** T-224: the comparison signs of a text, in order ("< 7 days" → "<"); empty when it has none */
+function comparisonSigns(text: string): string {
+  return text.replace(/[^<>]/g, '')
 }
 
 /**

@@ -124,7 +124,8 @@ describe('T-172: the checker is told the business’s money settings', () => {
     expect(block).toContain('baseFee: rules.baseFee || 0,')
     expect(block).toContain('minimumCharge: rules.minimumCharge || 0,')
     expect(block).toContain('enabled: Boolean(tenant.tax_enabled && !service.tax_exempt),')
-    expect(block).toContain('ratePercent: (tenant.tax_rate || 0) * 100,')
+    // T-224: the same rate, without the floating-point dust (7, not 7.000000000000001)
+    expect(block).toContain('ratePercent: taxRatePercent(tenant.tax_rate),')
     expect(block).toContain('label: regionCtx.taxLabel,')
     // the same expressions the pricing engine is given
     expect(src).toContain('enabled: tenant.tax_enabled && !service.tax_exempt,')
@@ -187,7 +188,7 @@ describe('T-172: a time limit on the wording, add-on and checker calls', () => {
       expect((error as AiCallTimeoutError).call).toBe('checker')
       expect((error as AiCallTimeoutError).message).toBe('AI call "checker" timed out after 30000 ms')
       expect(warn).toHaveBeenCalledTimes(1)
-      expect(warn.mock.calls[0]).toEqual(['[AI] checker timed out after 30000 ms; continuing with the fallback'])
+      expect(warn.mock.calls[0]).toEqual(['[AI] checker timed out after 30000 ms; its request is stopped and the quote continues with the fallback'])
     } finally {
       warn.mockRestore()
       vi.useRealTimers()

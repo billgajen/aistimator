@@ -1,9 +1,9 @@
-import { createClient } from '@/lib/supabase/server'
+import { createAdminClient, createClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
-import { checkPlanLimit } from '@/lib/plan-limits'
-import { getPlan } from '@qolumns/shared'
-import type { AnalyticsResponse, AnalyticsMetrics, UsageData } from '@qolumns/shared'
-import { analyticsMetrics, type AnalyticsQuoteRow } from '@/lib/analytics-metrics'
+import { unstable_noStore as noStore } from 'next/cache'
+import type { AnalyticsResponse, UsageRow } from '@qolumns/shared'
+import { readAnalyticsCounts } from '@/lib/quote-counts'
+import { analyticsUsage } from '@/lib/analytics-usage'
 import { jsonRoute } from '@/lib/api-route'
 
 /**
@@ -47,52 +47,38 @@ async function GET() {
     const now = new Date()
     const currentPeriod = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`
 
-    // Fetch quote counts by status
-    const { data: quotes, error: quotesError } = await supabase
-      .from('quotes')
-      .select('status, is_test, sent_at, viewed_at, accepted_at')
-      .eq('tenant_id', tenantId)
+    // T-224: the figures are counted in the database (quote_analytics_counts, migration 63), not from
+    // every quote read here. The rules are the same (lib/analytics-metrics.ts): setup tests left out;
+    // opened counts every opened quote; the rate is accepted ÷ sent. The function is the server's
+    // alone, so it is asked with the server's client, for the business this session belongs to.
+    // (A read by the server's client in a GET route is kept by a built app unless told not to.)
+    noStore()
+    const metrics = await readAnalyticsCounts(createAdminClient(), tenantId)
 
-    if (quotesError) {
-      console.error('Error fetching quotes:', quotesError)
+    if (!metrics) {
       return NextResponse.json(
         { error: { code: 'DB_ERROR', message: 'Failed to fetch quotes' } },
         { status: 500 }
       )
     }
 
-    // T-201: setup tests left out; opened counts every opened quote; the rate is accepted ÷ sent
-    const metrics: AnalyticsMetrics = analyticsMetrics(quotes as AnalyticsQuoteRow[] | null)
-
-    // Fetch usage counter for current month
-    const { data: usageCounter } = await supabase
-      .from('usage_counters')
-      .select('estimates_created, estimates_sent')
-      .eq('tenant_id', tenantId)
-      .eq('period_yyyymm', currentPeriod)
-      .single()
-
-    // T-152: the same limit and count as enforcement and billing (the free
-    // allowance counts every month; plans count this month)
-    const [{ data: subscription }, limit] = await Promise.all([
+    // T-152: the same limit and count as enforcement and billing (the free allowance counts every
+    // month; plans count this month). T-224: each table is read once (lib/analytics-usage.ts);
+    // `subscriptions` and `usage_counters` were each read twice.
+    const [{ data: subscription }, { data: usageRows }, { data: tenant }] = await Promise.all([
       supabase.from('subscriptions').select('plan_id, status').eq('tenant_id', tenantId).single(),
-      checkPlanLimit(supabase, tenantId),
+      supabase.from('usage_counters').select('period_yyyymm, estimates_created, plan_estimates_created, estimates_sent').eq('tenant_id', tenantId),
+      supabase.from('tenants').select('region').eq('id', tenantId).single(),
     ])
-    const live = subscription && ['active', 'trialing', 'past_due'].includes(subscription.status as string)
-    const plan = live ? getPlan(subscription.plan_id as string) : null
-
-    const usage: UsageData = {
-      periodYYYYMM: currentPeriod,
-      estimatesCreated: limit.used,
-      estimatesSent: usageCounter?.estimates_sent || 0,
-      planLimit: limit.unlimited ? 0 : limit.limit,
-      planName: plan?.name || 'Free',
-      per: limit.per,
-    }
 
     const response: AnalyticsResponse = {
       metrics,
-      usage,
+      usage: analyticsUsage({
+        subscription: subscription as { plan_id?: string | null; status?: string | null } | null,
+        usageRows: usageRows as Array<UsageRow & { estimates_sent?: number | null }> | null,
+        region: (tenant as { region?: string | null } | null)?.region,
+        period: currentPeriod,
+      }),
     }
 
     return NextResponse.json(response)

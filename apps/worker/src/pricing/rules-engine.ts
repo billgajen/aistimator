@@ -25,7 +25,7 @@ import type {
   LabelField,
   LineSource,
 } from '@qolumns/shared'
-import { evaluateFormula, compareAnswerValue, coerceToNumber, optionalNumberQuestions } from '@qolumns/shared'
+import { evaluateFormula, compareAnswerValue, coerceToNumber, optionalNumberQuestions, taxAmountOn, cleanTaxPercent } from '@qolumns/shared'
 import type { LinkField } from '@qolumns/shared'
 import type { CertaintyReason } from '@qolumns/shared'
 import type { CrossServiceEstimate } from '../ai/cross-service'
@@ -147,10 +147,31 @@ export interface PricingResult {
    * for the number (T-127), as it did when such a line was priced at a placeholder of 1.
    */
   unansweredOptional?: Array<{ stepId: string; stepName: string; fieldId: string }>
+  /**
+   * T-224: the credits (and any other line that takes money off) came to more than everything
+   * else on the price, and no minimum charge applies. A price is never below zero: the subtotal,
+   * the tax and the total are 0, and `by` is the amount that could not be taken off (it is also
+   * one entry of the breakdown, `CREDIT_LIMIT_LABEL`, so the lines still add up to the subtotal).
+   * Absent on every other price. The engine cannot hold a quote; the pipeline holds this one for
+   * the business with the reason (`creditsOverPriceReason`).
+   */
+  creditsOverPrice?: { by: number }
   /** Notes about the calculation */
   notes: string[]
   /** Addons that were auto-recommended based on keywords/signals */
   recommendedAddons?: RecommendedAddon[]
+}
+
+/** T-224: the id and the label of the one entry that brings a price back up to zero (see `creditsOverPrice`) */
+export const CREDIT_LIMIT_STEP_ID = '_credit_limit'
+export const CREDIT_LIMIT_LABEL = 'Credit not applied (more than the price)'
+
+/**
+ * T-224: the sentence the business reads on a quote held because its credits came to more than
+ * its price. `amount` is `creditsOverPrice.by`, already formatted in the quote's currency.
+ */
+export function creditsOverPriceReason(amount: string): string {
+  return `The credits on this estimate came to ${amount} more than everything else on it, so the total would have been below zero. It was set to zero and no price was sent. Check the credit lines, or price this request yourself, then approve.`
 }
 
 /**
@@ -173,11 +194,13 @@ export interface AddonDetectionContext {
 }
 
 /**
- * Service context for addon filtering
- * Used to filter out addons that are already covered by the core service
+ * The service a price is worked out for, as far as the engine needs it: its
+ * questions, so a line is named in the business's words. (The name and the
+ * scope are passed by every caller and no longer read here: T-224 removed the
+ * trade-word filter that used them.)
  */
 export interface ServiceContext {
-  /** Service name (e.g., "Car Dent Repair and Paintwork") */
+  /** Service name */
   name: string
   /** What's included in the service scope */
   scopeIncludes?: string[]
@@ -317,34 +340,13 @@ function isKeywordNegated(text: string, keyword: string): boolean {
   // AI addon detector's job; when it runs, bare keyword matches never charge.
 }
 
-/**
- * Extract main keyword from addon ID for scope matching
- * e.g., "paint_blending" → "paint", "deep_scratch_repair" → "scratch"
- */
-function getAddonKeyword(addonId: string): string {
-  const keywords = ['paint', 'scratch', 'dent', 'rust', 'polish', 'wax', 'seal', 'buff', 'clear', 'coat']
-  const idLower = addonId.toLowerCase()
-  return keywords.find(kw => idLower.includes(kw)) || ''
-}
-
-/**
- * Check if an addon's functionality is already part of the core service
- * Returns true if the addon should be filtered out (not recommended)
- */
-function isAddonCoveredByService(
-  addonId: string,
-  serviceName: string,
-  scopeIncludes: string[] = []
-): boolean {
-  const addonKeyword = getAddonKeyword(addonId)
-  if (!addonKeyword) return false
-
-  const serviceNameLower = serviceName.toLowerCase()
-  const scopeText = scopeIncludes.join(' ').toLowerCase()
-
-  // Check if the addon's core functionality is already in the service name or scope
-  return serviceNameLower.includes(addonKeyword) || scopeText.includes(addonKeyword)
-}
+// T-224: a list of ten trade words used to live here (`getAddonKeyword`, `isAddonCoveredByService`).
+// An add-on whose id held one of them was never applied by its own trigger when the service's name
+// or scope held the same word. It broke the rule that nothing in code knows a trade, and it read the
+// add-on's ID, which the editor and the drafts generate ("addon_1784561134841_0"), so on real
+// configurations it matched nothing. It is gone: an add-on the business gave a trigger is applied
+// when that trigger is met. Whether a description asks for an add-on is the AI add-on detector's
+// job when it runs (R2-6); the business's own triggers are its configuration.
 
 /**
  * Check if an addon should be applied
@@ -355,7 +357,6 @@ function shouldApplyAddon(
   answers: FormAnswer[],
   searchableText: string,
   aiDetectedAddonIds?: Set<string>,
-  serviceContext?: ServiceContext,
   aiAddonDetectionRan?: boolean
 ): AddonMatchResult {
   // 1. Check if addon is explicitly selected in form answers
@@ -391,11 +392,6 @@ function shouldApplyAddon(
 
     const matchedKeyword = findMatchingKeyword(searchableText, addon.triggerKeywords)
     if (matchedKeyword) {
-      // Filter out if addon is already covered by the core service
-      if (serviceContext && isAddonCoveredByService(addon.id, serviceContext.name, serviceContext.scopeIncludes)) {
-        // Skip this addon - it's already part of the core service
-        return { apply: false }
-      }
       return {
         apply: true,
         autoRecommended: true,
@@ -411,11 +407,6 @@ function shouldApplyAddon(
     const detectedConditions: string[] = signals.detectedConditions || []
     for (const condition of addon.triggerConditions) {
       if (detectedConditions.includes(condition)) {
-        // Filter out if addon is already covered by the core service
-        if (serviceContext && isAddonCoveredByService(addon.id, serviceContext.name, serviceContext.scopeIncludes)) {
-          // Skip this addon - it's already part of the core service
-          continue
-        }
         return {
           apply: true,
           autoRecommended: true,
@@ -432,11 +423,6 @@ function shouldApplyAddon(
         obs.toLowerCase().includes(conditionLower)
       )
       if (matchInObservations) {
-        // Filter out if addon is already covered by the core service
-        if (serviceContext && isAddonCoveredByService(addon.id, serviceContext.name, serviceContext.scopeIncludes)) {
-          // Skip this addon - it's already part of the core service
-          continue
-        }
         return {
           apply: true,
           autoRecommended: true,
@@ -483,11 +469,6 @@ function shouldApplyAddon(
     }
 
     if (matched) {
-      // Filter out if addon is already covered by the core service
-      if (serviceContext && isAddonCoveredByService(addon.id, serviceContext.name, serviceContext.scopeIncludes)) {
-        // Skip this addon - it's already part of the core service
-        return { apply: false }
-      }
       return {
         apply: true,
         autoRecommended: true,
@@ -833,6 +814,16 @@ function evaluateTriggerCondition(
 }
 
 /**
+ * T-224: the number an answer or a reading gives: a number, or text that is one ("50", "2,400").
+ * Null for anything else (a tick, a list, words, an empty answer). The reading rule is the shared
+ * one (`coerceToNumber`), the same the cost of a line is worked out with.
+ */
+function numberGiven(value: unknown): number | null {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null
+  return typeof value === 'string' ? coerceToNumber(value) : null
+}
+
+/**
  * Get quantity from a configured source
  */
 function getQuantityFromSource(
@@ -851,18 +842,20 @@ function getQuantityFromSource(
       // Try form answers first (most trusted)
       if (formAnswers && source.fieldId) {
         const answer = formAnswers.find(a => a.fieldId === source.fieldId)
-        if (answer && typeof answer.value === 'number') {
-          return answer.value
-        }
+        // T-224: a number that arrives as text ("50", "2,400") is that number, as it already is
+        // where the line's cost is worked out (calculateWorkStepCost). Before, only a JS number
+        // counted here, so the same answer priced a line there and failed to switch it on here.
+        const typed = answer ? numberGiven(answer.value) : null
+        if (typed !== null) return typed
       }
       // Fall back to signals
       const { value } = getSignalValue(source.fieldId || '', structuredSignals, legacySignals)
-      return typeof value === 'number' ? value : 0
+      return numberGiven(value) ?? 0
     }
 
     case 'ai_signal': {
       const { value } = getSignalValue(source.signalKey || '', structuredSignals, legacySignals)
-      return typeof value === 'number' ? value : 0
+      return numberGiven(value) ?? 0
     }
 
     case 'derived': {
@@ -1010,6 +1003,25 @@ export function findLookalikeUnconditionedSteps(
     }
   }
   return pairs
+}
+
+/**
+ * T-224: was this line priced at ONE unit only because the quantity its own configuration names
+ * was never given? True for a line that takes its quantity from a question nobody answered (or
+ * answered with something that is not a number), and for a formula a part of which nobody gave.
+ * The engine can only put 1 in its place, which is no price at all for a per-foot rate.
+ *
+ * False for a line with no quantity source of its own (the editor tells the business that such a
+ * line "defaults to 1"), and for a quantity the photos measure (the pipeline already knows a
+ * missing one: it asks for it, or holds the quote, T-223).
+ */
+export function pricedAtPlaceholder(
+  traceStep: Pick<PricingTraceStep, 'type' | 'quantitySource'>,
+  step: Pick<WorkStepConfig, 'quantitySource'> | null | undefined
+): boolean {
+  if (traceStep.type !== 'work_step') return false
+  if (traceStep.quantitySource === 'derived_unresolved') return true
+  return traceStep.quantitySource === 'legacy_fallback' && step?.quantitySource?.type === 'form_field'
 }
 
 /**
@@ -1609,18 +1621,22 @@ export function calculatePricingWithTrace(
     let quantity: number | undefined
     let quantitySource: string | undefined
 
-    if (signals.customerStatedQuantity && signals.customerStatedQuantity > 0) {
-      quantity = signals.customerStatedQuantity
-      quantitySource = 'customer_notes'
-    } else if (jobData?.quantity && jobData.quantity > 0) {
+    // T-224 (AD-002): the quantity the customer typed in the form's own quantity question wins
+    // over a number the AI read in their note. Before, the AI's reading of the note came first,
+    // so "3" in the form and "the 5 windows at the back too" in the note was priced as 5.
+    if (jobData?.quantity && jobData.quantity > 0) {
       quantity = jobData.quantity
       quantitySource = 'form'
+    } else if (signals.customerStatedQuantity && signals.customerStatedQuantity > 0) {
+      quantity = signals.customerStatedQuantity
+      quantitySource = 'customer_notes'
     } else if (signals.dimensions?.value) {
       quantity = signals.dimensions.value
       quantitySource = 'ai'
     }
 
-    if (signals.customerStatedQuantity && signals.dimensions?.value) {
+    // Said only when the note's count is the one that was used
+    if (quantitySource === 'customer_notes' && signals.customerStatedQuantity && signals.dimensions?.value) {
       if (signals.customerStatedQuantity !== signals.dimensions.value) {
         notes.push(`Customer mentioned ${signals.customerStatedQuantity} items, photos show ${signals.dimensions.value} - using customer's count`)
       }
@@ -1658,7 +1674,7 @@ export function calculatePricingWithTrace(
   const searchableText = buildSearchableText(addonContext)
 
   for (const addon of rules.addons) {
-    const addonMatch = shouldApplyAddon(addon, signals, answers, searchableText, aiDetectedAddonIds, serviceContext, aiAddonDetectionRan)
+    const addonMatch = shouldApplyAddon(addon, signals, answers, searchableText, aiDetectedAddonIds, aiAddonDetectionRan)
     if (addonMatch.apply) {
       const addonAmount = roundMoney(addon.price)
       addLine(addonAmount)
@@ -1691,10 +1707,12 @@ export function calculatePricingWithTrace(
   }
 
   // 6. Multipliers
-  const subtotalBeforeMultipliers = runningTotal
-
   for (const mult of rules.multipliers) {
     if (shouldApplyMultiplier(mult, answers, runningTotal)) {
+      // T-224: what this adjustment multiplies is the price so far (adjustments apply one after
+      // another, each shown to the business as "×N"). The trace used to print the price before
+      // ANY adjustment here, so a second adjustment's sum did not add up ("1000 × 1.1 = 1320").
+      const beforeThisAdjustment = runningTotal
       // The adjustment is a line of its own: round it, then add the rounded line
       const adjustmentAmount = roundMoney(runningTotal * (mult.multiplier - 1))
       if (adjustmentAmount !== 0) {
@@ -1709,7 +1727,7 @@ export function calculatePricingWithTrace(
           id: conditionKey,
           description: label,
           signalsUsed: [{ key: conditionKey, value: mult.when.equals ?? mult.when.value ?? '' }],
-          calculation: `${subtotalBeforeMultipliers} × ${mult.multiplier} = ${runningTotal}`,
+          calculation: `${beforeThisAdjustment} × ${mult.multiplier} = ${runningTotal}`,
           amount: adjustmentAmount,
           runningTotal,
         })
@@ -1747,25 +1765,52 @@ export function calculatePricingWithTrace(
     runningTotal = minimumCharge
   }
 
+  // 7b. T-224: a price is never below zero. A credit line (T-131), or any other line that takes
+  // money off, can come to more than everything else; with no minimum charge to bring it back
+  // up, the subtotal, the tax and the total all went negative. Now the lines stay exactly as the
+  // business configured them, and the amount that could not be taken off is one entry of its
+  // own, so the lines still add up to the subtotal (the T-157 rule), which is 0. The result says
+  // so (`creditsOverPrice`), and the pipeline holds the quote for the business.
+  let creditsOverPrice: PricingResult['creditsOverPrice']
+  if (subtotal < 0) {
+    const notTakenOff = roundMoney(-subtotal)
+    creditsOverPrice = { by: notTakenOff }
+    workStepsTotal += notTakenOff
+    traceSteps.push({
+      type: 'work_step',
+      id: CREDIT_LIMIT_STEP_ID,
+      description: CREDIT_LIMIT_LABEL,
+      signalsUsed: [],
+      calculation: `The lines total ${subtotal}; a price is never below 0, so ${notTakenOff} is not taken off`,
+      amount: notTakenOff,
+      runningTotal: 0,
+    })
+    subtotal = 0
+    runningTotal = 0
+  }
+
   // 8. Tax
-  // ISSUE-8 FIX: Use proper rounding to avoid penny discrepancies
+  // T-224: the rate without floating-point dust (0.07 × 100 arrives as 7.000000000000001 and was
+  // stored and shown like that), and the amount to the penny with a half rounded up, by the one
+  // shared function (packages/shared/src/tax.ts). `Math.round(x * 100) / 100` gave 1.03 for 10%
+  // of 10.35. Never below zero.
+  const taxRate = cleanTaxPercent(taxConfig.rate)
   let taxAmount = 0
-  if (taxConfig.enabled && taxConfig.rate) {
-    const rawTax = subtotal * (taxConfig.rate / 100)
-    taxAmount = Math.round(rawTax * 100) / 100
+  if (taxConfig.enabled && taxRate > 0) {
+    taxAmount = taxAmountOn(subtotal, taxRate)
 
     traceSteps.push({
       type: 'tax',
       description: taxConfig.label || 'Tax',
       signalsUsed: [],
-      calculation: `${subtotal} × ${taxConfig.rate}% = ${taxAmount}`,
+      calculation: `${subtotal} × ${taxRate}% = ${taxAmount}`,
       amount: taxAmount,
-      runningTotal: Math.round((subtotal + taxAmount) * 100) / 100,
+      runningTotal: roundMoney(subtotal + taxAmount),
     })
   }
 
   // 9. Final total
-  const total = Math.round((subtotal + taxAmount) * 100) / 100
+  const total = roundMoney(subtotal + taxAmount)
 
   // 10. Confidence and range
   // FIX-1: Use structuredSignals.overallConfidence when available
@@ -1814,7 +1859,7 @@ export function calculatePricingWithTrace(
     currency,
     subtotal,
     taxLabel: taxConfig.enabled ? taxConfig.label : undefined,
-    taxRate: taxConfig.enabled ? taxConfig.rate : undefined,
+    taxRate: taxConfig.enabled && taxConfig.rate !== undefined ? taxRate : undefined,
     taxAmount,
     total,
     breakdown,
@@ -1823,6 +1868,7 @@ export function calculatePricingWithTrace(
     notes,
     recommendedAddons: recommendedAddons.length > 0 ? recommendedAddons : undefined,
     ...(unansweredOptional.length > 0 && { unansweredOptional }),
+    ...(creditsOverPrice && { creditsOverPrice }),
   }
 
   // ISSUE-2 FIX: Detect form fields that were provided but not used in pricing

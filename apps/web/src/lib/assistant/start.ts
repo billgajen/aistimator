@@ -9,6 +9,7 @@
  * Server only. The caller of this has already decided that the call may start (who is asking, the
  * bot check, blocks and limits, minutes).
  */
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { comparisonReasoning, getLiveMinutePrice, getLivePrice, getModelPrice, resolveComparisonModel, resolveModelRoute } from '@qolumns/shared'
 import { previewPriceNow } from '@/lib/pricing-preview'
 import { assistantAiKey } from './ai-endpoint'
@@ -16,12 +17,13 @@ import type { VoiceBusiness } from './business'
 import { CALL_LIMIT_SECONDS, SESSION_LIFE_SECONDS, WRAP_UP_SECONDS, callNotice, type Engine } from './config'
 import type { GuardStatus } from './guard'
 import { VOICE_GUARD } from './guard-config'
-import { areaRule, buildBackendInstruction, buildInstruction, buildVoiceInstruction, changesVisits, type CallSetup } from './instructions'
+import { areaRule, buildBackendInstruction, buildInstruction, buildVoiceInstruction, type CallSetup } from './instructions'
 import { LIVE_TUNING, mintLiveToken, slidingWindow } from './live-token'
 import { createLiveSession } from './openai-live'
 import { newTicket, signTicket } from './referee-ticket'
 import { NO_NOTES, signSession, type CallContact, type SessionKind } from './session'
-import { functionTools, toolDeclarations, typicalPrices } from './tools'
+import { functionTools, toolDeclarations, toolsFor } from './tools'
+import { keepOnService, typicalPricesFor } from './typical-store'
 
 export interface OpenCall {
   kind: SessionKind
@@ -45,6 +47,12 @@ export interface OpenCall {
   now?: Date
   /** T-219: a shorter call than the usual one (the website's demo): its seconds, when she is told time is short, and what she is told then */
   shorter?: { callSeconds: number; wrapUpSeconds: number; wrapUpNote: string }
+  /**
+   * T-224 (B1): where a typical price that had to be worked out as this call started is kept, so the
+   * next call does not work it out again. Absent (the platform's test page): nothing is kept.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the admin client is not typed with the schema
+  db?: SupabaseClient<any, any, any>
 }
 
 export type OpenCallResult = { ok: true; payload: Record<string, unknown>; model: string } | { ok: false; status: number; code: string; message: string }
@@ -70,13 +78,17 @@ export async function openCall(input: OpenCall): Promise<OpenCallResult> {
 
   // Each service's typical price, from the pricing engine, before the call: she then needs no tool for it.
   // (None are worked out when the business gives no prices on a call.)
-  const typical = input.setup.prices === 'off' ? { given: [], missing: [] } : await typicalPrices(business, { price: previewPriceNow })
+  // T-224 (B1): the one kept on the service is used when everything it was worked out from is as it was; only
+  // a service with none, or with one from something since changed, is worked out now (as before), and then kept.
+  const typical = input.setup.prices === 'off' ? { given: [], missing: [] } : await typicalPricesFor(business, { price: previewPriceNow }, { ...(input.db && { keep: keepOnService(input.db, business.id) }) })
   const setup: CallSetup = { ...input.setup, hasEmail: !!contact.email, hasPhone: !!contact.phone, typical: typical.given, noTypical: typical.missing }
   const instruction = engine === 'gemini' ? buildInstruction(business, setup) : buildVoiceInstruction(business, setup)
   // T-216: look_up is one of her tools only on a real call of a business that has given her something to read
-  const lookUp = setup.real === true && setup.canLookUp === true && setup.questions !== false
   // T-221: find_visit and change_visit are among her tools only on a call from the customer's own estimate page
-  const visits = changesVisits(setup)
+  // T-224 (B2): and on the product's own engine a tool the business has switched off (full estimates, booking) is
+  // not among them either. The comparison engine keeps those two: its backend's instructions name them on every
+  // call, and a tool she is told of must be one she has.
+  const tools = toolsFor(setup)
 
   let connect: Record<string, unknown>
   let model: string
@@ -85,7 +97,7 @@ export async function openCall(input: OpenCall): Promise<OpenCallResult> {
     const apiKey = assistantAiKey()
     if (!apiKey || route.provider !== 'gemini') return notSetUp
     model = route.model
-    const live = { model, voice, instruction, tools: toolDeclarations({ lookUp, visits }), language: business.speechLanguage }
+    const live = { model, voice, instruction, tools: toolDeclarations(tools), language: business.speechLanguage }
     // a shorter call has a shorter token: the engine itself stops soon after the page's own limit
     const minted = await mintLiveToken(apiKey, live, { now, ...(input.shorter && { lifeSeconds: input.shorter.callSeconds + 45 }) })
     if (!minted.ok) {
@@ -99,7 +111,7 @@ export async function openCall(input: OpenCall): Promise<OpenCallResult> {
     const backendModel = resolveComparisonModel('voice_call_openai_backend', process.env).model
     if (!apiKey || !input.sdp) return notSetUp
     const backendReasoning = comparisonReasoning('voice_call_openai_backend', process.env)
-    const made = await createLiveSession(apiKey, { model, backendModel, backendReasoning, voice, voiceInstruction: instruction, backendInstruction: buildBackendInstruction(business, setup), tools: functionTools({ lookUp, visits }), sdp: input.sdp })
+    const made = await createLiveSession(apiKey, { model, backendModel, backendReasoning, voice, voiceInstruction: instruction, backendInstruction: buildBackendInstruction(business, setup), tools: functionTools({ lookUp: tools.lookUp, visits: tools.visits }), sdp: input.sdp })
     if (!made.ok) {
       console.error(`[Assistant] OpenAI did not open a session (status ${made.status})`)
       return { ok: false, status: 502, code: 'NO_SESSION', message: 'The call could not be started. Try again in a moment.' }

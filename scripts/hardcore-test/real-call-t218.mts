@@ -15,6 +15,12 @@
 // with. That second answer is the ear's: her own transcription only shows what she meant to say.
 //
 //   PLAYWRIGHT_DIR=$PWD/.checks/browser npx tsx scripts/hardcore-test/real-call-t218.mts
+//
+// T-224 (E3): THE TESTS' OWN MODEL KEY ONLY. This script stops at once unless GEMINI_API_KEY_TEST is in
+// apps/web/.env.local and in apps/worker/.dev.vars. The local worker then asks with it by itself; the
+// web app reads GEMINI_API_KEY, so START THE WEB APP THROUGH `node scripts/checks/with-test-key.mjs`
+// (it hands the web app the tests' own key under that name). This script cannot see into a running server.
+// The second model, the one that listens to her sound, is asked from here with the same key.
 import nodeHttp from 'node:http'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -22,7 +28,9 @@ import path from 'node:path'
 import { h } from './t201/harness.mts'
 import { ROOT } from './lib.mjs'
 import { ASSISTANT_NAME } from '../../packages/shared/src/assistant'
+import { requireTestModelKey } from '../checks/model-key.mjs'
 
+const testKeys = requireTestModelKey({ servers: true })
 const { app, rows } = h
 const TENANT = 'tnt_t217startopen0000000a'
 const outDir = path.join(ROOT, 'scripts/hardcore-test/results/t218')
@@ -162,16 +170,12 @@ const wavFile = path.join(outDir, 'her-voice.wav')
 writeFileSync(wavFile, Buffer.concat([header, pcm]))
 console.log(`\nher sound: ${(pcm.length / 48000).toFixed(1)} s, kept at ${wavFile}`)
 
-for (const line of readFileSync(path.join(ROOT, 'apps/web/.env.local'), 'utf8').split('\n')) {
-  const m = /^(GEMINI_API_KEY)=(.*)$/.exec(line.trim())
-  if (m && !process.env[m[1]!]) process.env[m[1]!] = m[2]!.replace(/^["']|["']$/g, '')
-}
 const { geminiModelFor } = await import('../../apps/web/src/lib/ai/models')
 // a registry model that takes sound; it is told nothing of what the name should be
 const model = geminiModelFor('knowledge_learn')
 const asked = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
   method: 'POST',
-  headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY ?? '' },
+  headers: { 'Content-Type': 'application/json', 'x-goog-api-key': testKeys.gemini },
   body: JSON.stringify({
     contents: [
       {

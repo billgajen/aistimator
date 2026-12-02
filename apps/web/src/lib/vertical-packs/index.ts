@@ -18,6 +18,13 @@ import { garageDoorsPackUS } from './garage-doors-us'
 import { fencingPackUS } from './fencing-us'
 import { junkRemovalPackUS } from './junk-removal-us'
 import { pressureWashingPackUS } from './pressure-washing-us'
+import { cleaningPackUS } from './cleaning-us'
+import { movingPackUS } from './moving-us'
+import { pestControlPackUS } from './pest-control-us'
+import { roofingPackUS } from './roofing-us'
+import { handymanPackUS } from './handyman-us'
+import { landscapingPackUS } from './landscaping-us'
+import { treeCarePackUS } from './tree-care-us'
 
 export type { VerticalPack, VerticalPackService } from './types'
 
@@ -36,6 +43,14 @@ const PACKS: VerticalPack[] = [
   fencingPackUS,
   junkRemovalPackUS,
   pressureWashingPackUS,
+  // T-224: seven more US trades, in the ticket's order (their UK versions are T-226)
+  cleaningPackUS,
+  movingPackUS,
+  pestControlPackUS,
+  roofingPackUS,
+  handymanPackUS,
+  landscapingPackUS,
+  treeCarePackUS,
   paintingPack,
 ]
 

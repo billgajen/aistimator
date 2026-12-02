@@ -38,8 +38,8 @@ describe('T-221 A1: a stored file is looked up by its business as well as by its
   it('every route the review named reads a logo or a PDF through it, and none by id alone', () => {
     const files = [
       'apps/web/src/app/api/tenant/branding/route.ts',
-      'apps/web/src/app/api/public/widget/config/route.ts',
-      'apps/web/src/app/api/public/quotes/[quoteId]/route.ts',
+      'apps/web/src/lib/widget-config.ts',
+      'apps/web/src/lib/quote-view.ts',
       'apps/web/src/lib/quote-pdf.ts',
       'apps/web/src/app/api/public/quotes/[quoteId]/pdf/route.ts',
       'apps/web/src/app/api/quotes/[quoteId]/pdf/route.ts',
@@ -52,7 +52,7 @@ describe('T-221 A1: a stored file is looked up by its business as well as by its
       for (const m of text.matchAll(/\.eq\('id', quote\.pdf_asset_id\)([\s\S]{0,120})/g)) expect(m[1], file).toContain(".eq('tenant_id'")
     }
     // the public quote page lists only its own business's files
-    expect(read('apps/web/src/app/api/public/quotes/[quoteId]/route.ts')).toMatch(/\.eq\('tenant_id', quote\.tenant_id\)\s*\.in\('id', assetIds\)/)
+    expect(read('apps/web/src/lib/quote-view.ts')).toMatch(/\.eq\('tenant_id', quote\.tenant_id\)\s*\.in\('id', assetIds\)/)
     // the worker's fallback read and its re-link are held to the quote's business and to unlinked files
     const worker = read('apps/worker/src/quote-processor.ts')
     expect(worker).toMatch(/\.eq\('tenant_id', quote\.tenant_id\)\s*\.is\('quote_request_id', null\)\s*\.in\('id', quoteReq\.asset_ids\)/)

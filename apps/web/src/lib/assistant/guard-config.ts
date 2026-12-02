@@ -57,6 +57,23 @@ export const VOICE_GUARD = {
   /** …or has been talking this long without a pause (so that talking non-stop is still read) */
   refereeEveryMs: 3_500,
 
+  // T-224 (B4): a short answer to a question of hers that is plainly harmless is not sent to the referee's model
+  // (referee-skip.ts). The model is asked about every other turn, as before.
+  /** The most words such a turn may have */
+  refereeSkipMaxWords: 4,
+  /**
+   * Plain English words such an answer may be made of, beside "yes" and "no" (tools.ts), numbers
+   * (spoken.ts), the days and months (the calendar's own), the small joining words (turn-rules.ts)
+   * and the words of the question she has just asked. Words of agreeing, hesitating, roughly how
+   * much, which one and when: none can make a turn abusive, off topic or a goodbye. Nothing here is
+   * about any trade. A word of thanks or of leaving is deliberately NOT here.
+   */
+  refereePlainWords: [
+    'ok', 'okay', 'sure', 'right', 'correct', 'exactly', 'definitely', 'absolutely', 'please', 'um', 'uh', 'er', 'hmm', 'well', 'maybe', 'probably', 'about', 'around', 'roughly',
+    'only', 'both', 'all', 'none', 'neither', 'either', 'first', 'second', 'third', 'last', 'next', 'today', 'tomorrow', 'tonight', 'morning', 'afternoon', 'evening', 'am', 'pm',
+    'week', 'weekend', 'month', 'half', 'quarter', 'couple', 'few', 'some', 'any', 'not', 'think', 'guess', 'fine', 'good', 'great', 'perfect', 'one', 'ones',
+  ] as readonly string[],
+
   // T-212: how the PAGE ends a call, whoever decided it
   /** After the trigger, how long she is given to START her one closing line before the page disconnects anyway */
   closingStartSeconds: 2,

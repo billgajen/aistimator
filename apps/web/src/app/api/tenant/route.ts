@@ -1,4 +1,5 @@
 import { calendarOpen } from '@/lib/calendar-open'
+import { murphAfterSave } from '@/lib/assistant/after-save'
 import { assistantOpen } from '@/lib/assistant-open'
 import { isTimeZone } from '@/lib/calendar/zone'
 import { BUSINESS_PHONE_ERROR, businessPhoneOf } from '@/lib/business-phone'
@@ -413,6 +414,10 @@ async function PUT(request: NextRequest) {
         { status: 500 }
       )
     }
+
+    // T-224 (B5): the business's settings changed (name, region, tax, contact rule…). What a call's tools
+    // kept of the business is cleared; tax, currency and region are part of a typical price too.
+    await murphAfterSave(profile.tenant_id, { settings: true, services: true })
 
     return NextResponse.json({
       tenant: {

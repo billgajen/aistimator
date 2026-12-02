@@ -10,6 +10,7 @@ import {
   roundMoney,
   dropStaleLabelMath,
   editedBreakdown,
+  editedQuoteTax,
   canEditQuote,
   statusAfterEditAndSend,
   QUOTE_ALREADY_SENT_STATUSES,
@@ -435,7 +436,7 @@ async function PATCH(
           id, name, region, currency, tax_enabled, tax_label, tax_rate, branding_json
         ),
         services!service_id (
-          id, name
+          id, name, tax_exempt
         )
       `)
       .eq('id', quoteId)
@@ -477,7 +478,7 @@ async function PATCH(
       tax_enabled: boolean; tax_label: string | null; tax_rate: number
       branding_json: TenantBranding | null
     }
-    const service = quote.services as { id: string; name: string }
+    const service = quote.services as { id: string; name: string; tax_exempt?: boolean | null }
 
     const beforePricing = quote.pricing_json as QuotePricing
     const beforeContent = quote.content_json as QuoteContent
@@ -509,14 +510,27 @@ async function PATCH(
     pricing.breakdown = carrySources(beforePricing?.breakdown, pricing.breakdown)
     pricing.subtotal = roundMoney(pricing.breakdown.reduce((sum, item) => sum + item.amount, 0))
 
-    if (tenant.tax_enabled && tenant.tax_rate > 0) {
-      pricing.taxLabel = resolveRegionContext(tenant).taxLabel // T-133: region default label
-      pricing.taxRate = tenant.tax_rate * 100
-      pricing.taxAmount = Math.round(pricing.subtotal * tenant.tax_rate * 100) / 100
+    // T-224: taxed by the rule the pricing engine priced it with (packages/shared/src/tax.ts): the
+    // business charges tax AND the service is not tax-exempt. Before, the service's exemption was
+    // never read here, so saving any edit to a tax-exempt service's quote added the business's
+    // tax to it. An untaxed quote keeps no tax label and no rate, as the engine's own output; the
+    // rate is stored without floating-point dust (7, not 7.000000000000001).
+    const tax = editedQuoteTax({
+      subtotal: pricing.subtotal,
+      taxEnabled: tenant.tax_enabled,
+      taxRate: tenant.tax_rate,
+      taxExempt: service.tax_exempt,
+      taxLabel: resolveRegionContext(tenant).taxLabel, // T-133: region default label
+    })
+    if (tax.taxed) {
+      pricing.taxLabel = tax.taxLabel
+      pricing.taxRate = tax.taxRate
     } else {
-      pricing.taxAmount = 0
+      delete pricing.taxLabel
+      delete pricing.taxRate
     }
-    pricing.total = Math.round((pricing.subtotal + pricing.taxAmount) * 100) / 100
+    pricing.taxAmount = tax.taxAmount
+    pricing.total = tax.total
 
     // T-179: service sections on a combined quote. The editor can add, edit
     // or remove them; every figure is worked out again here. A quote that
@@ -570,6 +584,15 @@ async function PATCH(
       combined = withSections(pricing, storedSections, tax)
       Object.assign(pricing, combined)
       if (storedSections.length === 0) delete (pricing as CombinedPricing).sections
+    }
+
+    // T-224: a price is never below zero. The engine holds its own figure at zero; here the lines
+    // are the business's own, so it is told, and nothing is saved or sent.
+    if (pricing.subtotal < 0 || pricing.taxAmount < 0 || pricing.total < 0) {
+      return NextResponse.json(
+        { error: { code: 'INVALID_REQUEST', message: 'These lines add up to less than zero. A total cannot be below zero: change or remove a line, then save again.' } },
+        { status: 400 }
+      )
     }
 
     // T-179: what the customer also asked for is not the editor's to drop. It

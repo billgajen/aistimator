@@ -37,6 +37,27 @@ N=3 independent M2 passes (temperature-varied Flash). Deterministic statistics: 
 of variation (CoV). CoV ≤ threshold → accept median with measured confidence f(CoV).
 Self-reported model confidence is no longer trusted for quantities.
 
+**T-224: two passes first, a third only when they disagree (AD-125).** `measureQuantities` starts two passes
+together (`FIRST_PASSES = 2`). A third is asked only when those two do not agree on every quantity within the
+same CoV threshold, or when one of them failed or saw nothing. The agreement rule is unchanged: it is the one
+the three passes were already judged by. When two disagree, the third starts after them, so that quote takes
+one pass longer; when they agree, the third is never asked or paid for.
+
+**T-224: the photos are read once per quote, not once per delivery (AD-124).** A job is delivered again when a
+model was busy or a step failed. What the photo stage produced (the readings, the measurements, the labels,
+the calibration used, what the stage cost) is kept on the quote in `quotes.vision_stage_json` as soon as the
+stage ends cleanly, and a later delivery of the same job starts from it: no photo is read and no model is asked
+about photos again (`pricing_trace_json.photoStageReused`). It is kept only for the same photos, service,
+measured lines, expected facts and answers; never when a photo step failed or a model was busy during the
+stage; never read on a reprice, a preview or an added section; and emptied when the quote is stored.
+
+**T-224: which picture is read.** A photo uploaded from the form also has a copy with its longest side at
+1,280 px (`<key>.vision`). When the worker's `VISION_COPY` setting is `on`, the photo notes, the measurement
+passes and the senior review read that copy where a usable one exists; a label or nameplate is ALWAYS read from
+the original; a photo with no copy (sent by chat, from the mobile app or the dashboard, or uploaded before
+T-224) is read from the original. **The default is off: every reading is of the original.** The copies gave
+values in today's range and no saving in model cost (below).
+
 ### M4 — Adjudication (stakes-based model routing)
 When passes disagree (high CoV) or the provisional estimate value is high, a STRONGER reasoning
 model receives the passes' reasoning + photos and resolves the *cause* of disagreement ("pass A
@@ -45,12 +66,41 @@ what would resolve it (a missing angle, a customer question).
 **Routing rule: measurement spend scales with estimate value.** Config-driven tiers behind a
 provider-agnostic interface (Gemini Flash → Gemini Pro; Claude vision pluggable).
 
+**T-224: one senior review for all the quantities of a quote that need one (AD-126).**
+`adjudicateMeasurements` sends ONE request. For one quantity it is the single request exactly as it has always
+read, byte for byte. For several it begins "There are N targets to review", names each quantity with its
+passes, sends the photos once, and the answer is `{ results: [...] }`: each quantity takes its own answer. The
+system prompt is unchanged. The cap of a review of several is 1.5 times the cap of one
+(`adjudicationBatchTimeoutMs`). Two agreeing passes on a line worth a lot are still reviewed, as three were.
+
+Measured before T-224 changed anything: at today's setting the senior review ran past its own 30 s cap in 8 of
+12 tries. Each such try costs about $0.09 and is not recorded on the quote, because the request is cancelled,
+and its answer is discarded.
+
+**Switched off in T-224 (the owner's decision, 1 Dec 2026).** Judged against house fronts drawn to an exact
+scale (`scripts/hardcore-test/senior-truth-t224.mts`; no test photo has a recorded true size), the review and the
+passes turned out to measure two different things: a pass measures the whole wall (width × height), the review
+takes the windows and doors off. Against the wall less openings the review's median error was 4% and the passes'
+22%; against the whole wall the passes' was 8% and the review's 23%. The review is asked for only some quotes, so
+with it working those customers were priced on about a fifth less wall than the rest. It is therefore not called
+(`SENIOR_REVIEW_DEFAULT = false`; `SENIOR_REVIEW=on` on the worker brings it back): every quote takes the
+passes' median, and a quantity whose passes disagree is still put to the customer. It returns when the passes
+measure the wall the business's rate is for, from the business's configuration (a follow-up, not in T-224).
+
 ### M5 — Plausibility envelope (deterministic, ships in packs)
 Bounds computed from facts the customer already gave (form answers) + pack envelope tables:
 e.g. `wall_area_sqm` for a front elevation = width [4–12 m] × height [storeys × 2.3–3.0 m].
 - Measurement outside envelope → REJECTED before pricing → clarification.
 - Vision failed entirely → the envelope itself prices a **Grade C estimate** (range from bounds).
   A silent quantity-1 or "no estimate" is now structurally impossible.
+
+**T-224: the envelope is for what the PHOTOS gave. A customer's own number is never cut to it (AD-127).** A
+quantity the customer gave on the form, confirmed in answer to a question, or that came from a room scan
+(source `form`, or basis `confirmed` or `scanned`) is priced as given, also when it is outside the usual range.
+The quote then waits for the business with the reason ("The customer gave 400 sq ft for "…" (usually 20 to
+150). That is outside the usual range for this service. …", `implausibleAnswerHoldReason`). Until T-224 such an
+answer was cut to the range without a word, so a large job described correctly was under-priced. A value the
+photos gave outside the range is still cut to it and the customer is asked, as before.
 
 ### M6 — Interval quantities → graded estimates
 Quantities are `{low, best, high, basis: measured|adjudicated|envelope|confirmed, cov}`.
@@ -85,6 +135,35 @@ from the business's on-site confirmations from then on. A test request and the d
 until there are at least `MIN_CONFIRMED_EXAMPLES` (3) business-confirmed examples for that quantity, and
 when the median is within 3% of 1. The factor used for each measured quantity is kept on the quote:
 `pricing_trace_json.measurementCalibration` = `[{ signalKey, factor, confirmedExamples }]`.
+
+## What the thinking level does to a measurement (T-224)
+
+Measured on 1 Dec 2026 with `scripts/hardcore-test/vision-eval-t224.mts`: the real registry models, the worker's
+own functions and prompts, the tests' own key. The house-front photos (fixture S01) went through the GB and the
+US painting templates, six readings a setting; three label photos were read six times each. One reading proves
+nothing: on today's settings the same house front measures 625 to 841 sq ft from run to run, so every setting
+is judged on its median and its range.
+
+| Setting | GB wall area (median) | US wall area (median) | Cost of a measurement | Verdict |
+|---|---|---|---|---|
+| Passes at the registry's "default" (today) | 65 sq m (range 48 to 80) | 740 sq ft | $0.0196 | today |
+| Passes at "low" | 110 sq m (range 107 to 116) | 1,273 sq ft | $0.0052 | **rejected**: the values move about 70% |
+| Passes at "medium" | 63.3 sq m (today 65.1) | 731 sq ft | the same tokens and cost as today | the same values; nothing gained |
+| Today's level, reading the 1,280 px copies | 56.5 sq m (today 65.1) | 774 sq ft | $0.0212 | values in today's range; no saving |
+
+- **"Low" does not measure the same wall.** It is cheaper because it thinks less, and the area it returns is a
+  different area. A cheaper wrong quantity is a wrong price: a quote is quantity × rate.
+- **"Medium" is what the provider's default already is for this model**, so setting it changes nothing.
+- **Label reading at "low":** one of six readings of the water-heater label lost the fuel (six of six today).
+  At "medium": six of six on all three labels, at the same cost as today. Left at "default".
+- **Smaller pictures are not cheaper.** The provider charges an image the same whatever its pixel size. The
+  copies' medians sit inside the spread of repeated runs on the originals. The only possible gain is transfer
+  time for large phone photos, which the fixtures (web-sized pictures) cannot show.
+- So no thinking level of the measurement stages was changed by T-224. The senior review's level is the
+  subject of the comparison against true sizes above.
+
+**Rule for the next change:** a model, a thinking level or a picture size of a measuring stage is changed only
+after this script shows the same medians and ranges on the same photos, several readings a setting.
 
 ## The document (Goldman-grade delivery)
 Reference number (EST-YYYY-NNNN) · client & validity block · **grade badge** · the number (or graded

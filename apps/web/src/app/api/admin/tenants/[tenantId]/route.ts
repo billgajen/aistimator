@@ -2,6 +2,7 @@ import { createAdminClient } from '@/lib/supabase/server'
 import { verifyAdmin, logAdminActivity } from '@/lib/admin'
 import { NextResponse } from 'next/server'
 import { jsonRoute } from '@/lib/api-route'
+import { readQuoteStatusStats } from '@/lib/quote-counts'
 
 export const dynamic = 'force-dynamic'
 
@@ -56,23 +57,9 @@ async function GET(
       )
     }
 
-    // Get quote stats
-    const { data: quoteStats } = await supabase
-      .from('quotes')
-      .select('status')
-      .eq('tenant_id', tenantId)
-
-    const stats = {
-      total: quoteStats?.length || 0,
-      queued: quoteStats?.filter((q) => q.status === 'queued').length || 0,
-      generating: quoteStats?.filter((q) => q.status === 'generating').length || 0,
-      sent: quoteStats?.filter((q) => q.status === 'sent').length || 0,
-      viewed: quoteStats?.filter((q) => q.status === 'viewed').length || 0,
-      accepted: quoteStats?.filter((q) => q.status === 'accepted').length || 0,
-      paid: quoteStats?.filter((q) => q.status === 'paid').length || 0,
-      failed: quoteStats?.filter((q) => q.status === 'failed').length || 0,
-      expired: quoteStats?.filter((q) => q.status === 'expired').length || 0,
-    }
+    // Quote stats. T-224: counted by status in the database (quote_status_counts, migration 63), not
+    // from every quote row read here. The figures are the same; a read that fails gives zeros, as before.
+    const stats = await readQuoteStatusStats(supabase, tenantId)
 
     // Get usage for current month
     const now = new Date()

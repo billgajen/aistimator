@@ -47,6 +47,10 @@ export interface SitePage {
   /**
    * `redirect`: an address that sends the visitor on and has no page of its own, so it has no tags
    * (/get-app goes to the visitor's app store). Everything else is a `page`.
+   * T-224 (F4): a redirect is never in the sitemap (`sitemap: false`): a sitemap lists pages, and a search
+   * engine that follows this one lands on a store or on Home, which is listed itself. It stays in THIS list
+   * (so it is a known public address, open to crawlers), and because /llms.txt and IndexNow list what the
+   * sitemap lists, it is in neither of those from now on.
    */
   kind: 'page' | 'redirect'
 }
@@ -79,9 +83,9 @@ export const SIGNUP_PATH = '/signup'
 
 /**
  * THE list. In the order the sitemap gives them: Home, what it does, what it costs, the assistant
- * (once she is open to every business), who it is for and each trade's page, then the app, support
- * and the two legal pages. Sign-up is last and is not in the sitemap: it is here so that its
- * canonical address and its tags come from the same helper.
+ * (once she is open to every business), who it is for and each trade's page, then support and the two
+ * legal pages. Two entries are not in the sitemap: /get-app, which is a redirect (T-224), and sign-up,
+ * which is last and is here so that its canonical address and its tags come from the same helper.
  */
 export function sitePages(env: Env = process.env): SitePage[] {
   return [
@@ -91,7 +95,7 @@ export function sitePages(env: Env = process.env): SitePage[] {
     ...(launched('assistant', env) ? [page(MURPH_PATH, 'murph/page.tsx', MURPH_PAGE.meta.title, MURPH_PAGE.meta.description)] : []),
     page('/trades', 'trades/page.tsx', WHO_META.title, WHO_META.description),
     ...TRADES.map((trade) => page(tradeHref(trade), trade.slug === 'painting' ? 'painting/page.tsx' : 'trades/[trade]/page.tsx', trade.metaTitle, trade.metaDescription)),
-    { ...page('/get-app', 'get-app/route.ts', PAGE_WORDS.getApp.title, PAGE_WORDS.getApp.description), kind: 'redirect' },
+    { ...page('/get-app', 'get-app/route.ts', PAGE_WORDS.getApp.title, PAGE_WORDS.getApp.description), kind: 'redirect', sitemap: false },
     page(SUPPORT_PATH, 'support/page.tsx', PAGE_WORDS.support.title, PAGE_WORDS.support.description),
     page('/privacy', 'privacy/page.tsx', PAGE_WORDS.privacy.title, PAGE_WORDS.privacy.description),
     page('/terms', 'terms/page.tsx', PAGE_WORDS.terms.title, PAGE_WORDS.terms.description),

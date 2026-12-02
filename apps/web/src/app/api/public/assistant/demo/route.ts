@@ -78,6 +78,7 @@ async function POST(request: NextRequest) {
       guard: { blocked: false, blockedUntil: null, strikes: 0, deviceCallsToday: null, businessCallsToday: null, unavailable: false },
       humanCheck: human,
       now,
+      db,
       shorter: { callSeconds: DEMO_CALL.callSeconds, wrapUpSeconds: DEMO_CALL.wrapUpSeconds, wrapUpNote: DEMO_CALL.wrapUpNote },
     })
     if (!opened.ok) {

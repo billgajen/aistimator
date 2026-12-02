@@ -3,6 +3,7 @@
 import { PlainError, apiFetch, plainError } from '@/lib/api-fetch'
 import { questionsSpread } from './step-count'
 import { makeSmallPhoto, smallPhotoDeclaration, uploadSmallPhoto } from '@/lib/small-photo-client'
+import { makeVisionPhoto, uploadVisionPhoto, visionPhotoDeclaration } from '@/lib/vision-photo-client'
 import { useEffect, useState, useRef, useCallback } from 'react'
 import { addressHostFrom, onSameAddress, EMBED_NAMES, formatMoney, PRODUCT_NAME, splitMinimum, SLOW_PREPARING_MS, slowPreparingLine, failedRequestLine, OUTSIDE_SERVICE_AREA_CODE, outsideAreaLine, outsideAreaChatLine, startWaitingPoll } from '@qolumns/shared'
 import { useSearchParams } from 'next/navigation'
@@ -62,6 +63,12 @@ interface EstimateWidgetProps {
    * business's signed-in session (lib/test-estimates.ts). Never set from a web address.
    */
   ownTest?: boolean
+  /**
+   * T-224 (C3): the form's settings, already read on the server by the page that shows the form
+   * (lib/widget-config-first.ts). The first read uses them and asks nothing; with none, or on any
+   * later read, the form asks the API as it always did.
+   */
+  initialConfig?: WidgetData | null
 }
 
 export interface ServiceMediaConfig {
@@ -176,6 +183,9 @@ interface ChatUploadedFile {
   status: 'uploading' | 'complete' | 'error'
 }
 
+/** T-224: how long the first message waits for the human check's token before it is sent without one */
+const CHAT_TOKEN_WAIT_MS = 1_500
+
 function ConversationalChat({
   tenantKey,
   widgetData,
@@ -199,10 +209,16 @@ function ConversationalChat({
   const [uploadedFiles, setUploadedFiles] = useState<ChatUploadedFile[]>([])
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const { containerRef: turnstileRef, getToken: getTurnstileToken } = useTurnstile(TURNSTILE_SITE_KEY)
+  const { containerRef: turnstileRef, getToken: getTurnstileToken, warm: warmTurnstile } = useTurnstile(TURNSTILE_SITE_KEY)
   // T-151: save the request as soon as the chat has the service and contact details
   const lead = useUnfinishedLead({ tenantKey, ownTest, honeypot: '', getTurnstileToken })
   const contactRule = contactRequirementOf(widgetData.contactRequirement)
+  // T-224: the human check runs as the chat opens, so its token is there when the first message is sent.
+  // Until one message has been answered, each one sent carries a token (so trying again after a refusal is checked afresh).
+  const chatCheckedRef = useRef(false)
+  useEffect(() => {
+    warmTurnstile()
+  }, [warmTurnstile])
 
   // Track which service the conversation has resolved to
   const hasMultipleServices = widgetData.services.length > 1
@@ -242,22 +258,25 @@ function ConversationalChat({
       try {
         // T-172: a small copy for small pictures; null if the browser cannot make one
         const small = await makeSmallPhoto(file)
+        // T-224: and a 1,280 px copy for the estimate's photo reading; null if the photo is already small or it cannot be made
+        const vision = await makeVisionPhoto(file)
         const initRes = await fetch('/api/public/uploads/init', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             tenantKey,
-            files: [{ fileName: file.name, contentType: file.type, sizeBytes: file.size, ...smallPhotoDeclaration(small) }],
+            files: [{ fileName: file.name, contentType: file.type, sizeBytes: file.size, ...smallPhotoDeclaration(small), ...visionPhotoDeclaration(vision) }],
           }),
         })
         const initData = await initRes.json()
         if (!initRes.ok || !initData.uploads?.[0]) throw new Error('Upload init failed')
 
-        const { assetId, uploadUrl, smallUploadUrl } = initData.uploads[0]
+        const { assetId, uploadUrl, smallUploadUrl, visionUploadUrl } = initData.uploads[0]
 
         const [uploadRes] = await Promise.all([
           fetch(uploadUrl, { method: 'PUT', body: file, headers: { 'Content-Type': file.type } }),
           uploadSmallPhoto(small, smallUploadUrl),
+          uploadVisionPhoto(vision, visionUploadUrl),
         ])
         if (!uploadRes.ok) throw new Error('Upload failed')
 
@@ -285,6 +304,10 @@ function ConversationalChat({
     setSending(true)
 
     try {
+      // T-224: the first message of a conversation carries the human-check token. It is never waited for long:
+      // a message sent without one still goes through (the check only stops what Cloudflare itself refuses).
+      const firstMessage = !chatCheckedRef.current
+      const turnstileToken = firstMessage ? await Promise.race([getTurnstileToken(), new Promise<null>(resolve => setTimeout(() => resolve(null), CHAT_TOKEN_WAIT_MS))]) : null
       const res = await fetch('/api/public/widget/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -292,6 +315,7 @@ function ConversationalChat({
           tenantKey,
           serviceId: resolvedServiceIdRef.current || undefined,
           message: text,
+          ...(turnstileToken && { turnstileToken }),
           conversationHistory: messages.map(m => ({
             role: m.role,
             content: m.text,
@@ -304,11 +328,14 @@ function ConversationalChat({
       const data = await res.json()
 
       if (!res.ok) {
-        setMessages(prev => [...prev, { role: 'assistant', text: 'Sorry, something went wrong. Please try again.' }])
+        // T-224: the human check's own refusal says what to do; anything else is as it was
+        const refused = res.status === 403 && data?.error?.code === 'VERIFICATION_FAILED' && typeof data.error.message === 'string'
+        setMessages(prev => [...prev, { role: 'assistant', text: refused ? data.error.message : 'Sorry, something went wrong. Please try again.' }])
         setSending(false)
         return
       }
 
+      chatCheckedRef.current = true
       setMessages(prev => [...prev, { role: 'assistant', text: data.reply }])
       if (data.extractedFields) {
         setExtractedFields(data.extractedFields)
@@ -512,7 +539,7 @@ function ConversationalChat({
 // MAIN EMBED PAGE
 // ============================================================================
 
-export function EstimateWidget({ tenantKey, hosted = false, ownTest = false, demo }: EstimateWidgetProps) {
+export function EstimateWidget({ tenantKey, hosted = false, ownTest = false, demo, initialConfig = null }: EstimateWidgetProps) {
   const searchParams = useSearchParams()
   const serviceId = searchParams.get('serviceId')
   const displayMode = searchParams.get('mode')
@@ -595,16 +622,27 @@ export function EstimateWidget({ tenantKey, hosted = false, ownTest = false, dem
   // Load widget config
   const isDemo = Boolean(demo)
   const openedOnce = useRef(false)
+  // T-224 (C3): the settings the page arrived with. Used once, by the first read; a later read asks the API.
+  const firstConfig = useRef<WidgetData | null>(initialConfig)
   const loadWidgetConfig = useCallback(async () => {
     setStep('loading')
     try {
-      const response = await fetch(`/api/public/widget/config?tenantKey=${tenantKey}`)
-      const data = await response.json()
+      let data = firstConfig.current
+      firstConfig.current = null
+      if (!data) {
+        // (a business trying its own form asks for an answer no CDN has kept: it may have just changed something)
+        // T-224: the route's answer may be kept for a minute by the CDN in front of it. The browser keeps no
+        // copy of its own (`no-store`): without that, a browser reached directly (no CDN: local, a check)
+        // served its own stale copy for up to five minutes and refreshed it behind the page's back.
+        const response = await fetch(`/api/public/widget/config?tenantKey=${tenantKey}${ownTest ? '&fresh=1' : ''}`, { cache: 'no-store' })
+        const answer = await response.json()
 
-      if (!response.ok) {
-        setError(data.error?.message || 'Failed to load widget')
-        setStep('error')
-        return
+        if (!response.ok) {
+          setError(answer.error?.message || 'Failed to load widget')
+          setStep('error')
+          return
+        }
+        data = answer as WidgetData
       }
 
       setWidgetData(data)
@@ -618,7 +656,7 @@ export function EstimateWidget({ tenantKey, hosted = false, ownTest = false, dem
         setSelectedService(serviceId)
         setStep('contact')
       } else if (data.services.length === 1) {
-        setSelectedService(data.services[0].id)
+        setSelectedService(data.services[0]!.id)
         setStep('contact')
       } else {
         setStep('service')
@@ -1270,19 +1308,21 @@ function FileUploadStep({
     try {
       // T-172: a small copy of a photo for small pictures; null for a document, or if the browser cannot make one
       const small = await makeSmallPhoto(file)
+      // T-224: and a 1,280 px copy for the estimate's photo reading; null for a document, a photo already that small, or if it cannot be made
+      const vision = await makeVisionPhoto(file)
 
       // 1. Initialize upload
       // T-222: read through apiFetch, so a customer is never shown an error's own text under a photo
-      const init = await apiFetch<{ uploads?: Array<{ assetId: string; uploadUrl: string; smallUploadUrl?: string }> }>('/api/public/uploads/init', {
+      const init = await apiFetch<{ uploads?: Array<{ assetId: string; uploadUrl: string; smallUploadUrl?: string; visionUploadUrl?: string }> }>('/api/public/uploads/init', {
         method: 'POST',
-        json: { tenantKey, files: [{ fileName: file.name, contentType: file.type, sizeBytes: file.size, ...smallPhotoDeclaration(small) }] },
+        json: { tenantKey, files: [{ fileName: file.name, contentType: file.type, sizeBytes: file.size, ...smallPhotoDeclaration(small), ...visionPhotoDeclaration(vision) }] },
         fallback: UPLOAD_FAILED,
       })
       if (!init.ok || !init.data.uploads?.[0]) {
         throw new PlainError(init.ok ? UPLOAD_FAILED : init.message)
       }
 
-      const { assetId, uploadUrl, smallUploadUrl } = init.data.uploads[0]
+      const { assetId, uploadUrl, smallUploadUrl, visionUploadUrl } = init.data.uploads[0]
 
       // Update with assetId
       setFiles((prev) =>
@@ -1300,6 +1340,7 @@ function FileUploadStep({
           headers: { 'Content-Type': file.type },
         }),
         uploadSmallPhoto(small, smallUploadUrl),
+        uploadVisionPhoto(vision, visionUploadUrl),
       ])
 
       if (!uploadResponse.ok) {

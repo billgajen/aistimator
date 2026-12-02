@@ -168,7 +168,8 @@ describe('T-202: nothing in a web address makes a test', () => {
   it('the public quote page reads nothing from its address and has no test mode', () => {
     expect(page).not.toContain('searchParams')
     expect(page).not.toMatch(/ownTest|testToken/)
-    expect(page).toContain('<EstimateWidget tenantKey={result.tenantKey} hosted />')
+    // T-224: the form is also handed its settings, read on the server from the business's key alone (nothing from the address)
+    expect(page).toContain('<EstimateWidget tenantKey={result.tenantKey} hosted initialConfig={initialConfig} />')
   })
 
   it('the embed page does not put the form in test mode either', () => {

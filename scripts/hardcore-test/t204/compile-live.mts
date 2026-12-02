@@ -9,35 +9,23 @@
 //
 // It asks a real model, so it costs a little (about a cent a compile) and its answer varies:
 // this is a check to run by hand, not a gate (see Docs/testing.md).
-// The key is read from the environment or apps/web/.env.local and is never printed.
-import path from 'node:path'
-import { existsSync, readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
+// T-224 (E3): THE TESTS' OWN MODEL KEY ONLY (GEMINI_API_KEY_TEST). Without it the script stops at
+// once; it never reads the main key. The key is never printed.
 import { callGemini } from '../../../apps/web/src/app/api/services/ai-draft/shared'
 import { COMPILE_SYSTEM_PROMPT, compileUserPrompt, finishCompile } from '../../../apps/web/src/lib/pricing-compile'
 import { calculatePricingWithTrace, type PricingRules, type FormAnswer } from '../../../apps/worker/src/pricing/rules-engine'
 import { regionPromptBlock, resolveRegionContext } from '../../../packages/shared/src/regions/index'
 import { resolveModelRoute, resolveThinkingLevel } from '../../../packages/shared/src/ai-models'
 import { AC_TUNE_UP_TEXT } from './ac-tune-up'
+import { requireTestModelKey } from '../../checks/model-key.mjs'
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
 const args = process.argv.slice(2)
 const valueOf = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined)
 const REPEATS = Math.max(1, Number(valueOf('--repeats') ?? 1) || 1)
 if (valueOf('--thinking')) process.env.AI_THINKING_COMPILE = valueOf('--thinking')
 if (valueOf('--model')) process.env.AI_MODEL_COMPILE = valueOf('--model')
 
-function keyFromFile(): string | undefined {
-  const file = path.join(ROOT, 'apps/web/.env.local')
-  if (!existsSync(file)) return undefined
-  const line = readFileSync(file, 'utf8').split('\n').find((l) => l.startsWith('GEMINI_API_KEY='))
-  return line?.slice('GEMINI_API_KEY='.length).trim().replace(/^["']|["']$/g, '') || undefined
-}
-const apiKey = process.env.GEMINI_API_KEY?.trim() || keyFromFile()
-if (!apiKey) {
-  console.error('GEMINI_API_KEY is not set (environment or apps/web/.env.local).')
-  process.exit(2)
-}
+const apiKey = requireTestModelKey().gemini
 
 const route = resolveModelRoute('compile', process.env)
 console.log(`Model: ${route.provider}:${route.model}, thinking: ${resolveThinkingLevel('compile', route.model, process.env) ?? "the model's own default"}`)

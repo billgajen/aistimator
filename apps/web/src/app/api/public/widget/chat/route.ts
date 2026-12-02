@@ -3,7 +3,8 @@ import { getRegion } from '@qolumns/shared'
 import { createAdminClient } from '@/lib/supabase/server'
 import { geminiThinkingConfig, geminiUrlFor } from '@/lib/ai/models'
 import { checkPublicRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
-import { DESCRIPTION_FIELD, activeService, chatStandIn, chatSystemPrompt, cleanHistory, cleanMessage, cleanModelAnswers, cleanState, stateBlock, type ChatBusiness, type ChatField } from '@/lib/widget-chat'
+import { DESCRIPTION_FIELD, activeService, chatContents, chatModelRequest, chatStandIn, cleanMessage, cleanModelAnswers, cleanState, firstAnswer, isFirstMessage, mergeExtracted, readChatAnswer, type ChatBusiness, type ChatField } from '@/lib/widget-chat'
+import { HUMAN_CHECK_FAILED_MESSAGE, verifyTurnstileToken } from '@/lib/turnstile'
 import { NextResponse } from 'next/server'
 import { jsonRoute } from '@/lib/api-route'
 
@@ -20,6 +21,15 @@ import { jsonRoute } from '@/lib/api-route'
  * and given to the model as data (lib/widget-chat.ts). The service a request
  * ends on must be one of the business's active services. The model's key
  * travels in a header, and nothing a customer typed is written to a log.
+ *
+ * T-224 (B6), for speed and cost, with the same instruction and the same answers:
+ *   - the business, its services and its questions are read together (they were read one after
+ *     another), and the human check runs beside them;
+ *   - the customer's FIRST message carries the page's human-check token. As on every request form
+ *     it stops a request only when Cloudflare itself says the token is bad: no token, no keys or
+ *     no answer from Cloudflare lets the message through (lib/turnstile.ts, AD-060);
+ *   - the model is sent the last 12 turns as turns; the customer's own words from older turns
+ *     still go to it, as data, and what was collected is never dropped (lib/widget-chat.ts).
  */
 
 
@@ -30,11 +40,17 @@ interface ChatRequestBody {
   conversationHistory: Array<{ role: 'user' | 'assistant'; content: string }>
   extractedFields?: Record<string, string | number | boolean | null>
   fieldAnswers?: Array<{ fieldId: string; value: string }>
+  /** T-224: the page's human-check token, sent with the first message of a conversation */
+  turnstileToken?: string
 }
 
 interface ExtractedFields {
   [key: string]: string | number | boolean
 }
+
+// T-224: longer than the model is ever given (30 s, lib/widget-chat.ts CHAT_TIMING), so an answer that never comes
+// ends as this route's own error and not the host's
+export const maxDuration = 45
 
 interface ChatAPIResponse {
   reply: string
@@ -75,13 +91,20 @@ async function POST(request: Request) {
     }
 
     // Rate limit before any DB access — every turn costs a model call
+    const ip = getClientIp(request)
     const rate = await checkPublicRateLimit('chat', {
-      ip: getClientIp(request),
+      ip,
       tenantKey: body.tenantKey,
     })
     if (!rate.allowed) {
       return rateLimitedResponse(rate)
     }
+
+    // T-224: the human check, before the first message is answered. It runs beside the reads below and is
+    // waited for before the model is asked. A later message is checked only when the page sends a token with
+    // it (it does until one message has been answered, so trying again after a refusal is checked afresh).
+    const token = typeof body.turnstileToken === 'string' && body.turnstileToken ? body.turnstileToken : undefined
+    const humanCheck = isFirstMessage(body.conversationHistory) || token ? verifyTurnstileToken(token, ip) : null
 
     const supabase = createAdminClient()
 
@@ -108,33 +131,22 @@ async function POST(request: Request) {
 
     const tenantId = tenantSite.tenant_id
 
-    // Load tenant info
-    const { data: tenant } = await supabase
-      .from('tenants')
-      .select('name, region, contact_requirement')
-      .eq('id', tenantId)
-      .single()
+    // T-224: the business, its active services and its questions, read together (they were three reads in a row)
+    const [{ data: tenant }, { data: services }, { data: widgetConfigs }] = await Promise.all([
+      supabase.from('tenants').select('name, region, contact_requirement').eq('id', tenantId).single(),
+      supabase.from('services').select('id, name').eq('tenant_id', tenantId).eq('active', true).order('name'),
+      supabase.from('widget_configs').select('service_id, config_json').eq('tenant_id', tenantId),
+    ])
     // T-151: which contact details this business requires, and the region's wording
     const contactRule = contactRequirementOf(tenant?.contact_requirement)
     const regionCopy = getRegion(tenant?.region).copy
 
-    // Load active services
-    const { data: services } = await supabase
-      .from('services')
-      .select('id, name')
-      .eq('tenant_id', tenantId)
-      .eq('active', true)
-      .order('name')
+    // The active services
     const activeServices = (services || []) as Array<{ id: string; name: string }>
     // T-221: the service a request names counts only when it is one of this business's active services
     const selectedService = activeService(activeServices, body.serviceId)
 
-    // Load widget fields (global + service-specific)
-    const { data: widgetConfigs } = await supabase
-      .from('widget_configs')
-      .select('service_id, config_json')
-      .eq('tenant_id', tenantId)
-
+    // The widget fields (global + service-specific)
     type ConfigJson = { fields?: ChatField[] }
 
     const allFields: ChatField[] = []
@@ -182,71 +194,29 @@ async function POST(request: Request) {
     const state = cleanState({ extractedFields: body.extractedFields, fieldAnswers: body.fieldAnswers }, business)
     const prevFieldAnswers = state.answers
 
-    // The conversation so far, held to a number of turns and a length
-    const geminiMessages: Array<{ role: string; parts: Array<{ text: string }> }> = cleanHistory(body.conversationHistory).map((turn) => ({ role: turn.role, parts: [{ text: turn.text }] }))
+    // The conversation so far, held to a number of turns and a length, then the customer's turn: what has
+    // been collected (fenced data), their own older words (fenced data), then their own words (lib/widget-chat.ts)
+    const geminiMessages = chatContents({ history: body.conversationHistory, state, business, message, isStart })
 
-    // The customer's turn: what has been collected (fenced data), then their own words
-    const collected = stateBlock(state, business, isStart)
-    geminiMessages.push({
-      role: 'user',
-      parts: [...(collected ? [{ text: collected }] : []), { text: isStart ? 'Hi, I would like to get a quote.' : message }],
-    })
-
-    // Response schema for structured output
-    const responseSchema = {
-      type: 'OBJECT',
-      properties: {
-        reply: { type: 'STRING', description: 'Your conversational response to the customer' },
-        extractedFields: {
-          type: 'OBJECT',
-          properties: {
-            customerName: { type: 'STRING', nullable: true },
-            customerEmail: { type: 'STRING', nullable: true },
-            customerPhone: { type: 'STRING', nullable: true },
-            serviceId: { type: 'STRING', nullable: true },
-            address: { type: 'STRING', nullable: true },
-            postcodeOrZip: { type: 'STRING', nullable: true },
-          },
-          description: 'Fields extracted from this message. Only include fields the customer explicitly provided.',
-        },
-        fieldAnswers: {
-          type: 'ARRAY',
-          items: {
-            type: 'OBJECT',
-            properties: {
-              fieldId: { type: 'STRING' },
-              value: { type: 'STRING' },
-            },
-            required: ['fieldId', 'value'],
-          },
-          description: 'Service-specific field values extracted from conversation',
-        },
-        isComplete: {
-          type: 'BOOLEAN',
-          description: 'True only when ALL required information has been collected: the service, the customer name and the required contact details at minimum.',
-        },
-      },
-      required: ['reply', 'extractedFields', 'isComplete'],
+    // T-224: only Cloudflare's own clear "no" stops a first message; everything else has let it through
+    if (humanCheck && !(await humanCheck).ok) {
+      return NextResponse.json({ error: { code: 'VERIFICATION_FAILED', message: HUMAN_CHECK_FAILED_MESSAGE } }, { status: 403 })
     }
 
     // T-221: the key travels in a header, never in the address (an address ends up in logs)
-    const geminiResponse = await fetch(chatStandIn() ?? geminiUrlFor('chat_widget'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
-      signal: AbortSignal.timeout(30_000),
-      body: JSON.stringify({
-        // fixed words and the business's own configuration: nothing of the request is in it
-        systemInstruction: { parts: [{ text: chatSystemPrompt(business) }] },
-        contents: geminiMessages,
-        generationConfig: {
-          maxOutputTokens: 2000,
-          temperature: 0.7,
-          response_mime_type: 'application/json',
-          response_schema: responseSchema,
-          ...geminiThinkingConfig('chat_widget'),
-        },
-      }),
-    })
+    // the instruction (fixed words and the business's own configuration), the turns, and what the answer must hold
+    const modelRequest = JSON.stringify(chatModelRequest(business, geminiMessages, geminiThinkingConfig('chat_widget')))
+    // T-224: when the first request has not answered after a few seconds the same request is sent once more beside
+    // it, and the first answer is used (lib/widget-chat.ts `firstAnswer`, CHAT_TIMING). The model's whole time is
+    // 30 seconds, as before; running out of it ends below as it always did.
+    const geminiResponse = await firstAnswer((signal) =>
+      fetch(chatStandIn() ?? geminiUrlFor('chat_widget'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
+        signal,
+        body: modelRequest,
+      })
+    )
 
     if (!geminiResponse.ok) {
       // by its status only: the provider's own words can repeat what was sent
@@ -268,21 +238,15 @@ async function POST(request: Request) {
     const geminiData = await geminiResponse.json()
     const rawText = geminiData.candidates?.[0]?.content?.parts?.[0]?.text || ''
 
-    let parsed: {
-      reply: string
-      extractedFields: ExtractedFields
-      fieldAnswers?: Array<{ fieldId: string; value: string }>
-      isComplete: boolean
-    }
-
-    try {
-      parsed = JSON.parse(rawText)
-    } catch {
-      // Fallback: treat raw text as reply. T-221: only its length is logged: the text holds what the customer typed.
-      console.error(`[Chat] The model's answer was not JSON (${rawText.length} characters)`)
+    // T-224: the answer is held to its shape here (the provider no longer holds it to a schema: lib/widget-chat.ts).
+    // T-221: when it is not an answer, only its length is logged: the text holds what the customer typed.
+    const parsed = readChatAnswer(rawText)
+    if (!parsed) {
+      console.error(`[Chat] The model's answer was not a reply (${rawText.length} characters)`)
       return NextResponse.json({
-        reply: rawText || "I'm sorry, I had trouble understanding. Could you try again?",
-        extractedFields: {},
+        reply: "I'm sorry, I had trouble understanding. Could you try again?",
+        // nothing the customer gave before is lost by it
+        extractedFields: state.extracted,
         isComplete: false,
       })
     }
@@ -290,10 +254,14 @@ async function POST(request: Request) {
     // T-221: the model's own answers are held to the same rules as the page's: this service's questions only, cut to length
     const modelAnswers = cleanModelAnswers(parsed.fieldAnswers, business)
 
+    // T-224: what the page is told was collected is what it sent (held to the configuration) with this turn's on
+    // top: a field the model did not repeat is never dropped
+    const extracted = mergeExtracted(state.extracted, parsed.extractedFields)
+
     // Build response
     const result: ChatAPIResponse = {
       reply: parsed.reply,
-      extractedFields: parsed.extractedFields || {},
+      extractedFields: extracted,
       isComplete: parsed.isComplete,
     }
 
@@ -304,7 +272,7 @@ async function POST(request: Request) {
 
     // If complete, assemble formData for submission
     if (parsed.isComplete) {
-      const completedFields = parsed.extractedFields || {}
+      const completedFields = extracted
       // T-221: the service a request ends on is one of this business's active services, or the request is not complete
       const resolvedServiceId = (activeService(activeServices, completedFields.serviceId) ?? selectedService)?.id
 

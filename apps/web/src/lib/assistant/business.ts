@@ -22,6 +22,10 @@ type Admin = ReturnType<typeof createAdminClient>
 /** The columns of a service the pricing worker prices from (its own list, apps/worker quote-processor) */
 const SERVICE_COLUMNS =
   'id, name, description, scope_includes, scope_excludes, default_assumptions, media_config, prompt_context, expected_signals, work_steps, low_confidence_mode, confidence_threshold, high_value_threshold, draft_config, tax_exempt, auto_send, hold_until_approved, typical_job_json'
+/** T-224 (B1): the stored typical price (migration 63). Read beside the row, never part of it: the worker is not sent it. */
+export const TYPICAL_STORED_COLUMN = 'typical_price_json'
+/** T-224 (B1): what a price depends on that is the business's and not the service's (the worker's own list, apps/worker preview-pricing) */
+const TENANT_PRICING_COLUMNS = ['region', 'unit_system', 'currency', 'tax_enabled', 'tax_label', 'tax_rate', 'is_demo'] as const
 
 export interface VoiceQuestion {
   id: string
@@ -53,6 +57,8 @@ export interface VoiceService {
   row: Record<string, unknown>
   rules: unknown
   fields: WidgetField[]
+  /** T-224 (B1): the typical price as stored on the service, exactly as read. Never trusted before its fingerprint is checked (typical-store.ts). */
+  typicalStored?: unknown
 }
 
 export interface VoiceBusiness {
@@ -78,6 +84,8 @@ export interface VoiceBusiness {
   /** T-220: the business's own phone number (Settings); null when it has given none */
   phone: string | null
   services: VoiceService[]
+  /** T-224 (B1): the business's own settings a price depends on (tax, currency, region, units). For the stored typical price's fingerprint only: never given to the model. */
+  pricedWith?: Record<string, unknown>
 }
 
 const strings = (value: unknown): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && v.trim().length > 0).map((v) => v.trim()) : [])
@@ -143,13 +151,26 @@ export function fieldsOfService(rows: ReadonlyArray<{ service_id: string | null;
 export const questionsOf = (fields: readonly WidgetField[]): VoiceQuestion[] =>
   fields.map((f) => ({ id: f.fieldId, question: f.label, type: f.type, required: neededForAnEstimate(f), choices: (f.options ?? []).map((o) => ({ value: String(o.value), label: String(o.label ?? o.value) })), help: f.helpText ?? null }))
 
-/** One business with its active services, or null when there is no such business */
-export async function loadVoiceBusiness(admin: Admin, tenantId: string): Promise<VoiceBusiness | null> {
+/**
+ * One business with its active services, or null when there is no such business.
+ *
+ * T-224 (B5): `services: false` reads the business alone (one row): for a tool that prices nothing,
+ * which needs none of the services, their rules or their questions. Its `services` is then empty.
+ */
+export async function loadVoiceBusiness(admin: Admin, tenantId: string, { services: withServices = true }: { services?: boolean } = {}): Promise<VoiceBusiness | null> {
+  const none = Promise.resolve({ data: [] as unknown[] })
+  // T-224 (B1): the stored typical price is read with the row. A database that does not have the column yet
+  // (migration 63 not applied) answers with an error: the services are then read as they always were.
+  const readServices = async (): Promise<{ data: unknown[] | null }> => {
+    const withStored = await admin.from('services').select(`${SERVICE_COLUMNS}, ${TYPICAL_STORED_COLUMN}`).eq('tenant_id', tenantId).eq('active', true).order('name')
+    if (!withStored.error) return { data: withStored.data as unknown[] | null }
+    return { data: (await admin.from('services').select(SERVICE_COLUMNS).eq('tenant_id', tenantId).eq('active', true).order('name')).data as unknown[] | null }
+  }
   const [{ data: tenant }, { data: services }, { data: rules }, { data: configs }] = await Promise.all([
-    admin.from('tenants').select('id, name, region, currency, time_zone, service_area_mode, service_area_values, default_terms_text, contact_requirement, based_in, business_phone').eq('id', tenantId).maybeSingle(),
-    admin.from('services').select(SERVICE_COLUMNS).eq('tenant_id', tenantId).eq('active', true).order('name'),
-    admin.from('service_pricing_rules').select('service_id, rules_json').eq('tenant_id', tenantId),
-    admin.from('widget_configs').select('service_id, config_json').eq('tenant_id', tenantId),
+    admin.from('tenants').select(`id, name, region, currency, time_zone, service_area_mode, service_area_values, default_terms_text, contact_requirement, based_in, business_phone, ${TENANT_PRICING_COLUMNS.filter((c) => c !== 'region' && c !== 'currency').join(', ')}`).eq('id', tenantId).maybeSingle(),
+    withServices ? readServices() : none,
+    withServices ? admin.from('service_pricing_rules').select('service_id, rules_json').eq('tenant_id', tenantId) : none,
+    withServices ? admin.from('widget_configs').select('service_id, config_json').eq('tenant_id', tenantId) : none,
   ])
   const t = tenant as { id: string; name: string; region?: string | null; currency?: string | null; time_zone?: string | null; service_area_mode?: string | null; service_area_values?: unknown[] | null; default_terms_text?: string | null; contact_requirement?: string | null; based_in?: string | null } | null
   if (!t) return null
@@ -176,7 +197,10 @@ export async function loadVoiceBusiness(admin: Admin, tenantId: string): Promise
     terms: t.default_terms_text?.trim() || null,
     basedIn: t.based_in?.trim().slice(0, 80) || '',
     phone: businessPhoneOf((t as { business_phone?: string | null }).business_phone).phone,
-    services: ((services ?? []) as unknown as Array<Record<string, unknown>>).map((row) => {
+    pricedWith: Object.fromEntries(TENANT_PRICING_COLUMNS.map((column) => [column, (t as unknown as Record<string, unknown>)[column] ?? null])),
+    services: ((services ?? []) as unknown as Array<Record<string, unknown>>).map((read) => {
+      // the stored typical price is kept beside the row, never in it: the row is what the pricing worker is sent
+      const { [TYPICAL_STORED_COLUMN]: typicalStored, ...row } = read
       const fields = fieldsFor(String(row.id))
       const ownRules = ((rules ?? []) as Array<{ service_id: string; rules_json: unknown }>).find((r) => r.service_id === row.id)?.rules_json ?? null
       return {
@@ -192,6 +216,7 @@ export async function loadVoiceBusiness(admin: Admin, tenantId: string): Promise
         row,
         rules: ownRules,
         fields,
+        typicalStored: typicalStored ?? null,
       }
     }),
   }

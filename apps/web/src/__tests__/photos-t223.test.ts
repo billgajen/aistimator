@@ -189,7 +189,7 @@ describe('B2: the editor\'s choice and the save check', () => {
   it('a service saved before photo settings existed still asks for one photo (existing services are not changed)', () => {
     expect(read('apps/web/src/app/api/services/[id]/route.ts')).toContain('photosRequired((current.media_config as { minPhotos?: unknown } | null)?.minPhotos, 1)')
     expect(read('apps/worker/src/quote-processor.ts')).toContain('const minPhotos = service.media_config?.minPhotos ?? 1')
-    expect(read('apps/web/src/app/api/public/widget/config/route.ts')).toContain('minPhotos: mediaConfig.minPhotos ?? 1')
+    expect(read('apps/web/src/lib/widget-config.ts')).toContain('minPhotos: mediaConfig.minPhotos ?? 1')
   })
   it('a row built without settling names no photos as none', () => {
     expect(serviceInsertRow('tnt_x', body({})).media_config.minPhotos).toBe(0)
@@ -216,8 +216,8 @@ describe('B3: a request with no photos', () => {
     expect(PRICED_FROM_ANSWERS).toBe("Priced from the customer's answers")
     expect(PRICED_FROM_YOUR_ANSWERS).toBe('Priced from your answers')
     expect(read('apps/web/src/components/quotes/UnderstoodPanel.tsx')).toContain('data-testid="priced-from-answers"')
-    expect(read('apps/web/src/app/q/[quoteId]/page.tsx')).toContain('data-testid="priced-from-answers"')
-    expect(read('apps/web/src/app/api/public/quotes/[quoteId]/route.ts')).toContain('pricedFromAnswers: true')
+    expect(read('apps/web/src/app/q/[quoteId]/QuotePageClient.tsx')).toContain('data-testid="priced-from-answers"')
+    expect(read('apps/web/src/lib/quote-view.ts')).toContain('pricedFromAnswers: true')
   })
 })
 

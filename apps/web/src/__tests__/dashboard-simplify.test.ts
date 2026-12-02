@@ -123,7 +123,10 @@ describe('T-152: the free allowance is 10 quotes in total', () => {
 
   it('analytics reads the same limit and count as enforcement', () => {
     const route = read('apps/web/src/app/api/analytics/route.ts')
-    expect(route).toContain('checkPlanLimit(supabase, tenantId)')
+    // T-224: the route reads each table once and works the limit out with `analyticsUsage`, which
+    // data-t224.test.ts holds equal to `checkPlanLimit` on the same rows (it called `checkPlanLimit` itself before)
+    expect(route).toContain('usage: analyticsUsage({')
+    expect(read('apps/web/src/lib/analytics-usage.ts')).toContain("import { usedForAllowance } from '@/lib/plan-limits'")
     expect(route).not.toMatch(/monthly_estimate_limit|DEFAULT_TRIAL_LIMIT/)
   })
 

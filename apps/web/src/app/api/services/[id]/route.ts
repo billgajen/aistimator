@@ -16,6 +16,7 @@ import type {
   ServiceDraftConfig,
 } from '@qolumns/shared'
 import { jsonRoute } from '@/lib/api-route'
+import { murphAfterSave } from '@/lib/assistant/after-save'
 
 /**
  * GET /api/services/[id]
@@ -465,6 +466,9 @@ async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: s
       pricing_rules: pricingRules || null,
     }
 
+    // T-224 (B1, B5): Murph's typical price for it is worked out after the response has gone; never waited for
+    await murphAfterSave(profile.tenant_id, { serviceId: id })
+
     // `readiness` is what the service is after this save; `switchedOff` says the save itself switched it off
     return NextResponse.json({ service: serviceWithPricing, readiness: { state: after.state, problem: after.problem, undecided: after.undecided }, ...(switchedOff && { switchedOff: true }) })
   } catch (error) {
@@ -553,6 +557,9 @@ async function DELETE(
         { status: 500 }
       )
     }
+
+    // T-224 (B5): a call's tools are not given the deleted service again
+    await murphAfterSave(profile.tenant_id)
 
     return NextResponse.json({ success: true })
   } catch (error) {

@@ -5,6 +5,7 @@ import { CALL_GUARD } from '@/lib/assistant/guard-config'
 import { guardStore } from '@/lib/assistant/guard-store'
 import { refereePrompt, refereeStep, type RefereeTurn } from '@/lib/assistant/referee'
 import { askReferee } from '@/lib/assistant/referee-model'
+import { SKIPPED_ANSWER, skipsReferee } from '@/lib/assistant/referee-skip'
 import { signTicket } from '@/lib/assistant/referee-ticket'
 import { readBody, ticketOf } from '@/lib/assistant/route-session'
 import { sessionSecret } from '@/lib/assistant/session'
@@ -49,7 +50,10 @@ async function POST(request: NextRequest) {
   const tenantId = ticket.tenantId ?? ((await db.from('assistant_calls').select('tenant_id').eq('id', ticket.callId).maybeSingle()).data as { tenant_id?: string } | null)?.tenant_id ?? ''
   const call = tenantId ? await liveCall(db, tenantId, ticket.callId).catch(() => null) : null
   if (!call) return fail(401, 'INVALID_TICKET', 'This call has ended.')
-  const answer = await askReferee(refereePrompt(ticket.brief, turn, earlier))
+  // T-224 (B4): a short, plainly harmless answer to a question of hers is not sent to the model (referee-skip.ts).
+  // It is given the model's own "on topic" and goes through the same rules below, so the call's counts, what the
+  // page is told to do and the ticket it is handed are exactly what that label leaves. Every other turn: the model.
+  const answer = skipsReferee(turn, earlier, call.state.referee, { foreign: body.foreign === true }) ? SKIPPED_ANSWER : await askReferee(refereePrompt(ticket.brief, turn, earlier))
   // T-215: the rules are given the caller's own words and what came before them: a label alone ends nothing
   const step = refereeStep(call.state.referee, answer.label, { turn, earlier, busy: body.busy === true, foreign: body.foreign === true })
   if (step.state !== call.state.referee) await keep(db, tenantId, ticket.callId, 'referee', step.state).catch(() => false)

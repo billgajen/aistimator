@@ -159,6 +159,9 @@ export const CLOSING_NOTE: Record<EndReason, string> = {
 
 const GOODBYE = /\b(good ?bye|bye(-| )bye|bye for now|bye now|bye|take care|have a (great|good|nice|lovely|wonderful|pleasant) (day|evening|afternoon|morning|night|weekend|one|rest of your (day|week))|thanks for calling|thank you for calling|speak soon|talk soon)\b/i
 
+/** T-224: the same phrases, for the referee's short-turn rule (referee-skip.ts): a turn that holds one always goes to the model */
+export const GOODBYE_PHRASES: RegExp = GOODBYE
+
 /**
  * T-212 (A4): is this, from HER transcript, a final goodbye? The page then ends the call even
  * if no tool call and no referee label arrived. A goodbye phrase in her last sentence counts;

@@ -108,6 +108,13 @@ screen (the suggestion is on the form, the question on the question screen, the 
 | Fence installation | no | no | Priced from the customer's answers (length, height, material, gates, slope). No label reading, no photo measurement. No trade page yet (T-195). |
 | Junk removal | no | no | Priced from the customer's answers (how much of a truck, where it is, mattresses and appliances). No label reading, no photo measurement. No trade page yet (T-195). |
 | Pressure washing | no | no | Priced from the customer's answers (which surfaces and how big). No label reading, no photo measurement. No trade page yet (T-195). |
+| Cleaning | no | no | Priced from the customer's answers (bedrooms, bathrooms, the kind of clean, how often). No label reading, no photo measurement. No trade page yet (T-224). |
+| Moving | no | no | Priced from the customer's answers (size of home, stairs, distance; crew and hours). No label reading, no photo measurement. No trade page yet (T-224). |
+| Pest control | no | no | Priced from the customer's answers (size of home, where to treat, what the inspection is for). No label reading, no photo measurement. No trade page yet (T-224). |
+| Roofing | no | no | Priced from the customer's answers (the kind of problem; the home's size and stories). No label reading, no photo measurement. No trade page yet (T-224). |
+| Handyman | no | no | Priced from the customer's answers (hours booked; counts of jobs). No label reading, no photo measurement. No trade page yet (T-224). |
+| Landscaping and lawn care | no | no | Priced from the customer's answers (yard size, how often, counts of plants). No label reading, no photo measurement. No trade page yet (T-224). |
+| Tree care | no | no | Priced from the customer's answers (trees by height, stumps by width). No label reading, no photo measurement. No trade page yet (T-224). |
 
 Every trade page may use `confirm-question` only with a reading it has, and may use `range-and-question`,
 `extras-from-description`, `scope-wording`, `price-sentence`, `photo-quality-check` and `pricing-engine`.

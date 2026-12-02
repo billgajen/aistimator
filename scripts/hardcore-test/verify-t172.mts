@@ -235,7 +235,7 @@ section('3. Time limits on the wording, add-on and checker calls')
       const res = await http('POST', `http://localhost:${PORT}/process`, { body: { quoteId: first.id, quoteRequestId: before.quote_request_id, tenantId: before.tenant_id, quoteToken: first.token }, timeoutMs: 120_000 })
       await new Promise((r) => setTimeout(r, 1500))
       const after = await quoteRow(first.id)
-      const timedOut = (call: string) => output.includes(`[AI] ${call} timed out after 1 ms; continuing with the fallback`)
+      const timedOut = (call: string) => output.includes(`[AI] ${call} timed out after 1 ms; its request is stopped and the quote continues with the fallback`) // T-224 (A9): the line now says the request is stopped
       check('every one of the three calls timed out', timedOut('wording') && timedOut('addons') && timedOut('checker'), { wording: timedOut('wording'), addons: timedOut('addons'), checker: timedOut('checker') })
       check('the quote was not blocked and did not fail: the worker answered success and the quote is sent', res.status === 200 && res.json?.success === true && after.status === 'sent', { http: res.status, status: after.status })
       check('the price is the configured one, to the cent, with the same lines', after.pricing_json.total === 375 && JSON.stringify(after.pricing_json.breakdown.map((b) => [b.label, b.amount])) === JSON.stringify(before.pricing_json.breakdown.map((b) => [b.label, b.amount])) && after.pricing_json.subtotal === before.pricing_json.subtotal, { before: before.pricing_json.total, after: after.pricing_json.total })

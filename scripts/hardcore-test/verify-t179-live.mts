@@ -14,8 +14,11 @@
 // customer explicitly asks for something extra.
 //
 // Nothing is needed running: it calls the worker's own detection code with the worker's own model
-// for that step, using the key in apps/worker/.dev.vars. It makes about 8 small text calls. No
-// request is made, nothing is stored, nothing is sent to anyone.
+// for that step. It makes about 8 small text calls. No request is made, nothing is stored, nothing
+// is sent to anyone.
+//
+// T-224 (E3): THE TESTS' OWN MODEL KEY ONLY (GEMINI_API_KEY_TEST; ANTHROPIC_API_KEY_TEST if that step's
+// model is set to one of Anthropic's). Without it the script stops at once. It never reads the main keys.
 //
 // The business is the painting pack as it ships (apps/web/src/lib/vertical-packs/painting-us.ts):
 // three services, the customer chooses the wallpaper one.
@@ -29,14 +32,17 @@ import { buildDetectionPrompt, validateDetection } from '../../apps/worker/src/a
 import type { MainServiceContext, ServiceForMatching } from '../../apps/worker/src/ai/service-detection'
 import { GeminiClient } from '../../apps/worker/src/ai/gemini'
 import { paintingPackUS } from '../../apps/web/src/lib/vertical-packs/painting-us'
+import { requireTestModelKey } from '../checks/model-key.mjs'
 
+const testKeys = requireTestModelKey()
 const vars = readFileSync(path.join(ROOT, 'apps/worker/.dev.vars'), 'utf8')
 const setting = (name: string) => vars.match(new RegExp(`^${name}=["']?([^"'\\n]+)`, 'm'))?.[1]?.trim()
-const env = { GEMINI_API_KEY: setting('GEMINI_API_KEY'), ANTHROPIC_API_KEY: setting('ANTHROPIC_API_KEY'), AI_MODEL_WORDING: setting('AI_MODEL_WORDING') }
+// the worker's own settings, with the tests' own keys in place of the main ones
+const env = { GEMINI_API_KEY: testKeys.gemini, ANTHROPIC_API_KEY: testKeys.anthropic ?? undefined, AI_MODEL_WORDING: setting('AI_MODEL_WORDING') }
 // the same client the worker gives the detection step (the text model)
 const client = createAiClient('wording', env as never)
 if (!client) {
-  console.error('No AI key in apps/worker/.dev.vars, so there is no live model to ask. Nothing was checked.')
+  console.error('The model set for this step has no tests\' own key (ANTHROPIC_API_KEY_TEST is not set), so there is no live model to ask. Nothing was checked.')
   process.exit(2)
 }
 

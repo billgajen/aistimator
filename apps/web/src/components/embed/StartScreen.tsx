@@ -2,7 +2,7 @@
 
 import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { ASSISTANT_NAME, type CalendarWindow, type QuoteTimesResponse } from '@qolumns/shared'
-import { AssistantCall } from '@/components/assistant/AssistantCall'
+import { LazyAssistantCall, useAssistantPreload } from '@/components/assistant/LazyAssistantCall'
 import { TimePicker } from '@/components/calendar/TimePicker'
 import { CALENDAR } from '@/lib/calendar/availability'
 import { checkContact, contactRequirementOf } from '@/lib/contact-rules'
@@ -432,6 +432,10 @@ export interface StartAreaProps {
 
 /** What is drawn in place of the form: the choices (large, on the page itself), or the one that was picked (in the form's card) */
 export function StartArea({ view, start, business, hosted, turnstileSiteKey, honeypot, getToken, onChoose, onBack }: StartAreaProps) {
+  // T-224 (C3): the call screen and the voice engine are no longer part of the form's first script. Where the
+  // business has the assistant on, they are fetched as soon as the page is idle, so they are there before
+  // "Talk to her" can be pressed; where it has not, they are never fetched.
+  useAssistantPreload(Boolean(start.assistant))
   return (
     <div data-testid="start-area" data-view={view}>
       {view === 'start' ? (
@@ -450,7 +454,7 @@ export function StartArea({ view, start, business, hosted, turnstileSiteKey, hon
       {view === 'talk' && (
         <div className="p-4 sm:p-6" data-testid="start-talk">
           <BackLink onBack={onBack} />
-          <AssistantCall
+          <LazyAssistantCall
             place={{ type: 'business', tenantKey: business.tenantKey, placedOn: hosted ? 'quote_link' : 'widget', needs: contactRequirementOf(business.contactRequirement) }}
             businessName={business.name}
             logoUrl={business.logoUrl}

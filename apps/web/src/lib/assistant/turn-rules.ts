@@ -98,6 +98,8 @@ const keyOf = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, 
 const sentencesOf = (text: string) => text.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean)
 /** Words that carry a question's meaning: the small joining words are left out, so a reworded repeat is still a repeat */
 const SMALL = new Set(['a', 'an', 'the', 'to', 'of', 'for', 'and', 'or', 'do', 'does', 'did', 'is', 'are', 'be', 'would', 'could', 'can', 'will', 'you', 'your', 'us', 'we', 'our', 'me', 'i', 'it', 'that', 'this', 'so', 'please', 'by', 'in', 'on', 'at', 'with', 'just', 'let', 'know'])
+/** T-224: the same small joining words, for the referee's short-turn rule (referee-skip.ts) */
+export const SMALL_WORDS: ReadonlySet<string> = SMALL
 const meaningOf = (question: string) => new Set(keyOf(question).split(' ').filter((w) => w && !SMALL.has(w)))
 
 /** Her questions in a piece of what she said */

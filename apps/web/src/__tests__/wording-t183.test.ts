@@ -99,7 +99,7 @@ describe('T-183: sentence case in every email the web app sends, and on the PDF'
   })
 
   it('the quote page and its error screen have no Title Case text', () => {
-    for (const file of ['app/q/[quoteId]/page.tsx', 'app/q/[quoteId]/error.tsx']) {
+    for (const file of ['app/q/[quoteId]/QuotePageClient.tsx', 'app/q/[quoteId]/error.tsx']) {
       const source = read(file)
       // text on a line of its own, or between tags: two capitalised words in a row
       const found = [...source.matchAll(/^\s*([A-Z][a-z]+(?: (?:of|your|the|to|and|a|in|for|&amp;|is|on|this|by|with))* [A-Z][a-z]+(?: [A-Za-z]+)*)\s*$/gm)].map((m) => m[1])
@@ -131,7 +131,7 @@ describe('T-183: the business name is shown with the logo, never replaced by it'
   })
 
   it('the quote page: the name is always there; the logo is beside it when there is one', () => {
-    const page = read('app/q/[quoteId]/page.tsx')
+    const page = read('app/q/[quoteId]/QuotePageClient.tsx')
     const identity = page.slice(page.indexOf('data-testid="business-identity"'), page.indexOf('{business.tagline &&'))
     expect(identity).toContain('{business.logoUrl && (')
     expect(identity).toContain('data-testid="business-logo"')

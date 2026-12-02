@@ -6,6 +6,7 @@ import { priceLinesProblem } from '@/lib/service-questions'
 import { questionsOf } from '@/lib/service-fields'
 import { type NextRequest, NextResponse } from 'next/server'
 import { jsonRoute } from '@/lib/api-route'
+import { murphAfterSave } from '@/lib/assistant/after-save'
 
 /**
  * GET /api/services
@@ -239,6 +240,9 @@ async function POST(request: NextRequest) {
         workSteps: workSteps || [],
       },
     }
+
+    // T-224 (B1, B5): Murph's typical price for it is worked out after the response has gone; never waited for
+    await murphAfterSave(profile.tenant_id, { serviceId: service.id })
 
     // `readiness` tells the page why a service it asked to be live was saved switched off
     return NextResponse.json({ service: serviceWithPricing, readiness: { state: readiness.state, problem: readiness.problem, undecided: readiness.undecided } }, { status: 201 })

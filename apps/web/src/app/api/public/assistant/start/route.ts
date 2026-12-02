@@ -161,6 +161,8 @@ async function POST(request: NextRequest) {
       guard: start.status,
       humanCheck,
       now,
+      // T-224 (B1): a typical price that had to be worked out now is kept on its service for the next call
+      db,
     })
     if (!opened.ok) {
       // a call that never opened used nothing and is not kept

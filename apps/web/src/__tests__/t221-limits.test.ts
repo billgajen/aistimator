@@ -179,7 +179,8 @@ describe('T-221 C14: uploads never linked to a request go after 24 hours', () =>
     const now = new Date('2026-11-30T12:00:00Z')
     const result = await cleanUpStaleUploads(db, { now, deleteObjects: async (keys) => { order.push('objects'); deleted.push(keys); return keys.length } })
     expect(result).toEqual({ found: 2, rows: 2, objects: 2 })
-    expect(order).toEqual(['find', 'objects', 'objects', 'rows'])
+    // the files, the photos' small copies, the photos' vision copies (T-224), then the rows
+    expect(order).toEqual(['find', 'objects', 'objects', 'objects', 'rows'])
     expect(calls[0]).toMatchObject({ table: 'stale_unlinked_uploads', values: { p_before: '2026-11-29T12:00:00.000Z' } })
     expect(deleted[0]).toEqual(['tnt_a/170000-room.jpg', 'tnt_a/dashboard/170001-plan.pdf'])
     // a photo's small copy goes with it; a document has none

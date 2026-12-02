@@ -87,7 +87,7 @@ describe('T-205 item 3: the business’s answer on the customer’s quote page',
   })
 
   it('the route sends the newest answer, only on a revised quote the customer can see a price for, and not on a status check', () => {
-    const route = code('apps/web/src/app/api/public/quotes/[quoteId]/route.ts')
+    const route = code('apps/web/src/lib/quote-view.ts')
     expect(route).toContain('if (!isProvisional && !isStatusPoll && (quote.version ?? 1) > 1) {')
     expect(route).toContain(".from('quote_amendments')")
     expect(route).toContain(".eq('tenant_id', quote.tenant_id)")
@@ -96,7 +96,7 @@ describe('T-205 item 3: the business’s answer on the customer’s quote page',
   })
 
   it('the page prints it above the price, as text', () => {
-    const page = code('apps/web/src/app/q/[quoteId]/page.tsx')
+    const page = code('apps/web/src/app/q/[quoteId]/QuotePageClient.tsx')
     const box = page.indexOf('data-testid="business-answer"')
     expect(box).toBeGreaterThan(0)
     expect(box).toBeLessThan(page.indexOf("{isReviewedQuote ? 'Your quote' : 'Your estimate'}"))

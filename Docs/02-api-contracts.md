@@ -33,8 +33,9 @@
   They also take the hidden field `website`, which must be empty.
 - The quote actions (`accept`, `decline`, `feedback`, `clarify`) are limited by address first, then, once the
   quote's link token has been checked, per quote and per business.
-- `POST /api/public/uploads/init`: `sizeBytes` must be a whole number. The `uploadUrl` (and `smallUploadUrl`) is
-  signed for exactly that size and the declared `contentType`; a PUT of anything else is refused by storage (403).
+- `POST /api/public/uploads/init`: `sizeBytes` must be a whole number. The `uploadUrl` (and `smallUploadUrl`, and
+  since T-224 `visionUploadUrl`) is signed for exactly that size and the declared `contentType`; a PUT of
+  anything else is refused by storage (403).
 
 ## Requests are never refused for what the customer wrote (T-178)
 - `POST /api/public/quotes` **no longer returns `SERVICE_MISMATCH`** (400, with `suggestedService`). That code
@@ -214,6 +215,144 @@ T-201 (billing, the service area, customer emails):
 - Emails to a customer (the worker's quote and estimate emails; the web app's quote, updated-quote and reminder
   emails) carry the business's logo when it has one, and "Powered by" only when the estimate page would show
   "Prepared with" (`canUse(access, 'no_badge')`).
+
+## T-224: cost and speed (the pulse, the form's settings, the estimate page, uploads, the editor's save)
+
+Nothing a page reads changed its shape except where this section says so. Migration 63 must be on the database
+before this web app: without it the pulse and `/api/analytics` answer 500.
+
+**The dashboard**
+- **`GET /api/quotes/pulse`** (signed in) → `{ "stamp": "1a2b3c4d", "newUnfinished": 2, "helpUnread": 0 }`.
+  The keys are exactly these three; `Cache-Control: no-store`; signed out → 401. The dashboard asks every
+  **20 s** while its tab is visible (it was 5 s), and 30 s after a failed ask.
+  - `stamp` is eight hex characters. It changes when any quote of the business is made, changed or deleted
+    (it is built from the last 20 values of `quotes.updated_at` and the exact count of the business's quotes),
+    when the unfinished requests or the pending customer questions change, and, only for a business Murph is
+    open for, when a finished call changes. A call still under way does not move it.
+  - `newUnfinished` is the menu's badge, as before. `helpUnread` is new: the count behind the Help item's dot.
+    It is not part of the stamp, so a support reply redraws no page.
+  - It still answers no quote, name or figure.
+- `GET /api/leads/new-count` and `GET /api/support/unread`: shapes unchanged. The menu reads each once when the
+  dashboard loads (and `new-count` again when the stamp changes), no longer on every page change.
+- `GET /api/analytics`, `GET /api/admin/tenants`, `GET /api/admin/tenants/:tenantId`: shapes unchanged. The
+  figures are counted in the database by three functions (`Docs/03-data-model.md`). Up to 1,000 quotes the
+  numbers are the same as before; above that they are now right (the old reads were cut at the database API's
+  1,000 rows). A failed count answers as a failed read did: 500 `DB_ERROR` "Failed to fetch quotes" for
+  Analytics, 0 for the admin pages.
+
+**The request form's settings**
+- **`GET /api/public/widget/config?tenantKey=`**: the body is unchanged, key for key, except the logo's address
+  (below). A **200** now carries `Cache-Control: public, s-maxage=60, stale-while-revalidate=300`, so the answer
+  may be up to a minute old, and one stale answer may be served once more within five minutes while a fresh one
+  is fetched. No other status carries it (400, 403, 404, 429, 500).
+  - **`&fresh=1`**: the same body with no such header. The dashboard's "Try it yourself" asks this way.
+  - The answer depends on nothing about the visitor (no cookie, no header). The rate limit is counted in the
+    route, before the read.
+- `/quote/:slug` and `/embed/:tenantKey` read the settings on the server and hand them to the form, so the form
+  makes no request to this route on its first load. They are always fresh. A later read by the form (its "Try
+  again") asks the route as before. `/embed/:tenantKey` is now a server-rendered page; its server read is held
+  to this route's own limit (`widget_config`), and over the limit the form's own request gets the 429.
+- `/widget.js` and `/iframe-loader.js` answer `Cache-Control: public, max-age=300, stale-while-revalidate=86400`.
+  Both only create the frame; the form itself always comes fresh.
+
+**The logo's address**
+- `branding.logoUrl` in the form's settings, `business.logoUrl` in `GET /api/public/quotes/:id`, and `logoUrl`
+  in `GET /api/tenant/branding` are now **`/api/public/logo/<assetId>`** (a relative address; the logo route
+  described just above this section), in place of a freshly signed storage address. The route answers 302 to the picture with
+  `Cache-Control: public, max-age=600`.
+- The ownership check is unchanged and comes first at each of the three places (T-221): a logo id that points
+  at another business's file gives no `logoUrl`, and that file's own address answers 404.
+- Unchanged: emails (an absolute address), the PDF, `POST /api/tenant/logo` (a signed address for the picture
+  just uploaded), `GET /api/app/account`. The example business still gets its shipped file.
+
+**A customer's estimate page**
+- `/q/:quoteId?token=` is drawn on the server with the estimate in it. It is sent with
+  `Cache-Control: private, no-store` and stays `noindex`. No token, a wrong token and an expired link show the
+  API's own messages at once, with no request to the API.
+- `GET /api/public/quotes/:quoteId`: unchanged for a caller. **The view is recorded only by this request**
+  (without `poll=1`), which the page's browser still makes on every visit. The server page's own read records
+  nothing, so a mail scanner or a link preview that opens the link leaves `viewed_at` empty and the status
+  `sent`.
+
+**Uploads**
+- **`POST /api/public/uploads/init`**: a photo's entry in `files` may carry
+  `"vision": { "contentType": "image/webp", "sizeBytes": 234567 }`: the copy the browser made of it with its
+  longest side at 1,280 px. When that is declared as `image/webp` or `image/jpeg` and at most 1,572,864 bytes
+  (1,536 KB), the photo's entry in `uploads` also carries **`"visionUploadUrl"`**, a signed PUT address for the
+  copy at `<key>.vision`, signed for exactly that size and type. Otherwise there is none and the photo is
+  accepted as before. `vision` is optional: a client that does not send it (the mobile app, WhatsApp and SMS
+  intake, the dashboard, any older page) works unchanged.
+- A vision copy is not an asset: no row, no limit counted. The worker checks its first bytes and its size
+  before it reads one, and reads one only when its `VISION_COPY` setting is `on` (the default is off). A label
+  is always read from the original.
+- `GET /api/app/quotes/:quoteId`: `photos` and `photoCount` unchanged (same order, same fallbacks); the
+  addresses are signed side by side.
+- `GET /api/public/quotes/:id/pdf` and the business's PDF download: unchanged. After a new PDF is stored and
+  recorded, the quote's older PDFs are removed (not one made in the last two minutes). An address handed out
+  earlier for an older PDF then answers storage's "not found".
+
+**The quote editor's save, `PATCH /api/quotes/:id`**
+- **400 `INVALID_REQUEST`** when the lines sent add up to less than zero: "These lines add up to less than zero.
+  A total cannot be below zero: change or remove a line, then save again." Nothing is saved; the version and
+  the price are unchanged. A discount on the main part larger than that part is still allowed when the whole
+  quote stays at zero or more.
+- **Tax follows the worker's rule:** tax is charged when the business charges tax AND the quote's service is
+  not tax-exempt (`editedQuoteTax`, `packages/shared/src/tax.ts`). An untaxed quote is stored with no
+  `taxLabel` and no `taxRate`, as the worker stores it. Before, saving a quote for a tax-exempt service added
+  the business's tax.
+- `pricing_json.taxRate` is stored clean (7, not 7.000000000000001), and the tax amount is worked out by
+  `taxAmountOn`: whole pennies, a half penny up. The editor's preview and a quote with added services use the
+  same function.
+
+**The chat form, `POST /api/public/widget/chat`**
+- Takes an optional `turnstileToken`, checked as `POST /api/public/leads` checks it (500 ms, fails open; no
+  token goes ahead). Only a token Cloudflare clearly rejects is **403** `VERIFICATION_FAILED`. The page sends
+  the token with each message until one has been answered.
+- `extractedFields` in the answer is what the page sent plus what the model gave this turn: a field once
+  collected is never dropped.
+- When the model's answer is not a reply: 200 with `reply` "I'm sorry, I had trouble understanding. Could you
+  try again?" and the `extractedFields` that were sent.
+- The model is sent the last 12 turns of `conversationHistory` as turns, and the customer's own words from
+  older turns as data. The route's limit on the model is still 30 s.
+
+**Murph**
+- No route's answer changed. A call's declared tools now follow the business's switches (`toolsFor`):
+  `get_estimate` only when prices are "full"; `get_free_times` and `book_time` unless it is a real call on
+  which she cannot book. `POST /api/public/assistant/tool` still answers a call for an undeclared tool with the
+  same refusal as before (for example `NO_PRICE`).
+- `POST /api/public/assistant/referee`: the same answer shape. A short, plainly harmless answer to her open
+  question is labelled `on_topic` without the model being asked.
+
+**The worker's results**
+- The pricing engine's result may carry **`creditsOverPrice: { "by": 50 }`**: the credits came to more than
+  everything else, by that amount. Subtotal, tax and total are then 0, never below, and the breakdown ends with
+  one more entry, `{ "label": "Credit not applied (more than the price)", "amount": 50 }`, so the lines still
+  add up. Absent on every other price. The quote is held: `quality_gate_json` is
+  `{ "action": "require_review", "reason": "The credits on this estimate came to $50.00 more than everything
+  else on it, …" }`. The final save stores the pricing fields by name and does not store `creditsOverPrice`
+  itself; the reason carries the fact. `POST /api/services/preview-price` ("Test price") shows the zero total
+  and the extra line.
+- Two more reasons a quote is held for the business (`quality_gate_json.action` `require_review`):
+  "The customer gave 400 sq ft for "…" (usually 20 to 150). That is outside the usual range for this service.
+  The estimate is priced from the customer's own answer and nothing was changed: please check it before it is
+  sent."; and "The quantity for "…" was not given, so it could only be priced as one. No price was sent. Ask the
+  customer for it, or price this request yourself, then approve."
+- `pricing_trace_json.photoStageReused: true`: this delivery of the job started from the photo stage an earlier
+  delivery kept, and read no photo. `pricing_trace_json.visionCopy`: one line, for example "2 of 5 photos read
+  from the vision copy", only when the worker read copies.
+- The second adjustment's sum in a trace step now starts from the first's result ("1200 × 1.1 = 1320").
+
+**The model registry, `packages/shared/src/ai-models.json`**
+- A model's price may carry **`next`**: `{ "from": "2027-01-01", "inputPerMTok": 1.5, "outputPerMTok": 7.5 }`,
+  the price from that day. `estimateCostUsd(model, inputTokens, outputTokens, at = now)` uses it from that day
+  on, so the cost recorded on a quote follows the price change with no code change.
+
+**Pages and the session**
+- The middleware checks the session only on the dashboard and setup, the admin pages, the sign-in and reset
+  pages and the signed-in API. `/api/public/*`, `/api/webhooks/*`, `/api/cron/*`, `/api/internal/*`,
+  `/api/marketing/*` and every public page get no session check and no `set-cookie`. Every redirect is as it
+  was.
+- `/get-app` is in neither `/sitemap.xml` nor `/llms.txt`. It still redirects.
 
 ## T-223 (tracking): the sign-up question, the admin's Sign-ups list, page views
 
@@ -657,6 +796,10 @@ never read by the AI. File size limits, the file count and the rate limit are un
 Before a small copy is served, the server reads its first bytes and its size from storage: it must start as a WebP
 or a JPEG and be within the limit. A copy that is missing or fails is never served; the original is.
 
+Vision copies (T-224). A photo's entry may also carry `"vision": { "contentType", "sizeBytes" }` (longest side 1,280 px,
+`image/webp` or `image/jpeg`, at most 1,572,864 bytes), and its entry in `uploads` then carries `"visionUploadUrl"`
+(key `<key>.vision`). Optional, like `small`. See "T-224" above for who reads it.
+
 POST /api/public/quotes
 
 Create quote request (widget submission). Stores submission and enqueues job.
@@ -896,7 +1039,7 @@ T-151 customer flow:
 		- `POST /api/leads/seen` `{ asOf }` → `{ marked }`: marks the business's unseen requests started up to `asOf` as seen. A missing, invalid or future `asOf` means now.
 		- `POST /api/leads/:leadId/done` → `{ ok: true }`: sets `handled_at`; the request leaves the list and every count. Repeating it is fine. Another business's request, a finished one or an unknown id → 404 `NOT_FOUND`.
 	•	T-204 (the dashboard):
-		- `GET /api/quotes/pulse` (signed in) → `{ stamp, newUnfinished }`. `stamp` is eight hex characters that change when anything the dashboard shows for this business changes (a new quote, a status, a version, sent / opened / accepted / declined / edited times, unfinished requests, pending customer questions). The dashboard asks every 5 s while its tab is visible and reads its data again only when the stamp differs. It answers no quote, name or figure. Signed out → 401.
+		- `GET /api/quotes/pulse` (signed in) → `{ stamp, newUnfinished }`. `stamp` is eight hex characters that change when anything the dashboard shows for this business changes (a new quote, a status, a version, sent / opened / accepted / declined / edited times, unfinished requests, pending customer questions). The dashboard asks every 5 s while its tab is visible and reads its data again only when the stamp differs. It answers no quote, name or figure. Signed out → 401. **T-224:** the answer is now `{ stamp, newUnfinished, helpUnread }`, asked every 20 s, and the stamp moves for any change to any of the business's quotes (see "T-224" above).
 		- Unfinished requests are one entry per person per service (same email or phone, the same service, started within 24 hours of each other; `collapseLeads`). `GET /api/leads`, `GET /api/leads/new-count`, the `unfinished` tab count of `GET /api/quotes` and Home's banner all count entries, not rows. An item's `leadId` is the row that got furthest, `createdAt` is when the person first started and `lastActiveAt` their latest activity. `POST /api/leads/:leadId/done` marks every row of that entry.
 		- `POST /api/public/leads`: when the same email or phone has an open request (not finished, not marked done) for that service from the last 24 hours, that row is used again: the same `leadId` comes back with a new `leadToken`, and the old token stops working. `PATCH /api/public/leads/:leadId`: answers, postcode and photos are saved only when `progress` is the furthest step reached so far.
 		- `GET /api/quotes/:quoteId?trace=1` adds `firstPricing`: the quote's `pricing_json` before the business first edited it, or `null` for a quote never edited (the pricing trace page). The plain read now carries `quote.final_invoice_amount`, `final_invoice_recorded_at` and `final_invoice_note`.
@@ -1264,6 +1407,10 @@ T-204 (the customer's PDF, and where a refused ZIP goes):
 - The waiting pages (`/q/:id` and the form's finished screen) call `GET /api/public/quotes/:id?poll=1` on the shared schedule `WAITING_POLL` (`packages/shared/src/waiting-poll.ts`): every 3 s for 3 minutes, then every 12 s, 16 minutes in all (125 calls at most; it was 150 over 10 minutes and 100 over 5).
 - `POST /api/quotes/:id/process` also prices again a request that could not be priced (`status: "failed"`): 200 `{ "queued": true, "retried": true }`. **Nothing is claimed on the plan** (the request was counted when it arrived, and that count is not given back when pricing fails). **429** `RETRY_LIMIT` after five tries of one request by the business (`content_json.businessRetries`), **403** `ACCOUNT_PAUSED` for a suspended business, **502** `QUEUE_FAILED` when the worker cannot be reached (the quote stays failed). A quote that is neither failed nor held by the plan limit is still 400 `NOT_HELD`. The admin's `/api/admin/quotes/:id/retry` is unchanged and has no limit.
 - (Replaced by T-202: a visit is no longer recorded at all, and `?own=1` is gone.) `GET /quote/:slug`: the first view sets `tenants.quote_link_first_visit_at` only when it is not the business's own: not with `?own=1` (the mark the dashboard's "Open" buttons add; the page removes it from the address bar), and not by a visitor signed in to that business. `?test=` (the setup test) never counted. A business's own address forwards the query, so the mark works there too.
+
+T-224: the changes to `GET /api/public/quotes/:id` (the logo's address; who records a view), `PATCH /api/quotes/:id`
+(the refusal below zero; tax) and `GET /api/public/widget/config` (the cache header, `fresh=1`) are in the "T-224"
+section above.
 
 T-223 (estimates, photos):
 - `POST /api/services` and `PATCH /api/services/:id`: **400 `PHOTO_NEEDED`** when the service would be saved with

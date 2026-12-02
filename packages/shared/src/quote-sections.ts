@@ -28,6 +28,7 @@
  */
 import type { QuotePricing } from './database.types'
 import { roundMoney } from './money'
+import { taxAmountOn } from './tax'
 import { MINIMUM_ENTRY_KIND, editedBreakdown, minimumEntry, minimumTopUp, splitMinimum, type AppliedMinimum } from './minimum-charge'
 import type { ReviewHoldKind, ReviewMode } from './review-mode'
 
@@ -154,7 +155,7 @@ export function withSections(pricing: CombinedPricing, sections: readonly QuoteS
   const subtotal = roundMoney(main + next.reduce((total, s) => total + s.subtotal, 0))
   const rate = tax.ratePercent > 0 ? tax.ratePercent : 0
   const taxable = roundMoney((tax.mainTaxable ? main : 0) + next.filter((s) => !s.taxExempt).reduce((total, s) => total + s.subtotal, 0))
-  const taxAmount = rate > 0 ? roundMoney((taxable * rate) / 100) : 0
+  const taxAmount = taxAmountOn(taxable, rate) // T-224: the one rounding the engine and the quote editor use
   const total = roundMoney(subtotal + taxAmount)
 
   // A range the engine measured for the main service moves with what was added or removed, tax included

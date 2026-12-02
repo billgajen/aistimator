@@ -1,18 +1,15 @@
 // T-216, by hand (not a check level): what one look-up takes with the REAL registry model. It asks
 // the fast model the questions verify-t216's business is asked, over that business's own made-up
 // text, then over the same text padded to a middling size and to the cap. Nothing of any real
-// business is sent. The key is read from the web app's local settings and never printed.
+// business is sent. T-224 (E3): THE TESTS' OWN MODEL KEY ONLY (GEMINI_API_KEY_TEST). Without it the
+// script stops at once; it never reads the main key. The key is never printed.
 //
 //   npx tsx --tsconfig apps/web/tsconfig.json scripts/hardcore-test/lookup-t216.mts
-import { readFileSync } from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { requireTestModelKey } from '../checks/model-key.mjs'
 
-const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..')
-for (const line of readFileSync(path.join(ROOT, 'apps/web/.env.local'), 'utf8').split('\n')) {
-  const m = /^(GEMINI_API_KEY)=(.*)$/.exec(line.trim())
-  if (m && !process.env[m[1]!]) process.env[m[1]!] = m[2]!.replace(/^["']|["']$/g, '')
-}
+const testKeys = requireTestModelKey()
+// the product's own look-up code reads the key under this name: here it is the tests' own
+process.env.GEMINI_API_KEY = testKeys.gemini
 // the real model, never a stand-in
 process.env.ASSISTANT_AI_BASE_URL = ''
 

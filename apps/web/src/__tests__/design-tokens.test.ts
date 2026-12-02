@@ -187,7 +187,7 @@ describe('T-164: status colours by whose turn it is', () => {
   })
 
   it('the customer quote page does not use our accent: the business keeps its own colour', () => {
-    for (const f of ['app/q/[quoteId]/page.tsx', 'app/q/[quoteId]/clarify/page.tsx', 'components/embed/EstimateWidget.tsx', 'app/quote/[slug]/page.tsx']) {
+    for (const f of ['app/q/[quoteId]/QuotePageClient.tsx', 'app/q/[quoteId]/clarify/page.tsx', 'components/embed/EstimateWidget.tsx', 'app/quote/[slug]/page.tsx']) {
       expect(readFileSync(join(WEB, f), 'utf8'), f).not.toMatch(/\b(bg|text|border|ring)-(accent|on-accent)\b/)
     }
   })
@@ -249,7 +249,7 @@ describe('T-164: motion', () => {
   it('the dashboard has no entrance animation; the customer page waits with the tape, not a pulse', () => {
     expect(readFileSync(join(WEB, 'app/(dashboard)/layout.tsx'), 'utf8')).not.toContain('animate-fade-in-up')
     expect(readFileSync(join(WEB, 'app/admin/layout.tsx'), 'utf8')).not.toContain('animate-fade-in-up')
-    const quotePage = readFileSync(join(WEB, 'app/q/[quoteId]/page.tsx'), 'utf8')
+    const quotePage = readFileSync(join(WEB, 'app/q/[quoteId]/QuotePageClient.tsx'), 'utf8')
     expect(quotePage).toContain('<div className="tape-rule tape-measuring w-40 mx-auto" aria-hidden="true" />')
     expect(sources().filter(([, src]) => src.includes('animate-pulse')).map(([f]) => f)).toEqual([])
   })
@@ -363,9 +363,9 @@ describe('T-164: colours come from our tokens', () => {
   it('butter and tape take a modifier only in measurement: the customer quote page and (T-193) the room scan card', () => {
     const found = uses().filter((u) => u.token === 'butter' || u.token === 'tape')
     // T-194: the card's floor plan is its own piece (tap to enlarge)
-    const measurement = ['app/q/[quoteId]/page.tsx', 'components/room-scan/RoomScanCard.tsx', 'components/room-scan/PlanView.tsx']
+    const measurement = ['app/q/[quoteId]/QuotePageClient.tsx', 'components/room-scan/RoomScanCard.tsx', 'components/room-scan/PlanView.tsx']
     expect(found.map((u) => u.file).filter((f) => !measurement.includes(f))).toEqual([])
-    expect(found.filter((u) => u.file === 'app/q/[quoteId]/page.tsx').map((u) => u.cls).sort()).toEqual(['bg-butter/40', 'bg-butter/80', 'border-tape/40'])
+    expect(found.filter((u) => u.file === 'app/q/[quoteId]/QuotePageClient.tsx').map((u) => u.cls).sort()).toEqual(['bg-butter/40', 'bg-butter/80', 'border-tape/40'])
     expect([...new Set(found.filter((u) => u.file === 'components/room-scan/RoomScanCard.tsx').map((u) => u.cls))].sort()).toEqual(['bg-butter/40', 'border-tape/30', 'border-tape/40'])
   })
 

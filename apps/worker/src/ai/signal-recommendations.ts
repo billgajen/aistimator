@@ -138,6 +138,22 @@ Other guidelines:
 /**
  * Generate pricing recommendations for unused signals
  */
+/**
+ * T-224 (A6): is there anything here a recommendation could be made from?
+ *
+ * A signal whose own value says "nothing was found" (none, not applicable, not present…) cannot
+ * become "potential additional work": the model was being asked, and paid, only to answer with an
+ * empty list. When EVERY unused signal is like that, the call is not made.
+ *
+ * Deliberately narrow. A `false` is NOT treated as "nothing": the business names its own facts,
+ * and a false one can be the finding itself (a fact named "surface is sound" that is false). Nor
+ * is a number or any other word. When in doubt the model is asked, as before.
+ */
+const SAYS_NOTHING = new Set(['none', 'n/a', 'na', 'not applicable', 'nothing', 'not present', 'none visible', 'none found', 'no issues'])
+export function hasActionableSignal(unusedSignals: UnusedSignal[]): boolean {
+  return unusedSignals.some((s) => !(typeof s.value === 'string' && SAYS_NOTHING.has(s.value.trim().toLowerCase())))
+}
+
 export async function generateSignalRecommendations(
   client: AiClient,
   unusedSignals: UnusedSignal[],
@@ -145,6 +161,10 @@ export async function generateSignalRecommendations(
   context: RecommendationContext
 ): Promise<SignalRecommendation[]> {
   if (unusedSignals.length === 0) {
+    return []
+  }
+  if (!hasActionableSignal(unusedSignals)) {
+    console.log('[SignalRecommendations] Every unused signal says nothing was found: no model is asked')
     return []
   }
 

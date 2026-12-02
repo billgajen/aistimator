@@ -21,10 +21,16 @@
 // line, a short gap, ...): the waits of a live call are not kept, so the file is as short as it
 // can honestly be, and every time in the JSON is the piece's own place in the file, exactly.
 //
-// Before running it, start the web app with the LIVE demo on and no stand-in for the model:
+// Before running it, start the web app with the LIVE demo on, no stand-in for the model, and the
+// tests' own model key (T-224: through with-test-key.mjs):
 //   DEMO_LIVE=true DEMO_RECORDING=true ASSISTANT_OPEN=all CALENDAR_OPEN=all \
 //   NEXT_PUBLIC_TURNSTILE_SITE_KEY=1x00000000000000000000AA TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA \
-//   pnpm dev:web
+//   node scripts/checks/with-test-key.mjs pnpm dev:web
+// T-224 (E3): THE TESTS' OWN MODEL KEY ONLY. This script stops at once unless GEMINI_API_KEY_TEST is in
+// apps/web/.env.local and in apps/worker/.dev.vars. The local worker then asks with it by itself; the
+// web app reads GEMINI_API_KEY, so START THE WEB APP THROUGH `node scripts/checks/with-test-key.mjs`
+// (it hands the web app the tests' own key under that name). This script cannot see into a running server.
+// The caller's voice is asked for from here with the same key.
 // Then:
 //   PLAYWRIGHT_DIR=$PWD/.checks/browser npx tsx scripts/hardcore-test/record-demo-t220.mts us
 //   PLAYWRIGHT_DIR=$PWD/.checks/browser npx tsx scripts/hardcore-test/record-demo-t220.mts gb
@@ -44,7 +50,9 @@ import { aboutOf, actionLine } from '../../apps/web/src/lib/assistant/handover'
 import { spokenText } from '../../apps/web/src/lib/assistant/turn-rules'
 import { DEMO_CARD_TIMES, demoProblems, type DemoCall, type DemoCard, type DemoLine } from '../../apps/web/src/lib/marketing/murph-demo/index'
 import { DEMO_SAMPLE } from '../../apps/web/src/lib/assistant/demo'
+import { requireTestModelKey } from '../checks/model-key.mjs'
 
+const testKeys = requireTestModelKey({ servers: true })
 const { app, rows, patch } = h
 const market = (process.argv[2] ?? 'us').toLowerCase()
 const region: RegionCode = market === 'gb' || market === 'uk' ? 'GB' : 'US'
@@ -55,13 +63,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const RATE = 24_000
 const bytesToSeconds = (bytes: number) => bytes / (RATE * 2)
 
-for (const line of readFileSync(path.join(ROOT, 'apps/web/.env.local'), 'utf8').split('\n')) {
-  const m = /^(GEMINI_API_KEY_TEST|GEMINI_API_KEY)=(.*)$/.exec(line.trim())
-  if (m && !process.env[m[1]!]) process.env[m[1]!] = m[2]!.replace(/^["']|["']$/g, '')
-}
-// the tests' own key when there is one (T-220), never production's by choice
-const apiKey = process.env.GEMINI_API_KEY_TEST || process.env.GEMINI_API_KEY || ''
-if (!apiKey) throw new Error('no model key in apps/web/.env.local (GEMINI_API_KEY_TEST or GEMINI_API_KEY)')
+// the tests' own key, or nothing at all (T-224: there is no falling back to the main key)
+const apiKey = testKeys.gemini
 const model = resolveModelRoute('voice_call', process.env).model
 /** The caller's voice: one of the engine's own, and not hers */
 const CALLER_VOICE = process.env.DEMO_CALLER_VOICE || 'Charon'

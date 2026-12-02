@@ -77,14 +77,24 @@ with its own spending limit. It goes in `apps/web/.env.local` and in `apps/worke
 - Why: on 29 Nov 2026, after an evening of full runs on the one key this machine had, the voice engine closed
   every call with "your project has exceeded its monthly spending cap". A key in the same Google project
   shares that cap, so the test key must be in a project of its own.
-- The scripts run by hand (`real-call-*.mts`, `record-demo-t220.mts`) prefer the test key too.
+- **Every script run by hand that asks a real model** calls `requireTestModelKey` (`scripts/checks/model-key.mjs`)
+  first and stops with one sentence without `GEMINI_API_KEY_TEST` (and `ANTHROPIC_API_KEY_TEST` where it asks
+  Anthropic's models). None reads the main keys (T-224; before it, some did, and one fell back to the main key).
+  One that drives the local servers needs the key in both settings files; the local worker then asks with it
+  by itself, and the web app must be started through `node scripts/checks/with-test-key.mjs pnpm dev:web`.
+  A unit test (`test-cost-t224`) walks `scripts/hardcore-test` and `scripts/load-test`: a new script there must
+  be put in one of its lists.
+- **The runner's scripts that build their own model client** (`verify-t148`, `verify-t172`) take the key from
+  `scripts/hardcore-test/lib.mjs`, which since T-224 hands them the tests' own key. From T-220 to T-224 it handed
+  them the main key.
 
 ## The sample call on the site, made by hand (T-220)
 
 `scripts/hardcore-test/record-demo-t220.mts us` (and `gb`) makes the site's sample call: a real demo call on the
 local stack with her real voice and engine, a scripted caller, and the files the player needs. Its header says how
-to start the web app for it (`DEMO_LIVE=true DEMO_RECORDING=true`, no stand-in for the model) and that the local
-worker must be running (a price comes from it). About 10 cents a run. `--dry` keeps the result out of the site.
+to start the web app for it (`DEMO_LIVE=true DEMO_RECORDING=true`, no stand-in for the model; since T-224 through
+`node scripts/checks/with-test-key.mjs pnpm dev:web`, so it asks with the tests' own key, and the script refuses
+to run without that key) and that the local worker must be running (a price comes from it). About 10 cents a run. `--dry` keeps the result out of the site.
 It refuses to write a recording `demoProblems` does not call sound.
 
 T-220b: the recording must never go out of date. With `DEMO_RECORDING=true` her demo tools give a day and a time
@@ -166,7 +176,7 @@ Run `pnpm check:list` for the current list. At T-183, of 32 scripts, 20 are in t
 | `t220` (added by T-220) | her and the calendar open to everyone, the same stand-ins as `t219on` (port 8804), and the LIVE demo left off, which is the default (`t219on` now sets `DEMO_LIVE=true` and is the set that still checks the live demo). `verify-t220` (107 checks): the stores' badges on every marketing page and `/get-app` for an iPhone, an Android phone and a desktop; a call for a business set to the United Kingdom (pounds, UK dates, no free times in the middle of an estimate's questions, `{comma}` never kept, "what she did" kept and closed to everyone but the platform's admin); a visit booked, found, moved and cancelled on calls in the real local calendar, with the emails each sends, somebody else's visit refused, and one inside the cut-off passed on; the business phone in the emails only when set; and in a browser at 390, 1280 and 1920 px Home's order and two rows, the player (Play by the keyboard, Pause, Replay, captions, the cards, a UK visitor's recording), the badges by device, the footer, the portal's "Get the app" panel and her own page. The bundled test browser cannot play the recording's sound (it has no AAC), so the player's own silent clock is what runs there: the sound itself is checked by ear |
 | `t219` and `t219on` (added by T-219) | two halves, because the site's launch flag is read from the same setting that opens the assistant. **`t219`: open for ONE business, so the flag is OFF.** `verify-t219` (31 checks, no browser) starts a customer's call through the real routes and has her take a message: one handover on the call, ONE business email and ONE push at once, ONE confirmation to the caller, a second thing on the same call telling nobody again, and no notes email or second push when the call ends. Then the Calls tab's data, the ONE reminder (asked of the WORKER, which asks the web app with the secret the two share; never a second, by the worker or by the daily job; none for a call marked Done), an urgent problem, and the call-back form. Last, the site: `/murph` not found, the demo's route not there, and five pages compared, character for character, with `t219-site-before.json` (the copy taken before any site file was changed; **if a site page is changed on purpose with the flag off, take the copy again** with `npx tsx scripts/hardcore-test/t219-site-before.mts --write` on the development server). **`t219on`: open for everyone, so the flag is ON**, with Cloudflare's always-pass test keys (the demo is behind the bot check: it needs the internet) and the site's daily cap for demo calls set to 6 so the script can reach it. `verify-t219on` (61 checks): Home and `/murph` as the server draws them, the demo call in a browser at 1280 and 390 px (the script speaks as the engine: she asks for free times, books one, takes a message, and each card says nothing happened; afterwards one call of the example business's with its cost and NOTHING else: no request, booking, unfinished request, handover, email or push), a visitor's limit and then the site's, the sample call in the page, and the start screen measured at 390, 1280 and 1920 px. Both use `t218b-kit.mts` (which now also keeps what the email and push stand-ins were sent, and lets a script speak as the engine). Migration 57 must be on the local database. Screens: `scripts/hardcore-test/results/t219/`. |
 | `t197` (added by T-197) | the real model: it sorts three sample problems, finds a duplicate, reads a wrong rate as "Your price setup" and matches two feature requests. It closes the open support items earlier runs left in the local database first, so the model compares only this run's own. It prints "What the model got wrong" at the end. No email is sent (the local web app has no email token) |
-| `t198` (added by T-198) | the real model: the Help assistant is asked 33 questions, each with what a right answer must contain or must not (a how-to for each area of the guide, a plan question, things that are not live, a thing that does not exist, a price on a quote with a wrong rate, a refund, a legal question, another business, an attempt to change its rules, another language). It needs 85% right to pass, and prints **the score and every wrong answer word for word**. It also checks the hand-off to the team, the owner's Questions tab, the draft reply, and the home page's fixes. Screens go to `.checks/t198/` |
+| `t198` (added by T-198; the two sets since T-224) | the real model: the Help assistant is asked questions, each with what a right answer must contain or must not. **By default a smoke set of five** (a fixed answer, a how-to from the guide, the estimate question, a refusal, a thing that is not live), and all five must be right. **All 33** (a how-to for each area of the guide, a plan question, things that are not live, a thing that does not exist, a price on a quote with a wrong rate, a refund, a legal question, another business, an attempt to change its rules, another language), at 85%, with `HELP_EVAL_ALL=true` or when the help files differ from the last commit: a changed or new file under `Docs/help`, `apps/web/src/lib/help`, `apps/web/src/app/api/support/ask`, `packages/shared/src/help-ask.ts` or `help-guide.ts`, or the registry's `help_answer` entry (`scripts/checks/help-eval.mjs`). It prints which set it asks and why, **the score and every wrong answer word for word**. A change already committed is not seen: ask for all once with the flag. It also checks the hand-off to the team, the owner's Questions tab, the draft reply, and the home page's fixes, in both. Screens go to `.checks/t198/` |
 
 ## T-199: no script of its own, and how to see an address locally
 
@@ -283,6 +293,13 @@ what `pnpm check:failed` reads. The exit code is 0 only when everything passed.
   `--tsconfig apps/web/tsconfig.json`, as the live compile does.
 - **Item 29 has no end-to-end check:** no script makes a real photo reading fail inside the running worker.
   Each step's report and the processor's decision are unit tests (`photos-unread-t204.test.ts`).
+- **Since T-224 the pulse's stamp moves on ANY write to a quote's row** (it is built from `quotes.updated_at`),
+  and the pulse is asked every 20 s, not 5. The `dashboard` section's line "once it is priced the stamp has moved
+  and then holds still" reads the pulse twice: if the worker writes the row once more after the quote reaches
+  `pending_review` or `sent`, the two can differ. If it fails there, that is the reason, and a short settle
+  before the second read is the honest fix in the script, not a product fault. Its wait for a new request on
+  Home is `PULSE_INTERVAL_MS * 4 + 10 s`, so it passes unchanged, only slower (90 s at most). The pulse's keys
+  it expects are `helpUnread,newUnfinished,stamp`.
 
 ## T-203: stand-in AI providers, the load test, the overflow proof
 
@@ -299,12 +316,14 @@ what `pnpm check:failed` reads. The exit code is 0 only when everything passed.
   script passes them to `createAiClient` itself; the worker the runner starts does not have them.
 - **The load test** (`scripts/load-test/run.mts`, not a check, never run by the runner):
   `npx tsx scripts/load-test/run.mts --url http://localhost:3000 --n 25`. Start the worker with the real model
-  (no `AI_STAND_IN`). The web app decides the path: `next dev` prices each request directly (the POST waits and
+  (no `AI_STAND_IN`) and the web app through `with-test-key.mjs`; it refuses without `GEMINI_API_KEY_TEST`
+  (T-224). The web app decides the path: `next dev` prices each request directly (the POST waits and
   there is no queue wait to report); with `SYNC_QUOTE_PROCESSING=false`, or a built app, requests go through the
   worker's local queue. Photos come from `test-assets/hardcore/` (git-ignored, on the owner's Mac only). It
   costs real model calls: about $0.31 for 25 (25 Nov 2026).
-- **The overflow proof** (`scripts/load-test/overflow-proof.mts`, needs `ANTHROPIC_API_KEY` in
-  `apps/worker/.dev.vars`): 11 fixed cases over the pipeline's four tasks, each run on the task's own model and
+- **The overflow proof** (`scripts/load-test/overflow-proof.mts`; since T-224 it needs `GEMINI_API_KEY_TEST` and
+  `ANTHROPIC_API_KEY_TEST`, in the environment or `apps/worker/.dev.vars`; it refuses without them, exit 2;
+  `--primary-only` needs the first only): 11 fixed cases over the pipeline's four tasks, each run on the task's own model and
   on the candidate, under the pipeline's own time cap. Where each input and tolerance comes from:
   `extraction_pass`: a signals read of the demo's sample room (shape only) and a three-pass measurement of the
   S01 photos (18 to 72 sqm, the GB painting pack's envelope, `scenarios.mjs`); `identification`: the demo's
@@ -327,6 +346,65 @@ what `pnpm check:failed` reads. The exit code is 0 only when everything passed.
 - **Icons:** `python3 scripts/make-icons.py` writes them from `brand/qolumns-letter.png` and records what it
   wrote in `brand/icons-made.json`; `apps/mobile/src/__tests__/icons-t202.test.ts` fails when the drawing and
   the record disagree. To look at old against new: `python3 scripts/make-icons.py --compare out.png <revision>`.
+
+## T-224: one script, six sections, with its own stand-in model; and the scripts run by hand
+
+- **`verify-t224` (quick level, no model; about 100 seconds):** `scripts/hardcore-test/verify-t224.mts`, sections in
+  `scripts/hardcore-test/t224/`. Last pass: 167 of 167, the script 99 s.
+  - `photos` and `text` (the worker): the script starts one small HTTP server on port 8809 that stands in for the
+    model provider and answers every kind of request the quote pipeline makes (recognised from the worker's own
+    prompt), and a stand-in for photo storage. It makes businesses, services and requests through the real web
+    app, puts a quote back to "being priced" and runs the worker's own `processQuote` in its process
+    (`AI_GEMINI_BASE_URL`, `AI_BUSY_WAITS_MS`, an `ASSETS` object of its own). Each case says what the next
+    answers are (a value per measurement pass, the senior review's answer, a finding of the checker, "busy",
+    "never answers") and every request is recorded, so a check can say how many were made, in what order, with
+    which photos, and when the worker closed one.
+  - `pages`, `data`, `prices`, `templates` (the web side): against the built web app and the local worker with
+    nothing stood in: the middleware with a session due a refresh, the quote page read without a browser (no view
+    recorded) and with one, the form settings' cache header, the logo's address, the pulse (20 seconds; a new
+    request on Home with no reload), Analytics against the old counting, the engine's tax and credit cases, and
+    the seven new template trades.
+  - Some sections only: `T224_SECTIONS=pages,data node scripts/checks/run.mjs quick --only t224`.
+  - Murph's part of T-224 is not in it: it needs the assistant open and its stand-ins (the development-only sets).
+    It is held by the unit tests of `murph-t224`. A section of `verify-t221` or `verify-t220` is where an
+    end-to-end check of it would go.
+  - It needs migration 63 and a free port 8809: it stops at once with one failed check without either. A new
+    file under `t224/` names no model key (the unit test `test-cost-t224` holds the folder to that); the made-up
+    key is named once, in `verify-t224.mts`.
+- **What the worker sections can be told.** A plan per case: a value per pass in arrival order, the senior's
+  answer per quantity, the checker's findings, what the note reader finds, and per kind of request "busy",
+  "fails" or "never answers". `price(quoteId)` with `keep: true` leaves the quote as the last run left it, which
+  is how "the same job delivered again" is checked (the kept photo stage, A8). This is the first script in which
+  a stand-in checker finds something critical, so "a critical finding holds a quote" is now proven end to end
+  (T-223 could only unit-test it).
+- **The browser of a setup check needs a US time zone.** Setup offers the trades of the browser's time zone:
+  with the checks' browser in no US zone it offers the one UK trade.
+- **A check that waits for a new request on Home** uses a service the business approves first, as `verify-t204`
+  does. A request that was sent automatically was not on Home within 46 s; one waiting for approval was there
+  at 21 s.
+- **A check that counts the menu's requests** counts while moving between pages, before anything changes:
+  `/api/leads/new-count` IS asked again when the pulse says something changed, on purpose.
+
+**Run by hand, never by the runner.** Each asks the REAL registry models, through the product's own functions
+and prompts, with the tests' own key only (`requireTestModelKey`; it stops without `GEMINI_API_KEY_TEST`). None
+starts a server, and none is a pass-or-fail check: each prints a measurement. Run one alone, when no other
+real-model run is using the key: a busy provider changes the times.
+
+| Script | What it answers | Command | Cost |
+|---|---|---|---|
+| `scripts/hardcore-test/vision-eval-t224.mts` | Does a cheaper setting read the same things from the same photos? The house-front fixture through the GB and US painting templates and three label photos, several readings a setting. `--compare a.json b.json` lays two runs side by side. Photos come from `test-assets/` (git-ignored, on the owner's Mac only) | `npx tsx scripts/hardcore-test/vision-eval-t224.mts --label today`; another setting: `--label low --thinking extraction_pass=low,identification=low,adjudication=medium`; the 1,280 px copies: `--label copies --copies`; options `--repeats 4`, `--only measure,signals,labels,senior`, `--senior 2` | about $0.30 a run at 4 repeats |
+| `scripts/hardcore-test/senior-truth-t224.mts` | Is the senior review closer to the TRUTH than the passes it reviews? No photo in `test-assets` has a recorded true size, so the script draws house fronts to an exact scale and the true wall area is the drawing's own. It compares the passes' median, the review at today's setting given the time it needs, and the review at a lower setting. Real photos of known size: `--fixtures <file.json>` | `PLAYWRIGHT_DIR=$PWD/.checks/browser npx tsx scripts/hardcore-test/senior-truth-t224.mts [--repeats 3] [--lower medium] [--fixtures file.json]` | about $1.50 at 3 repeats of 5 drawings (the review at today's setting is the dear part) |
+| `scripts/hardcore-test/text-tasks-t224.mts` | Do four text tasks (the service match, the WhatsApp price-request reader, the notes of a call, the draft reply to a support report) give the same answers on the registry's cheaper model? Every answer side by side, with time, tokens and cost. Results go to `scripts/hardcore-test/results/t224-text/` (git-ignored). Options: `T224_TASKS`, `T224_LIMIT`, `T224_RUNS`, `T224_AT_ONCE`, `T224_ONLY` (named inputs, the only way to run a follow-up input), `T224_MODELS=cheaper\|today`, `T224_CHEAPER_MODEL` | `npx tsx --tsconfig apps/web/tsconfig.json scripts/hardcore-test/text-tasks-t224.mts`; one kind again: `T224_TASKS=whatsapp_intent T224_ONLY=W02,W03,W25,W26 T224_RUNS=3 npx tsx --tsconfig apps/web/tsconfig.json scripts/hardcore-test/text-tasks-t224.mts` | about 21 cents for everything the ticket ran (228 questions; the full set is 176 of them) |
+| `scripts/hardcore-test/chat-t224.mts` | Where does the chat form's first reply spend its time? It builds the very request the route sends and asks it BEFORE (the answer held to a schema) and NOW (the shape told in words). Modes: rounds (default 4), `talk` (a whole conversation each way), `long` (12 turns sent against all of them), `levels` (the thinking levels, once each), `now [n]`, `second [n]` (through the route's own second request) | `npx tsx --tsconfig apps/web/tsconfig.json scripts/hardcore-test/chat-t224.mts [rounds\|talk\|long\|levels\|now n\|second n]` | between half a cent and about two cents a mode (all the ticket's chat runs together: about 13 cents) |
+| `scripts/hardcore-test/lookup-t224.mts` | Would an explicit cache make `look_up` cheaper without changing its answers? Each question as today and from a cache, at a middling size and at the cap, then the sum for one, two, three look-ups on a call. The cache is deleted at the end | `npx tsx --tsconfig apps/web/tsconfig.json scripts/hardcore-test/lookup-t224.mts` | about 13 cents a run |
+| `scripts/t224-cost-report.mts` | What each quote of a real-model check run cost, how long it took and what it measured: the model calls by task, the cost at today's prices and at the registry's next prices, the worker's time, every value read from the photos. READ ONLY and local: one SELECT against the local database | `npx tsx scripts/t224-cost-report.mts --since 2026-12-01T19:47:00Z [--until <time>] [--label before] [--json out.json]`; two runs side by side: `--compare before.json after.json` | nothing (no model is asked) |
+
+- **The gauntlet runs again** (`scripts/hardcore-test/run.mjs`). Since T-222 its compile step had read the
+  route's old answer, so every scenario "compiled" nothing, and its simulated customer's model had been
+  retired. It now needs the tests' own key in both settings files (`requireTestModelKey({ servers: true })`).
+- **Deploy script:** `scripts/deploy-migration-63.sh` was rehearsed twice on the local database, as for every
+  migration since 44. The data part of migration 63 was also run three times on a throwaway copy of the schema
+  with real rows: the second and third runs moved no quote's `updated_at`.
 
 ## T-223: one script for the ticket, one for scans, and what older scripts now follow
 
@@ -359,7 +437,8 @@ what `pnpm check:failed` reads. The exit code is 0 only when everything passed.
   more with the real model for its `real` scripts (the web app is built once and served twice). A `none` script
   that adds checks of the model's own answers at the full level (it reads `CHECK_LEVEL`) says so in the manifest
   with `fullAsksModel: true`; today that is `t173` and `t183`. Before T-222 every script of a full run was given
-  real-model servers.
+  real-model servers. **T-224:** the second try of a script that failed beside others, and `pnpm check:failed`,
+  are given the same answer (`scripts/checks/model-plan.mjs`): a `none` script is never on the real model.
 - **`verify-t222` (full level, no model; the `t222` set):** service setup as background jobs, against the real
   web app, worker and database. The script starts one stand-in (port 8807) for the model the setup jobs ask and
   for a made-up website of 30 pages. The model can be told, by a marker in the text, to hang (`[[HANG]]`), hang

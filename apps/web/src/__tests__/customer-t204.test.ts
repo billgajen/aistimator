@@ -97,7 +97,7 @@ describe('T-204 item 9: "Quote prepared for" once the business has approved it',
   })
 
   it('the customer’s page words its header from the same fact as "Your quote" / "Your estimate"', () => {
-    const page = read('apps/web/src/app/q/[quoteId]/page.tsx')
+    const page = read('apps/web/src/app/q/[quoteId]/QuotePageClient.tsx')
     expect(page).toContain("const isReviewedQuote = review?.state === 'quote'")
     expect(page).toContain('reviewed={isReviewedQuote}')
     expect(page).toContain('{preparedForLine(reviewed === true, customerName)}')
@@ -126,14 +126,14 @@ describe('T-204 item 10: who may download the PDF, and when', () => {
   })
 
   it('the page’s answer offers it when the rule allows and a PDF exists or can be made; never from a stored PDF alone', () => {
-    const view = read('apps/web/src/app/api/public/quotes/[quoteId]/route.ts')
+    const view = read('apps/web/src/lib/quote-view.ts')
     expect(view).toContain('customerCanDownloadPdf(quote.status) && awaitingParts.length === 0 && (quote.pdf_asset_id || quotePdfCanBeMade())')
     expect(view).toContain('if (isProvisional) delete actions.pdfUrl')
     expect(view).not.toContain('if (quote.pdf_asset_id && awaitingParts.length === 0) {')
   })
 
   it('the button is on the finished document only, asks the page’s own address, and says what happened', () => {
-    const page = read('apps/web/src/app/q/[quoteId]/page.tsx')
+    const page = read('apps/web/src/app/q/[quoteId]/QuotePageClient.tsx')
     expect(page).toContain('pdf={actions.pdfUrl && token ? { quoteId, token } : null}')
     expect(page.match(/pdf=\{/g)).toHaveLength(1)
     expect(customerPdfPath('qte_1', 'tok/en+1')).toBe('/api/public/quotes/qte_1/pdf?token=tok%2Fen%2B1')
@@ -425,7 +425,7 @@ describe('T-204 item 28: the pages keep checking for 16 minutes, less often afte
   })
 
   it('both pages follow it, and neither keeps a pace of its own', () => {
-    const page = read('apps/web/src/app/q/[quoteId]/page.tsx')
+    const page = read('apps/web/src/app/q/[quoteId]/QuotePageClient.tsx')
     const widget = read('apps/web/src/components/embed/EstimateWidget.tsx')
     for (const [name, source] of [['quote page', page], ['form', widget]] as const) {
       expect(source, name).toContain('startWaitingPoll(')
@@ -440,7 +440,7 @@ describe('T-204 item 28: the pages keep checking for 16 minutes, less often afte
     expect(SLOW_PREPARING_MS).toBe(60_000)
     expect(slowPreparingLine(true)).toBe('This is taking longer than usual. We’ll email you as soon as it’s ready.')
     expect(slowPreparingLine(false)).toBe('This is taking longer than usual. Keep this page open, or come back to it: your estimate will appear here.')
-    const page = read('apps/web/src/app/q/[quoteId]/page.tsx')
+    const page = read('apps/web/src/app/q/[quoteId]/QuotePageClient.tsx')
     expect(page).toContain('slowPreparingLine(customer.hasEmail !== false)')
     expect(page).toContain('This usually takes a minute or two — this page updates by itself.')
     const widget = read('apps/web/src/components/embed/EstimateWidget.tsx')

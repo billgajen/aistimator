@@ -74,6 +74,8 @@ export interface ModelPrice {
   cachedInputPerMTok?: number
   asOf: string
   source: string
+  /** T-224: a price change the provider has announced: from this day (UTC) these rates apply */
+  next?: { from: string; inputPerMTok: number; outputPerMTok: number }
 }
 
 type EnvLike = Record<string, string | undefined>
@@ -307,9 +309,11 @@ export const LIVE_VOICES: readonly string[] = LIVE.voices
 export const DEFAULT_LIVE_VOICE: string = LIVE.defaultVoice
 
 /** Estimated USD for a call; null when the model has no configured price. */
-export function estimateCostUsd(model: string, inputTokens: number, outputTokens: number): number | null {
-  const price = getModelPrice(model)
-  if (!price) return null
+export function estimateCostUsd(model: string, inputTokens: number, outputTokens: number, at: Date = new Date()): number | null {
+  const listed = getModelPrice(model)
+  if (!listed) return null
+  // T-224: an announced price change applies from its day, so a cost worked out after it is not the old one
+  const price = listed.next && at.toISOString().slice(0, 10) >= listed.next.from ? listed.next : listed
   const cost = (inputTokens * price.inputPerMTok + outputTokens * price.outputPerMTok) / 1_000_000
   return Math.round(cost * 1_000_000) / 1_000_000
 }
@@ -361,6 +365,28 @@ export class AiUsageMeter {
       existing.totalMs = (existing.totalMs ?? 0) + Math.round(durationMs)
     }
     this.entries.set(key, existing)
+  }
+
+  /**
+   * T-224 (A8): start from what an earlier run of the same quote already used (the photo stage,
+   * kept on the quote), so the quote's record of its AI spend still counts it. Calls made after
+   * this add to the same entries.
+   */
+  seed(entries: AiUsageEntry[]): void {
+    for (const entry of entries) {
+      if (!entry || typeof entry.task !== 'string' || typeof entry.model !== 'string') continue
+      const key = `${entry.task}|${entry.provider}|${entry.model}`
+      const existing = this.entries.get(key)
+      if (!existing) {
+        this.entries.set(key, { ...entry })
+        continue
+      }
+      existing.calls += entry.calls
+      existing.inputTokens += entry.inputTokens
+      existing.outputTokens += entry.outputTokens
+      existing.estimatedCostUsd = estimateCostUsd(existing.model, existing.inputTokens, existing.outputTokens)
+      if (entry.totalMs !== undefined) existing.totalMs = (existing.totalMs ?? 0) + entry.totalMs
+    }
   }
 
   summary(): AiUsageSummary {

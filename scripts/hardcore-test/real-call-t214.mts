@@ -18,12 +18,19 @@
 // what the page counted of her manner (questions repeated, turns that were not speech).
 //
 //   CALLER_DIR=/path/to/wavs PLAYWRIGHT_DIR=$PWD/.checks/browser npx tsx scripts/hardcore-test/real-call-t214.mts
+//
+// T-224 (E3): THE TESTS' OWN MODEL KEY ONLY. This script stops at once unless GEMINI_API_KEY_TEST is in
+// apps/web/.env.local and in apps/worker/.dev.vars. The local worker then asks with it by itself; the
+// web app reads GEMINI_API_KEY, so START THE WEB APP THROUGH `node scripts/checks/with-test-key.mjs`
+// (it hands the web app the tests' own key under that name). This script cannot see into a running server.
 import nodeHttp from 'node:http'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { h } from './t201/harness.mts'
 import { ASSISTANT_NAME } from '../../packages/shared/src/assistant'
+import { requireTestModelKey } from '../checks/model-key.mjs'
 
+requireTestModelKey({ servers: true })
 const { app, rows, patch } = h
 const TENANT = 'tnt_t214assistantopen00000a'
 const dir = process.env.CALLER_DIR

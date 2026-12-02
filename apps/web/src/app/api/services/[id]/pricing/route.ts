@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { type NextRequest, NextResponse } from 'next/server'
 import type { PricingRules } from '@qolumns/shared'
 import { jsonRoute } from '@/lib/api-route'
+import { murphAfterSave } from '@/lib/assistant/after-save'
 
 /**
  * GET /api/services/[id]/pricing
@@ -223,6 +224,9 @@ async function PUT(request: NextRequest, { params }: { params: Promise<{ id: str
         return NextResponse.json({ error: { code: 'DB_ERROR', message: 'Failed to save pricing rules' } }, { status: 500 })
       }
     }
+
+    // T-224 (B1, B5): Murph's typical price for it is worked out after the response has gone; never waited for
+    await murphAfterSave(profile.tenant_id, { serviceId: id })
 
     return NextResponse.json({ rules: pricingRule.rules_json, id: pricingRule.id })
   } catch (error) {

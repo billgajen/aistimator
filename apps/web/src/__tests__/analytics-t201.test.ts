@@ -84,9 +84,13 @@ describe('T-201 item 24: "Quotes Viewed" counts every quote that was opened', ()
   })
 
   it('the route reads the dates it needs and uses the one rule', () => {
+    // T-224: the counting moved into the database (quote_analytics_counts, migration 63), which reads the same
+    // columns by the same rule; data-t224.test.ts holds that function's text to `analyticsMetrics` on every status
     const route = read('apps/web/src/app/api/analytics/route.ts')
-    expect(route).toContain(".select('status, is_test, sent_at, viewed_at, accepted_at')")
-    expect(route).toContain('analyticsMetrics(')
+    expect(route).toContain('readAnalyticsCounts(createAdminClient(), tenantId)')
+    const counted = read('supabase/migrations/00000000000063_t224.sql')
+    const body = counted.slice(counted.indexOf('FUNCTION public.quote_analytics_counts('), counted.indexOf('REVOKE ALL ON FUNCTION public.quote_analytics_counts('))
+    for (const column of ['status', 'is_test', 'sent_at', 'viewed_at']) expect(body, column).toContain(`q.${column}`)
   })
 })
 

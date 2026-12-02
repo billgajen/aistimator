@@ -438,7 +438,8 @@ export const SCRIPTS = [
   { id: 't196', server: 't196', model: 'none', minutes: 20 },
   // T-197 has the real model sort problem reports, find a duplicate and match feature requests
   { id: 't197', server: 'standard', model: 'real', browser: true, minutes: 20 },
-  // T-198 asks the Help assistant thirty-one questions with the real model and prints its score
+  // T-198 asks the Help assistant with the real model and prints its score. T-224: a smoke set of five by default; all 33
+  // with HELP_EVAL_ALL=true, or when the help files differ from the last commit (help-eval.mjs). The minutes are for all 33.
   { id: 't198', server: 'standard', model: 'real', browser: true, minutes: 25 },
   // T-200 (Part B): plans on offer, the Quote Template save, the assistant asking back, the log-in page
   { id: 't200', server: 'standard', model: 'none' },
@@ -527,6 +528,13 @@ export const SCRIPTS = [
   { id: 't223', server: 'standard', model: 'none', browser: true, minutes: 20 },
   // T-223 (F3): a scanned PDF and a photo of a price list, each end to end through setup with the REAL model.
   { id: 't223live', server: 't223live', model: 'real', browser: true, minutes: 20 },
+  // T-224: the cost and speed of a quote, with no loss of quality. The script starts its own stand-in for the model
+  // provider (port 8809) and for photo storage, and runs the worker's own pipeline in its process against them and the
+  // local database: two measurement passes and a third only when they disagree, one senior review for all quantities,
+  // the photo stage kept for a later delivery, a call stopped at its cap, the vision copy of a photo, the customer's
+  // own number priced as given and held, and a critical checker finding holding a real quote ("Held because:", a
+  // browser). No model is asked. It needs migration 63 on the local database.
+  { id: 't224', server: 'standard', model: 'none', browser: true, minutes: 20 },
 ]
 
 /** Lint, typecheck and unit tests: every level runs these first */

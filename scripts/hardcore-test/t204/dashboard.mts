@@ -38,7 +38,7 @@ type Biz = Awaited<ReturnType<Harness['business']>>
 export async function run(h: Harness): Promise<void> {
   const { app, http, expectOk, check, section, rows, patch, sb } = h
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-  const pulse = async (b: Biz) => expectOk('pulse', await http('GET', `${app}/api/quotes/pulse`, { headers: b.cookie })) as { stamp: string; newUnfinished: number }
+  const pulse = async (b: Biz) => expectOk('pulse', await http('GET', `${app}/api/quotes/pulse`, { headers: b.cookie })) as { stamp: string; newUnfinished: number; helpUnread: number }
   const detail = async (b: Biz, id: string, query = '') => expectOk('quote detail', await http('GET', `${app}/api/quotes/${id}${query}`, { headers: b.cookie })) as { quote: Row; service: Row | null; firstPricing?: Row | null }
   const priced = (row: Row) => ['pending_review', 'sent'].includes(String(row.status))
   const cookiesFor = (b: Biz) =>
@@ -68,7 +68,7 @@ export async function run(h: Harness): Promise<void> {
   check('asking "has anything changed?" needs a sign-in', (await http('GET', `${app}/api/quotes/pulse`)).status === 401)
   const quiet1 = await pulse(biz)
   const quiet2 = await pulse(biz)
-  check('nothing happened: the stamp is the same, and it is a short stamp, not data', quiet1.stamp === quiet2.stamp && /^[0-9a-f]{8}$/.test(quiet1.stamp) && Object.keys(quiet1).sort().join() === 'newUnfinished,stamp', quiet1)
+  check('nothing happened: the stamp is the same, and it is a short stamp, not data', quiet1.stamp === quiet2.stamp && /^[0-9a-f]{8}$/.test(quiet1.stamp) && Object.keys(quiet1).sort().join() === 'helpUnread,newUnfinished,stamp', quiet1)
   const rivalBefore = await pulse(rival)
 
   const first = await h.submit(key, serviceId, 'Derek Hale')

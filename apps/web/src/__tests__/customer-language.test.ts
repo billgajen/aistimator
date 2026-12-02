@@ -13,7 +13,7 @@ const ROOT = join(__dirname, '..', '..', '..', '..')
 
 /** Customer-facing source: quote page, clarify page, widget, customer emails */
 const CUSTOMER_FILES = [
-  'apps/web/src/app/q/[quoteId]/page.tsx',
+  'apps/web/src/app/q/[quoteId]/QuotePageClient.tsx',
   'apps/web/src/app/q/[quoteId]/clarify/page.tsx',
   'apps/web/src/components/embed/EstimateWidget.tsx',
   'apps/web/src/lib/postmark.ts',
@@ -139,7 +139,7 @@ describe('T-148: approving without editing', () => {
 
 describe('T-148: the repair record is business-only', () => {
   it('the public quote API never reads the pricing trace', () => {
-    const code = stripComments(readFileSync(join(ROOT, 'apps/web/src/app/api/public/quotes/[quoteId]/route.ts'), 'utf8'))
+    const code = stripComments(readFileSync(join(ROOT, 'apps/web/src/lib/quote-view.ts'), 'utf8'))
     expect(code).not.toMatch(/pricing_trace_json|wordingRepair/)
     // and it selects explicit fields for the response rather than spreading the row
     expect(code).not.toMatch(/\.\.\.quote\b/)

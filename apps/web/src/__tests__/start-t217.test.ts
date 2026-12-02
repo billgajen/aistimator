@@ -69,8 +69,8 @@ describe('T-217 the start screen: when there is one, and what is on it', () => {
   })
 
   it('the page is told of a start screen only when there is one: the key is absent otherwise, and it is last', () => {
-    const route = code('apps/web/src/app/api/public/widget/config/route.ts')
-    expect(route).toContain('...(start && { start }),\n    })')
+    const route = code('apps/web/src/lib/widget-config.ts')
+    expect(route).toContain('...(start && { start }),\n    },\n  }')
     const reader = code('apps/web/src/lib/start-screen-server.ts')
     expect(reader).toContain('if (tenant?.is_demo) return null')
     // what is told, and whether anything is, is the rule's own answer (T-218: `startAnswer`)

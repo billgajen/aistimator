@@ -171,11 +171,11 @@ describe('T-172: small copies in the code', () => {
     const photos = read('apps/web/src/components/quotes/CustomerPhotos.tsx')
     expect(photos).toContain('src={photo.smallUrl ?? photo.url}')
     expect(photos).toContain('src={current.url}')
-    const page = read('apps/web/src/app/q/[quoteId]/page.tsx')
+    const page = read('apps/web/src/app/q/[quoteId]/QuotePageClient.tsx')
     expect(page).toContain('href={asset.viewUrl}')
     expect(page).toContain('src={asset.smallUrl ?? asset.viewUrl}')
     expect(read('apps/web/src/lib/quote-photos.ts')).toContain('out.set(row.quoteId, first.smallUrl ?? first.url)')
-    expect(read('apps/web/src/app/api/public/quotes/[quoteId]/route.ts')).toContain('&size=small')
+    expect(read('apps/web/src/lib/quote-view.ts')).toContain('&size=small')
   })
 
   it('the browser makes the copy with no library, and a failed copy never fails the upload', () => {

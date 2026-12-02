@@ -105,6 +105,10 @@ The generated quote record for delivery and tracking.
 - viewed_at
 - accepted_at
 - paid_at
+- updated_at (timestamptz; T-224, migration 63): when the row last changed. Set by the database alone. See "quotes: when
+  a quote last changed, and the photo stage kept between deliveries" below.
+- vision_stage_json (jsonb, nullable; T-224, migration 63): the worker's, and null except while a quote is being priced.
+  See the same section.
 
 Money in `pricing_json` (T-157): every `breakdown[].amount` has at most 2 decimals, rounded half away from zero where the line is created (`roundMoney` in `packages/shared/src/money.ts`), and `subtotal` is the sum of the rounded lines. Quotes stored before T-157 may hold unrounded amounts (622.8000000000001); there is no data migration, the editor and the edit route round them on the next save.
 
@@ -157,6 +161,72 @@ What the photos measured against what was confirmed, per business, service and q
   service asks for a photo only when a price line's quantity can come from nowhere but a measurement of the
   photos (`photoNeed`, `packages/shared/src/photo-need.ts`). A service saved with no `media_config` at all
   (before photo settings existed) is still read as 1. No stored service was changed by T-223.
+
+### quotes: when a quote last changed, and the photo stage kept between deliveries (T-224, migration 63)
+- **`updated_at`** (timestamptz, default `NOW()`). The trigger `quotes_touch_updated_at` (BEFORE INSERT OR UPDATE,
+  every row) sets it to `clock_timestamp()` whoever makes the change, and overwrites any value a client sent. So
+  the database alone says when a quote last changed. It is nullable, like every new column of the ticket, but is
+  never null: the default fills a new row and the trigger stamps every new row and every change, one that
+  changes nothing included.
+  - Migration 63 filled existing rows with the latest of their own event times (made, sent, opened, accepted,
+    paid, declined, edited, approved, reminded, final invoice recorded), never "now". `token_expires_at` is left
+    out: it is a time in the future, not something that happened. The fill is skipped once the column exists,
+    so running the migration again stamps nothing.
+  - The dashboard's pulse reads it: the last 20 values and the exact count of the business's quotes, from the
+    index `idx_quotes_tenant_updated_at` (AD-134).
+  - BEFORE triggers on `quotes` run in name order: `quotes_inherit_demo`, `quotes_keep_link_tokens`,
+    `quotes_system_guard` (migration 60), `quotes_touch_updated_at`, `quotes_vision_stage_guard`. A change the
+    guard refuses raises before anything is stamped. **A later trigger whose name sorts after
+    `quotes_touch_updated_at` must not write `updated_at`. A bulk UPDATE of `quotes` in a later migration stamps
+    every row "now".**
+- **`vision_stage_json`** (jsonb, nullable). What the photo-reading stage of a quote being priced produced, kept
+  so that a later delivery of the same job reads no photo again (AD-124): the readings with measurements and
+  labels merged, the calibration used, the stage's model usage and times, and a fingerprint of what it depends
+  on (the photos in order, the service, its measured lines, the facts expected, the customer's answers). The
+  worker writes it when the stage ends cleanly and empties it when the quote is stored. It is null for every
+  quote that is not in the middle of being priced. The trigger `quotes_vision_stage_guard` (BEFORE UPDATE OF
+  that column) lets only the service role write it.
+- **In `pricing_json` (T-224):** a quote whose credits came to more than everything else has subtotal, tax and
+  total 0, and one more `breakdown` entry, `{ "label": "Credit not applied (more than the price)", "amount": … }`,
+  so the lines still add up. `taxRate` is stored clean (7, not 7.000000000000001); a quote stored before T-224
+  with such a figure keeps it until it is edited. A quote for a tax-exempt service has no `taxLabel` and no
+  `taxRate`, after an edit too.
+- **In `pricing_trace_json` (T-224):** `photoStageReused: true` when a delivery started from the kept photo
+  stage; `visionCopy`, one line such as "2 of 5 photos read from the vision copy", only when the worker read
+  vision copies.
+
+### services: Murph's typical price (T-224, migration 63)
+- **`typical_price_json`** (jsonb, nullable): the typical price Murph may say for the service, as the pricing
+  engine last worked it out, with a fingerprint of everything it came from (AD-131):
+  `{ "v": 1, "fp": "<sha-256>", "at": "<when>", "result": { "ok": true, "currency", "total", "basis", "lines" } }`
+  or `"result": { "ok": false, "why": "needs_photos" | "no_price" | "per_unit" }`. "Could not be worked out
+  just now" is never stored.
+- The web app uses it only when `fp` is today's: the service's row, its rules and its questions exactly as the
+  worker is sent them, the business's region, units, currency and tax, the locale, the web app's build, and
+  `TYPICAL_STORE_VERSION`. Anything else is worked out as before, then stored. Null: none worked out yet.
+- Written after a save of the service, its pricing, Murph's settings, the business settings or the form's
+  questions, by the daily job (`fillTypicalPrices`), and by a call that meets a service with none. Storing it
+  moves `services.updated_at`; nothing in the web app reads that. No guard: it is the business's own figure about
+  its own service.
+
+### Count functions (T-224, migration 63)
+Three read-only functions (`LANGUAGE sql STABLE`, no `SECURITY DEFINER`). `EXECUTE` is revoked from everyone and
+granted to `service_role` only: they are told which business to count, so the server calls them with its own
+client after the route's own auth check, never with an id that came from the browser.
+- `quote_analytics_counts(p_tenant_id TEXT)` → one row: `total_quotes, quotes_sent, quotes_viewed,
+  quotes_accepted, quotes_paid`. Setup tests (`is_test`) are in no figure. The rules are those of
+  `packages/shared/src/quote-outcomes.ts`, and a unit test reads the function's text and holds it to that code.
+- `quote_counts_for_tenants(p_tenant_ids TEXT[])` → `(tenant_id, quotes)`: every quote, tests included. A
+  business with none has no row.
+- `quote_status_counts(p_tenant_id TEXT)` → `(status, quotes)`: every quote.
+
+### assets: copies and PDFs (T-224)
+- A photo uploaded from the form may have a **vision copy** in storage at `<key>.vision` (longest side 1,280
+  px, WebP or JPEG, at most 1,536 KB), beside the 480 px copy at `<key>.small` (T-172). Neither is an asset: no
+  row, no limit counted. Every clean-up that removes a photo removes both copies with it.
+- **A quote's older PDFs are removed when a new one is made and recorded** (`removeOldQuotePdfs`). They are
+  found by what they are: this business, `type = 'pdf'`, a key of exactly `<business>/pdfs/<quote>-<digits>.pdf`.
+  Never the new one, never one made in the last two minutes, never a row any `quotes.pdf_asset_id` points at.
 
 ### request_leads (T-151, migration 34; T-160, migration 39)
 A request saved the moment the customer gives their contact details, before they finish. Not a quote: it never
@@ -429,8 +499,14 @@ Every choice and every change of an address, and the hold on a changed one.
   writes it. An admin's change is also written to `admin_activity_logs` (`change_address`).
 
 ## Indexes
-- quotes: (tenant_id, created_at desc), (tenant_id, status), (quote_request_id)
-- quote_requests: (tenant_id, created_at desc), (customer_email), (job_postcode)
+- quotes: (tenant_id, created_at desc), (tenant_id, status), (quote_request_id);
+  T-224: (tenant_id, updated_at desc) `idx_quotes_tenant_updated_at`, the dashboard's pulse
+- quote_requests: (tenant_id, created_at desc), (customer_email), (job_postcode);
+  T-224: (tenant_id, customer_email) `idx_quote_requests_tenant_customer_email`, "has this customer asked before?"
+- services: T-224: (tenant_id) where `active` `idx_services_tenant_active`
+- assistant_calls: T-224: (tenant_id, updated_at desc) where `status = 'ended'` `assistant_calls_ended_updated_idx`,
+  the pulse's question about finished calls (a call under way is not in it)
+- quote_feedback: (tenant_id, status) where `status = 'pending'` (migration 17): the pending questions' count
 - assets: (tenant_id, created_at desc)
 - tenant_sites: (tenant_key), (domain)
 

@@ -9,6 +9,12 @@ export {
   getDefaultPricingRules,
   calculateCrossServicePricing,
   findLookalikeUnconditionedSteps,
+  // T-224: a price is never below zero; what the pipeline needs to hold such a quote with the reason
+  CREDIT_LIMIT_STEP_ID,
+  CREDIT_LIMIT_LABEL,
+  creditsOverPriceReason,
+  // T-224: a line priced at one unit because its quantity was never given
+  pricedAtPlaceholder,
 } from './rules-engine'
 
 export type {

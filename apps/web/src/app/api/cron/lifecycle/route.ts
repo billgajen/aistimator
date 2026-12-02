@@ -19,6 +19,7 @@ import { deleteOldSetupJobs } from '@/lib/setup-jobs'
 import { SETUP_JOB_LIMITS } from '@qolumns/shared'
 import { sameSecret } from '@/lib/secret-compare'
 import { cleanUpStaleUploads } from '@/lib/stale-uploads'
+import { fillTypicalPrices } from '@/lib/assistant/typical-store'
 import { assistantOpen } from '@/lib/assistant-open'
 import { remindDue } from '@/lib/assistant/handover-store'
 import { afterCall, rereadDueWebsites, retryRefusedEmails } from '@/lib/assistant/notify'
@@ -233,6 +234,16 @@ async function GET(request: Request) {
     await deleteOldSetupJobs(supabase, SETUP_JOB_LIMITS.keepDays)
   } catch (jobsError) {
     console.error('[Lifecycle] Setup jobs clean-up failed:', jobsError instanceof Error ? jobsError.name : 'unknown error')
+  }
+
+  // T-224 (B1): Murph's typical price for a service is kept on the service, so a call no longer works
+  // it out as it starts. This fills services whose kept price is missing or out of date (a service from
+  // before T-224, or one whose save could not finish it), a few a day, inside its own time limit.
+  try {
+    const typical = await fillTypicalPrices(supabase, { limit: 40, budgetMs: 20_000 })
+    console.log(`[Lifecycle] Typical prices: ${typical.worked} worked out, ${typical.kept} already right, ${typical.more ? 'more tomorrow' : 'none left'}`)
+  } catch (typicalError) {
+    console.error('[Lifecycle] Typical prices fill failed:', typicalError instanceof Error ? typicalError.name : 'unknown error')
   }
 
   // ---- 4. T-175: WhatsApp connections close to running out -----------------

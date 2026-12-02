@@ -68,7 +68,8 @@ describe('A1: which price lines a service is priced from', () => {
   })
   it('the web app reads through the same function: approval, the form, the editor, the help, Murph', () => {
     expect(web('lib/quote-approval.ts')).toContain('pricedStepsOf(service.work_steps, rules.workSteps)')
-    expect(web('app/api/public/widget/config/route.ts')).toContain('pricedStepsOf(ownSteps, stepsByService[service.id])')
+    // T-224: the form's configuration is built in lib/widget-config.ts (the route and the server-rendered page both read it there)
+    expect(web('lib/widget-config.ts')).toContain('pricedStepsOf(ownSteps, stepsByService[service.id])')
     expect(web('app/(dashboard)/app/services/page.tsx')).toContain('pricedStepsOf(service.work_steps, pricingRules.workSteps)')
     expect(web('lib/help/ask.ts')).toContain('pricedStepsOfService(service)')
     expect(web('lib/support-admin.ts')).toContain('pricedStepsOfService(service)')

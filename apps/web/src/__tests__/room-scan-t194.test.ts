@@ -431,7 +431,7 @@ describe('T-194: the 3D viewer', () => {
   })
 
   it('no AR anywhere; the app opens this same viewer, not Quick Look', () => {
-    for (const file of ['apps/web/src/components/room-scan/RoomModelViewer.tsx', 'apps/web/src/components/room-scan/RoomScanCard.tsx', 'apps/web/src/app/q/[quoteId]/page.tsx']) {
+    for (const file of ['apps/web/src/components/room-scan/RoomModelViewer.tsx', 'apps/web/src/components/room-scan/RoomScanCard.tsx', 'apps/web/src/app/q/[quoteId]/QuotePageClient.tsx']) {
       expect(read(file)).not.toContain('rel="ar"')
       expect(read(file)).not.toContain('Open in AR')
     }

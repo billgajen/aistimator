@@ -118,7 +118,9 @@ describe('T-201: the rule is the estimate page\'s own', () => {
 
   it('the processor reads it once and hands it to both customer emails', () => {
     const processor = read('apps/worker/src/quote-processor.ts')
-    expect(processor).toContain('const emailBrand = emailOn ? await customerEmailBrand(supabase, env.APP_URL, tenant.id, tenant.branding_json) : undefined')
+    // T-224 (D5): read once, and only when a customer's email is about to be sent
+    expect(processor).toContain('const emailBrand = customerEmailGoes ? await customerEmailBrand(supabase, env.APP_URL, tenant.id, tenant.branding_json) : undefined')
+    expect(processor.split('await customerEmailBrand(').length - 1).toBe(1)
     expect(processor.split('brand: emailBrand,').length - 1).toBe(2)
     const loader = read('apps/worker/src/customer-email-brand.ts')
     expect(loader).toContain("showPoweredBy: !canUse(await loadAccess(db, tenantId), 'no_badge')")

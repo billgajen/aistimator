@@ -59,6 +59,15 @@ export class StageTimer {
     this.stages[stage] = (this.stages[stage] ?? 0) + Math.round(ms)
   }
 
+  /** T-224 (A8): the stage times so far, and the pass times, to keep with the photo stage's results */
+  get stagesSoFar(): Record<string, number> {
+    return { ...this.stages }
+  }
+
+  get measurementPasses(): number[] {
+    return [...this.passes]
+  }
+
   setMeasurementPasses(ms: number[]): void {
     this.passes = ms.map((m) => Math.round(m))
   }

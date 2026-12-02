@@ -1,6 +1,6 @@
 /**
  * T-204, the dashboard's part (items 17 to 19 and 21 to 25):
- *   17  Home and Quotes update by themselves (a pulse, asked every few seconds)
+ *   17  Home and Quotes update by themselves (a pulse; every 20 seconds since T-224)
  *   18  the pricing trace shows the quote as sent, the service's name, and "v1"
  *   19  the Branding preview is the business's own look
  *   21  unfinished requests: one entry per person per service
@@ -28,7 +28,7 @@ import {
   type CalibrationAmendmentInput,
   type CalibrationQuoteInput,
 } from '@qolumns/shared'
-import { PULSE_INTERVAL_MS, pulseRecentSince, pulseStamp, type PulseParts } from '@/lib/dashboard-pulse'
+import { PULSE_INTERVAL_MS, pulseStamp, type PulseParts } from '@/lib/dashboard-pulse'
 import { mergeRefreshed, quietRefreshSize } from '@/lib/quote-list-refresh'
 import { configVersionLabel, quoteAsSent } from '@/lib/trace-as-sent'
 import { NEUTRAL_SAMPLE, brandingSample, previewTotals, ratePercentText, type PreviewServiceRow } from '@/lib/branding-preview'
@@ -44,12 +44,11 @@ const read = (file: string) => readFileSync(path.join(ROOT, file), 'utf8')
 
 // ---------------------------------------------------------------------------------------------
 describe('T-204 item 17: the dashboard’s pulse', () => {
+  // T-224: the quotes are told by `quotes.updated_at` (set by the database on every new quote and every
+  // change): how many there are, and when the last-changed ones changed. Before, the stamp was built from
+  // the newest quotes' statuses and five time columns. What moves it is unchanged; data-t224.test.ts has the rest.
   const parts = (over: Partial<PulseParts> = {}): PulseParts => ({
-    newest: [
-      { id: 'qte_a', status: 'sent', version: 1 },
-      { id: 'qte_b', status: 'pending_review', version: 1 },
-    ],
-    recent: [{ id: 'qte_a', status: 'sent', sent_at: '2026-11-25T10:00:00.000Z' }],
+    quotes: { count: 2, latest: ['2026-11-25T10:00:00.000Z', '2026-11-25T09:30:00.000Z'] },
     unfinished: { listed: 1, fresh: 1, lastActiveAt: '2026-11-25T09:00:00.000Z' },
     questions: 0,
     ...over,
@@ -58,18 +57,21 @@ describe('T-204 item 17: the dashboard’s pulse', () => {
 
   it('the same facts give the same stamp, in any order', () => {
     expect(pulseStamp(parts())).toBe(stamp)
-    expect(pulseStamp(parts({ newest: [...parts().newest].reverse() }))).toBe(stamp)
+    expect(pulseStamp(parts({ quotes: { count: 2, latest: [...parts().quotes.latest].reverse() } }))).toBe(stamp)
     expect(stamp).toMatch(/^[0-9a-f]{8}$/)
   })
 
   it('a request arriving, an estimate opened, accepted or declined, an edit and a question each move it', () => {
     const moved = [
-      parts({ newest: [...parts().newest, { id: 'qte_c', status: 'queued', version: 1 }] }),
-      parts({ newest: [{ id: 'qte_a', status: 'viewed', version: 1 }, parts().newest[1]!] }),
-      parts({ recent: [{ id: 'qte_a', status: 'viewed', sent_at: '2026-11-25T10:00:00.000Z', viewed_at: '2026-11-25T10:05:00.000Z' }] }),
-      parts({ recent: [{ id: 'qte_old', status: 'accepted', accepted_at: '2026-11-25T10:06:00.000Z' }, ...parts().recent] }),
-      parts({ recent: [{ id: 'qte_old', status: 'declined', declined_at: '2026-11-25T10:07:00.000Z' }, ...parts().recent] }),
-      parts({ newest: [{ id: 'qte_a', status: 'sent', version: 2 }, parts().newest[1]!] }),
+      // a request arriving: one more quote, changed now
+      parts({ quotes: { count: 3, latest: ['2026-11-25T10:04:00.000Z', ...parts().quotes.latest] } }),
+      // an estimate opened, accepted, declined or edited: the same quotes, one of them changed later
+      parts({ quotes: { count: 2, latest: ['2026-11-25T10:05:00.000Z', '2026-11-25T09:30:00.000Z'] } }),
+      parts({ quotes: { count: 2, latest: ['2026-11-25T10:06:00.000Z', '2026-11-25T10:00:00.000Z'] } }),
+      parts({ quotes: { count: 2, latest: ['2026-11-25T10:07:00.000Z', '2026-11-25T10:00:00.000Z'] } }),
+      parts({ quotes: { count: 2, latest: ['2026-11-25T10:00:00.000Z', '2026-11-25T09:45:00.000Z'] } }),
+      // a quote deleted
+      parts({ quotes: { count: 1, latest: ['2026-11-25T10:00:00.000Z'] } }),
       parts({ questions: 1 }),
       parts({ unfinished: { listed: 2, fresh: 2, lastActiveAt: '2026-11-25T10:08:00.000Z' } }),
       parts({ unfinished: { listed: 1, fresh: 0, lastActiveAt: '2026-11-25T09:00:00.000Z' } }),
@@ -78,19 +80,8 @@ describe('T-204 item 17: the dashboard’s pulse', () => {
     expect(new Set(moved).size).toBe(moved.length)
   })
 
-  it('a quote that only drops out of the "lately" window does not move it', () => {
-    const two = parts({ recent: [...parts().recent, { id: 'qte_z', status: 'sent', sent_at: '2026-11-24T09:00:00.000Z' }] })
-    expect(pulseStamp(two)).toBe(stamp)
-  })
-
-  it('the window’s start is steady within the hour', () => {
-    expect(pulseRecentSince(new Date('2026-11-25T10:05:00Z'))).toBe(pulseRecentSince(new Date('2026-11-25T10:55:00Z')))
-    expect(pulseRecentSince(new Date('2026-11-25T10:05:00Z'))).toBe('2026-11-24T10:00:00.000Z')
-  })
-
-  it('it is asked every few seconds, only while the tab is on screen, and tells the page only when the stamp changes', () => {
-    expect(PULSE_INTERVAL_MS).toBeGreaterThanOrEqual(3_000)
-    expect(PULSE_INTERVAL_MS).toBeLessThanOrEqual(10_000)
+  it('it is asked every 20 seconds (T-224; every 5 before), only while the tab is on screen, and tells the page only when the stamp changes', () => {
+    expect(PULSE_INTERVAL_MS).toBe(20_000)
     const hook = read('apps/web/src/components/dashboard/LivePulse.tsx')
     expect(hook).toContain("document.addEventListener('visibilitychange', onVisible)")
     // the first answer is only remembered; a later one tells the page when its stamp differs
@@ -106,14 +97,18 @@ describe('T-204 item 17: the dashboard’s pulse', () => {
   it('the endpoint is the signed-in business’s own, and answers no quote, name or figure', () => {
     const route = read('apps/web/src/app/api/quotes/pulse/route.ts')
     expect(route).toContain('const auth = await currentTenant()')
+    // T-224: quotes (once), the customers' questions, and finished calls; the unfinished requests and the Help dot are scoped inside their own helpers
     expect(route.match(/\.eq\('tenant_id', tenantId\)/g)?.length).toBe(3)
     expect(route).toContain('unfinishedFilter(supabase.from(\'request_leads\').select(LEAD_ROW_COLUMNS), tenantId)')
+    expect(route).toContain('unreadReplies(supabase, tenantId)')
     expect(route).not.toMatch(/customer_json|pricing_json|customer_name|customer_email|createAdminClient/)
-    expect(route).toContain('const answer: PulseAnswer = { stamp: pulseStamp(parts), newUnfinished: parts.unfinished.fresh }')
+    expect(route).toContain('const answer: PulseAnswer = { stamp: pulseStamp(parts), newUnfinished: parts.unfinished.fresh, helpUnread }')
   })
 
   it('the layout runs it once; Home reads itself again; Quotes and the Unfinished list refresh quietly', () => {
-    expect(read('apps/web/src/app/(dashboard)/layout.tsx')).toContain('useDashboardPulse(setNewUnfinished)')
+    // T-224: the layout is handed the whole answer (the Unfinished badge and the Help dot come with it)
+    expect(read('apps/web/src/app/(dashboard)/layout.tsx').match(/useDashboardPulse\(/g)).toHaveLength(1)
+    expect(read('apps/web/src/app/(dashboard)/layout.tsx')).toContain('setNewUnfinished(answer.newUnfinished)')
     const home = read('apps/web/src/app/(dashboard)/app/page.tsx')
     expect(home).toContain('<RefreshOnChange />')
     expect(read('apps/web/src/components/dashboard/LivePulse.tsx')).toContain('useDashboardChanged(() => router.refresh())')

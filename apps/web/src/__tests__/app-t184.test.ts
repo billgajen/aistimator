@@ -156,7 +156,8 @@ describe('T-184: the app’s view of a quote', () => {
   it('the route never drops a photo because its small copy could not be found', () => {
     const route = read('app/api/app/quotes/[quoteId]/route.ts')
     expect(route).toContain('let url = fullUrl')
-    expect(route).toContain('signed.push({ id, url, fullUrl })')
+    // T-224: the photos are signed together; each one still answers with its pair, the small copy falling back to the photo
+    expect(route).toContain('return { id, url, fullUrl }')
     expect(route).toContain('photoCount: photos.count')
   })
 })

@@ -233,6 +233,9 @@ export function computeCalibrationFactor(
 
 export type RunPass = (passIndex: number, signal?: AbortSignal) => Promise<PassMeasurement[]>
 
+/** T-224 (A4): how many passes start together. A further pass is started only when these do not agree. */
+export const FIRST_PASSES = 2
+
 /**
  * Run the anchored-takeoff ensemble for the given targets.
  * `runPass` is injectable for tests; default performs a real Gemini call.
@@ -302,46 +305,65 @@ Return one measurement entry per targetKey.`
 
   const runPass = opts.runPass ?? defaultRunPass
 
-  // All passes run in parallel. When the first two to finish agree on every
-  // target, the rest are cancelled: a third pass adds cost and latency but
-  // can't move a median that two agreeing takeoffs already pin down.
+  // T-224 (A4): two passes first; the rest only when those two do not settle it.
+  //
+  // Until T-224 every pass started together, and when the first two to finish agreed the third was
+  // cancelled. Its request had already been sent and its work was paid for, to be thrown away. Now
+  // the first two run side by side, and a further pass is started only when they do not agree on
+  // every target within `earlyStopCov` (or one of them failed or measured nothing). What is
+  // measured does not change: two agreeing takeoffs gave the answer before, and still do; three are
+  // used when two disagree, as before. The cost of it: when the two disagree, the third now starts
+  // after them instead of beside them, so that quote takes one pass longer.
   const earlyStopCov = opts.earlyStopCov ?? 0.15
-  const controllers = Array.from({ length: passes }, () => new AbortController())
   const allPasses: PassMeasurement[][] = []
   // T-204: how many passes failed outright, and the last failure (to say what kind it was)
   let failedPasses = 0
   let lastPassError: unknown
-  await new Promise<void>((resolve) => {
-    let settled = 0
-    let stopped = false
-    failedPasses = 0
-    for (let i = 0; i < passes; i++) {
-      const t0 = Date.now()
-      runPass(i, controllers[i]!.signal)
-        .then((pass) => {
-          if (stopped) return
-          allPasses.push(pass)
-          opts.passTimingsMs?.push(Date.now() - t0)
-          if (allPasses.length >= 2 && allPasses.length < passes && passesAgree(allPasses, targets, referenceTable, earlyStopCov)) {
-            stopped = true
-            for (const c of controllers) c.abort()
-            console.log(`[Measurement] Early stop: ${allPasses.length} passes agree within CoV ${earlyStopCov}`)
-            resolve()
-          }
-        })
-        .catch((error) => {
-          if (!stopped) {
-            console.error(`[Measurement] Pass ${i + 1} failed:`, error)
-            failedPasses += 1
-            lastPassError = error
-          }
-        })
-        .finally(() => {
-          settled += 1
-          if (settled === passes) resolve()
-        })
+  /** Run these passes side by side. With `stopWhenAgreed`, stop the others once enough agree (the old rule, for more than three passes). */
+  const runTogether = (indexes: number[], stopWhenAgreed: boolean) =>
+    new Promise<void>((resolve) => {
+      if (indexes.length === 0) return resolve()
+      const controllers = indexes.map(() => new AbortController())
+      let settled = 0
+      let stopped = false
+      indexes.forEach((passIndex, at) => {
+        const t0 = Date.now()
+        runPass(passIndex, controllers[at]!.signal)
+          .then((pass) => {
+            if (stopped) return
+            allPasses.push(pass)
+            opts.passTimingsMs?.push(Date.now() - t0)
+            if (stopWhenAgreed && allPasses.length >= 2 && allPasses.length < passes && passesAgree(allPasses, targets, referenceTable, earlyStopCov)) {
+              stopped = true
+              for (const c of controllers) c.abort()
+              console.log(`[Measurement] Early stop: ${allPasses.length} passes agree within CoV ${earlyStopCov}`)
+              resolve()
+            }
+          })
+          .catch((error) => {
+            if (!stopped) {
+              console.error(`[Measurement] Pass ${passIndex + 1} failed:`, error)
+              failedPasses += 1
+              lastPassError = error
+            }
+          })
+          .finally(() => {
+            settled += 1
+            if (settled === indexes.length) resolve()
+          })
+      })
+    })
+
+  const firstPasses = Math.min(FIRST_PASSES, passes)
+  await runTogether(Array.from({ length: firstPasses }, (_, i) => i), false)
+  if (passes > firstPasses) {
+    if (allPasses.length >= 2 && passesAgree(allPasses, targets, referenceTable, earlyStopCov)) {
+      console.log(`[Measurement] ${allPasses.length} passes agree within CoV ${earlyStopCov}: no further pass is started`)
+    } else {
+      console.log(`[Measurement] The first ${firstPasses} passes do not settle it: starting ${passes - firstPasses} more`)
+      await runTogether(Array.from({ length: passes - firstPasses }, (_, i) => firstPasses + i), true)
     }
-  })
+  }
 
   // T-204: every pass failed, so the photos were not measured at all
   if (allPasses.length === 0 && failedPasses > 0) opts.onAllPassesFailed?.(lastPassError)
@@ -388,6 +410,36 @@ export interface AdjudicationResult {
   highValue: number
   /** One-sentence resolution of what the passes included/excluded */
   scopeResolution: string
+}
+
+/**
+ * T-224: the senior review is NOT called unless a deployment switches it on.
+ *
+ * The owner's decision, 1 Dec 2026, on this ticket's measurements:
+ *   - on real photos the review, at the setting it had, took longer than its 30-second cap in 8 of
+ *     12 tries: its request was cancelled and its answer discarded, after about 30 seconds of the
+ *     customer's wait and about nine cents that no quote's own record showed;
+ *   - when it does answer, it measures a different thing from the passes it reviews: the passes
+ *     measure the whole wall (width × height), the review takes the windows and doors off (about a
+ *     fifth less on house fronts drawn to scale, where the true size is known). So a reviewed quote
+ *     and an unreviewed one priced the same wall differently.
+ * With it off every quote is measured one way: the passes' median, which is what an unreviewed
+ * quote always used, and a quantity whose passes disagree is still put to the customer to confirm
+ * (the quality gate), as before.
+ *
+ * Nothing of the review is removed: `decideAdjudication`, `adjudicateMeasurements` (one request
+ * for every quantity that needs one, A5) and the cap stay, and the worker setting
+ * `SENIOR_REVIEW=on` brings it back as it was. WHICH wall a business's rate is for (whole, or less
+ * openings) is to come from its configuration, in a later ticket (Docs/CHANGELOG.md, T-224,
+ * "Follow-ups"); the review should come back with that, not before.
+ */
+export const SENIOR_REVIEW_DEFAULT: boolean = false
+
+export function seniorReviewOn(env: { SENIOR_REVIEW?: string } = {}): boolean {
+  const set = (env.SENIOR_REVIEW ?? '').trim().toLowerCase()
+  if (set === 'on') return true
+  if (set === 'off') return false
+  return SENIOR_REVIEW_DEFAULT
 }
 
 /**
@@ -487,16 +539,7 @@ export async function adjudicateMeasurement(opts: {
 
   const defaultRun = async (signal: AbortSignal): Promise<AdjudicationResult> => {
     if (!adjudicator) throw new Error('No adjudicator model configured')
-    const passSummaries = measured.rawPasses
-      .map(
-        (p, i) =>
-          `Junior ${i + 1}: ${p.value} ${target.unit}` +
-          (p.entry.referenceObject
-            ? ` (anchored to ${p.entry.referenceObject}, ${p.entry.widthInRefUnits ?? '?'}×${p.entry.heightInRefUnits ?? '?'} ref units)`
-            : ' (direct estimate)') +
-          (p.entry.reasoning ? ` — "${p.entry.reasoning}"` : '')
-      )
-      .join('\n')
+    const passSummaries = measured.rawPasses.map((p, i) => juniorLine(p, i, target.unit)).join('\n')
 
     return adjudicator.generateWithImagesAndSchema<AdjudicationResult>(
       `Target: "${target.signalKey}" (unit: ${target.unit}) — ${target.description}
@@ -529,27 +572,7 @@ Re-examine the photos, resolve the scope, and produce your final measurement.`,
             }),
           ])
         : await pending
-    if (!Number.isFinite(result.finalValue) || result.finalValue <= 0) return null
-
-    // Measured semantics preserved: confidence derives from the adjudicator's
-    // own band width, not a self-reported score
-    const low = Math.min(result.lowValue, result.finalValue)
-    const high = Math.max(result.highValue, result.finalValue)
-    const halfSpread = result.finalValue > 0 ? (high - low) / 2 / result.finalValue : 1
-    const confidence =
-      halfSpread <= 0.08 ? 0.9 : halfSpread <= 0.15 ? 0.8 : halfSpread <= 0.3 ? 0.65 : 0.45
-
-    return {
-      signalKey: target.signalKey,
-      value: Math.round(result.finalValue * 10) / 10,
-      confidence,
-      cov: Math.round(halfSpread * 1000) / 1000,
-      passesUsed: measured.passesUsed,
-      evidence: `Senior review of ${measured.passesUsed} takeoff${measured.passesUsed === 1 ? '' : 's'}: ${result.scopeResolution} (plausible ${low}-${high} ${target.unit})`,
-      rawPasses: measured.rawPasses,
-      band: { low: Math.round(low * 10) / 10, high: Math.round(high * 10) / 10 },
-      basis: 'adjudicated',
-    }
+    return adjudicatedQuantity(result, target, measured)
   } catch (error) {
     if (error instanceof AdjudicationTimeoutError) {
       console.warn(`[Measurement] Adjudication of ${target.signalKey} exceeded ${timeoutMs} ms; keeping the pass median`)
@@ -560,6 +583,162 @@ Re-examine the photos, resolve the scope, and produce your final measurement.`,
   } finally {
     if (timer) clearTimeout(timer)
   }
+}
+
+/** A senior answer as a measured quantity; null when the answer is not a usable number */
+function adjudicatedQuantity(result: AdjudicationResult, target: MeasurementTarget, measured: MeasuredQuantity): MeasuredQuantity | null {
+  if (!Number.isFinite(result.finalValue) || result.finalValue <= 0) return null
+
+  // Measured semantics preserved: confidence derives from the adjudicator's
+  // own band width, not a self-reported score
+  const low = Math.min(result.lowValue, result.finalValue)
+  const high = Math.max(result.highValue, result.finalValue)
+  const halfSpread = result.finalValue > 0 ? (high - low) / 2 / result.finalValue : 1
+  const confidence =
+    halfSpread <= 0.08 ? 0.9 : halfSpread <= 0.15 ? 0.8 : halfSpread <= 0.3 ? 0.65 : 0.45
+
+  return {
+    signalKey: target.signalKey,
+    value: Math.round(result.finalValue * 10) / 10,
+    confidence,
+    cov: Math.round(halfSpread * 1000) / 1000,
+    passesUsed: measured.passesUsed,
+    evidence: `Senior review of ${measured.passesUsed} takeoff${measured.passesUsed === 1 ? '' : 's'}: ${result.scopeResolution} (plausible ${low}-${high} ${target.unit})`,
+    rawPasses: measured.rawPasses,
+    band: { low: Math.round(low * 10) / 10, high: Math.round(high * 10) / 10 },
+    basis: 'adjudicated',
+  }
+}
+
+/** One junior takeoff, as the senior reads it (the same line for one target and for several) */
+const juniorLine = (p: { value: number; entry: PassMeasurement }, i: number, unit: string) =>
+  `Junior ${i + 1}: ${p.value} ${unit}` +
+  (p.entry.referenceObject
+    ? ` (anchored to ${p.entry.referenceObject}, ${p.entry.widthInRefUnits ?? '?'}×${p.entry.heightInRefUnits ?? '?'} ref units)`
+    : ' (direct estimate)') +
+  (p.entry.reasoning ? ` — "${p.entry.reasoning}"` : '')
+
+const ADJUDICATION_BATCH_SCHEMA: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    results: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          targetKey: { type: 'string' },
+          finalValue: { type: 'number' },
+          lowValue: { type: 'number' },
+          highValue: { type: 'number' },
+          scopeResolution: { type: 'string' },
+        },
+        required: ['targetKey', 'finalValue', 'lowValue', 'highValue', 'scopeResolution'],
+      },
+    },
+  },
+  required: ['results'],
+}
+
+export interface AdjudicationItem {
+  target: MeasurementTarget
+  measured: MeasuredQuantity
+}
+
+/**
+ * The cap on one senior review of several quantities. One review of two or more has more to
+ * answer than a review of one, so it is given half as long again; a review of one keeps the cap it
+ * always had. Past the cap every quantity keeps its pass median, as a single review's does.
+ */
+export const adjudicationBatchTimeoutMs = (baseMs: number, targets: number): number => (targets > 1 && baseMs > 0 ? Math.round(baseMs * 1.5) : baseMs)
+
+/**
+ * T-224 (A5): ONE senior review for every quantity that needs one.
+ *
+ * Until T-224 each quantity was sent to the senior model in a request of its own, every one with
+ * the same photos: two quantities paid for the photos twice. Now they go in one request: the same
+ * photos, the same instructions (the system prompt is the one above, unchanged), the same lines
+ * for each junior takeoff, and one answer per quantity. A request for ONE quantity is exactly the
+ * request it was before (`adjudicateMeasurement`), so the common case does not change at all.
+ *
+ * Gives each quantity's adjudicated value, or null where the review failed, timed out or gave no
+ * usable number for it: the caller keeps the pass median there, as before. Never throws.
+ */
+export async function adjudicateMeasurements(opts: {
+  adjudicator: AiClient | null
+  images: Array<{ mimeType: string; base64: string }>
+  items: AdjudicationItem[]
+  customerScope?: string[]
+  /** The cap of a review of one quantity (default 30 s; 0 = no cap); several get `adjudicationBatchTimeoutMs` */
+  timeoutMs?: number
+  /** For tests: the single review, and the review of several */
+  runOne?: (signal: AbortSignal) => Promise<AdjudicationResult>
+  runMany?: (signal: AbortSignal) => Promise<{ results: Array<AdjudicationResult & { targetKey: string }> }>
+}): Promise<Map<string, MeasuredQuantity | null>> {
+  const out = new Map<string, MeasuredQuantity | null>()
+  const { adjudicator, images, items } = opts
+  if (items.length === 0) return out
+  const baseMs = opts.timeoutMs ?? DEFAULT_ADJUDICATION_TIMEOUT_MS
+  if (items.length === 1) {
+    const only = items[0]!
+    out.set(only.target.signalKey, await adjudicateMeasurement({ adjudicator, images, target: only.target, measured: only.measured, customerScope: opts.customerScope, timeoutMs: baseMs, run: opts.runOne }))
+    return out
+  }
+
+  for (const item of items) out.set(item.target.signalKey, null)
+  const timeoutMs = adjudicationBatchTimeoutMs(baseMs, items.length)
+  const scopeBlock =
+    opts.customerScope && opts.customerScope.length > 0
+      ? `\n\nThe customer's answers about this job (they define the scope):\n${opts.customerScope.join('\n')}`
+      : ''
+  const defaultRun = async (signal: AbortSignal) => {
+    if (!adjudicator) throw new Error('No adjudicator model configured')
+    const blocks = items
+      .map(
+        ({ target, measured }) =>
+          `Target: "${target.signalKey}" (unit: ${target.unit}) — ${target.description}\n\nJunior takeoffs to review:\n${measured.rawPasses.map((p, i) => juniorLine(p, i, target.unit)).join('\n')}`
+      )
+      .join('\n\n')
+    return adjudicator.generateWithImagesAndSchema<{ results: Array<AdjudicationResult & { targetKey: string }> }>(
+      `There are ${items.length} targets to review, each with its own junior takeoffs.\n\n${blocks}${scopeBlock}\n\nRe-examine the photos, resolve the scope of each target, and produce your final measurement for each. Return one entry per target, with its targetKey exactly as written above.`,
+      images,
+      ADJUDICATION_BATCH_SCHEMA,
+      ADJUDICATION_SYSTEM_PROMPT,
+      { temperature: 0.2, maxOutputTokens: 16384, signal }
+    )
+  }
+
+  const controller = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    const pending = (opts.runMany ?? defaultRun)(controller.signal)
+    const answer =
+      timeoutMs > 0
+        ? await Promise.race([
+            pending,
+            new Promise<never>((_, reject) => {
+              timer = setTimeout(() => {
+                controller.abort()
+                reject(new AdjudicationTimeoutError(timeoutMs))
+              }, timeoutMs)
+            }),
+          ])
+        : await pending
+    for (const result of Array.isArray(answer?.results) ? answer.results : []) {
+      const item = items.find((it) => it.target.signalKey === result?.targetKey)
+      // an answer for a quantity that was not asked about is ignored; the first answer for one stands
+      if (!item || out.get(item.target.signalKey)) continue
+      out.set(item.target.signalKey, adjudicatedQuantity(result, item.target, item.measured))
+    }
+  } catch (error) {
+    if (error instanceof AdjudicationTimeoutError) {
+      console.warn(`[Measurement] Adjudication of ${items.length} quantities exceeded ${timeoutMs} ms; keeping the pass medians`)
+    } else {
+      console.error('[Measurement] Adjudication failed:', error)
+    }
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+  return out
 }
 
 export class AdjudicationTimeoutError extends Error {

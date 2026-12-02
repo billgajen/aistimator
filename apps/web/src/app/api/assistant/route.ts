@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { assistantFor, assistantPage, checkSettings, settleSetup } from '@/lib/assistant/portal'
 import { ensureSettings, loadAssistant } from '@/lib/assistant/settings'
+import { murphAfterSave } from '@/lib/assistant/after-save'
 import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
@@ -41,6 +42,8 @@ async function PUT(request: Request) {
   if (Object.keys(settled.row).length > 0) {
     const { error } = await mine.db.from('assistant_settings').update(settled.row).eq('tenant_id', mine.tenantId)
     if (error) return NextResponse.json({ error: { code: 'DB_ERROR', message: 'Could not save. Please try again.' } }, { status: 500 })
+    // T-224 (B5): what a call's tools were given of this business is not used again
+    await murphAfterSave(mine.tenantId, { settings: true })
   }
   const state = await loadAssistant(mine.db, mine.tenantId)
   return NextResponse.json(state ? await assistantPage(mine.db, state) : { ok: true })

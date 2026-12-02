@@ -2,6 +2,12 @@
 // Usage: node scripts/hardcore-test/run.mjs [--only S01,S05] [--skip-clarify] [--round2]
 // --round2: 20 blind-authored scenarios (scenarios2.mjs + requests2.json),
 // customer answers simulated in-character via Gemini (customer-sim.mjs).
+//
+// T-224 (E3): THE TESTS' OWN MODEL KEY ONLY. This script stops at once unless GEMINI_API_KEY_TEST is in
+// apps/web/.env.local and in apps/worker/.dev.vars. The local worker then asks with it by itself; the
+// web app reads GEMINI_API_KEY, so START THE WEB APP THROUGH `node scripts/checks/with-test-key.mjs`
+// (it hands the web app the tests' own key under that name). This script cannot see into a running server.
+// The simulated customer (customer-sim.mjs) is asked with the same key, handed to it from here.
 import path from 'node:path'
 import { mkdirSync, writeFileSync, readFileSync } from 'node:fs'
 import { scenarios } from './scenarios.mjs'
@@ -12,6 +18,9 @@ import {
   runStamp, shortId, saveJson,
 } from './lib.mjs'
 import { commonChecks, scenarioChecks } from './checks.mjs'
+import { requireTestModelKey } from '../checks/model-key.mjs'
+
+const testKeys = requireTestModelKey({ servers: true })
 
 const args = process.argv.slice(2)
 const onlyArg = args.find((a) => a.startsWith('--only'))
@@ -90,6 +99,19 @@ async function runScenario(scenario) {
           body: { description, serviceName: scenario.service, currency: scenario.currency || 'GBP' },
           timeoutMs: 180_000,
         })
+        // T-224: since T-222 the compile is a job in the worker: the route answers 202 with the job,
+        // and its result is read from the job (this script still read the answer itself, and so
+        // "compiled" nothing for every scenario)
+        if (res.ok && res.json?.job?.id) {
+          const started = Date.now()
+          for (;;) {
+            const job = (await http('GET', `${cfg.appUrl}/api/setup-jobs/${res.json.job.id}`, { headers: authed })).json?.job
+            if (job?.status === 'done') return job.result
+            if (job?.status === 'failed') throw new Error(`compile failed (${job.error?.code ?? 'no code'}): ${String(job.error?.message ?? '').slice(0, 200)}`)
+            if (Date.now() - started > 180_000) throw new Error('compile did not finish in 3 minutes')
+            await new Promise((r) => setTimeout(r, 1500))
+          }
+        }
         if (res.ok) return res.json
         if (res.status >= 500 && attempt < 3) {
           result.checks.push({ level: 'warn', name: `compile HTTP ${res.status} (attempt ${attempt})`, detail: JSON.stringify(res.json).slice(0, 200) })
@@ -182,7 +204,7 @@ async function runScenario(scenario) {
     let answers, answerLog
     if (scenario.sim) {
       const simmed = await simulateFieldAnswers({
-        apiKey: cfg.geminiKey,
+        apiKey: testKeys.gemini,
         persona: scenario.persona,
         request: scenario.request,
         fields: fields.filter((f) => f.fieldId !== '_project_description'),
@@ -242,7 +264,7 @@ async function runScenario(scenario) {
       let clarifyAnswers, cl
       if (scenario.sim) {
         ;({ answers: clarifyAnswers, log: cl } = await simulateClarifyAnswers({
-          apiKey: cfg.geminiKey,
+          apiKey: testKeys.gemini,
           persona: scenario.persona,
           request: scenario.request,
           questions,

@@ -7,8 +7,8 @@ import { DASHBOARD_CHANGED_EVENT, PULSE_INTERVAL_MS, PULSE_RETRY_MS, type PulseA
 /**
  * T-204: the dashboard's pulse. Mounted once, in the dashboard's layout.
  *
- * While the tab is on screen it asks `/api/quotes/pulse` every few seconds,
- * the first time as soon as it is mounted. The first answer is only
+ * While the tab is on screen it asks `/api/quotes/pulse` every 20 seconds
+ * (`PULSE_INTERVAL_MS`), the first time as soon as it is mounted. The first answer is only
  * remembered. When a later answer carries another stamp, it tells the page
  * (`DASHBOARD_CHANGED_EVENT`); the page decides what to read again. A hidden
  * tab asks nothing, and asks at once when it is shown again. A failed ask is
@@ -19,11 +19,15 @@ import { DASHBOARD_CHANGED_EVENT, PULSE_INTERVAL_MS, PULSE_RETRY_MS, type PulseA
  * shown, and what it drew may be old by then. So its first answer counts as a
  * change: the page reads itself once, and compares from there.
  *
- * `onCount` is given the menu badge's number with every answer.
+ * T-224: `onAnswer` is given every answer (it carries the menu's numbers), and
+ * the moment its question was asked (`performance.now()`), so the menu can
+ * leave out an answer that was already on its way when the business changed
+ * something itself. With an ask every 20 seconds, a number put back by such
+ * an answer would otherwise stay wrong for 20 seconds.
  */
-export function useDashboardPulse(onCount?: (newUnfinished: number) => void): void {
-  const report = useRef(onCount)
-  report.current = onCount
+export function useDashboardPulse(onAnswer?: (answer: PulseAnswer, askedAt: number) => void): void {
+  const report = useRef(onAnswer)
+  report.current = onAnswer
 
   useEffect(() => {
     let stopped = false
@@ -46,12 +50,13 @@ export function useDashboardPulse(onCount?: (newUnfinished: number) => void): vo
       }
       asking = true
       let wait = PULSE_INTERVAL_MS
+      const askedAt = performance.now()
       try {
         const response = await fetch('/api/quotes/pulse', { cache: 'no-store' })
         if (!response.ok) throw new Error(String(response.status))
         const answer = (await response.json()) as PulseAnswer
         if (stopped) return
-        if (typeof answer.newUnfinished === 'number') report.current?.(answer.newUnfinished)
+        report.current?.(answer, askedAt)
         if (typeof answer.stamp === 'string') {
           if (last === null ? missedFirst : answer.stamp !== last) window.dispatchEvent(new Event(DASHBOARD_CHANGED_EVENT))
           last = answer.stamp

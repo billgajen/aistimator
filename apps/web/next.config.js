@@ -54,6 +54,16 @@ const nextConfig = {
    * No rule looks at the host: a path is answered the same at every address
    * (a business's own address is served by its own Worker, which hands on
    * the headers of the path it fetched and never serves /app or /admin).
+   *
+   * T-224 (C4): the two scripts a business pastes into its own website
+   * (public/widget.js and public/iframe-loader.js) are asked for on every
+   * page view of every such website. A browser may now keep one for five
+   * minutes, and for a day after that may use its copy once more while it
+   * fetches a fresh one. So a new version reaches a visitor who has none
+   * at once, and a visitor who has one within five minutes or on their
+   * next page. (Both scripts only open the form's frame; the form itself
+   * always comes fresh from /embed.) The framework's own files under
+   * /_next/static keep their own, longer rule.
    */
   async headers() {
     const everywhere = [
@@ -70,8 +80,11 @@ const nextConfig = {
       { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
       { key: 'Cache-Control', value: 'no-store, max-age=0' },
     ]
+    const embedScript = [{ key: 'Cache-Control', value: 'public, max-age=300, stale-while-revalidate=86400' }]
     return [
       { source: '/:path*', headers: everywhere },
+      { source: '/widget.js', headers: embedScript },
+      { source: '/iframe-loader.js', headers: embedScript },
       { source: '/app/:path*', headers: neverFramed },
       { source: '/admin/:path*', headers: neverFramed },
       { source: '/approve/:token*', headers: secretPath },

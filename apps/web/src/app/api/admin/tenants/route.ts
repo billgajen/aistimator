@@ -4,6 +4,7 @@ import { isFreeTestAccount } from '@qolumns/shared'
 import { verifyAdmin } from '@/lib/admin'
 import { NextResponse } from 'next/server'
 import { jsonRoute } from '@/lib/api-route'
+import { readQuoteCountsByTenant } from '@/lib/quote-counts'
 
 export const dynamic = 'force-dynamic'
 
@@ -79,26 +80,11 @@ async function GET(request: Request) {
       )
     }
 
-    // Get quote counts per tenant
+    // Quote counts per tenant. T-224: counted in the database (quote_counts_for_tenants, migration 63),
+    // not from every quote row of every listed business read here. A count that cannot be read shows 0,
+    // as before.
     const tenantIds = tenants?.map((t) => t.id) || []
-    let quoteCounts: Record<string, number> = {}
-
-    if (tenantIds.length > 0) {
-      const { data: counts } = await supabase
-        .from('quotes')
-        .select('tenant_id')
-        .in('tenant_id', tenantIds)
-
-      if (counts) {
-        quoteCounts = counts.reduce(
-          (acc, item) => {
-            acc[item.tenant_id] = (acc[item.tenant_id] || 0) + 1
-            return acc
-          },
-          {} as Record<string, number>
-        )
-      }
-    }
+    const quoteCounts: Record<string, number> = (await readQuoteCountsByTenant(supabase, tenantIds)) ?? {}
 
     // Check for more results
     const hasMore = tenants && tenants.length > limit

@@ -490,7 +490,8 @@ describe('T-212 B2: typical prices are worked out as the call opens, and are the
     expect(TOOL_NAMES).toEqual(['get_estimate', 'get_free_times', 'book_time', 'find_visit', 'change_visit', 'send_estimate', 'update_contact', 'request_person', 'take_message', 'note_for_team', 'look_up', 'end_call'])
     const route = code(START)
     // T-214: none are worked out for a business that gives no prices on a call
-    expect(route).toContain("const typical = input.setup.prices === 'off' ? { given: [], missing: [] } : await typicalPrices(business, { price: previewPriceNow })")
+    // T-224 (B1): the stored price is used when its fingerprint is today's; otherwise worked out by the same `typicalPrices` (typical-store.ts)
+    expect(route).toContain("const typical = input.setup.prices === 'off' ? { given: [], missing: [] } : await typicalPricesFor(business, { price: previewPriceNow }")
     expect(route).toContain('typical: typical.given,')
     const tools = code(`${VOICE_DIR}/tools.ts`)
     expect(tools).not.toMatch(/\.(insert|update|upsert|delete|rpc)\(|createAdminClient|fetch\(/)

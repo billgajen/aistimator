@@ -106,8 +106,10 @@ describe('T-167: the inventory and the code agree on what may be claimed', () =>
 
   it('section 5 covers every trade page', () => {
     // T-195: and the templates with no trade page yet, which are priced from the customer's answers only
-    expect([...byTrade.keys()].sort()).toEqual([...TRADES.map((t) => t.label), 'Fence installation', 'Junk removal', 'Pressure washing'].sort())
-    for (const t of ['Fence installation', 'Junk removal', 'Pressure washing']) expect(byTrade.get(t)).toEqual({ label: false, measure: false })
+    // T-224: and the seven new US templates, on the same terms
+    const NO_PAGE = ['Fence installation', 'Junk removal', 'Pressure washing', 'Cleaning', 'Moving', 'Pest control', 'Roofing', 'Handyman', 'Landscaping and lawn care', 'Tree care']
+    expect([...byTrade.keys()].sort()).toEqual([...TRADES.map((t) => t.label), ...NO_PAGE].sort())
+    for (const t of NO_PAGE) expect(byTrade.get(t)).toEqual({ label: false, measure: false })
     expect(byTrade.get('Water heaters')).toEqual({ label: true, measure: false })
     expect(byTrade.get('Painting')).toEqual({ label: false, measure: true })
     expect(byTrade.get('Plumbing')).toEqual({ label: false, measure: false })
@@ -261,7 +263,7 @@ describe('T-167: the message, the demo beat and "What it notices"', () => {
 
 describe('T-167: the screens on marketing pages say the product’s own words', () => {
   const clarify = read('apps/web/src/app/q/[quoteId]/clarify/page.tsx')
-  const quote = read('apps/web/src/app/q/[quoteId]/page.tsx')
+  const quote = read('apps/web/src/app/q/[quoteId]/QuotePageClient.tsx')
 
   it('the question screen', () => {
     expect(clarify).toContain('✓ Yes, {String(q.aiValue)} is right')

@@ -139,3 +139,6 @@ export type ServiceId = string & { readonly __brand: 'ServiceId' }
 export type QuoteId = string & { readonly __brand: 'QuoteId' }
 export type AssetId = string & { readonly __brand: 'AssetId' }
 export * from './image-size'
+export * from './vision-photo'
+// T-224: tax arithmetic in one place (the rate a quote keeps, the amount to the penny, which service is taxed)
+export * from './tax'

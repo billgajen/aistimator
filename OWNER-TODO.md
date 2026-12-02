@@ -5232,3 +5232,144 @@ read again. `npx vercel deploy --prod --yes` still works; it just sends no ping.
 - **The chat form is slow with the real model:** 25 seconds for a first turn, against the route's limit of
   30. In one run it passed the limit twice and answered "Internal server error". It wants a ticket.
 - **"Ask Qolumns"** answered 31 of 33 test questions rightly; one answer came after the time the check allows.
+
+## T-224 — Cost and speed before the 1 January price rise, with no loss of quality
+
+LEAD-FILL: the deploy line (the date; migration 63; the worker's id and the web app's id, each with the id to go back to; whether the commits were pushed).
+
+What it did, in one paragraph: an estimate reads its photos once even when a job is retried, measures with two
+passes before it asks for a third, and stops a request it has given up on. Murph starts a call without working
+every price out again. Home and Quotes ask one small question every 20 seconds. A customer's estimate page
+arrives with the estimate already in it. Seven new US templates. And the estimate faults T-223 listed are
+fixed. **Nothing that was measured to change a value or an answer was switched on:** the list of what was
+tried and left is in `Docs/CHANGELOG.md` under T-224, "Kept as it is because of quality".
+
+### For you to do (signed in, on production, in order)
+
+1. **Home follows by itself.** Sign in to a test business and leave "Home" open. In a private window, send a
+   request through that business's quote link, for a service set to "Show the estimate, then I confirm it" or
+   "Hold until I approve". Do not reload. The request should be on "Home" within about 20 to 25 seconds, and in
+   "Quotes" too.
+2. **The menu's numbers.** In the private window, start another request, give a name and email, and stop there.
+   Within about 20 seconds the number beside "Unfinished requests" should go up without a click. Open it: the
+   number clears and stays cleared.
+3. **A customer's estimate page.** Open a sent estimate's link in your own browser, and on your phone. The
+   estimate should be there at once, with no "Preparing your estimate…" first. Check "Valid until" shows the
+   right date and the logo shows. Back on the dashboard, that quote should now say it was opened.
+4. **The logo, everywhere.** For a business with a logo, look at: the quote link's form, the start screen, the
+   estimate page, the top of the call screen during a call with Murph, "Settings" then "Branding", and the
+   business's own address (`name.qolumns.com`). The logo should show on each. Its address changed in this
+   ticket, and the picture itself could not be checked on this machine.
+5. **A change to a service shows at once.** Rename a question on a service, save, and reload the quote link in
+   the private window. The new words should be there straight away.
+6. **Murph's button, on an iPhone in Safari.** Open an estimate link for a business with Murph on, and press
+   "Talk to Murph" the moment the page appears. The button should say "Starting…" and the call should start
+   with no second press. This one case could not be tried here.
+7. **A call with Murph.** Call a business whose prices she may give in full, twice in a row, and ask what a
+   service typically costs: the figure should be the same both times, and the second call should start no
+   slower than the first. Then change that service's price, wait a minute, and call again: she should give the
+   new figure. For a business set to give no prices on a call, ask for an estimate: she should decline as she
+   did before.
+8. **The chat form.** On `/demo`, in the developer view, choose the chat form and send a first message with a
+   name and an email. A reply should come within a few seconds most times. Tell me if it is over 10 seconds
+   more than now and then.
+9. **Analytics.** Open "Analytics" for a business with quotes: the figures should be what they were. On the
+   admin list of businesses, each should show its number of quotes.
+10. **The PDF.** Download a quote's PDF. Press "Edit", change a price and save. Wait a little over two minutes
+    and download again: the PDF should show the new price.
+11. **The editor's new refusal.** Open a test estimate, press "Edit", add a line with a minus amount larger than
+    the whole total, and press "Save". The editor should say "These lines add up to less than zero. A total
+    cannot be below zero: change or remove a line, then save again." and save nothing.
+12. **A customer's own unusual number.** With a test business in the United States that uses the Exterior
+    Painting template, send a request from the quote link and type a wall area far larger than any house. The quote should wait for you
+    with "Held because: The customer gave … That is outside the usual range for this service." The price on it
+    is worked out from the number as typed.
+13. **The seven new templates.** As a business in the United States: "Services", then "Add from a template".
+    There should be 16 groups, the last seven "Cleaning (US)", "Moving (US)", "Pest control (US)",
+    "Roofing (US)", "Handyman (US)", "Landscaping and lawn care (US)" and "Tree care (US)".
+14. **Check the starting prices of those seven before they are promoted.** They are typical national figures
+    from judgment, not researched data (`apps/web/src/lib/vertical-packs/*-us.ts`: cleaning, moving, pest
+    control, roofing, handyman, landscaping, tree care). Roof Replacement's rates per square foot assume a roof
+    1.3 times the floor it covers.
+15. **Make a test key for Anthropic.** Create `ANTHROPIC_API_KEY_TEST` in an Anthropic workspace of its own,
+    with its own spending limit, and put it in `apps/worker/.dev.vars`. The overflow proof will not run without
+    it.
+16. **One read-only question to the production database**, to settle whether a cache for Murph's look-ups is
+    worth building. In the Supabase SQL editor:
+    `select jsonb_array_length(cost_json->'lookups') as n, count(*) from assistant_calls where kind = 'customer' and jsonb_typeof(cost_json->'lookups') = 'array' group by 1 order by 1;`
+    If most calls that look anything up do so three times or more, it is worth building. If most do so once, it
+    would cost more than today.
+17. **Two things to look for in production's logs and settings.** In the web app's log, the lines
+    `[ServiceMatcher] no answer from the model (TimeoutError)` and
+    `[WhatsApp intent] no answer from the model (TimeoutError)`: on this machine today's model was cut off by
+    the product's own 8-second limit in about one request in six, each a silent "it matches" or "stay silent".
+    Vercel keeps logs for about an hour. And in Vercel's settings, whether any `AI_MODEL_…` or `AI_THINKING_…`
+    value is set: the measurements assumed none.
+
+### From now on
+
+- **Deploy the worker first, then the web app.** A new web deploy makes Murph work every typical price out
+  once more, from the worker that is live at that moment. If the worker is ever deployed after the web app,
+  deploy the web app again.
+- **Migration 63 goes before the web app**, on any machine this is set up on.
+- `pnpm check:full` now asks the Help assistant five questions, not 33, unless the help pages changed since the
+  last commit. To ask all 33: `HELP_EVAL_ALL=true pnpm check:full`.
+- A script you run by hand that asks a real model stops at once without `GEMINI_API_KEY_TEST`. Start the web
+  app for one with `node scripts/checks/with-test-key.mjs pnpm dev:web`.
+
+### Decisions that are yours
+
+**The senior review of a measurement is switched off, as you decided on 1 Dec.** Nothing for you to do. To
+bring it back as it was: set `SENIOR_REVIEW=on` on the worker. The follow-up you set aside (measure the wall
+the business's rate is for, whole or less openings, from its configuration) is noted in the changelog and is
+not part of T-224. If you have a few real photos of walls whose size you know, they would make that ticket's
+measurements much stronger: `scripts/hardcore-test/senior-truth-t224.mts --fixtures <file.json>` takes them.
+
+The full list, with the reason for each, is in `Docs/CHANGELOG.md` under T-224, "Decisions the owner may want
+to overrule" (31 of them). The ones most worth a look:
+- **A customer's own number outside the usual range is now priced as typed, and the quote waits for you.** It
+  used to be cut to the range without a word. Expect a few more quotes waiting.
+- **A quantity nobody gave is always asked about, or the quote waits for you.** A low rate used to go out
+  priced at one unit.
+- **Reading smaller copies of photos is switched off.** It did not make the model cheaper. The copies are made
+  from now on, and `VISION_COPY=on` on the worker switches the reading on if big phone photos prove slow.
+- **Murph's emails.** A call that passes something on sends you one email at once, with the full notes one
+  button away. If you want more in the inbox: the transcript so far in that email, or a second email when the
+  call went on to do something afterwards. Neither is built.
+- **The chat form sends its request a second time when the first has not answered in 6 seconds.** It costs
+  about a seventh of a cent on those turns and its benefit is not proven. One number switches it off.
+- **Home and Quotes follow within about 20 seconds**, not 5.
+- **Old PDFs of a quote are removed two minutes after a new one is made.** An old PDF link opened again then
+  says "not found".
+- **The seven templates have no card on the site's "Who it's for" page**, and its "Businesses like:" pills
+  still name tree work, lawn care, handyman jobs and moving as trades without a template. Say if you want the
+  cards.
+- **Roof Repair asks for no photo** (it is priced by the kind of problem the customer picks), and **Roof
+  Replacement is priced on the home's floor area**, not the roof's.
+- **Two price rules on the job total both apply, the second on the price after the first.** Say if "job total"
+  should mean the price before any adjustment.
+- **A half penny of tax now always rounds up:** a penny more on some totals, never at 20%, 8% or 8.25%.
+
+### Found, not this ticket's, and wants a ticket
+
+- **The worker skips some add-ons as "already part of the service".** On the local data its rule calls 36 of
+  107 add-ons covered, "Expansion tank" and "Drain pan" on Water Heater Replacement and "Accent wall" on
+  Interior Painting among them. An add-on the customer asked for in words is then not added.
+- **A customer who uploads photos and sends the form more than a day later** gets "One or more asset IDs are
+  invalid": the daily clean-up removed the photos.
+- **The local worker still uses the main Anthropic key** when a busy call overflows, so a real-model check run
+  can still reach Anthropic on it.
+- **The templates help page still says "Setup takes one trade"**; setup has taken up to four since T-204.
+
+### Not proven
+
+- **The steps above, on production.** The ticket's own script passes on the local stack (167 checks), but it
+  covers none of Murph's part.
+- **Murph's part end to end** (steps 6 and 7): unit-tested only.
+- **Whether saving a service really stores Murph's typical price on the live host.** If it does not, nothing
+  is wrong: her next call works it out, as before.
+- **The chat form in a slow spell of the provider's:** about half the first replies still took over 10 seconds
+  in the one spell measured.
+- **An old PDF really being removed** (step 10): it needs the PDF service, which this machine does not have.
+
+LEAD-FILL: anything the deploy and the live checks showed that belongs in this list.

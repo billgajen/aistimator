@@ -6,6 +6,11 @@
 // value (the smoke-test path). Records time to first price (range shown),
 // confirm → final price, per-stage timings and AI calls from
 // pricing_trace_json, and the final grade.
+//
+// T-224 (E3): THE TESTS' OWN MODEL KEY ONLY. This script stops at once unless GEMINI_API_KEY_TEST is in
+// apps/web/.env.local and in apps/worker/.dev.vars. The local worker then asks with it by itself; the
+// web app reads GEMINI_API_KEY, so START THE WEB APP THROUGH `node scripts/checks/with-test-key.mjs`
+// (it hands the web app the tests' own key under that name). This script cannot see into a running server.
 import path from 'node:path'
 import { mkdirSync } from 'node:fs'
 import {
@@ -14,7 +19,9 @@ import {
 } from './lib.mjs'
 import { paintingPack } from '../../apps/web/src/lib/vertical-packs/painting'
 import { paintingPackUS } from '../../apps/web/src/lib/vertical-packs/painting-us'
+import { requireTestModelKey } from '../checks/model-key.mjs'
 
+requireTestModelKey({ servers: true })
 const args = process.argv.slice(2)
 const argValue = (name: string, fallback: string) => {
   const i = args.indexOf(name)

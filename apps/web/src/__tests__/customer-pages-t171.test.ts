@@ -101,10 +101,10 @@ describe('T-171: what was read, in the customer’s terms', () => {
   })
 
   it('the public quote API sends the lines, withheld while the price is a range; the page shows them once, with no amounts', () => {
-    const route = code('apps/web/src/app/api/public/quotes/[quoteId]/route.ts')
+    const route = code('apps/web/src/lib/quote-view.ts')
     expect(route).toContain('const read = isProvisional')
     expect(route).toContain('...(read.length > 0 && { read }),')
-    const page = code('apps/web/src/app/q/[quoteId]/page.tsx')
+    const page = code('apps/web/src/app/q/[quoteId]/QuotePageClient.tsx')
     expect(page).toContain('const readLines = quote.read ?? []')
     expect(page).toContain('{readLines.length > 0 && (')
     const block = page.slice(page.indexOf('data-testid="what-was-read"'), page.indexOf('pricing.availableAddons'))
@@ -117,7 +117,7 @@ describe('T-171: what was read, in the customer’s terms', () => {
 })
 
 describe('T-171: the customer quote page', () => {
-  const page = code('apps/web/src/app/q/[quoteId]/page.tsx')
+  const page = code('apps/web/src/app/q/[quoteId]/QuotePageClient.tsx')
 
   it('no status pill', () => {
     expect(page).not.toMatch(/StatusBadge|statusConfig|'Under review'|label: 'Viewed'/)
@@ -251,7 +251,7 @@ describe('T-171: the request form', () => {
     // T-146: "estimate" until the business has reviewed it
     expect(widget).toContain("const noun = estimate?.reviewed ? 'quote' : 'estimate'")
     // the clarify page and the quote page do not open a tab for the question either
-    expect(code('apps/web/src/app/q/[quoteId]/page.tsx')).toMatch(/href=\{`\/q\/\$\{quoteId\}\/clarify\?token=\$\{token\}`\}\s*className=/)
+    expect(code('apps/web/src/app/q/[quoteId]/QuotePageClient.tsx')).toMatch(/href=\{`\/q\/\$\{quoteId\}\/clarify\?token=\$\{token\}`\}\s*className=/)
   })
 })
 

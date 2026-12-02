@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { fileURLToPath } from 'node:url'
+import { testModelKeys } from '../checks/model-key.mjs'
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -26,7 +27,9 @@ export function loadEnv() {
     supabaseUrl: env.NEXT_PUBLIC_SUPABASE_URL || 'http://127.0.0.1:54321',
     anonKey: env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
     serviceKey: env.SUPABASE_SERVICE_ROLE_KEY,
-    geminiKey: env.GEMINI_API_KEY,
+    // T-224 (E3): the key a script asks a model with ITSELF is the tests' own (GEMINI_API_KEY_TEST: the
+    // environment, else this file), never the key the web app runs on. Undefined when it is not set.
+    geminiKey: testModelKeys(ROOT).web ?? undefined,
   }
   if (!cfg.anonKey || !cfg.serviceKey) {
     throw new Error('Missing NEXT_PUBLIC_SUPABASE_ANON_KEY or SUPABASE_SERVICE_ROLE_KEY in apps/web/.env.local')

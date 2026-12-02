@@ -2,7 +2,7 @@
 
 import { usePathname, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { PRODUCT_NAME, QUOTE_TURN_COPY, SUPPORT_COPY, parseHelpParam } from '@qolumns/shared'
 import { UNFINISHED_CHANGED_EVENT } from '@/lib/unfinished-leads'
 import { NEEDS_YOU_MARK } from '@/lib/status-tone'
@@ -13,7 +13,7 @@ import { HelpPanel, type HelpView } from '@/components/help/HelpPanel'
 import { clearConversation } from '@/components/help/ask-store'
 import { NeedsYouDot } from '@/components/quotes/NeedsYouDot'
 import { watchPageErrors } from '@/lib/help-context'
-import { useDashboardPulse } from '@/components/dashboard/LivePulse'
+import { useDashboardChanged, useDashboardPulse } from '@/components/dashboard/LivePulse'
 import { navIconClass, navItemClass } from '@/components/dashboard/nav-style'
 import { GetTheApp } from '@/components/stores/GetTheApp'
 
@@ -27,55 +27,92 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const pathname = usePathname()
   // T-160: unfinished requests the business has not seen yet (the menu badge).
-  // Read again on every page change, and when the Unfinished list says it changed.
   const [newUnfinished, setNewUnfinished] = useState(0)
   // T-213, T-214: the menu's two optional items, each only for a business it is open for (the same answer says so)
   const [calendar, setCalendar] = useState(false)
   const [assistant, setAssistant] = useState(false)
   // T-216: how many of the business's calls are New (the count on the AI Assistant item)
   const [assistantNew, setAssistantNew] = useState(0)
+  // T-197: reports with a reply nobody at the business has opened (the dot on the Help item)
+  const [helpUnread, setHelpUnread] = useState(0)
   const optional = useMemo(() => ({ calendar, assistant }), [calendar, assistant])
-  const loadNewUnfinished = useCallback(() => {
+  // T-224: the menu's numbers are no longer read on every click in the menu. They are read once when
+  // the dashboard loads (the menu's own read, and the Help dot's), again when a page says it changed
+  // one (the Unfinished list, the assistant's calls), and again when the pulse says something changed
+  // for the business. In between, the pulse's own answer (every 20 seconds) carries the Unfinished
+  // badge and the Help dot.
+  const menuRead = useRef(0)
+  // has the menu been read at all, and is a read on its way? (a first read that failed is tried again, below)
+  const menuKnown = useRef(false)
+  const menuReading = useRef(0)
+  // when the business last changed a number on this screen: an answer asked for before that is out of date
+  const menuTouchedAt = useRef(0)
+  const helpTouchedAt = useRef(0)
+  const loadMenu = useCallback(() => {
+    const read = ++menuRead.current
+    menuReading.current += 1
     fetch('/api/leads/new-count')
       .then((res) => (res.ok ? res.json() : null))
       .then((json: { count?: number; calendar?: boolean; assistant?: boolean; assistantNew?: number } | null) => {
+        if (read !== menuRead.current) return // a later read is on its way: this one is the older answer
+        if (json) menuKnown.current = true
         if (typeof json?.count === 'number') setNewUnfinished(json.count)
         if (json) setCalendar(json.calendar === true)
         if (json) setAssistant(json.assistant === true)
         if (json) setAssistantNew(typeof json.assistantNew === 'number' ? json.assistantNew : 0)
       })
       .catch(() => undefined)
+      .finally(() => {
+        menuReading.current -= 1
+      })
   }, [])
   useEffect(() => {
-    loadNewUnfinished()
-  }, [loadNewUnfinished, pathname])
-  useEffect(() => {
-    window.addEventListener(UNFINISHED_CHANGED_EVENT, loadNewUnfinished)
-    // T-216: a call's status was changed on the AI Assistant page
-    window.addEventListener('assistant-calls-changed', loadNewUnfinished)
-    return () => {
-      window.removeEventListener(UNFINISHED_CHANGED_EVENT, loadNewUnfinished)
-      window.removeEventListener('assistant-calls-changed', loadNewUnfinished)
-    }
-  }, [loadNewUnfinished])
-  // T-204: the dashboard's pulse. It keeps this badge right between page changes, and tells the
-  // page on screen when something changed for the business (Home and Quotes read again).
-  useDashboardPulse(setNewUnfinished)
-  const closeMenu = useCallback(() => setSidebarOpen(false), [])
-
-  // T-197: the Help panel. It is an extra: its dot is read on its own, it loads nothing until it
-  // is opened, and a fault in it never reaches the page (HelpBoundary).
-  const [helpOpen, setHelpOpen] = useState(false)
-  const [helpAt, setHelpAt] = useState<HelpView>({ name: 'menu' })
-  const [helpUnread, setHelpUnread] = useState(0)
-  useEffect(() => {
+    loadMenu()
+    // the Help dot, once: the pulse brings it too, but not to a tab that is opened in the background
+    const askedAt = performance.now()
     fetch('/api/support/unread')
       .then((res) => (res.ok ? res.json() : null))
       .then((json: { count?: number } | null) => {
-        if (typeof json?.count === 'number') setHelpUnread(json.count)
+        if (typeof json?.count === 'number' && askedAt >= helpTouchedAt.current) setHelpUnread(json.count)
       })
       .catch(() => undefined)
-  }, [pathname])
+  }, [loadMenu])
+  useEffect(() => {
+    const changedHere = () => {
+      menuTouchedAt.current = performance.now()
+      loadMenu()
+    }
+    window.addEventListener(UNFINISHED_CHANGED_EVENT, changedHere)
+    // T-216: a call's status was changed on the AI Assistant page
+    window.addEventListener('assistant-calls-changed', changedHere)
+    return () => {
+      window.removeEventListener(UNFINISHED_CHANGED_EVENT, changedHere)
+      window.removeEventListener('assistant-calls-changed', changedHere)
+    }
+  }, [loadMenu])
+  // T-204: the dashboard's pulse. It keeps the badge and the dot right between page changes, and tells
+  // the page on screen when something changed for the business (Home and Quotes read again).
+  useDashboardPulse((answer, askedAt) => {
+    if (typeof answer.newUnfinished === 'number' && askedAt >= menuTouchedAt.current) setNewUnfinished(answer.newUnfinished)
+    if (typeof answer.helpUnread === 'number' && askedAt >= helpTouchedAt.current) setHelpUnread(answer.helpUnread)
+    // The menu's read on load failed (it used to be tried again at the next click): tried again now
+    // that the server answers, until it has worked once. Never while a read is on its way.
+    if (!menuKnown.current && menuReading.current === 0) loadMenu()
+  })
+  // something changed for the business (a finished call among it): the menu's own read, once
+  useDashboardChanged(loadMenu)
+  const closeMenu = useCallback(() => setSidebarOpen(false), [])
+
+  // T-197: the Help panel. It is an extra: it loads nothing until it is opened, and a fault in it
+  // never reaches the page (HelpBoundary). T-224: its dot is read once on load and then comes with
+  // the pulse's answer (above); it is no longer read again on every click in the menu.
+  const [helpOpen, setHelpOpen] = useState(false)
+  const [helpAt, setHelpAt] = useState<HelpView>({ name: 'menu' })
+  // the panel learns the number when it is opened and when a report is read there
+  const onHelpUnread = useCallback((count: number) => {
+    helpTouchedAt.current = performance.now()
+    setHelpUnread(count)
+  }, [])
   // The last error the page raised is one of the things a problem report includes
   useEffect(() => watchPageErrors(window), [])
   // A link from one of our emails opens the panel on the business's own item: /app?help=report:<id>
@@ -197,7 +234,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       </div>
 
       <HelpBoundary>
-        <HelpPanel open={helpOpen} initial={helpAt} pathname={pathname} onClose={closeHelp} onUnread={setHelpUnread} />
+        <HelpPanel open={helpOpen} initial={helpAt} pathname={pathname} onClose={closeHelp} onUnread={onHelpUnread} />
       </HelpBoundary>
     </div>
   )

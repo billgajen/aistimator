@@ -96,7 +96,7 @@ describe('T-201 item 17: only an estimate that waits for approval says the busin
   })
 
   it('the customer’s page words the line with it, and types no "will review and confirm it" of its own', () => {
-    const page = read('apps/web/src/app/q/[quoteId]/page.tsx')
+    const page = read('apps/web/src/app/q/[quoteId]/QuotePageClient.tsx')
     expect(page).toContain('customerEstimateNote({ reviewed: isReviewedQuote, confirmationPending, businessName: business.name })')
     expect(page).not.toContain('will review and confirm it')
   })
@@ -136,7 +136,7 @@ describe('T-201 item 18: "Hold until I approve" shows no figure until the busine
   })
 
   it('the public quote API uses both rules, and sends no note, no wording and no PDF link with a withheld price', () => {
-    const route = read('apps/web/src/app/api/public/quotes/[quoteId]/route.ts')
+    const route = read('apps/web/src/lib/quote-view.ts')
     expect(route).toContain('customerRangeAllowed({ status: customerStatus, mode: reviewModeOf(serviceRow ?? {}) })')
     expect(route).toContain('customerSeesNoFigure({ status: customerStatus, shownEarly })')
     expect(route).toContain('if (isProvisional) delete actions.pdfUrl')
@@ -161,7 +161,7 @@ describe('T-201 item 18: "Hold until I approve" shows no figure until the busine
   })
 
   it('the customer’s page shows the holding screen for a held quote, and asks for the details with no figure when no range is sent', () => {
-    const page = read('apps/web/src/app/q/[quoteId]/page.tsx')
+    const page = read('apps/web/src/app/q/[quoteId]/QuotePageClient.tsx')
     expect(page).toContain("const awaitingBusiness = status === 'pending_review' && !quote.provisional && !confirmationPending")
     expect(page).toContain("if (quote.provisional || status === 'awaiting_clarification') {")
     expect(page).toContain('data-testid="confirm-no-figure"')
@@ -465,7 +465,7 @@ describe('T-201 item 27: "Default Terms & Conditions" are printed, when filled i
   })
 
   it('both the page’s answer and the PDF read them from the business’s setting', () => {
-    const view = read('apps/web/src/app/api/public/quotes/[quoteId]/route.ts')
+    const view = read('apps/web/src/lib/quote-view.ts')
     expect(view).toContain('default_terms_text')
     expect(view).toContain('!isProvisional && customerTerms(tenant.default_terms_text)')
     // T-204: the PDF is made in one place, for the business's download and the customer's
@@ -479,7 +479,7 @@ describe('T-201 item 27: "Default Terms & Conditions" are printed, when filled i
   })
 
   it('the customer’s page prints them below the price and the notes, with the business’s line breaks', () => {
-    const page = read('apps/web/src/app/q/[quoteId]/page.tsx')
+    const page = read('apps/web/src/app/q/[quoteId]/QuotePageClient.tsx')
     const terms = page.indexOf('data-testid="quote-terms"')
     expect(terms).toBeGreaterThan(page.indexOf('Price breakdown'))
     expect(terms).toBeGreaterThan(page.indexOf('A note from {business.name}'))
@@ -514,7 +514,7 @@ describe('T-201 item 28: the three tick boxes say "PDF only"', () => {
   })
 
   it('the estimate page is unchanged by them: it reads no template setting but the accept button’s', () => {
-    const view = read('apps/web/src/app/api/public/quotes/[quoteId]/route.ts')
+    const view = read('apps/web/src/lib/quote-view.ts')
     for (const setting of ['showLineItems', 'includeAssumptions', 'includeExclusions']) expect(view).not.toContain(setting)
     // …and the PDF still follows all three
     const pdf = read('apps/web/src/lib/pdf-template.ts')

@@ -802,13 +802,21 @@ describe('T-222: the same rules hold for every template', () => {
     }
   })
 
-  it('one template is a menu (counts of fixtures), and only that one: a service priced by a choice is not', () => {
+  it('the templates that are a menu (a price list of counts) are these, and only these: a service priced by a choice is not', () => {
     const menus: string[] = []
     for (const pack of listPacks()) for (const service of pack.services) {
       if (menuQuestions({ workSteps: service.draft.pricing.workSteps, fields: service.draft.suggestedFields }).length > 0) menus.push(`${pack.id} / ${service.name}`)
     }
     // A new template listed here asks its customer for "at least one of" its counts: add it knowingly.
-    expect(menus).toEqual(['plumbing-fixtures-us / Fixture Replacement'])
+    // T-224: five of the new templates are price lists by count too (jobs, plants, trees by height, stumps by width)
+    expect(menus).toEqual([
+      'plumbing-fixtures-us / Fixture Replacement',
+      'handyman-us / Small Jobs',
+      'landscaping-us / Planting',
+      'tree-care-us / Tree Trimming',
+      'tree-care-us / Tree Removal',
+      'tree-care-us / Stump Grinding',
+    ])
   })
 })
 

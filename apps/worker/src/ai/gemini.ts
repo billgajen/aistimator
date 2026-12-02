@@ -102,9 +102,10 @@ export class GeminiClient implements AiClient {
   async generateWithSchema<T>(
     prompt: string,
     schema: Record<string, unknown>,
-    systemPrompt?: string
+    systemPrompt?: string,
+    options?: GenerationOptions
   ): Promise<T> {
-    return this.structured<T>(prompt, [], schema, systemPrompt)
+    return this.structured<T>(prompt, [], schema, systemPrompt, options)
   }
 
   /** Structured output with images (vision + JSON) */
