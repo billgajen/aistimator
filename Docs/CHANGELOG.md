@@ -17,11 +17,28 @@
 
 ### 2026-12-02: T-225 — Reliability and SaaS basics, the T-224 follow-ups, and nothing slower or worse (AD-139 to AD-158)
 
-<<LEAD: deploy record — "Deployed <date>, <time> UTC, in the ticket's order": migration 64 by `scripts/deploy-migration-64.sh` with its Before and After figures; the worker's version id and the one to go back to (`597a7c15`); the web deployment id and the one to go back to (`estimator-3hnyz9jx5`); how many addresses IndexNow was told of>>
+**Deployed 2 Dec 2026, 13:30 to 13:37 UTC, in the ticket's order.** Migration 64 by `scripts/deploy-migration-64.sh`:
+Before latest 63, 45 tenant columns, 9 tenant triggers, 44 functions, 105 policies, 11 businesses, 31 quotes, 30
+services; After latest 64, 2 new tables, 5 new tenant columns (50), the closing guard (10 triggers), 4 closing functions
+(49 in all), 106 policies, and 11 businesses (the same fingerprint of ids, names and addresses), 11 sites taking requests,
+4 subscriptions, 31 quotes and 30 services exactly as Before; no client can read or write a copy, or close or delete an
+account; the server can. Worker `5b224d24-bca3-4aab-aa5d-76bdb696808c` (back: `597a7c15`), now also the consumer of
+`quote-jobs-dlq` (empty and with no consumer before; 0 quotes waiting on production). Web `estimator-105g36afl` by
+`bash scripts/deploy-web.sh` (back: `estimator-3hnyz9jx5`); IndexNow told of 14 addresses. Commit `377e2f2`.
 
-<<LEAD: checked on production, signed out, reading only — the list of what was looked at and what answered (include `GET /api/health`, the worker's `/health` with `checks.scheduled`, `/trades`, a footer link, `/sitemap.xml` and `/llms.txt` unchanged)>>
+**Checked on production, signed out, reading only:** home, pricing, features, `/trades`, sign-up (also with
+`?template=cleaning-us`), privacy, terms and data deletion answer 200; `/trades` links each template-only trade to
+`/signup?template=<id>` and the home page's footer carries the seven new links; `/sitemap.xml` still lists 14 addresses
+and `/llms.txt` answers; the privacy page names Anthropic, OpenAI, Expo and Sentry; `GET /api/health` answers 200 with
+`database`, `queue`, `storage`, `email` all "ok" and nothing else; the worker's `/health` answers 200 with `database`,
+`queue`, `storage` and `scheduled` "ok" (the 5-minute check had run four minutes before); the new routes refuse a
+signed-out caller (`/api/cron/expiry` and `/api/cron/lifecycle` 401, `/api/tenant/data-export` and
+`/api/tenant/close-account` 401, the admin account route 403); Vercel lists the eight daily jobs at their minutes; a
+made-up quote link says "Quote not found" with no-index; `widget.js` answers.
 
-<<LEAD: not checked on production — what was left to the owner's numbered steps in `OWNER-TODO.md`>>
+**Not checked on production** (OWNER-TODO, T-225): anything signed in (download my data, close and keep an
+account, the "charged on" choice, the admin's account page), a real dead letter, an alert on the second channel and
+an error report (their settings are not set yet), and a PDF (no `DOCRAPTOR_API_KEY` in production: step 1).
 
 **The order matters: migration 64 first, then the worker, then the web app.** The migration is additive (two
 tables, five empty columns on `tenants`, one guard trigger, four functions) and the web app and worker of T-224
@@ -880,7 +897,22 @@ Real-model spend of this ticket's measurements, all with the tests' own key: the
 silent-default measurement $0.41, six real calls with Murph $0.50; the 132 timed quotes were not metered by the
 script (about $2 at T-224's cost per quote).
 
-<<LEAD: results on the final code — lint, typecheck, unit suites and builds; `verify-t225` (checks, time); the quick level; the full level (which, how long, what failed and why); the real-model scripts>>
+**On the final code** (2 Dec): lint, typecheck, the three unit suites (web 140 files, worker 67, mobile) and both
+builds pass (`check:quick --static`, 2 min 42 s, after one test of this ticket that read a fixed clock was fixed: see
+below). `verify-t225`: 253 of 253 in 111 s, all eight sections (`check:quick --only t225`, 2 min 39 s). The scripts
+this ticket edited, at the quick level: t224 169/169, t177 100/100, t196 61/61, t219 31/31 (5 min 34 s). **The full
+level with the stand-in, once:** 62 of 65 passed (57 scripts, 5,293 checks) in 48 min 49 s. The three that failed, and
+why: `t165` (two pins the ticket moved on purpose: the legal pages now say "14 days" for the undo window, read as the
+old trial; the footer now has 27 links, not 20) and `t222` (its first compile request took 9.2 s against 5 s on the
+development server's first compile of the route; 136/136 on the rerun) passed with `check:failed`; `t180` was the
+known Stripe timing, FIXED (D8): 112 of 112 on its own after three reruns, see Part D. **Real models** (the tests'
+own key): t148 29/29, t153 41/41, t169 149/149, t171 98/98, t172 78/78, t198 68/68 (smoke), t223live 31/31 (29/31
+the first time: the provider answered one chat turn 429 in 465 ms after a morning of timing runs; the next turn of the
+same script answered), `verify-t214` 248/248 (it sets up the real call's business), the truth set and the timing
+tables ("The numbers").
+- **A unit test of this ticket was a time bomb:** `account-t225.test.ts` stamped a new copy with a fixed noon while the
+  route read the real clock; after half past twelve the copy looked lost and a second was allowed. Fixed in the test;
+  every T-225 test file then passed with the clock moved 30 days on (to 1 January 2027).
 
 - **Older tests changed, each only in the lines that pinned what was changed on purpose:**
   - the daily job's code moved (`assistant-t216`, `handover-t219`, `start-t217`, `billing-t201`, `email-from`,
@@ -902,14 +934,22 @@ script (about $2 at T-224's cost per quote).
   No expected price in any older test was touched except the Moving figures the owner changed.
 - **Older scripts changed:** `scripts/hardcore-test/t224/templates.mts` and `verify-t196.mts` (the templates
   and the cards; edited without being run), `verify-t219.mts` (two patterns accept the new promise).
-<<LEAD: whether these three passed when run, and the changes made to `verify-t172`, `t172-checker-cases` and `verify-t169` for a checker that did not answer (helper "honest", section 5)>>
+All three passed on the final code with the real model (t169 149/149, t172 78/78). `verify-t172`'s direct checker
+calls now try again when the checker got no answer (it used to come back as a made-up PASS); `verify-t169` accepts a
+quote whose trace says its check got no answer in place of a log row. `t172-checker-cases` is unchanged (its quotes
+wait for a log row; a checker with no answer would now fail that case honestly).
 
 #### Not done / unproven
 
 **Nothing of this ticket was run end to end by the helper who built it:** no server, no build and no check
 run was allowed while the timed runs were being made. Each part is unit-tested and typechecked; the lead's
 runs are the proof.
-<<LEAD: which of the items below the final runs did prove>>
+**What the final runs did prove** of the list below: `verify-t225` (253 checks) ran parts A, B, C, D and E end to end
+on a built app with the stand-in model, including the "couldn't match the service" hold from the worker's side to the
+quote page, a dead letter marking a quote failed, the worker's `/health`, the eight jobs and the old address, the
+footer, the cards and sign-up's pre-pick in a browser, the "charged on" control in the editor and in setup, and the
+whole account journey (copy, close, keep, delete after the date, the admin's routes). Production lists the eight
+jobs. What follows is what still stands unproven.
 
 **Part A.** The hold "We couldn't match the service" from form to dashboard. How often the three photo holds
 will now fire on production. Whether the provider charges a request that was let go. The trace page does not

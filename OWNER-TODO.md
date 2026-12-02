@@ -5376,7 +5376,8 @@ From the deploy and the signed-out checks: nothing to add. The form settings are
 
 ## T-225 — Reliability and SaaS basics, the T-224 follow-ups, and nothing slower or worse
 
-<<LEAD: deploy line in the style of T-224's: "Deployed <date>, about <time> UTC: migration 64 (production is at 64), worker `<id>` (back: `597a7c15`), web `<id>` (back: `estimator-3hnyz9jx5`). The migration can stay if you go back.">>
+Deployed 2 Dec 2026, about 13:35 UTC: migration 64 (production is at 64), worker `5b224d24` (back: `597a7c15`), web
+`estimator-105g36afl` (back: `estimator-3hnyz9jx5`). The migration can stay if you go back. Commit `377e2f2`.
 
 What it did, in one paragraph: the measurement passes start together again and every photo is uploaded once
 (two of T-224's choices undone). A small model call that gets no answer is never counted as a "yes" or a "no":
@@ -5530,7 +5531,9 @@ want to overrule". One line each, most consequential first in each part:
   picked prices the minimum.
 - Garage sizes 240 / 400 / 600 sq ft at the one-story rate, as three lines; packing rounded to the nearest $25.
 - A footer link named "Cleaning" opens the sign-up form, not a page about cleaning.
-<<LEAD: what the before-and-after pictures of the footer and the sixteen cards showed>>
+The pictures (`scripts/hardcore-test/results/t225-look/site/`): nothing overlaps or overflows. At 1280 px the footer's
+"Who it's for" runs two across, the Product column wraps one more line, and "Tree care" sits a little lower than its
+row; on `/trades` "Tree care" is alone on the last row. Both are yours to decide (the fall-backs are in the changelog).
 
 *Part D (reliability)*
 - No PDF at all on production without the key; production never makes a test PDF, even with
@@ -5568,7 +5571,9 @@ want to overrule". One line each, most consequential first in each part:
 ### Not proven
 
 - **Nothing of T-225 has been tried on production while signed in**: the steps above.
-<<LEAD: what the final runs proved, and what was checked on production signed out>>
+The final runs: `verify-t225` 253/253; the full level with the stand-in (65 steps, three re-run and passed, `t180` fixed);
+the real-model scripts all pass. On production, signed out: pages, `/api/health`, the worker's `/health`, the eight
+jobs in Vercel, the new routes refusing a signed-out caller, `/trades` and the footer links, the legal list.
 - The hold "We couldn't match the service" from the form to the dashboard; how often the three photo holds will
   fire on production; whether the provider charges a request that was let go.
 - The "charged on" control in a browser (spacing on a phone, keyboard order); the compile prompt's new rule
