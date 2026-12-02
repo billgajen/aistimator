@@ -17,6 +17,8 @@ import type * as Postmark from '@/lib/postmark'
 const sent: Array<{ to: string; subject: string; htmlBody: string; tag: string; from: { kind: string } }> = []
 const pushes: string[] = []
 const asked: Array<{ path: string; body: Record<string, unknown> }> = []
+/** T-225: the business's saved calendar, for the tests that need one (null: it has saved none) */
+const saved: { calendar: unknown } = { calendar: null }
 vi.mock('@/lib/postmark', async (original) => ({
   ...(await original<typeof Postmark>()),
   isPostmarkConfigured: () => true,
@@ -27,7 +29,7 @@ vi.mock('@/lib/postmark', async (original) => ({
 }))
 vi.mock('@/lib/push', () => ({ notifyPhonesOfCall: vi.fn(async (_tenant: string, body: string) => void pushes.push(body)) }))
 vi.mock('@/lib/business-email', () => ({ resolveBusinessEmail: async () => 'owner@harlow.example', businessReplyTo: async () => 'owner@harlow.example' }))
-vi.mock('@/lib/calendar/store', () => ({ loadCalendar: async () => null }))
+vi.mock('@/lib/calendar/store', () => ({ loadCalendar: async () => saved.calendar }))
 vi.mock('@/lib/customer-email-brand', () => ({ customerEmailBrand: async () => ({ logoUrl: null, showPoweredBy: true }) }))
 vi.mock('@/lib/queue', () => ({ isSyncProcessing: () => false, askWorker: vi.fn(async (path: string, body: Record<string, unknown>) => void asked.push({ path, body })) }))
 
@@ -404,7 +406,11 @@ describe('T-219 passing something on: one handover, the business told once, the 
 
   it('what is promised at night or at the weekend is "within one working day", and the reminder is counted from the next working morning', async () => {
     const w = world()
-    const passed = await passOn(w.db, { tenantId: 't1', callId: 'call_1', add: { kind: 'call_back', text: 'Wants a call.' }, now: at('2026-12-05', '20:00') })
+    // T-225: a promise of a time is made from the business's own SAVED hours only (here: nine to five on weekdays, saved)
+    saved.calendar = { saved: true, availability: { week: hours.week, daysOff: [] }, timeZone: NY }
+    const passed = await passOn(w.db, { tenantId: 't1', callId: 'call_1', add: { kind: 'call_back', text: 'Wants a call.' }, now: at('2026-12-05', '20:00') }).finally(() => {
+      saved.calendar = null
+    })
     expect(passed!.promise).toBe('Someone from Harlow Works will call you back within one working day.')
     expect(w.call.handover_nudge_at).toBe(at('2026-12-07', '13:00').toISOString())
   })
@@ -461,7 +467,8 @@ describe('T-219 the reminder: once, only while it is New, only when it is due', 
     expect(await remindDue(w.db, at('2026-12-01', '15:00'))).toEqual({ due: 1, sent: 1 })
     expect(await remindDue(w.db, at('2026-12-01', '16:00'))).toEqual({ due: 0, sent: 0 })
     expect(sent).toHaveLength(1)
-    expect(read('apps/web/src/app/api/cron/lifecycle/route.ts')).toContain('assistant.reminders = await remindDue(supabase, new Date(), assistantOpen)')
+    // T-225: the daily job is several jobs now; its passes are in one file
+    expect(read('apps/web/src/app/api/cron/passes.ts')).toContain('await remindDue(supabase, new Date(), assistantOpen)')
   })
 })
 

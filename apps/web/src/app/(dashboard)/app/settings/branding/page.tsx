@@ -7,6 +7,11 @@ import { PDF_ONLY_LINE, PdfOnlyTag } from '@/components/dashboard/PdfOnlyTag'
 import type { TenantBranding, TenantTemplate } from '@qolumns/shared'
 import { DEFAULT_PRIMARY_COLOR, formatMoney, getRegion, noBadgeLine, PRODUCT_NAME } from '@qolumns/shared'
 import { NEUTRAL_SAMPLE, previewTotals, ratePercentText, type BrandingSample, type PreviewTax } from '@/lib/branding-preview'
+import { apiFetch } from '@/lib/api-fetch'
+
+/** What the page says when the branding could not be read or saved (T-225, E6) */
+const BRANDING_NOT_LOADED = 'Your branding could not be loaded. Try again.'
+const BRANDING_NOT_SAVED = 'Your branding could not be saved. Try again.'
 
 /**
  * Curated brand colours — trade-friendly, all tested against white and ink
@@ -76,27 +81,22 @@ export default function BrandingPage() {
   const [template, setTemplate] = useState<TenantTemplate>(DEFAULT_TEMPLATE)
 
   const fetchBranding = useCallback(async () => {
-    try {
-      setLoading(true)
-      setError(null)
-      const res = await fetch('/api/tenant/branding')
-      const data = await res.json()
-
-      if (!res.ok) {
-        throw new Error(data.error?.message || 'Failed to fetch branding')
-      }
-
+    setLoading(true)
+    setError(null)
+    // T-225 (E6): every answer on this page is read through apiFetch: a failure is a plain sentence, never an error's own text
+    const res = await apiFetch<{ tenantName?: string; region?: string | null; branding?: TenantBranding; template?: TenantTemplate; logoUrl?: string | null; preview?: PreviewData }>('/api/tenant/branding', { fallback: BRANDING_NOT_LOADED })
+    if (res.ok && res.data) {
+      const data = res.data
       setTenantName(data.tenantName || '')
       setRegion(data.region ?? null)
       setBranding(data.branding || DEFAULT_BRANDING)
       setTemplate(data.template || DEFAULT_TEMPLATE)
       setLogoUrl(data.logoUrl || null)
-      setPreview((data.preview as PreviewData | undefined) ?? null)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to fetch branding')
-    } finally {
-      setLoading(false)
+      setPreview(data.preview ?? null)
+    } else {
+      setError(res.ok ? BRANDING_NOT_LOADED : res.message)
     }
+    setLoading(false)
   }, [])
 
   useEffect(() => {
@@ -108,28 +108,16 @@ export default function BrandingPage() {
     setError(null)
     setSuccess(false)
 
-    try {
-      const res = await fetch('/api/tenant/branding', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ branding, template }),
-      })
-
-      const data = await res.json()
-
-      if (!res.ok) {
-        throw new Error(data.error?.message || 'Failed to save branding')
-      }
-
-      setBranding(data.branding)
-      setTemplate(data.template)
+    const res = await apiFetch<{ branding: TenantBranding; template: TenantTemplate }>('/api/tenant/branding', { method: 'PUT', json: { branding, template }, fallback: BRANDING_NOT_SAVED })
+    if (res.ok && res.data?.branding && res.data.template) {
+      setBranding(res.data.branding)
+      setTemplate(res.data.template)
       setSuccess(true)
       setTimeout(() => setSuccess(false), 3000)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save branding')
-    } finally {
-      setSaving(false)
+    } else {
+      setError(res.ok ? BRANDING_NOT_SAVED : res.message)
     }
+    setSaving(false)
   }
 
   // T-204: the business's own currency, tax and sample (they were dollars, "VAT (20%)" and a kitchen)

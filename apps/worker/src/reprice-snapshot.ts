@@ -9,6 +9,7 @@
  */
 
 import type { CalibrationUsed } from './ai/measurement'
+import type { NoAnswerMarks } from './ai/no-answer'
 import type {
   AiUsageSummary,
   CrossServicePricing,
@@ -37,7 +38,7 @@ export interface RepriceSnapshot {
   checkerHoldReason?: string
   /** The first pass's AI spend and timings: the reprice adds none, and the
    * quote's AI cost record must survive it */
-  firstPass?: { aiUsage: AiUsageSummary; timings: StageTimings; measurementCalibration?: CalibrationUsed[] }
+  firstPass?: { aiUsage: AiUsageSummary; timings: StageTimings; measurementCalibration?: CalibrationUsed[]; /** T-225 (A3): the first pass's steps that got no answer from a model (ai/no-answer.ts) */ noAnswer?: NoAnswerMarks }
 }
 
 export interface RepriceInputs extends RepriceSnapshot {

@@ -7,6 +7,10 @@ import type { BillingResponse, PlanInfo } from '@qolumns/shared'
 import { pendingChangeLine, type PendingPlanChange } from '@/lib/billing-pending'
 import { planEndedNote } from '@/lib/plan-ended'
 import { AssistantMinutes } from '@/components/assistant/AssistantMinutes'
+import { apiFetch } from '@/lib/api-fetch'
+
+/** What the page says when the plan could not be read (T-225, E6) */
+const BILLING_NOT_LOADED = 'Your plan could not be loaded. Try again.'
 
 export default function BillingPage() {
   return (
@@ -63,26 +67,22 @@ function BillingPageContent() {
         const success = params.get('success') === 'true'
         const canceled = params.get('canceled') === 'true'
         if (success || canceled) window.history.replaceState({}, '', '/app/settings/billing')
+        // T-225 (E6): every answer on this page is read through apiFetch: a failure is a plain sentence, never an error's own text
         if (success && sessionId) {
-          await fetch('/api/billing/confirm', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ sessionId }),
-          }).catch(() => undefined)
+          await apiFetch('/api/billing/confirm', { method: 'POST', json: { sessionId } })
         }
-        const response = await fetch('/api/billing')
-        if (!response.ok) {
-          const err = await response.json()
-          throw new Error(err.error?.message || 'Failed to fetch billing info')
+        const billing = await apiFetch<BillingResponse>('/api/billing', { fallback: BILLING_NOT_LOADED })
+        if (!billing.ok || !billing.data?.subscription) {
+          setError(billing.ok ? BILLING_NOT_LOADED : billing.message)
+          return
         }
-        const result: BillingResponse = await response.json()
+        const result = billing.data
         setData(result)
         // Is a plan change waiting? Asked only for a business with a paid plan; never holds the page up.
         if (result.subscription.plan && result.canManage && !result.subscription.testAccount) {
-          fetch('/api/billing/pending')
-            .then((res) => (res.ok ? res.json() : null))
-            .then((json: { pending?: PendingPlanChange | null } | null) => setPending(json?.pending ?? null))
-            .catch(() => undefined)
+          void apiFetch<{ pending?: PendingPlanChange | null }>('/api/billing/pending').then((res) => {
+            if (res.ok) setPending(res.data?.pending ?? null)
+          })
         }
         if (success) {
           setToast(
@@ -93,8 +93,8 @@ function BillingPageContent() {
         } else if (canceled) {
           setToast({ message: 'Checkout was not finished. Nothing was charged.', type: 'error' })
         }
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to fetch billing info')
+      } catch {
+        setError(BILLING_NOT_LOADED)
       } finally {
         setLoading(false)
       }
@@ -105,52 +105,18 @@ function BillingPageContent() {
 
   const handleCheckout = async (planId: string) => {
     setCheckoutLoading(planId)
-    try {
-      const response = await fetch('/api/billing/checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ planId, interval: billingInterval }),
-      })
-
-      if (!response.ok) {
-        const err = await response.json()
-        throw new Error(err.error?.message || 'Failed to create checkout session')
-      }
-
-      const result = await response.json()
-      window.location.href = result.checkoutUrl
-    } catch (err) {
-      setToast({
-        message: err instanceof Error ? err.message : 'Failed to start checkout',
-        type: 'error',
-      })
-    } finally {
-      setCheckoutLoading(null)
-    }
+    const res = await apiFetch<{ checkoutUrl?: string }>('/api/billing/checkout', { method: 'POST', json: { planId, interval: billingInterval }, fallback: 'Checkout could not be started. Try again.' })
+    if (res.ok && res.data?.checkoutUrl) window.location.href = res.data.checkoutUrl
+    else setToast({ message: res.ok ? 'Checkout could not be started. Try again.' : res.message, type: 'error' })
+    setCheckoutLoading(null)
   }
 
   const handlePortal = async () => {
     setPortalLoading(true)
-    try {
-      const response = await fetch('/api/billing/portal', {
-        method: 'POST',
-      })
-
-      if (!response.ok) {
-        const err = await response.json()
-        throw new Error(err.error?.message || 'Failed to open billing portal')
-      }
-
-      const result = await response.json()
-      window.location.href = result.portalUrl
-    } catch (err) {
-      setToast({
-        message: err instanceof Error ? err.message : 'Failed to open billing portal',
-        type: 'error',
-      })
-    } finally {
-      setPortalLoading(false)
-    }
+    const res = await apiFetch<{ portalUrl?: string }>('/api/billing/portal', { method: 'POST', fallback: 'The billing page could not be opened. Try again.' })
+    if (res.ok && res.data?.portalUrl) window.location.href = res.data.portalUrl
+    else setToast({ message: res.ok ? 'The billing page could not be opened. Try again.' : res.message, type: 'error' })
+    setPortalLoading(false)
   }
 
   const formatPrice = (cents: number) => {

@@ -138,7 +138,7 @@ describe('T-221 B11: what costs money is counted in the database when Upstash is
     expect(await emptyExpiredCounters(db, now)).toBe(2)
     expect(calls[0]).toMatchObject({ table: 'abuse_counters', op: 'delete' })
     expect(has(calls[0]!, 'lt', 'expires_at', now.toISOString())).toBe(true)
-    expect(read('apps/web/src/app/api/cron/lifecycle/route.ts')).toContain('await emptyExpiredCounters(supabase)')
+    expect(read('apps/web/src/app/api/cron/passes.ts')).toContain('await emptyExpiredCounters(supabase)')
   })
 })
 
@@ -206,7 +206,7 @@ describe('T-221 C14: uploads never linked to a request go after 24 hours', () =>
     expect(fn).toContain("a.type::TEXT IN ('image', 'document')")
     expect(fn).toContain("~ '^(dashboard/)?[0-9]+-'")
     for (const kept of ['FROM quote_requests qr WHERE qr.tenant_id = a.tenant_id AND qr.asset_ids ? a.id', 'FROM request_leads rl WHERE rl.tenant_id = a.tenant_id AND rl.asset_ids ? a.id', 'FROM support_reports sr WHERE sr.screenshot_asset_id = a.id', "t.branding_json ->> 'logoAssetId' = a.id", 'FROM quotes q WHERE q.pdf_asset_id = a.id']) expect(fn, kept).toContain(kept)
-    expect(read('apps/web/src/app/api/cron/lifecycle/route.ts')).toContain('cleanUpStaleUploads(supabase, { deleteObjects: isR2Configured() ? deleteFromR2 : null })')
+    expect(read('apps/web/src/app/api/cron/passes.ts')).toContain('cleanUpStaleUploads(supabase, { deleteObjects: isR2Configured() ? deleteFromR2 : null })')
     // the public "start an upload" route is counted by address and by business before anything is made
     const init = read('apps/web/src/app/api/public/uploads/init/route.ts')
     expect(init.indexOf("checkPublicRateLimit('uploads'")).toBeLessThan(init.indexOf(".from('assets')"))
@@ -232,7 +232,8 @@ describe('T-221 C15, C19: the asset route gives one answer; a secret is compared
     for (const given of ['Bearer local-cro', 'Bearer local-cron ', 'bearer local-cron', '', null, undefined]) expect(sameSecret(given, 'Bearer local-cron'), String(given)).toBe(false)
     expect(sameSecret('', '')).toBe(false)
     expect(sameSecret('x', undefined)).toBe(false)
-    const cron = read('apps/web/src/app/api/cron/lifecycle/route.ts')
+    // T-225: every daily job is authorised in one place (lib/cron-job.ts), and the passes are in one file
+    const cron = read('apps/web/src/lib/cron-job.ts') + read('apps/web/src/app/api/cron/passes.ts')
     expect(cron).toContain("if (!sameSecret(request.headers.get('authorization'), `Bearer ${cronSecret}`)) {")
     expect(cron).not.toContain("!== `Bearer ${cronSecret}`")
     // no error object that can carry a customer's row is logged whole

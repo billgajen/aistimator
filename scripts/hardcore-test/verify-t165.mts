@@ -78,7 +78,9 @@ const offending: string[] = []
 for (const pathname of PUBLIC_PAGES) {
   const res = await fetch(`${cfg.appUrl}${pathname}`)
   const text = visibleText(await res.text())
-  const hit = /14[- ]day|free trial|\btrial\b/i.exec(text)
+  // T-225: "14 days" is now on the legal pages for the window in which a closed account can be kept; the trial
+  // was always written "14-day" or "trial", which stay forbidden
+  const hit = /14-day|free trial|\btrial\b/i.exec(text)
   if (res.status !== 200 || hit) offending.push(`${pathname}: ${res.status} ${hit?.[0] ?? ''}`)
 }
 check('no public page says "14-day" or "trial" (twelve pages)', offending.length === 0, offending)
@@ -453,7 +455,8 @@ if (!process.env.PLAYWRIGHT_DIR) {
     // T-187: four columns (four product links, six trades and "All trades", two company links, three legal
     // ones) and the support address: seventeen links
     // T-205: 18 with the "Support" link. T-220: 20 with the two stores' badges (each 40 px of artwork in 60 px of room)
-    if (width < 500) check(`${width}: every footer link is 44 px tall`, footLinks.length === 20 && Math.min(...footLinks) >= 44, { count: footLinks.length, min: Math.min(...footLinks) })
+    // T-225: 27 with the seven new trades in "Who it's for"
+    if (width < 500) check(`${width}: every footer link is 44 px tall`, footLinks.length === 27 && Math.min(...footLinks) >= 44, { count: footLinks.length, min: Math.min(...footLinks) })
     // a fresh load, so Tab starts from the top of the page
     await p.goto(HOME, { waitUntil: 'domcontentloaded' })
     await p.locator('[data-testid=skip-link]').waitFor({ state: 'attached' })

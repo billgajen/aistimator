@@ -136,6 +136,8 @@ A "Per Unit" or "Per Hour" line gets its quantity from what you choose under "Mu
 - A set quantity: choose "Always 1" to "Always 5" under "Fixed Quantity".
 - From the customer's photos: {{product}} measures the size or the count from the photos. These lines come with a template, or from "Describe your pricing" when its review says "quantity estimated by AI from photos". In "Price Breakdown" a "Per Unit" line like this shows "AI (legacy)" in place of a question's name.
 
+A line measured from photos also asks "What do you charge this line on?": all of what is measured, or that less what you take off. For exterior walls: "The whole wall" or "The wall less windows and doors". {{product}} measures what you chose. Choose on "Check your prices" in setup, in the review after "Describe your pricing", or in the price line on "Pricing Setup". An older line says "Not set: measured as it always has been." until you choose. "Clear my choice" removes it.
+
 When a line has no quantity yet and its name matches a "Number" question, the line offers to link them. Press "Yes, link it".
 
 If the customer can skip the question and leaves it empty, it counts as 0 and the line is left off the estimate. The line says so: "This question is optional: left empty, it counts as 0 and the line is not charged." Tick "Required" on the question if every customer must give a number. A line that comes to nothing, for example a quantity of 0, is left off the estimate.
@@ -227,15 +229,7 @@ The step is ticked the first time you save any service this way. It is also tick
 ## Can I check an estimate before the customer sees it?
 <!-- id: services-review-mode; page: /app/services -->
 
-Yes. Each service has its own setting, on the "Basic Info" step under "When a customer asks for an estimate".
-
-- "Show the estimate, then I confirm it": the customer sees the estimate straight away, marked as an estimate you will confirm. They can accept once you approve it. A new service starts on this.
-- "Hold until I approve": the customer sees "Your estimate is being prepared" and no price until you approve it.
-- "Send automatically": the estimate goes to the customer straight away and they can accept it. You do not review it first.
-
-1. Press "Edit" beside the service.
-2. On "Basic Info", choose one of the three.
-3. Press "Next" until "Test & Publish", then press "Save Changes".
+Yes. Each service has its own setting, on the "Basic Info" step under "When a customer asks for an estimate". A new service starts on "Show the estimate, then I confirm it". The guide's entry "When does my customer get the estimate: straight away, or after I approve?" has the three options and the steps.
 
 You approve estimates on the "Quotes" page.
 

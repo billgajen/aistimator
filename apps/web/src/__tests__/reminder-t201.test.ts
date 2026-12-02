@@ -151,7 +151,7 @@ describe('T-201: the reminder to the customer, on or off', () => {
     const { data } = await dueReminders(client, window, { tenantIds: ['tnt_on'] })
     expect(data?.map((row) => row.id)).toEqual(['a'])
     expect(asked.filters).toContain('tenant_id in tnt_on')
-    const route = readFileSync(path.resolve(__dirname, '../app/api/cron/lifecycle/route.ts'), 'utf8')
+    const route = readFileSync(path.resolve(__dirname, '../app/api/cron/passes.ts'), 'utf8') // T-225: a pass of the reminders job
     expect(route).toContain('await dueReminders(supabase, { nowIso, cutoffIso: cutoff.toISOString() })')
     expect(route).not.toContain("from('quotes')\n      .select(`\n        id, customer_json, pricing_json, sent_at")
   })

@@ -190,10 +190,11 @@ describe('every sender says who the email is for', () => {
     'apps/web/src/lib/quote-approval.ts': ['customer'], // "Your quote from …" on approval
     'apps/web/src/app/api/quotes/[quoteId]/route.ts': ['customer', 'customer'], // edit and send: first send, revised
     'apps/web/src/app/api/quotes/[quoteId]/resend/route.ts': ['customer'], // Send again
-    'apps/web/src/app/api/cron/lifecycle/route.ts': ['customer'], // reminder
+    'apps/web/src/app/api/cron/passes.ts': ['customer'], // reminder (T-225: a pass of the reminders job)
     'apps/web/src/app/api/public/quotes/[quoteId]/accept/route.ts': ['business'], // quote accepted
     'apps/web/src/app/api/public/quotes/[quoteId]/decline/route.ts': ['business'], // quote declined
-    'apps/web/src/app/api/public/quotes/[quoteId]/feedback/route.ts': ['business'], // customer question
+    // T-225: the feedback route's work moved, unchanged, to this function (the route and the assistant both call it)
+    'apps/web/src/lib/quote-feedback.ts': ['business'], // customer question
     'apps/web/src/lib/lead-hold.ts': ['business'], // new lead waiting
     'apps/web/src/lib/plan-limits.ts': ['business', 'business'], // two free quotes left (T-180); plan limit reached
     'apps/web/src/lib/billing-sync.ts': ['business'], // your payment didn't go through (T-180)
@@ -216,6 +217,9 @@ describe('every sender says who the email is for', () => {
     'apps/web/src/lib/marketing/whatsapp-release-alert.ts': ['business'],
     // worker: customer quote, business "new quote", review request, customer estimate
     'apps/worker/src/email/index.ts': ['customer', 'business', 'business', 'customer'],
+    // T-225 (E1): a business's own copy of its data is ready (the worker's job), and closing an account (asked, undone, deleted)
+    'apps/worker/src/data-export.ts': ['business'],
+    'apps/web/src/lib/account/closure.ts': ['business'],
   }
 
   it('each caller passes the right kind', () => {

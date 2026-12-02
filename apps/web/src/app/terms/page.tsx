@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { SiteNav } from '@/components/marketing/SiteNav'
 import { SiteFooter } from '@/components/marketing/SiteFooter'
-import { ASSISTANT, ASSISTANT_NAME, GOVERNING_LAW, OPERATOR, PRODUCT_NAME, SUPPORT_EMAIL, operatorStatement } from '@qolumns/shared'
+import { ACCOUNT_DATA, ASSISTANT, ASSISTANT_NAME, GOVERNING_LAW, OPERATOR, PRODUCT_NAME, SUPPORT_EMAIL, operatorStatement } from '@qolumns/shared'
 import { SUB_PROCESSORS, subProcessorLine } from '@/lib/legal/sub-processors'
 import { pageMetadata } from '@/lib/marketing/site-pages'
 
@@ -69,11 +69,12 @@ const SECTIONS: Section[] = [
       },
       {
         label: 'How long it is kept',
-        text: 'For as long as your account is open, so that you and your customer can both come back to a quote. When an account is closed, its quote history stays available for export for 30 days and is then deleted.',
+        // T-225 (E1): the promise as it is built (Settings: "Download my data", "Close my account")
+        text: `For as long as your account is open, so that you and your customer can both come back to a quote. When an account is closed, you can still sign in and download your data for ${ACCOUNT_DATA.closeUndoDays} days, and it is then deleted.`,
       },
       {
         label: 'How it is deleted',
-        text: `You can ask us to delete a single customer’s request at any time, or to close your account: email ${SUPPORT_EMAIL} from your account’s address. The “Delete your data” page sets out the steps.`,
+        text: `You can download a copy of your data and close your account yourself, in Settings. To have a single customer’s request deleted, email ${SUPPORT_EMAIL} from your account’s address. The “Delete your data” page sets out the steps.`,
       },
       {
         label: 'Security',
@@ -103,7 +104,7 @@ const SECTIONS: Section[] = [
   },
   {
     title: '10. Termination',
-    body: 'You may close your account at any time. We may suspend or terminate accounts that breach these terms, with notice where practicable. On termination we will make your quote history available for export for 30 days.',
+    body: `You may close your account at any time. We may suspend or terminate accounts that breach these terms, with notice where practicable. When an account is closed, by you or by us, you can sign in and download your data for ${ACCOUNT_DATA.closeUndoDays} days; the account and its data are then deleted.`,
   },
   {
     // T-177
@@ -134,7 +135,7 @@ export default function TermsPage() {
         <h1 className="font-display text-4xl font-extrabold tracking-tight text-text-primary">
           Terms of Service
         </h1>
-        <p className="mt-3 text-sm text-text-muted">Last updated: 28 November 2026</p>
+        <p className="mt-3 text-sm text-text-muted">Last updated: 2 December 2026</p>
         {/* T-177: who runs the product. The company number comes from NEXT_PUBLIC_COMPANY_NUMBER. */}
         <p className="mt-3 leading-relaxed text-text-secondary" data-testid="operator">
           {operatorStatement(process.env.NEXT_PUBLIC_COMPANY_NUMBER)}

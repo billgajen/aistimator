@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { apiFetch } from '@/lib/api-fetch'
 
 /**
  * T-152: Settings → Notifications. The same field and the same PUT /api/tenant
@@ -14,33 +15,24 @@ export function NotificationsSettings() {
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null)
 
   useEffect(() => {
-    fetch('/api/tenant')
-      .then((res) => res.json())
-      .then((data) => {
-        setUserEmail(data.user?.email || '')
-        setNotificationEmail(data.tenant?.notificationEmail || '')
-      })
-      .catch(() => setMessage({ kind: 'error', text: 'Could not load your settings' }))
-      .finally(() => setLoading(false))
+    // T-225 (E6): read through apiFetch: a failure is a plain sentence, never an error's own text
+    void apiFetch<{ user?: { email?: string }; tenant?: { notificationEmail?: string | null } }>('/api/tenant', { fallback: 'Could not load your settings' }).then((res) => {
+      if (res.ok) {
+        setUserEmail(res.data?.user?.email || '')
+        setNotificationEmail(res.data?.tenant?.notificationEmail || '')
+      } else {
+        setMessage({ kind: 'error', text: res.message })
+      }
+      setLoading(false)
+    })
   }, [])
 
   async function save() {
     setSaving(true)
     setMessage(null)
-    try {
-      const res = await fetch('/api/tenant', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ notificationEmail: notificationEmail.trim() || null }),
-      })
-      const data = await res.json().catch(() => null)
-      if (!res.ok) throw new Error(data?.error?.message || 'Could not save')
-      setMessage({ kind: 'ok', text: 'Saved' })
-    } catch (err) {
-      setMessage({ kind: 'error', text: err instanceof Error ? err.message : 'Could not save' })
-    } finally {
-      setSaving(false)
-    }
+    const res = await apiFetch('/api/tenant', { method: 'PUT', json: { notificationEmail: notificationEmail.trim() || null }, fallback: 'That could not be saved. Try again.' })
+    setMessage(res.ok ? { kind: 'ok', text: 'Saved' } : { kind: 'error', text: res.message })
+    setSaving(false)
   }
 
   if (loading) {

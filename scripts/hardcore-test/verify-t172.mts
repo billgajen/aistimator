@@ -148,7 +148,9 @@ check('the four cases cover the minimum, a base fee, tax and a currency other th
     const flagged = async (quote: GeneratedQuoteForValidation, about: RegExp) => {
       for (let attempt = 0; attempt < 2; attempt++) {
         const before = JSON.stringify(quote)
-        const result = await validateQuote(ai, quote, request, service)
+        // T-225 (A3): a checker that gets no answer now says so (it used to come back as a made-up PASS): try again
+        const result = await validateQuote(ai, quote, request, service).catch(() => null)
+        if (!result) continue
         if (JSON.stringify(quote) !== before) return { ok: false, why: 'the checker changed the quote it was given' }
         const hit = result.issues.filter((i) => about.test(`${i.check} ${i.description} ${i.found}`))
         if (hit.length > 0) return { ok: true, why: hit[0]!.description.slice(0, 160) }
@@ -156,7 +158,9 @@ check('the four cases cover the minimum, a base fee, tax and a currency other th
       return { ok: false, why: 'no finding' }
     }
     // a: the right quote, as a control (the pair of springs is $375, under the $400 minimum, plus tax)
-    const right = await validateQuote(ai, { pricing: pricing([{ label: 'Torsion spring replacement (pair)', amount: 375 }, { label: 'Minimum charge applied', amount: 25, kind: 'minimum', minimumCharge: 400 } as { label: string; amount: number }], 400), content }, request, service)
+    // T-225 (A3): one more try when the checker got no answer (it no longer stands in a made-up PASS)
+    const askRight = () => validateQuote(ai, { pricing: pricing([{ label: 'Torsion spring replacement (pair)', amount: 375 }, { label: 'Minimum charge applied', amount: 25, kind: 'minimum', minimumCharge: 400 } as { label: string; amount: number }], 400), content }, request, service)
+    const right = await askRight().catch(() => askRight()).catch((error: unknown) => ({ issues: [{ check: 'no answer', category: 'pricing', severity: 'critical', description: `the checker did not answer twice (${error instanceof Error ? error.name : 'error'})` }] }) as unknown as Awaited<ReturnType<typeof askRight>>)
     check('control: the same quote priced correctly (minimum applied, tax added) gets no finding about money', right.issues.filter((i) => isSettingsFlag({ check: i.check, category: i.category, severity: i.severity, description: i.description })).length === 0, right.issues.map((i) => i.description.slice(0, 120)))
     // b: a line the business never configured
     const invented = await flagged({ pricing: pricing([{ label: 'Torsion spring replacement (pair)', amount: 375 }, { label: 'Administration fee', amount: 60 }], 435), content }, /administration fee|invented|not (found )?in (the )?config|unconfigured|unauthori[sz]ed/i)

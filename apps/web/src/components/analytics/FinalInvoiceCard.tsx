@@ -6,6 +6,7 @@
  */
 import { useState } from 'react'
 import { FINAL_INVOICE_ASK, finalInvoiceLooksOff, formatMoney, parseMoneyInput } from '@qolumns/shared'
+import { apiFetch } from '@/lib/api-fetch'
 
 export function FinalInvoiceCard(props: {
   quoteId: string
@@ -41,20 +42,15 @@ export function FinalInvoiceCard(props: {
     setAsking(null)
     setBusy(true)
     setError(null)
-    try {
-      const res = await fetch(`/api/quotes/${props.quoteId}/final-invoice`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount: parsed, note: note.trim() || null }),
-      })
-      const json = await res.json()
-      if (!res.ok) throw new Error(json?.error?.message || 'Could not save')
-      setSaved({ amount: json.finalInvoiceAmount, at: json.finalInvoiceRecordedAt })
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save')
-    } finally {
-      setBusy(false)
-    }
+    // T-225 (E6): read through apiFetch: a failure is a plain sentence, never an error's own text
+    const res = await apiFetch<{ finalInvoiceAmount?: number; finalInvoiceRecordedAt?: string }>(`/api/quotes/${props.quoteId}/final-invoice`, {
+      method: 'PUT',
+      json: { amount: parsed, note: note.trim() || null },
+      fallback: 'That could not be saved. Try again.',
+    })
+    if (res.ok && typeof res.data?.finalInvoiceAmount === 'number' && res.data.finalInvoiceRecordedAt) setSaved({ amount: res.data.finalInvoiceAmount, at: res.data.finalInvoiceRecordedAt })
+    else setError(res.ok ? 'That could not be saved. Try again.' : res.message)
+    setBusy(false)
   }
 
   return (

@@ -6,6 +6,8 @@ import { getRegion } from '@qolumns/shared'
 import { getOrCreateTenantKey, appOriginFrom } from '@/lib/tenant-site'
 import { quoteLinkUrl } from '@/lib/quote-link-url'
 import { syncSelectedPlan } from '@/lib/signup-choices'
+import { pickedTemplate } from '@/lib/signup-template'
+import { getPack } from '@/lib/vertical-packs'
 
 export const dynamic = 'force-dynamic'
 
@@ -58,6 +60,8 @@ export default async function OnboardingPage() {
         initialTaxRate={tenant?.tax_rate ?? null}
         initialTrade={tenant?.trade ?? null}
         initialTradeOther={tenant?.trade_other ?? ''}
+        // T-225: a template picked on the site (a card or a footer link) starts ticked, until the business has answered
+        pickedTemplate={tenant?.trade ? null : pickedTemplate(user.user_metadata, (id) => Boolean(getPack(id)))}
       />
     </div>
   )

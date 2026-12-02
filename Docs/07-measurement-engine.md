@@ -37,11 +37,14 @@ N=3 independent M2 passes (temperature-varied Flash). Deterministic statistics: 
 of variation (CoV). CoV ≤ threshold → accept median with measured confidence f(CoV).
 Self-reported model confidence is no longer trusted for quantities.
 
-**T-224: two passes first, a third only when they disagree (AD-125).** `measureQuantities` starts two passes
-together (`FIRST_PASSES = 2`). A third is asked only when those two do not agree on every quantity within the
-same CoV threshold, or when one of them failed or saw nothing. The agreement rule is unchanged: it is the one
-the three passes were already judged by. When two disagree, the third starts after them, so that quote takes
-one pass longer; when they agree, the third is never asked or paid for.
+**T-225: the passes start together again (T-224's "two first, a third only on disagreement", AD-125, is
+undone).** `measureQuantities` starts every pass at the same moment, as it did before T-224. When the first
+two to finish agree on every quantity within the CoV threshold, the rest are stopped, and stopping a pass
+cancels its request at the model (the stop signal T-224 added is kept). The agreement rule is unchanged.
+*Why undone:* under T-224 a quote whose first two passes disagreed waited one whole pass longer (17 to 25
+seconds, 3 to 5 of 14 measured quotes), and the ground rule of T-225 is that no estimate takes longer than
+before. What T-224 saved (a third pass asked and then thrown away) is kept as far as the provider allows: a
+pass that is not needed is cancelled the moment two agree. `FIRST_PASSES` is gone.
 
 **T-224: the photos are read once per quote, not once per delivery (AD-124).** A job is delivered again when a
 model was busy or a step failed. What the photo stage produced (the readings, the measurements, the labels,
@@ -51,12 +54,12 @@ about photos again (`pricing_trace_json.photoStageReused`). It is kept only for 
 measured lines, expected facts and answers; never when a photo step failed or a model was busy during the
 stage; never read on a reprice, a preview or an added section; and emptied when the quote is stored.
 
-**T-224: which picture is read.** A photo uploaded from the form also has a copy with its longest side at
-1,280 px (`<key>.vision`). When the worker's `VISION_COPY` setting is `on`, the photo notes, the measurement
-passes and the senior review read that copy where a usable one exists; a label or nameplate is ALWAYS read from
-the original; a photo with no copy (sent by chat, from the mobile app or the dashboard, or uploaded before
-T-224) is read from the original. **The default is off: every reading is of the original.** The copies gave
-values in today's range and no saving in model cost (below).
+**T-225: every reader reads the original photo.** T-224 built a 1,280 px copy of each photo uploaded from the
+form (`<key>.vision`) and left its reading switched off, because the copies gave values in today's range and
+no saving in model cost (below). T-225 removed it: the form makes and uploads no copy, the upload route hands
+out no address for one, and the worker's `VISION_COPY` setting and its copy reader are gone. Copies were
+uploaded to production for one day (2 Dec 2026); the clean-ups still delete a copy beside its photo
+(`visionPhotoKey`, the one export left of `packages/shared/src/vision-photo.ts`).
 
 ### M4 — Adjudication (stakes-based model routing)
 When passes disagree (high CoV) or the provisional estimate value is high, a STRONGER reasoning
@@ -86,6 +89,100 @@ with it working those customers were priced on about a fifth less wall than the 
 (`SENIOR_REVIEW_DEFAULT = false`; `SENIOR_REVIEW=on` on the worker brings it back): every quote takes the
 passes' median, and a quantity whose passes disagree is still put to the customer. It returns when the passes
 measure the wall the business's rate is for, from the business's configuration (a follow-up, not in T-224).
+
+### What a measured price line is charged on (T-225)
+
+**The setting.** A price line whose quantity is measured from photos (`quantitySource.type === 'ai_signal'`)
+can say what the business's rate is for: `WorkStepConfig.chargedOn = { basis: 'whole' | 'less', less?: string }`
+(`packages/shared/src/charged-on.ts`). `whole` = the whole of what is measured, with nothing taken off. `less`
+= that, less what the business takes off, in the business's own words (for the painting templates: "windows
+and doors"; at most 80 characters, cleaned by `cleanTakenOff`). It lives inside the price line's own JSON, in
+all three places a service's lines are stored, so there is no migration. `chargedOnChoice` (`{ whole, less,
+takenOff }`) is beside it: the words the dashboard shows for the two options. It is never read by a
+measurement or by pricing. No trade, surface or unit is named in code: the words are the business's or the
+template's.
+
+**A line with no setting is measured exactly as before.** Its request to the model and the shape of the
+answer are word for word what they were (a unit test pins both). Every service made before T-225 has no
+setting until its business chooses, and neither does a service made from a template: the two painting templates'
+exterior line carries the two options in plain words but no setting, so setup asks. (Measured 2 Dec 2026 with
+`timing-t225.mts`: told "the whole wall", the passes measured the templates' test front about half as large again as
+with no setting; in GB every such quote passed the template's plausible range, 36 sq m a storey, written for the
+painted area, and was cut to it and asked back. A default would have changed new businesses' prices.)
+
+**How the passes use it.** `buildPassPrompt` adds one sentence under a target that has a setting. Both
+settings ask for the outline in the SAME words ("measure the full outline (overall width × overall height)"):
+- `whole`: "CHARGED ON THE WHOLE OF IT: … Take NOTHING off for anything set into it or standing in front of
+  it."
+- `less`: "CHARGED ON IT LESS: <the business's words>. FIRST measure the full outline …, taking NOTHING off …
+  THEN give in "deductedShare" the share of that outline (a number from 0 to 1) taken up by: <the words>."
+  The answer's shape gains that one number, only for such a target (`measurementSchemaFor`).
+
+**Code takes the share off, never the model (AD-024).** `computeAnchoredValue(unit, pass, chargedOn)` works
+the outline out from the reference object as before and, for `less`, multiplies by `1 - deductedShare`. The
+share is held between 0 and 0.9 (`MAX_DEDUCTED_SHARE`); anything else counts as nothing taken off.
+
+**What the evidence says.** A measurement's evidence ends "; the whole of it, nothing taken off" or "; less
+<words>" (`chargedOnNote`). The business reads it on the quote page under "What Qolumns understood"
+("Measured across 3 photos; less windows and doors."). The customer's page does not show the evidence text.
+
+**The confirm question says which size is being confirmed.** When the quality gate asks the customer to
+confirm a measured size and the line has a setting, the question reads "From your photos and details, we
+estimated wall area sqm (less windows and doors): 61. Is that right?" (the words in brackets are read back
+from the evidence). A line with no setting is asked as before.
+
+**The kept photo stage (AD-124).** The fingerprint that decides whether a retry may reuse the photo stage
+includes the setting, only when one is set, so quotes in flight at the deploy keep their fingerprint.
+
+**Measured against true sizes (2 Dec 2026).** `scripts/hardcore-test/truth-t225.mts` draws 13 house fronts to
+an exact scale (`t225/fronts.mts`: T-224's five and eight more: a garage door, patio doors, almost no
+openings, a lot of glass, a double garage; windows and doors take up 3% to 42% of the wall) and measures each
+twice a setting through the worker's own functions and prompts, with the real registry models and the tests'
+own key. The drawings, both tables and every row are kept in `Docs/measurements/t225-truth/`.
+
+| Error against the TRUE size: median (mean, worst), 26 measurements | The wall priced is the WHOLE wall | The wall priced is the wall LESS windows and doors |
+|---|---|---|
+| Before: the passes with no setting (every service made before T-225) | 18% (20%, 43%) | 21% (21%, 72%) |
+| After: the passes told the line's setting | 4% (8%, 30%) | 7% (10%, 36%) |
+| After, with the senior review where the product calls it | not called | 5% (8%, 32%) |
+
+| | No setting | Whole | Less |
+|---|---|---|---|
+| Time of the passes: median (slowest) | 20 s (55 s) | 9 s (20 s) | 11 s (14 s) |
+| Cost of one measurement | $0.0237 | $0.0101 | about $0.012 |
+
+- **With no setting the passes measure neither wall reliably.** On the same front one run gives the whole wall
+  and the next gives it less its openings (the template's signal says "paintable wall area", which a pass reads
+  either way). "A line with no setting is measured exactly as before" therefore means it keeps that ambiguity:
+  18% to 21% median error whichever wall the business means. Setting a line removes it.
+- **Told the setting, the passes are also faster and cheaper** (they think less).
+- **The wording of "less" matters.** A first wording described the outline in its own words and misread a wide
+  front's outline by a third more often than "whole" did. The final wording asks for the outline in the same
+  words as "whole", then the share: mean error 12% to 10%, worst 61% to 36%.
+- One front (detached, 11.0 m wide) is still misread by one or two passes in three under every setting, today's
+  included. That is the passes' own spread, and it is what the review catches.
+- **Limits.** The fronts are drawings, not photos in bad light, and no test photo has a recorded true size.
+
+### The senior review since T-225: a second opinion, only for a line charged on "less"
+
+`seniorReviewFor(env, chargedOn, reason)` and `SENIOR_REVIEW_BY_SETTING` in `apps/worker/src/ai/measurement.ts`
+decide, per quantity, whether the review is asked. The review is told the same setting as the passes
+(`chargedOnForReview`), and each junior line it is shown says the share taken off.
+
+| The price line | Is the review asked? | Why (the truth set above; review at "medium", 30 s cap) |
+|---|---|---|
+| No setting | Never | T-224's decision stands: the review cannot know which wall is priced |
+| Charged on the whole | Never | The product would have called it for 4 of 26 (passes that disagree): closer on none, further on one (one answer 63% out). The passes alone are within 4% (median) |
+| Charged on it less | Yes, when the passes disagree or only one was usable | Called for 5 of 52 measurements: closer on all 5 (the passes 17% to 36% out, the review 2% to 12%), answering in 11 to 15 seconds |
+| Any line, because it is worth a lot ("high stakes", passes agree) | Never | Asked about passes that already agreed, the review was no closer on average (mean error 10% to 15% against 8% to 11%) and now and then far out (121%, 53%) |
+
+- The review runs at the registry's `adjudication` thinking level, "medium" since T-225 (it was "default": at
+  that setting 8 of 12 reviews of real photos ran past the 30-second cap and were thrown away). Every review
+  in the truth set answered inside 30 seconds (78 of 78).
+- `SENIOR_REVIEW=on` on the worker asks it for every quantity it was asked for before T-224; `off` for none.
+- Honest limit: five called measurements is a small sample.
+- AD-138 ("the review is not called until it measures what the passes measure") is met for a line with a
+  setting, and still holds for a line without one.
 
 ### M5 — Plausibility envelope (deterministic, ships in packs)
 Bounds computed from facts the customer already gave (form answers) + pack envelope tables:
@@ -161,6 +258,8 @@ is judged on its median and its range.
   time for large phone photos, which the fixtures (web-sized pictures) cannot show.
 - So no thinking level of the measurement stages was changed by T-224. The senior review's level is the
   subject of the comparison against true sizes above.
+- T-225 removed the 1,280 px copies (the fourth row is history), and set the senior review's level to "medium"
+  on the evidence of its own truth set (above). The passes' level is unchanged.
 
 **Rule for the next change:** a model, a thinking level or a picture size of a measuring stage is changed only
 after this script shows the same medians and ranges on the same photos, several readings a setting.

@@ -52,13 +52,23 @@ export interface Finding {
   autoFixable: boolean
 }
 
+/** T-225 (B1): a pass's answer for one quantity, anchored to a reference object, with the share of the outline taken off */
+export interface AnchoredAnswer {
+  referenceObject?: string
+  widthInRefUnits?: number
+  heightInRefUnits?: number
+  deductedShare?: number
+  directValue?: number
+}
+
 export interface Plan {
   /**
    * What each measurement pass answers, in the order the passes arrive (the last entry repeats):
    * a value per quantity (one not named is 50), null for "cannot be seen in these photos", or
-   * 'error' for a request that fails (HTTP 500).
+   * 'error' for a request that fails (HTTP 500). T-225 (B1): a value may also be the pass's own answer for that
+   * quantity (an outline in reference units, the share taken off), given as it is.
    */
-  passes: Array<Record<string, number | null> | 'error'>
+  passes: Array<Record<string, number | null | AnchoredAnswer> | 'error'>
   /** The senior review's answer per quantity (one not named: 50, between 49 and 51) */
   senior: Record<string, { finalValue: number; lowValue: number; highValue: number }>
   /** The checker's findings */
@@ -73,9 +83,16 @@ export interface Plan {
   hang: Kind[]
   /** How long a request that carries photos is held before it is answered, ms (so "before" and "after" can be told apart) */
   photoDelayMs: number
+  /**
+   * T-225 (A1): how much LONGER each measurement pass is held, by the order the passes arrive (one not named: 0).
+   * Every pass starts together now, so a case that needs to know which pass was "not needed" makes that one slow.
+   */
+  passDelaysMs: number[]
+  /** T-225 (A3): conditions the photo reading reports seeing (one of the worker's known list) */
+  conditions: string[]
 }
 
-const DEFAULT_PLAN: Plan = { passes: [{}], senior: {}, issues: [], alsoAsked: [], busy: [], fail: [], hang: [], photoDelayMs: 250 }
+const DEFAULT_PLAN: Plan = { passes: [{}], senior: {}, issues: [], alsoAsked: [], busy: [], fail: [], hang: [], photoDelayMs: 250, passDelaysMs: [], conditions: [] }
 let plan: Plan = { ...DEFAULT_PLAN }
 let passesSeen = 0
 export function setPlan(next: Partial<Plan> = {}): void {
@@ -126,7 +143,7 @@ function answerFor(row: Seen): unknown | 'error' {
   const targets = [...row.prompt.matchAll(/targetKey "([^"]+)"/g)].map((m) => m[1]!)
   switch (row.kind) {
     case 'signals':
-      return { confidence: 0.9, siteVisitRecommended: false, materials: [], complexity: { level: 'unknown', factors: [] }, observations: ['The surfaces to be painted, seen from inside the room.'], warnings: [], signals: [] }
+      return { confidence: 0.9, siteVisitRecommended: false, materials: [], complexity: { level: 'unknown', factors: [] }, observations: ['The surfaces to be painted, seen from inside the room.'], warnings: [], signals: [], ...(plan.conditions.length > 0 && { detectedConditions: plan.conditions }) }
     case 'measure': {
       const entry = plan.passes[Math.min(passesSeen, plan.passes.length - 1)] ?? {}
       passesSeen += 1
@@ -134,7 +151,9 @@ function answerFor(row: Seen): unknown | 'error' {
       return {
         measurements: targets.map((targetKey) => {
           const value = entry[targetKey]
-          return value === null ? { targetKey, feasible: false, reasoning: 'Not visible in these photos.' } : { targetKey, feasible: true, directValue: value ?? 50, reasoning: PASS_REASON }
+          if (value === null) return { targetKey, feasible: false, reasoning: 'Not visible in these photos.' }
+          if (typeof value === 'object') return { targetKey, feasible: true, ...value, reasoning: PASS_REASON }
+          return { targetKey, feasible: true, directValue: value ?? 50, reasoning: PASS_REASON }
         }),
       }
     }
@@ -235,10 +254,13 @@ const server = http.createServer((req, res) => {
     if (plan.hang.includes(row.kind)) return
     if (plan.busy.includes(row.kind)) return send(503, OVERLOADED)
     if (plan.fail.includes(row.kind)) return send(500, FAILED)
+    // (read before the answer is made: making a pass's answer counts the pass)
+    const slower = row.kind === 'measure' ? (plan.passDelaysMs[passesSeen] ?? 0) : 0
     const answer = answerFor(row)
     if (answer === 'error') return send(500, FAILED)
     const reply = () => send(200, ok(JSON.stringify(answer)))
-    if (PHOTO_KINDS.includes(row.kind) && plan.photoDelayMs > 0) setTimeout(reply, plan.photoDelayMs)
+    const wait = (PHOTO_KINDS.includes(row.kind) ? plan.photoDelayMs : 0) + slower
+    if (wait > 0) setTimeout(reply, wait)
     else reply()
   })
 })

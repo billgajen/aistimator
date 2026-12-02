@@ -18,7 +18,9 @@
  */
 import { formatMoney } from '@qolumns/shared'
 import { fromLine } from './knowledge-rules'
+import { askTwice, generateOnce } from '@/lib/ai/ask'
 import { geminiThinkingConfig } from '@/lib/ai/models'
+import { reportNoAnswer } from '@/lib/ai/no-answer'
 import { assistantAiKey, helperModelUrl } from './ai-endpoint'
 import type { CallEvent, TranscriptLine } from './calls'
 import type { CallContact } from './session'
@@ -47,6 +49,8 @@ export interface CallNotesDoc {
 }
 
 export const NOTES_TIMEOUT_MS = 20_000
+/** T-225: with no answer after this long, the same request is sent once more beside the first (never past the limit above) */
+export const NOTES_SECOND_ASK_MS = 8_000
 const LIST_MAX = 8
 
 const lines = (value: unknown, max = LIST_MAX): string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string' && v.trim().length > 0).map((v) => v.replace(/\s+/g, ' ').trim().slice(0, 300)).slice(0, max) : [])
@@ -161,19 +165,21 @@ export async function writeNotes(
 ): Promise<CallNotesDoc> {
   const record = notesFromRecord(input.events, input.contact, { currency: input.currency, locale: input.locale })
   if (!apiKey || input.transcript.length === 0) return record
-  try {
-    // T-221: the key travels in a header, never in the address
-    const response = await fetchImpl(helperModelUrl('call_notes'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      signal: AbortSignal.timeout(timeoutMs),
-      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: notesPrompt(input) }] }], generationConfig: { maxOutputTokens: 1500, responseMimeType: 'application/json', ...geminiThinkingConfig('call_notes') } }),
-    })
-    if (!response.ok) return record
-    const json = (await response.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }
-    const text = json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? ''
-    return mergeNotes(record, JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, '')))
-  } catch {
-    return record
-  }
+  // T-225 (A3, D2): the same request (the key in a header, T-221), asked at most twice inside the
+  // same limit as before (lib/ai/ask.ts): once more at once when the request fails or its answer
+  // cannot be read, once more beside the first when it is slow. With still no answer the notes are
+  // the record's alone, as before, and that is now said: a log line and an alert to the owner
+  // (until now the business got thinner notes and nobody knew why).
+  const body = { contents: [{ role: 'user', parts: [{ text: notesPrompt(input) }] }], generationConfig: { maxOutputTokens: 1500, responseMimeType: 'application/json', ...geminiThinkingConfig('call_notes') } }
+  const asked = await askTwice(
+    async (signal) => {
+      const answer = await generateOnce(helperModelUrl('call_notes'), apiKey, body, signal, fetchImpl)
+      // an answer that is not JSON throws here: it earns the one second try
+      return mergeNotes(record, JSON.parse(answer.text.replace(/^```(?:json)?\s*|\s*```$/g, '')))
+    },
+    { totalMs: timeoutMs, secondAskAfterMs: Math.min(NOTES_SECOND_ASK_MS, timeoutMs / 2) }
+  )
+  if (asked.answered) return asked.value
+  reportNoAnswer({ area: 'Assistant', task: 'call_notes', why: asked.why, then: "the notes were made from the call's record alone" })
+  return record
 }

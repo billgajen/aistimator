@@ -236,7 +236,7 @@ describe('T-223 E3: "How did you hear about us?" is optional, and one of six fix
     expect(privacy).toContain('We count visits to our public pages (the marketing pages and the sign-up page) with ${PAGE_VIEWS_BY}. It sets no cookie and stores nothing in your browser.')
     expect(privacy).toMatch(/Page views are never counted in the dashboard, or on the quote pages and widgets our customers send to their customers\./)
     expect(PAGE_VIEWS_BY).toBe('Vercel Web Analytics')
-    expect(privacy).toContain('Last updated: 1 December 2026')
+    expect(privacy).toContain('Last updated: 2 December 2026')
   })
 })
 

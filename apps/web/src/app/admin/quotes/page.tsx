@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import Link from 'next/link'
 import { PAYMENTS_LIVE } from '@qolumns/shared'
+import { apiFetch } from '@/lib/api-fetch'
 
 interface QuoteItem {
   quoteId: string
@@ -29,27 +30,22 @@ export default function AdminQuotesPage() {
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null)
 
   const fetchQuotes = useCallback(async (cursor?: string | null, append = false) => {
-    try {
-      setLoading(true)
-      const params = new URLSearchParams()
-      if (search) params.set('search', search)
-      if (statusFilter) params.set('status', statusFilter)
-      if (cursor) params.set('cursor', cursor)
+    setLoading(true)
+    const params = new URLSearchParams()
+    if (search) params.set('search', search)
+    if (statusFilter) params.set('status', statusFilter)
+    if (cursor) params.set('cursor', cursor)
 
-      const response = await fetch(`/api/admin/quotes?${params}`)
-      if (!response.ok) {
-        const err = await response.json()
-        throw new Error(err.error?.message || 'Failed to fetch quotes')
-      }
-
-      const data = await response.json()
+    // T-225 (E6): every answer on this page is read through apiFetch: a failure is a plain sentence, never an error's own text
+    const res = await apiFetch<{ items: QuoteItem[]; nextCursor: string | null }>(`/api/admin/quotes?${params}`, { fallback: 'The quotes could not be loaded. Try again.' })
+    if (res.ok && Array.isArray(res.data?.items)) {
+      const data = res.data
       setQuotes((prev) => (append ? [...prev, ...data.items] : data.items))
       setNextCursor(data.nextCursor)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to fetch quotes')
-    } finally {
-      setLoading(false)
+    } else {
+      setError(res.ok ? 'The quotes could not be loaded. Try again.' : res.message)
     }
+    setLoading(false)
   }, [search, statusFilter])
 
   // T-197: a link from the support inbox opens this page on one quote (/admin/quotes?search=qte_…)
@@ -77,26 +73,15 @@ export default function AdminQuotesPage() {
 
   const handleRetry = async (quoteId: string) => {
     setRetrying(quoteId)
-    try {
-      const response = await fetch(`/api/admin/quotes/${quoteId}/retry`, {
-        method: 'POST',
-      })
-      if (!response.ok) {
-        const err = await response.json()
-        throw new Error(err.error?.message || 'Failed to retry')
-      }
-
+    const res = await apiFetch(`/api/admin/quotes/${quoteId}/retry`, { method: 'POST', fallback: 'The quote could not be sent to be priced again. Try again.' })
+    if (res.ok) {
       setToast({ message: 'Quote job queued for retry', type: 'success' })
       // Refresh the list
       fetchQuotes()
-    } catch (err) {
-      setToast({
-        message: err instanceof Error ? err.message : 'Failed to retry',
-        type: 'error',
-      })
-    } finally {
-      setRetrying(null)
+    } else {
+      setToast({ message: res.message, type: 'error' })
     }
+    setRetrying(null)
   }
 
   const getStatusBadge = (status: string) => {

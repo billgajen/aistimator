@@ -59,8 +59,8 @@ export interface VisionFingerprintParts {
   /** The photos read, in order */
   assetIds: string[]
   serviceId: string
-  /** The quantities measured from the photos (signal key and unit) */
-  measured: Array<{ signalKey: string; unit: string }>
+  /** The quantities measured from the photos (signal key and unit; T-225: and what the line is charged on, when it says) */
+  measured: Array<{ signalKey: string; unit: string; chargedOn?: { basis: string; less?: string } }>
   /** The facts looked for in the photos */
   expectedSignalKeys: string[]
   /** The customer's answers: they are part of what the model is told, and decide what is measured */
@@ -69,7 +69,7 @@ export interface VisionFingerprintParts {
 
 /** A short, stable name for the parts (not a secret, not a security check: only "is this the same work?") */
 export function visionFingerprint(parts: VisionFingerprintParts): string {
-  const text = JSON.stringify([parts.assetIds, parts.serviceId, parts.measured.map((m) => [m.signalKey, m.unit]), parts.expectedSignalKeys, parts.answers ?? null])
+  const text = JSON.stringify([parts.assetIds, parts.serviceId, parts.measured.map((m) => (m.chargedOn ? [m.signalKey, m.unit, m.chargedOn.basis, m.chargedOn.less ?? ''] : [m.signalKey, m.unit])), parts.expectedSignalKeys, parts.answers ?? null])
   // two 32-bit FNV-1a hashes over the text, one from each end, as 16 hex characters
   let a = 0x811c9dc5
   let b = 0x811c9dc5

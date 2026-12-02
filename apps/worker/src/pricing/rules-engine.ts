@@ -11,6 +11,7 @@
 
 import { adjustmentLineLabel, quantityLineLabel, currencySymbol, roundMoney, MINIMUM_ENTRY_KIND, MINIMUM_ENTRY_LABEL, minimumChargeNote, minimumTopUp } from '@qolumns/shared'
 import type { ExtractedSignals } from '../ai/signals'
+import { customerSafeModelNote } from './model-notes'
 import type {
   MeasurementModel,
   SiteVisitRules,
@@ -1831,12 +1832,16 @@ export function calculatePricingWithTrace(
   // 11. Site visit recommendation
   const shouldRecommendSiteVisit = evaluateSiteVisitRules(rules.siteVisitRules, signals, total)
   if (shouldRecommendSiteVisit || signals.siteVisitRecommended) {
-    notes.push(signals.siteVisitReason || 'Site visit recommended for accurate quote')
+    // T-225: the reason is the model's own sentence. One that carries a web address, a price or a
+    // give-away is not shown to the customer; the plain recommendation is (pricing/model-notes.ts).
+    notes.push(customerSafeModelNote(signals.siteVisitReason) || 'Site visit recommended for accurate quote')
   }
 
-  // Add warnings from signals
+  // Add warnings from signals (T-225: never one that carries a web address, a price or a give-away)
   for (const warning of signals.warnings) {
-    notes.push(warning)
+    const note = customerSafeModelNote(warning)
+    if (note) notes.push(note)
+    else console.log('[Pricing] A warning from the photo reading was left out of the notes (it is not one a customer should read)')
   }
 
   // Build breakdown from trace steps (for backwards compatibility)

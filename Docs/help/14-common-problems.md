@@ -41,7 +41,7 @@ Each step is ticked only by one particular action. If a step stays open, that ac
 
 - "Add a service": you need at least one service that is switched on. On "Services", press "Enable" beside a disabled service, or add one. A service added with "Add from a template" starts switched off: check its prices, then press "Enable".
 - "Check your prices": a service added with "Add from a template" does not tick it until you save. On "Services", press "Edit", go to "Test & Publish" with "Next", and press "Save Changes".
-- "Share your quote link": opening the link does not tick it, whoever opens it. Copying the website code does not, and your own test estimate does not either. Press "Copy" under "Your quote link" on "Home". It is also ticked when your first real customer request arrives.
+- "Share your quote link": opening the link, copying the website code and your own test estimate do not tick it. Press "Copy" under "Your quote link" on "Home".
 - "First real request received": only a request a customer sends in ticks it. Test estimates and unfinished requests do not.
 
 ## Why did an estimate come out at zero, or much lower than it should?
@@ -116,12 +116,7 @@ For "Working out the price":
 1. Wait a few minutes, then reload the page. A job with photos to measure takes longer.
 2. If it still says so after ten minutes, email {{support.email}} and say which customer it is.
 
-For "Could not be priced":
-
-1. Open the quote on the website. No estimate was sent. The customer was told you have their request and will be in touch.
-2. Under "Next step", press "Try again". The price is worked out again from the same answers and photos. It does not use another quote from your plan, and you can try one request up to five times.
-3. If it still cannot be priced, read "What the customer sent" and look at their photos.
-4. Press the "Email" or "Call" button under "Next step" and give them a price yourself.
+For "Could not be priced": no estimate was sent. Open the quote and press "Try again" under "Next step", or quote it yourself. The guide's entry "What does 'Could not be priced' mean, and can I try again?" has the steps.
 
 ## The form does not show on my website. What should I check?
 <!-- id: problems-form-not-showing; page: /app/quote-link -->
@@ -241,11 +236,7 @@ Open "Settings", then the "Billing" tab, and read what it says under "Current Pl
 - "Your … plan has ended", then "Your … free quotes are used": the plan was cancelled, or a failed payment could not be taken, and any free quotes you had never used are now used too. Pick a plan again. (If the line says you still have free quotes, new requests are still being priced from those.)
 - "Your account is paused": press "Email us" in the notice at the top of the page.
 
-When you pick a plan, or a bigger one, requests saved in the last 30 days are priced for you, oldest first, as far as the plan's quotes for the month go. Nothing is priced by itself when a new month starts, or when a paused account is restored. For a saved request that is left:
-
-1. Open "Quotes" and open a saved request.
-2. Press "Price this request".
-3. Do the same for each saved request.
+When you pick a plan, or a bigger one, requests saved in the last 30 days are priced for you, oldest first, as far as the plan's quotes for the month go. Nothing is priced by itself when a new month starts, or when a paused account is restored. A saved request that is left you price yourself, one at a time: open it in "Quotes" and press "Price this request".
 
 ## My payment failed. What do I do?
 <!-- id: problems-payment-failed; page: /app/settings/billing -->

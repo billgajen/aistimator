@@ -30,3 +30,9 @@ ENVIRONMENT=development
 
 # T-189: the owner's alert address (see apps/web/.env.example). Empty = alerts off.
 # ALERT_EMAIL=
+
+# T-225: a second place the owner's alerts go (a chat tool's incoming webhook). Empty = that channel is off.
+# OPS_ALERT_WEBHOOK_URL=
+
+# T-225: the error tracker's address (errors nothing caught, quotes that fail for good, dead-lettered jobs). Empty = no reports.
+# SENTRY_DSN=

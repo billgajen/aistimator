@@ -229,7 +229,9 @@ export async function addEvent(db: Db, tenantId: string, callId: string, event: 
   const row = await loadCall(db, tenantId, callId)
   if (!row) return
   const events = [...(row.events_json ?? []), { at: new Date().toISOString(), ...event }].slice(-80)
-  await db.from('assistant_calls').update({ events_json: events, last_seen_at: new Date().toISOString(), ...more }).eq('id', callId).eq('tenant_id', tenantId)
+  const written = (await db.from('assistant_calls').update({ events_json: events, last_seen_at: new Date().toISOString(), ...more }).eq('id', callId).eq('tenant_id', tenantId)) as { error?: { code?: string } | null } | null | undefined
+  // T-225: the database client answers with an error instead of throwing, so a write that failed was silent. By its code only.
+  if (written?.error) console.error(`[Assistant] what happened on a call could not be kept (${event.kind}):`, written.error.code ?? 'unknown')
 }
 
 /**

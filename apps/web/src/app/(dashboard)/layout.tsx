@@ -8,6 +8,7 @@ import { UNFINISHED_CHANGED_EVENT } from '@/lib/unfinished-leads'
 import { NEEDS_YOU_MARK } from '@/lib/status-tone'
 import { Wordmark } from '@/components/brand/Wordmark'
 import { AccountNotice } from '@/components/billing/AccountNotice'
+import { ClosingNotice } from '@/components/settings/ClosingNotice'
 import { HelpBoundary } from '@/components/help/HelpBoundary'
 import { HelpPanel, type HelpView } from '@/components/help/HelpPanel'
 import { clearConversation } from '@/components/help/ask-store'
@@ -229,6 +230,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <main className="mx-auto max-w-[1860px] px-4 py-8 sm:px-8 sm:py-10">
           {/* T-180: a failed payment or a paused account, on every page */}
           <AccountNotice pathname={pathname} />
+          {/* T-225 (E1): an account that is closing says so on every page, with the way back */}
+          <ClosingNotice />
           {children}
         </main>
       </div>

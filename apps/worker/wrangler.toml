@@ -31,6 +31,13 @@ queue = "quote-jobs-local"
 max_batch_size = 1
 max_batch_timeout = 1
 max_retries = 13
+dead_letter_queue = "quote-jobs-local-dlq"
+
+# T-225: the local dead-letter queue and its consumer, as in production below (src/dead-letters.ts).
+[[queues.consumers]]
+queue = "quote-jobs-local-dlq"
+max_batch_size = 5
+max_batch_timeout = 5
 
 # Production secrets (set via wrangler secret put):
 # - SUPABASE_URL
@@ -56,6 +63,18 @@ max_retries = 13
 # - ALERT_EMAIL (T-189: the owner's alert address. One email per kind per hour when a quote
 #   cannot be priced, the worker errors, or requests wait too long. Not set = alerts off.
 #   The web app has the same setting.)
+# - OPS_ALERT_WEBHOOK_URL (optional, T-225: a second place the same alerts go, so that a day the
+#   email service is down is not a silent day. The address of a chat tool's incoming webhook
+#   (Slack reads the `text` it is sent; Discord takes the same at its webhook address with /slack
+#   on the end). The address is itself the key, so it is a secret: never a value in this file.
+#   `npx wrangler secret put OPS_ALERT_WEBHOOK_URL --env production`. Not set = that channel is
+#   off. With it set and no ALERT_EMAIL, alerts go to the webhook alone. The web app has the
+#   same setting.)
+# - SENTRY_DSN (optional, T-225: the error tracker's address. An error nothing caught, a quote
+#   that fails for good and a job that ends in the dead-letter queue are reported there: the
+#   error's name, its scrubbed message and stack, and ids. Never a customer's words, email,
+#   phone or photos. `npx wrangler secret put SENTRY_DSN --env production`. Not set = no
+#   reports. The web app has the same setting.)
 # - CLOUDFLARE_WORKER_TOKEN (same value as the web app's; required outside local dev)
 # - AI_MODEL_SUPPORT_REPLY (optional, T-198: the draft reply to a report that is not a fault; same rule as the
 #   two below. The Help assistant's own task, AI_MODEL_HELP_ANSWER, is the web app's.)
@@ -126,6 +145,18 @@ max_batch_size = 1
 max_batch_timeout = 1
 max_retries = 13
 dead_letter_queue = "quote-jobs-dlq"
+
+# T-225: the dead-letter queue has a consumer, in this same worker (src/dead-letters.ts). A job the
+# queue above has given up is never run again: its quote is marked failed for the business (only
+# while it still has no price), the owner is alerted, and the message is acknowledged. The queue
+# `quote-jobs-dlq` must EXIST before a deploy with this block (`npx wrangler queues list`; the
+# one-time setup above creates it): a deploy that names a queue that does not exist is refused.
+# No retry count is set here on purpose: the queue's own default (3) is what the code expects
+# (DEAD_LETTER_TRIES), and this queue has no dead-letter queue of its own.
+[[env.production.queues.consumers]]
+queue = "quote-jobs-dlq"
+max_batch_size = 5
+max_batch_timeout = 5
 
 # Staging environment
 [env.staging]

@@ -3,6 +3,7 @@ import { PRODUCT_NAME, SUPPORT_EMAIL, freeOfferLabel, operatorLine } from '@qolu
 import { Wordmark } from '@/components/brand/Wordmark'
 import { DATA_DELETION, FOOTER, SUPPORT_PAGE } from '@/lib/marketing/site-copy'
 import { templateTrades, tradeHref } from '@/lib/marketing/trades'
+import { footerTemplateLinks } from '@/lib/marketing/template-links'
 import { listPacks } from '@/lib/vertical-packs'
 import { StoreBadges } from '@/components/stores/StoreBadges'
 import { STORE_ATTRIBUTION } from '@/lib/app-stores'
@@ -19,6 +20,13 @@ import { isLive } from '@/lib/marketing/plan-claims'
  *
  * T-165: on a phone each link is 44 px tall (a tap target); from `sm` up the
  * lists keep their tighter rhythm.
+ *
+ * T-225: "Who it's for" gained the seven templates that have no page yet, so it
+ * is twice as long as the other columns. Its list is two links across wherever
+ * there is room for that without moving the other three columns: on a phone it
+ * takes the full width (two links across, each still 44 px tall), from `sm` it
+ * is one column as before, and from `xl` it is a double-width column with two
+ * links across, which leaves the other three as wide as they are at `sm`.
  */
 const FOOT_LINK = 'inline-flex min-h-[44px] items-center text-text-secondary transition-colors hover:text-text-primary sm:min-h-[24px]'
 const COLUMN_TITLE = 'text-xs font-semibold uppercase tracking-widest text-text-muted'
@@ -47,7 +55,7 @@ export function SiteFooter() {
             {isLive('app') ? <StoreBadges size="small" className="-ml-2.5 mt-3" testId="footer-store-badges" /> : null}
           </div>
 
-          <nav className="grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-4" aria-label="Footer" data-testid="footer-columns">
+          <nav className="grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-4 xl:grid-cols-[1fr_2fr_1fr_1fr]" aria-label="Footer" data-testid="footer-columns">
             <div>
               <p className={COLUMN_TITLE}>{FOOTER.columns.product}</p>
               <ul className="mt-3 text-sm sm:space-y-2">
@@ -57,12 +65,16 @@ export function SiteFooter() {
                 <li><Link href="/signup" className={FOOT_LINK}>{freeOfferLabel()}</Link></li>
               </ul>
             </div>
-            <div>
+            <div className="col-span-2 sm:col-span-1" data-testid="footer-trades">
               <p className={COLUMN_TITLE}>{FOOTER.columns.trades}</p>
-              <ul className="mt-3 text-sm sm:space-y-2">
+              <ul className="mt-3 grid grid-cols-2 gap-x-6 text-sm sm:grid-cols-1 sm:gap-y-2 xl:grid-cols-2">
                 {/* T-195: the trades with a page, in the template order (lib/vertical-packs) */}
                 {templateTrades(listPacks().map((p) => p.id)).map((trade) => (
                   <li key={trade.slug}><Link href={tradeHref(trade)} className={FOOT_LINK}>{trade.label}</Link></li>
+                ))}
+                {/* T-225: then the templates with no page of their own yet: sign-up, with that template picked */}
+                {footerTemplateLinks().map((link) => (
+                  <li key={link.packId}><Link href={link.href} prefetch={false} className={FOOT_LINK} data-testid="footer-template-link">{link.label}</Link></li>
                 ))}
                 <li><Link href="/trades#other" className={FOOT_LINK}>{L.allTrades}</Link></li>
               </ul>

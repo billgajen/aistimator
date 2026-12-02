@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/dashboard/EmptyState'
 import { BENCHMARK_SHARING_COPY, PAYMENTS_LIVE } from '@qolumns/shared'
 import type { AnalyticsResponse, ServiceCalibration, ServiceBenchmark } from '@qolumns/shared'
 import { AccuracyPanel } from '@/components/analytics/AccuracyPanel'
+import { apiFetch } from '@/lib/api-fetch'
 
 export default function AnalyticsPage() {
   const [data, setData] = useState<AnalyticsResponse | null>(null)
@@ -22,41 +23,23 @@ export default function AnalyticsPage() {
   const [optingIn, setOptingIn] = useState(false)
 
   useEffect(() => {
+    // T-225 (E6): every answer is read through apiFetch: a failure is a plain sentence, never an error's own text
     async function fetchAnalytics() {
-      try {
-        const response = await fetch('/api/analytics')
-        if (!response.ok) {
-          const err = await response.json()
-          throw new Error(err.error?.message || 'Failed to fetch analytics')
-        }
-        const result = await response.json()
-        setData(result)
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to fetch analytics')
-      } finally {
-        setLoading(false)
-      }
+      const res = await apiFetch<AnalyticsResponse>('/api/analytics', { fallback: 'Your figures could not be loaded. Try again.' })
+      if (res.ok) setData(res.data)
+      else setError(res.message)
+      setLoading(false)
     }
 
     async function fetchCalibration() {
-      try {
-        const response = await fetch('/api/learning/calibration')
-        if (!response.ok) return // insights are best-effort; core analytics still render
-        const result = await response.json()
-        setCalibration(result.services || [])
-      } catch {
-        // Non-fatal
-      }
+      const res = await apiFetch<{ services?: ServiceCalibration[] }>('/api/learning/calibration')
+      if (!res.ok) return // insights are best-effort; core analytics still render
+      setCalibration(res.data?.services || [])
     }
 
     async function fetchBenchmarks() {
-      try {
-        const response = await fetch('/api/learning/benchmarks')
-        if (!response.ok) return
-        setBenchmarks(await response.json())
-      } catch {
-        // Non-fatal
-      }
+      const res = await apiFetch<NonNullable<typeof benchmarks>>('/api/learning/benchmarks')
+      if (res.ok) setBenchmarks(res.data)
     }
 
     fetchAnalytics()
@@ -67,21 +50,13 @@ export default function AnalyticsPage() {
   // T-115: opt in to benchmark sharing, then refetch
   async function handleBenchmarkOptIn() {
     setOptingIn(true)
-    try {
-      const res = await fetch('/api/tenant', {
-        method: 'PUT', // the tenant route exports PUT (verified: PATCH 405s)
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ benchmarksOptIn: true }),
-      })
-      if (res.ok) {
-        const refreshed = await fetch('/api/learning/benchmarks')
-        if (refreshed.ok) setBenchmarks(await refreshed.json())
-      }
-    } catch {
-      // Non-fatal
-    } finally {
-      setOptingIn(false)
+    // the tenant route exports PUT (verified: PATCH 405s). A failure here is not said: the choice stays as it was
+    const res = await apiFetch('/api/tenant', { method: 'PUT', json: { benchmarksOptIn: true } })
+    if (res.ok) {
+      const refreshed = await apiFetch<NonNullable<typeof benchmarks>>('/api/learning/benchmarks')
+      if (refreshed.ok) setBenchmarks(refreshed.data)
     }
+    setOptingIn(false)
   }
 
   // Format period to readable month/year

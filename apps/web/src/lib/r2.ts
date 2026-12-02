@@ -7,12 +7,15 @@
 
 import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectsCommand } from '@aws-sdk/client-s3'
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
+import { R2_DEFAULT_BUCKET } from '@qolumns/shared'
 
 // Configuration
 const R2_ACCOUNT_ID = process.env.R2_ACCOUNT_ID
 const R2_ACCESS_KEY_ID = process.env.R2_ACCESS_KEY_ID
 const R2_SECRET_ACCESS_KEY = process.env.R2_SECRET_ACCESS_KEY
-const R2_BUCKET_NAME = process.env.R2_BUCKET_NAME || 'estimator-assets'
+// T-225 (D5): with the setting left out, the one bucket the worker is bound to (packages/shared/src/r2-bucket.ts).
+// The fallback written here used to be another name than the worker's.
+const R2_BUCKET_NAME = process.env.R2_BUCKET_NAME || R2_DEFAULT_BUCKET
 const R2_ENDPOINT = process.env.R2_ENDPOINT
 
 // Check if R2 is configured

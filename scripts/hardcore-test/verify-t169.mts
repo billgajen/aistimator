@@ -257,7 +257,9 @@ if (SHOW_WORTH_CHECKING) {
 }
 check('the checker’s log is read per quote: the other quotes carry no finding', (hu?.checks ?? []).every((c) => c.text !== FINDING) && pu!.checks.length === 0)
 const realLogs = await sb.select('quote_validation_logs', `tenant_id=eq.${a.tenantId}&quote_id=in.(${heater.id},${door.id})&select=quote_id,outcome`)
-check('(the real pipeline wrote a checker log row for each real quote, by quote id)', (realLogs as Row[]).length >= 2, realLogs)
+// T-225 (A3): a check that got no answer writes no row (it used to write a made-up "passed"); its quote says so in its trace
+const unchecked = ((await sb.select('quotes', `id=in.(${heater.id},${door.id})&select=id,pricing_trace_json`)) as Row[]).filter((q) => (q.pricing_trace_json as { checker?: { ran?: boolean } } | null)?.checker?.ran === false).map((q) => q.id)
+check('(the real pipeline wrote a checker log row for each real quote, by quote id, or the quote says its check got no answer)', (realLogs as Row[]).length + unchecked.length >= 2, { realLogs, unchecked })
 
 // ====================================================================
 section('2. The photos: signed in, this business only')

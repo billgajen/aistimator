@@ -270,7 +270,8 @@ describe('the matcher’s prompt and answer', () => {
     expect(answer({ isMatch: false, confidence: 0.9, suggestedServiceId: 'svc_beta', reason: 'beta' })).toMatchObject({ isMatch: false, suggestedServiceId: 'svc_beta', suggestedServiceName: 'Service Beta' })
     expect(answer({ isMatch: false, confidence: 0.9, suggestedServiceId: 'svc_made_up', suggestedServiceName: 'Invented', reason: 'x' }).suggestedServiceId).toBeUndefined()
     expect(answer({ isMatch: false, confidence: 0.9, suggestedServiceId: 'svc_alpha', reason: 'x' }).suggestedServiceId).toBeUndefined()
-    expect(readMatchAnswer('not json', ALPHA, [ALPHA, BETA])).toMatchObject({ isMatch: true, confidence: 0.5 })
+    // T-225: text that is not an answer is no answer, never "it matches" (it was read as a match at 0.5)
+    expect(readMatchAnswer('not json', ALPHA, [ALPHA, BETA])).toEqual({ isMatch: false, confidence: 0, reason: '', unanswered: 'UnreadableAnswer' })
     expect(readMatchAnswer('```json\n{"isMatch": true, "confidence": 0.9}\n```', ALPHA, [ALPHA, BETA]).isMatch).toBe(true)
   })
 

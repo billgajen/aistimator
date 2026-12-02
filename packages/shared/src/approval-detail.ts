@@ -35,6 +35,7 @@ import { lineLabelNow } from './line-labels'
 import { businessSources } from './quantity-source'
 import { isMadeByBusiness } from './quote-turn'
 import { serviceSuggestionOf, suggestedServiceReason } from './service-suggestion'
+import { serviceUnmatchedOf, serviceUnmatchedReason } from './service-unmatched'
 
 export interface ApprovalWarning {
   kind: 'photos' | 'service' | 'also_asked' | 'check'
@@ -222,6 +223,13 @@ export function approvalDetail(input: ApprovalDetailInput): ApprovalDetail {
       kind: 'service',
       title: APPROVAL_COPY.serviceTitle,
       lines: [suggestedServiceReason(suggestion, input.mainServiceName)],
+    })
+  } else if (serviceUnmatchedOf(input.requestSource)) {
+    // T-225 (A3): the form could not check the service against what the customer wrote
+    warnings.push({
+      kind: 'service',
+      title: APPROVAL_COPY.serviceTitle,
+      lines: [serviceUnmatchedReason(input.mainServiceName)],
     })
   }
   const asked = alsoAskedWithStates(alsoAskedOf(content), sections)

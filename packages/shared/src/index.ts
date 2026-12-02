@@ -142,3 +142,15 @@ export * from './image-size'
 export * from './vision-photo'
 // T-224: tax arithmetic in one place (the rate a quote keeps, the amount to the penny, which service is taxed)
 export * from './tax'
+// T-225 (D5, D6): the storage bucket's one name; the owner's alerts on a second channel (a webhook)
+export * from './r2-bucket'
+export * from './ops-alert-webhook'
+// T-225 (E3): the small sender of errors to an error tracker, and its scrubber (no SDK)
+export * from './error-report'
+// T-225 (A3): the form could not check the service: the mark a request carries, and what the business is told
+export * from './service-unmatched'
+// T-225 (E1): a business's copy of its data and closing an account: the numbers, the names and the emails' words
+export * from './account-data'
+export * from './account-emails'
+// T-225 (B1): what a measured price line is charged on (the whole of it, or less what the business takes off)
+export * from './charged-on'

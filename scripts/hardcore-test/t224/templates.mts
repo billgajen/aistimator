@@ -5,7 +5,7 @@
 // What it proves
 //   - a service made from a new template, exactly as setup makes it, is created live and asks for
 //     no photo; a request with no photo is priced from its answers to the cent the template gives:
-//     Roof Replacement 14,000, Tree Trimming 1,562.50, Labor-Only Moving Help 180
+//     Roof Replacement 14,000, Tree Trimming 1,562.50, Labor-Only Moving Help 240 (T-225: the new hourly rate)
 //   - a "menu" template (Small Jobs) with no count answered is held, never sent at its minimum
 //   - in a browser: setup's first screen offers a new US business 16 trades, the seven new ones
 //     last and in order, then "Something else"; picking one lists its services and the next
@@ -50,12 +50,12 @@ export async function run(h: Harness): Promise<void> {
   const small = await fromTemplate('handyman-us', 'Small Jobs')
   check('Roof Replacement, Tree Trimming, Labor-Only Moving Help and Small Jobs are created live from their templates, and none asks for a photo', [roof, trees, movers, small].every((svc) => svc.live && svc.minPhotos === 0), [roof, trees, movers, small].filter((svc) => !svc.live || svc.minPhotos !== 0).map((svc) => svc.problem))
 
-  const roofQuote = await ask(roof.id, 'Rhea Roof', 'A new shingle roof on a one-story house.', { rp_home_sqft: 2000, rp_stories: 'One story', rp_steep: 'No, you could walk on it', rp_layers: 'One' })
+  const roofQuote = await ask(roof.id, 'Rhea Roof', 'A new shingle roof on a one-story house.', { rp_home_sqft: 2000, rp_stories: 'One story', rp_garage: 'No garage', rp_steep: 'No, you could walk on it', rp_layers: 'One', rp_roof_unit: 'Square feet' })
   check('Roof Replacement, 2,000 sq ft, one story, not steep, one layer: 14,000', roofQuote.sent.ok && pricedNoPhoto(roofQuote.quote) && totalOf(roofQuote.quote) === 14000, { sent: roofQuote.sent.json, status: roofQuote.quote.status, total: totalOf(roofQuote.quote), reason: reasonOf(roofQuote.quote) })
   const treeQuote = await ask(trees.id, 'Tad Trees', 'Two small trees and a large one need trimming, close to the house.', { tt_small_count: 2, tt_large_count: 1, tt_hazard_near: 'Yes' })
   check('Tree Trimming, two small trees and a large one, close to a building: 1,562.50', treeQuote.sent.ok && pricedNoPhoto(treeQuote.quote) && totalOf(treeQuote.quote) === 1562.5, { sent: treeQuote.sent.json, status: treeQuote.quote.status, total: totalOf(treeQuote.quote), reason: reasonOf(treeQuote.quote) })
   const moveQuote = await ask(movers.id, 'Mo Movers', 'Help loading a truck for an hour.', { lb_crew: '2 movers', lb_hours: 1 })
-  check('Labor-Only Moving Help, 2 movers for 1 hour: 180', moveQuote.sent.ok && pricedNoPhoto(moveQuote.quote) && totalOf(moveQuote.quote) === 180, { sent: moveQuote.sent.json, status: moveQuote.quote.status, total: totalOf(moveQuote.quote), reason: reasonOf(moveQuote.quote) })
+  check('Labor-Only Moving Help, 2 movers for 1 hour: 240 (the two-hour minimum)', moveQuote.sent.ok && pricedNoPhoto(moveQuote.quote) && totalOf(moveQuote.quote) === 240, { sent: moveQuote.sent.json, status: moveQuote.quote.status, total: totalOf(moveQuote.quote), reason: reasonOf(moveQuote.quote) })
   const none = await ask(small.id, 'Nell Nothing', 'A few small jobs around the house.', {})
   check('Small Jobs with no count answered is held for the business, never sent at its minimum charge', none.sent.ok ? none.quote.status === 'pending_review' && none.quote.review_hold !== 'shown' && reasonOf(none.quote).includes(MENU_UNANSWERED_HOLD_REASON) : none.sent.status === 400, { sent: none.sent.status, status: none.quote.status, hold: none.quote.review_hold, reason: reasonOf(none.quote), answer: none.sent.json })
   console.log(`   Small Jobs with no count: ${none.sent.ok ? `accepted, then ${String(none.quote.status)}` : `refused by the API (${none.sent.status})`}`)

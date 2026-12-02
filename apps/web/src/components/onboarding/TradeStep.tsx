@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { RegionCode } from '@qolumns/shared'
 import { listRegions } from '@qolumns/shared'
 import type { VerticalPack } from '@/lib/vertical-packs/types'
@@ -43,6 +43,11 @@ export function TradeStep({
     tradeIds(initialTrade).filter((id) => id === OTHER_TRADE || packs.some((p) => p.id === id))
   )
   const [other, setOther] = useState(initialOther)
+  // T-225: a template ticked before the region was known (one picked on the site, then the region set from
+  // the time zone) stays ticked only where this region has it
+  useEffect(() => {
+    setChoices((now) => (now.every((id) => id === OTHER_TRADE || packs.some((p) => p.id === id)) ? now : now.filter((id) => id === OTHER_TRADE || packs.some((p) => p.id === id))))
+  }, [packs])
   const picked = (id: string) => choices.includes(id)
   const packsPicked = choices.filter((id) => id !== OTHER_TRADE).length
 

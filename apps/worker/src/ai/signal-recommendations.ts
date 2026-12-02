@@ -195,8 +195,11 @@ export async function generateSignalRecommendations(
 
     return recommendations
   } catch (error) {
-    console.error('[SignalRecommendations] Failed to generate recommendations:', error)
-    return []
+    // T-225 (A3): no answer (or one that cannot be read) is not "nothing to recommend". The
+    // caller's catch still gives the quote no such notes, and now marks the quote's trace.
+    // The error's name only: its message can repeat the request.
+    console.error('[SignalRecommendations] Failed to generate recommendations:', error instanceof Error ? error.name : 'unknown error')
+    throw error
   }
 }
 
@@ -262,8 +265,9 @@ function parseRecommendations(
 
     return recommendations
   } catch (error) {
-    console.error('[SignalRecommendations] Failed to parse response:', error)
-    return []
+    console.error('[SignalRecommendations] Failed to parse response:', error instanceof Error ? error.name : 'unknown error')
+    // T-225 (A3): an answer that cannot be read is no answer (see the caller's catch)
+    throw error
   }
 }
 

@@ -52,7 +52,7 @@ export async function cleanUpDemoRequests(
         // T-172: a photo's small copy sits beside it under a derived key and has no row
         // of its own; it goes with its original (a key with no small copy deletes nothing)
         await opts.deleteObjects(keys.map(smallPhotoKey))
-        // T-224: and its vision copy, on the same terms
+        // and the "vision copy" made beside photos for one day (T-224; none is made since T-225)
         await opts.deleteObjects(keys.map(visionPhotoKey))
       } catch (error) {
         // Keep the rows so the next run retries the objects

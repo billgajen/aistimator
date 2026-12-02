@@ -212,11 +212,19 @@ describe('T-162: what is left of the earlier names', () => {
   it(`"${SECOND_NAME.slice(0, 5)}…" is left only in history, migration 32, the reserved list and the storage bucket name`, () => {
     const left = filesWith('-i', SECOND_NAME).filter((f) => !isHistory(f)).sort()
     expect(left).toEqual([
+      // T-225 (D5): the two example settings files name the bucket that exists (they named another, which no worker reads)
+      '.env.example',
+      'apps/web/.env.example',
       'apps/worker/wrangler.toml',
       // T-199: the reserved list moved here (one list for quote-link names and addresses)
       'packages/shared/src/own-address.ts',
+      // T-225 (D5): the bucket's name, written once for the web app's default (a test holds wrangler.toml to it)
+      'packages/shared/src/r2-bucket.ts',
       'supabase/migrations/00000000000032_quote_link.sql',
     ])
+    // T-225: in those three it is the bucket's name and nothing else, once each
+    for (const file of ['.env.example', 'apps/web/.env.example']) expect(linesWith('-i', SECOND_NAME, file), file).toEqual([`R2_BUCKET_NAME=${SECOND_NAME.toLowerCase()}-assets`])
+    expect(linesWith('-i', SECOND_NAME, 'packages/shared/src/r2-bucket.ts')).toEqual([`export const R2_DEFAULT_BUCKET = '${SECOND_NAME.toLowerCase()}-assets'`])
     // the reserved word, once
     expect(linesWith('-i', SECOND_NAME, 'packages/shared/src/own-address.ts')).toHaveLength(1)
     // section 5 of the ticket: the bucket keeps its name until the owner renames it
@@ -239,8 +247,8 @@ describe('T-162: what is left of the earlier names', () => {
     const wrangler = read('apps/worker/wrangler.toml')
     expect(wrangler).toMatch(new RegExp(`^name = "${FIRST_NAME.toLowerCase()}-worker"$`, 'm'))
     expect(wrangler).toContain('queue = "quote-jobs"')
-    // reported, not changed: the web app's fallback bucket name differs from wrangler.toml
-    expect(read('apps/web/src/lib/r2.ts')).toContain(`process.env.R2_BUCKET_NAME || '${FIRST_NAME.toLowerCase()}-assets'`)
+    // T-225 (D5): the web app's fallback bucket name differed from wrangler.toml; it is now the one name both use
+    expect(read('apps/web/src/lib/r2.ts')).toContain('process.env.R2_BUCKET_NAME || R2_DEFAULT_BUCKET')
     // the support address waited for the domain ticket (T-174)
     expect(read('packages/shared/src/brand.ts')).toContain("export const SUPPORT_EMAIL = 'hello@qolumns.com'")
     // "estimate" is the product concept, not the brand

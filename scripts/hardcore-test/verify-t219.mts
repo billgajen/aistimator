@@ -75,7 +75,7 @@ try {
   {
     const answer = await tool(call, 'take_message', { message: 'Please ring me about the start date before Friday.', about: 'the start date' })
     const said = String(answer?.response?.tellTheCaller ?? '')
-    check('take_message is taken: she is told to say its key point back once, and exactly what happens next', answer?.ok === true && /key point.*once/.test(String(answer.response?.whatToDo)) && /^I've passed that on\. Someone from .+ will get back to you (today|within one working day)\.$/.test(said), answer?.response)
+    check('take_message is taken: she is told to say its key point back once, and exactly what happens next', answer?.ok === true && /key point.*once/.test(String(answer.response?.whatToDo)) && /^I've passed that on\. Someone from .+ will get back to you (today|within one working day|as soon as they are next available)\.$/.test(said), answer?.response)
     await sleep(1500)
     const kept = (await row(call.id)).handover_json as Json | null
     check('ONE handover on the call: who, what they want, urgency, what to do, the next step, the promise', !!kept && kept.kind === 'message' && kept.urgency === 'today' && JSON.stringify(kept.who) === JSON.stringify(megan) && kept.wants === 'Please ring me about the start date before Friday.' && kept.action === "Read Megan's message about the start date and get back to them, today" && String(kept.nextStep).includes('(555) 201-3434') && said.endsWith(String(kept.promise)), kept)
@@ -181,7 +181,7 @@ try {
     const form = await http('POST', `${app}/api/public/assistant/call-back`, { body: { tenantKey: biz.key, placedOn: 'quote_link', contact: who, phone: who.phone, reason: 'About a quote for the hallway.', when: 'After 4 pm' }, timeoutMs: 60_000 })
     await sleep(1500)
     const made = (await rows('assistant_calls', `tenant_id=eq.${OPEN}&kind=eq.call_back_form&select=handover_json&order=created_at.desc&limit=1`))[0]?.handover_json as Json | undefined
-    check('the "Request a call-back" form is a handover like any other, and its answer carries the promise', form.status === 200 && /^Someone from .+ will call you back (today|within one working day)\.$/.test(String((form.json as Json).promise)) && made?.kind === 'call_back' && made.action === 'Call Nadia back, today' && String(made.wants).includes('About a quote for the hallway. Best time: After 4 pm.') && ownerMail('assistant-handover').length === 1 && to(who.email, 'assistant-handover-customer').length === 1 && pushes.length === 1, { answer: form.json, made })
+    check('the "Request a call-back" form is a handover like any other, and its answer carries the promise', form.status === 200 && /^Someone from .+ will call you back (today|within one working day|as soon as they are next available)\.$/.test(String((form.json as Json).promise)) && made?.kind === 'call_back' && made.action === 'Call Nadia back, today' && String(made.wants).includes('About a quote for the hallway. Best time: After 4 pm.') && ownerMail('assistant-handover').length === 1 && to(who.email, 'assistant-handover-customer').length === 1 && pushes.length === 1, { answer: form.json, made })
   }
 
   // -------------------------------------------------------------------------

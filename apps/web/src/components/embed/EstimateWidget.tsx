@@ -3,7 +3,6 @@
 import { PlainError, apiFetch, plainError } from '@/lib/api-fetch'
 import { questionsSpread } from './step-count'
 import { makeSmallPhoto, smallPhotoDeclaration, uploadSmallPhoto } from '@/lib/small-photo-client'
-import { makeVisionPhoto, uploadVisionPhoto, visionPhotoDeclaration } from '@/lib/vision-photo-client'
 import { useEffect, useState, useRef, useCallback } from 'react'
 import { addressHostFrom, onSameAddress, EMBED_NAMES, formatMoney, PRODUCT_NAME, splitMinimum, SLOW_PREPARING_MS, slowPreparingLine, failedRequestLine, OUTSIDE_SERVICE_AREA_CODE, outsideAreaLine, outsideAreaChatLine, startWaitingPoll } from '@qolumns/shared'
 import { useSearchParams } from 'next/navigation'
@@ -258,25 +257,22 @@ function ConversationalChat({
       try {
         // T-172: a small copy for small pictures; null if the browser cannot make one
         const small = await makeSmallPhoto(file)
-        // T-224: and a 1,280 px copy for the estimate's photo reading; null if the photo is already small or it cannot be made
-        const vision = await makeVisionPhoto(file)
         const initRes = await fetch('/api/public/uploads/init', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             tenantKey,
-            files: [{ fileName: file.name, contentType: file.type, sizeBytes: file.size, ...smallPhotoDeclaration(small), ...visionPhotoDeclaration(vision) }],
+            files: [{ fileName: file.name, contentType: file.type, sizeBytes: file.size, ...smallPhotoDeclaration(small) }],
           }),
         })
         const initData = await initRes.json()
         if (!initRes.ok || !initData.uploads?.[0]) throw new Error('Upload init failed')
 
-        const { assetId, uploadUrl, smallUploadUrl, visionUploadUrl } = initData.uploads[0]
+        const { assetId, uploadUrl, smallUploadUrl } = initData.uploads[0]
 
         const [uploadRes] = await Promise.all([
           fetch(uploadUrl, { method: 'PUT', body: file, headers: { 'Content-Type': file.type } }),
           uploadSmallPhoto(small, smallUploadUrl),
-          uploadVisionPhoto(vision, visionUploadUrl),
         ])
         if (!uploadRes.ok) throw new Error('Upload failed')
 
@@ -1308,21 +1304,19 @@ function FileUploadStep({
     try {
       // T-172: a small copy of a photo for small pictures; null for a document, or if the browser cannot make one
       const small = await makeSmallPhoto(file)
-      // T-224: and a 1,280 px copy for the estimate's photo reading; null for a document, a photo already that small, or if it cannot be made
-      const vision = await makeVisionPhoto(file)
 
       // 1. Initialize upload
       // T-222: read through apiFetch, so a customer is never shown an error's own text under a photo
-      const init = await apiFetch<{ uploads?: Array<{ assetId: string; uploadUrl: string; smallUploadUrl?: string; visionUploadUrl?: string }> }>('/api/public/uploads/init', {
+      const init = await apiFetch<{ uploads?: Array<{ assetId: string; uploadUrl: string; smallUploadUrl?: string }> }>('/api/public/uploads/init', {
         method: 'POST',
-        json: { tenantKey, files: [{ fileName: file.name, contentType: file.type, sizeBytes: file.size, ...smallPhotoDeclaration(small), ...visionPhotoDeclaration(vision) }] },
+        json: { tenantKey, files: [{ fileName: file.name, contentType: file.type, sizeBytes: file.size, ...smallPhotoDeclaration(small) }] },
         fallback: UPLOAD_FAILED,
       })
       if (!init.ok || !init.data.uploads?.[0]) {
         throw new PlainError(init.ok ? UPLOAD_FAILED : init.message)
       }
 
-      const { assetId, uploadUrl, smallUploadUrl, visionUploadUrl } = init.data.uploads[0]
+      const { assetId, uploadUrl, smallUploadUrl } = init.data.uploads[0]
 
       // Update with assetId
       setFiles((prev) =>
@@ -1340,7 +1334,6 @@ function FileUploadStep({
           headers: { 'Content-Type': file.type },
         }),
         uploadSmallPhoto(small, smallUploadUrl),
-        uploadVisionPhoto(vision, visionUploadUrl),
       ])
 
       if (!uploadResponse.ok) {

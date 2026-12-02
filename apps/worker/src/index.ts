@@ -11,6 +11,9 @@ import { handleQuoteJob, MAX_RETRIES, type BusyState } from './queue-consumer'
 import { readBusyState, saveBusyState } from './busy-state'
 import { markQuoteFailed } from './failed-quote'
 import { checkBusy, checkQueue, sendOpsAlert } from './ops-alert'
+import { handleDeadLetters, isDeadLetterQueue } from './dead-letters'
+import { guarded, reportFault } from './guard'
+import { healthNow } from './health'
 import { priceSection } from './section-pricing'
 import type { PriceSectionInput } from './section-pricing'
 import { previewPrice } from './preview-pricing'
@@ -25,11 +28,12 @@ import { geminiKey } from './ai/model-key'
 import { helpCleanup, isSupportJob, matchFeatures, runSupportJob, supportDaily, type SupportJob } from './support'
 import { SETUP_JOB_LIMITS, isSetupQueueJob, type SetupQueueJob } from '@qolumns/shared'
 import { runSetupJob } from './setup-jobs'
+import { consumeDataExport, handleDataExportRequest, isDataExportJob, type DataExportJob } from './data-export'
 import { REREAD_RETRY_SECONDS, afterFailure, afterNudge, isAssistantJob, isNudgeJob, nudgeDelay, rereadDelay, runAssistantJob, runNudgeJob, type AssistantNudgeJob, type AssistantRereadJob } from './assistant-jobs'
 
 export interface Env {
   // Queue binding (production only — see wrangler.toml). T-197: it also carries the support inbox's jobs.
-  QUOTE_JOBS?: Queue<QuoteJobMessage | SupportJob | AssistantRereadJob | AssistantNudgeJob | SetupQueueJob>
+  QUOTE_JOBS?: Queue<QuoteJobMessage | SupportJob | AssistantRereadJob | AssistantNudgeJob | SetupQueueJob | DataExportJob>
 
   // Shared secret the web app sends as a Bearer token to /process, /trigger, /stats
   CLOUDFLARE_WORKER_TOKEN?: string
@@ -74,8 +78,6 @@ export interface Env {
 
   // Measurement Engine (T-117): ensemble pass count for AI-measured quantities
   MEASUREMENT_PASSES?: string
-  /** T-224 (A3): "on" or "off": read a photo's vision copy where there is one (default: packages/shared/src/vision-photo.ts) */
-  VISION_COPY?: string
   /** T-224: "on" brings the senior review of a measurement back (default: off, apps/worker/src/ai/measurement.ts) */
   SENIOR_REVIEW?: string
   // Measurement Engine (T-119): adjudication routing
@@ -97,6 +99,10 @@ export interface Env {
   APP_URL?: string
   /** T-189: the owner's alert address (ops-alert.ts). Not set: alerts are off. */
   ALERT_EMAIL?: string
+  /** T-225 (D6): where the owner's alerts are also posted, a chat tool's incoming webhook (a secret: the address is the key). Not set: that channel is off. */
+  OPS_ALERT_WEBHOOK_URL?: string
+  /** T-225 (E3): the error tracker's address (guard.ts; a public key only). Not set: no error reports. */
+  SENTRY_DSN?: string
 
   // T-179, local checks only (ignored unless ENVIRONMENT=development): a stand-in
   // for the model that reads a customer's note for other services
@@ -153,11 +159,14 @@ function getBackoffDelay(retryCount: number): number {
  * T-189: tell the owner the worker itself went wrong (not a quote that could not be priced:
  * failed-quote.ts reports that). Only where it happened and the error's name are sent.
  */
-async function workerError(env: Env, where: string, error: unknown): Promise<void> {
+async function workerError(env: Env, where: string, error: unknown, ctx?: ExecutionContext): Promise<void> {
+  // T-225 (E3): the error tracker is told beside the alert (guard.ts): after the answer where there is a `ctx`, 3 s at most where there is not
+  const reported = reportFault(env, ctx, where, error)
   await sendOpsAlert(getSupabaseClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY), env, {
     kind: 'worker_error',
     details: { Where: where, Error: typeof error === 'string' ? error : errorNameOf(error) },
   })
+  await reported
 }
 
 function jsonResponse(body: unknown, status: number): Response {
@@ -188,7 +197,7 @@ async function processQuoteJob(
   }
 }
 
-export default {
+const worker = {
   // HTTP handler (for health checks and manual triggers)
   async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     const url = new URL(request.url)
@@ -196,10 +205,14 @@ export default {
     // Health check endpoint
     if (url.pathname === '/health') {
       const rateLimiter = createRateLimiter(env.UPSTASH_REDIS_URL, env.UPSTASH_REDIS_TOKEN)
+      // T-225 (E4): it also LOOKS (health.ts): the database, the queue, the file store and the 5-minute check.
+      // Names and states only, one look kept for 30 s, no AI model asked. 503 when a check fails.
+      const health = await healthNow(env, () => (env.SUPABASE_URL && env.SUPABASE_SERVICE_KEY ? getSupabaseClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY) : null))
 
       return new Response(
         JSON.stringify({
-          status: 'ok',
+          // ok, status ('ok' | 'failing'), checks, failed, scheduledLastRunAt, checkedAt
+          ...health,
           env: env.ENVIRONMENT || 'unknown',
           hasRedis: !!rateLimiter,
           hasSupabase: !!(env.SUPABASE_URL && env.SUPABASE_SERVICE_KEY),
@@ -210,7 +223,8 @@ export default {
           ai: aiStandInOn(env) ? 'stand-in' : 'model',
         }),
         {
-          headers: { 'Content-Type': 'application/json' },
+          status: health.ok ? 200 : 503,
+          headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
         }
       )
     }
@@ -333,6 +347,9 @@ export default {
     //   mode "queue"  the job goes on the queue, like a quote in production
     //   otherwise     it runs after the answer is sent (local development, where quotes run directly)
     // A job the queue cannot take is run directly instead: starting it late is worse than starting it here.
+    // T-225 (E1): a business's copy of its data. The web app has written the row; this starts the work (data-export.ts).
+    if (url.pathname === '/data-export/job' && request.method === 'POST') return handleDataExportRequest(request, env, ctx)
+
     if (url.pathname === '/setup/job' && request.method === 'POST') {
       const body = (await request.json().catch(() => null)) as (Partial<SetupQueueJob> & { mode?: string }) | null
       const job = { kind: 'setup_job', jobId: body?.jobId, tenantId: body?.tenantId }
@@ -371,7 +388,7 @@ export default {
 
       if (!env.QUOTE_JOBS) {
         console.error('[Worker] /trigger called but the QUOTE_JOBS queue is not bound')
-        await workerError(env, 'the queue is not bound to the worker', 'configuration')
+        await workerError(env, 'the queue is not bound to the worker', 'configuration', ctx)
         return jsonResponse({ error: 'Queue not configured' }, 503)
       }
 
@@ -379,7 +396,7 @@ export default {
         await env.QUOTE_JOBS.send(body)
       } catch (error) {
         console.error('[Worker] Queue send failed:', error instanceof Error ? error.message : error)
-        await workerError(env, 'a request could not be put on the queue', error)
+        await workerError(env, 'a request could not be put on the queue', error, ctx)
         return jsonResponse({ error: 'Queue send failed' }, 502)
       }
       return jsonResponse({ success: true, message: 'Job enqueued' }, 200)
@@ -445,7 +462,7 @@ export default {
         return jsonResponse({ success: true, total: result.pricing?.total }, 200)
       } catch (error) {
         console.error('[Worker] Reprice error:', error instanceof Error ? error.message : error)
-        await workerError(env, 'pricing a quote again after an answer', error)
+        await workerError(env, 'pricing a quote again after an answer', error, ctx)
         return jsonResponse({ success: false, error: 'Reprice failed' }, 500)
       }
     }
@@ -531,6 +548,13 @@ export default {
 
     const supabase = getSupabaseClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY)
 
+    // T-225 (D4): a batch from the dead-letter queue is a job the queue has given up. It is never run
+    // again: its quote is marked failed for the business and the owner is told (dead-letters.ts).
+    if (isDeadLetterQueue(batch.queue)) {
+      await handleDeadLetters(batch, env, supabase)
+      return
+    }
+
     if (!supabase) {
       console.error('[Worker] Supabase not configured, retrying all messages')
       await workerError(env, 'the worker has no database settings', 'configuration')
@@ -545,12 +569,18 @@ export default {
       // T-222: a setup job runs once, whatever happens: its row is claimed by the first delivery and
       // finished as done or failed by that run (setup-jobs.ts). Only a run that could not even be
       // started (the consumer itself threw before the claim) is given back, a few times.
+      // T-225 (E1): a copy of a business's data is made once (its row is claimed by the first delivery): data-export.ts
+      if (isDataExportJob(message.body)) {
+        await consumeDataExport(supabase, env, message as unknown as Message<DataExportJob>)
+        continue
+      }
       if (isSetupQueueJob(message.body)) {
         try {
           await runSetupJob(supabase, env, message.body)
           message.ack()
         } catch (error) {
           console.error(`[Worker] Setup job error: ${errorNameOf(error)}`)
+          await reportFault(env, undefined, 'a setup job from the queue', error) // T-225 (E3): 3 s at most, after the job
           if (message.attempts < SETUP_JOB_LIMITS.deliveries) message.retry({ delaySeconds: 5 })
           else message.ack()
         }
@@ -576,6 +606,7 @@ export default {
           await runSupportJob(supabase, env, message.body)
         } catch (error) {
           console.error(`[Worker] Support job error: ${errorNameOf(error)}`)
+          await reportFault(env, undefined, 'a support job from the queue', error) // T-225 (E3)
         }
         message.ack()
         continue
@@ -628,3 +659,7 @@ export default {
     await helpCleanup(supabase)
   },
 }
+
+// T-225 (E3, D2): every invocation is wrapped once (guard.ts): an error nothing caught is reported
+// to the error tracker and thrown on as before, and an email that fails for good raises an alert.
+export default guarded(worker, (env) => (env.SUPABASE_URL && env.SUPABASE_SERVICE_KEY ? getSupabaseClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY) : null))

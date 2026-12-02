@@ -43,13 +43,7 @@ A quote that waits for your approval cannot be accepted until you approve it. Th
 ## What do the numbers under "Where your quotes stand" mean?
 <!-- id: analytics-quotes-stand; page: /app -->
 
-They count your quotes by whose turn it is. Press one to open that tab of "Quotes".
-
-- "Needs you": quotes waiting for you right now. These wait for your approval, have a customer's question, or could not be priced.
-- "Waiting for customer": quotes that are with the customer right now. They were sent or opened and not answered yet, or the customer was asked for more details.
-- "Accepted", marked "this month": every estimate accepted since the 1st of this month. The "Accepted" step in "Won through {{product}}" shows the same number.
-
-Test estimates are left out. A business with no quotes yet sees one line instead: "No quotes yet. When a customer sends a request, you will see here whose turn it is."
+They count your quotes by whose turn it is right now: "Needs you", "Waiting for customer" and "Accepted" this month. The guide's entry "What does 'Where your quotes stand' show?" says what each one counts.
 
 ## What do the numbers on the Analytics page mean?
 <!-- id: analytics-page-numbers; page: /app/analytics -->

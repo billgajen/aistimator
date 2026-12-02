@@ -71,7 +71,7 @@ export async function deleteTestEstimate(
       await deleteObjects(keys)
       // a photo's small copy sits beside it under a derived key and has no row of its own (T-172)
       await deleteObjects(keys.map(smallPhotoKey))
-      // …and so does its vision copy (T-224)
+      // …and so does the "vision copy" made beside photos for one day (T-224; none is made since T-225)
       await deleteObjects(keys.map(visionPhotoKey))
     } catch (error) {
       // nothing is removed from the database, so the business can try again

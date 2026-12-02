@@ -30,6 +30,12 @@ import { emailShell } from './email-shell'
 import { productLogoRow } from './product-logo'
 
 export type OpsAlertKind = 'quote_failed' | 'worker_error' | 'queue_backed_up' | 'support_high' | 'ai_busy'
+  // T-225 (part D, the web app): a step of a daily job failed; an email was not taken by the email service; a PDF could not be made
+  | 'cron_failed' | 'email_failed' | 'pdf_failed'
+  // T-225 (D4): the queue gave a job up (its dead-letter queue). A kind of its own, so the worker's other errors in the same hour cannot hold it back
+  | 'dead_letter'
+  // T-225 (A3): a model the web app asked gave no answer, after one more try; nothing was guessed
+  | 'ai_no_answer'
 
 /** One email per kind in this many seconds */
 export const OPS_ALERT_EVERY_SECONDS = 3600
@@ -58,6 +64,16 @@ const WORDS: Record<OpsAlertKind, { subject: string; what: string; look: string;
     what: 'A request came in and no price could be worked out for it. The business has been emailed to reply to its customer itself, and the customer has been told the business has the request.',
     look: 'The reason is stored on the quote. Open it in the admin area and press Retry once the cause is fixed.',
   },
+  dead_letter: {
+    subject: 'A job ended in the dead-letter queue',
+    what: 'The queue gave a job up after its last delivery. If it was a request still waiting for its price, the quote was marked as failed and the business emailed; what was done is said above.',
+    look: 'Check the worker’s logs around that time. A quote can be retried from the admin area.',
+  },
+  ai_no_answer: {
+    subject: 'A model gave no answer',
+    what: 'A model the web app asked gave no answer, after one more try. Nothing was guessed: what was done instead is below.',
+    look: 'If it keeps happening, check the AI provider’s status and the key’s limits.',
+  },
   worker_error: {
     subject: 'The pricing worker hit an error',
     what: 'The worker that prices requests hit an error of its own, or the web app could not reach it.',
@@ -80,6 +96,24 @@ const WORDS: Record<OpsAlertKind, { subject: string; what: string; look: string;
     what: 'A business sent a problem report that was sorted as high severity: quoting is blocked, a wrong price reached a customer, or data or security is at risk.',
     look: 'Open the support inbox. The report, what was attached and a draft fix ticket are there.',
     adminPath: '/admin/support',
+  },
+  // T-225 (D1): one step of one daily job threw or was not reached in the job's time. The other steps and jobs ran.
+  cron_failed: {
+    subject: 'A daily job did not finish',
+    what: 'One step of a daily job (expiry, reminders, clean-up and the others) hit an error, or the job ran out of time before reaching it. The job’s other steps and the other jobs still ran.',
+    look: 'The job and the step are named above. It runs again tomorrow. The web app’s log has a line starting [Cron] for every step, with what it did and how long it took.',
+  },
+  // T-225 (D2): the email service did not take an email after a second try, or refused it for a reason that is not the recipient's address
+  email_failed: {
+    subject: 'An email could not be sent',
+    what: 'The email service did not take an email: it did not answer in time or answered with an error, twice, or it refused the request for a reason that is not the recipient’s address. That email was not sent.',
+    look: 'Check the email service’s status, and its token and sender address in the settings. The kind of email is named above; no address is.',
+  },
+  // T-225 (D2, D3): the PDF service is not set up in production, or it did not make a document after a second try
+  pdf_failed: {
+    subject: 'A PDF could not be made',
+    what: 'The PDF service is not set up for the live site, or it did not make a document after a second try. No PDF was made, and no test document was given in its place.',
+    look: 'Check that DOCRAPTOR_API_KEY is set for the web app, and the PDF service’s status.',
   },
 }
 
@@ -139,6 +173,11 @@ export interface OpsAlertDeps {
   send(email: { to: string; subject: string; html: string; text: string }): Promise<boolean>
   /** When this process last sent each kind: the limit used when the database cannot answer */
   memory?: Map<OpsAlertKind, number>
+  /**
+   * T-225 (D6): a second channel is set up (the webhook), so alerts are on even with no address.
+   * `send` is then called with `to` empty when there is no address, and decides what goes where.
+   */
+  secondChannel?: boolean
   now?: () => number
 }
 
@@ -155,7 +194,7 @@ const SENT_HERE = new Map<OpsAlertKind, number>()
 export async function raiseOpsAlert(alert: OpsAlert, deps: OpsAlertDeps): Promise<OpsAlertOutcome> {
   try {
     const to = (deps.to ?? '').trim()
-    if (!to) return 'off'
+    if (!to && !deps.secondChannel) return 'off'
     const now = (deps.now ?? Date.now)()
     const memory = deps.memory ?? SENT_HERE
 

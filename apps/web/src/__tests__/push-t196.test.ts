@@ -323,7 +323,8 @@ describe('T-196: email and push are sent from the same places', () => {
   it('each place that emails the business about one of the three events also tells its phones', () => {
     const places: Array<[string, string, RegExp]> = [
       ['apps/web/src/app/api/public/quotes/[quoteId]/accept/route.ts', "notifyPhones('accepted', quoteId", /generateQuoteAcceptedEmailHtml\(/],
-      ['apps/web/src/app/api/public/quotes/[quoteId]/feedback/route.ts', "notifyPhones('question', quoteId", /generateFeedbackNotificationEmailHtml\(/],
+      // T-225: the feedback route's work moved, unchanged, to lib/quote-feedback.ts
+      ['apps/web/src/lib/quote-feedback.ts', "notifyPhones('question', quoteId", /generateFeedbackNotificationEmailHtml\(/],
       ['apps/web/src/lib/lead-hold.ts', "notifyPhones('new_request', opts.quoteId", /generateLeadHeldEmailHtml\(/],
       ['apps/web/src/lib/failed-quote.ts', "notifyPhones('new_request', quoteId", /failedRequestEmail\(/],
       ['apps/worker/src/quote-processor.ts', "notifyPhones(supabase, env, 'new_request', quoteId)", /sendReviewRequestEmail\(/],
@@ -342,7 +343,7 @@ describe('T-196: email and push are sent from the same places', () => {
       expect(read(file), file).not.toContain('notifyPhones')
     }
     // a review request ("approval_request") is not the "Ask a question" box
-    expect(read('apps/web/src/app/api/public/quotes/[quoteId]/feedback/route.ts')).toMatch(/if \(body\.feedbackType === 'feedback'\) \{\s+await notifyPhones\('question'/)
+    expect(read('apps/web/src/lib/quote-feedback.ts')).toMatch(/if \(body\.feedbackType === 'feedback'\) \{\s+await notifyPhones\('question'/)
   })
 
   it('a stand-in for the push service is honoured only outside production', () => {

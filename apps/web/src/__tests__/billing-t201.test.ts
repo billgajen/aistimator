@@ -606,7 +606,7 @@ describe('T-201 (34): customer emails carry the logo, and "Powered by" follows t
       ['apps/web/src/app/api/quotes/[quoteId]/route.ts', 2],
       ['apps/web/src/app/api/quotes/[quoteId]/resend/route.ts', 1],
       ['apps/web/src/lib/quote-approval.ts', 1],
-      ['apps/web/src/app/api/cron/lifecycle/route.ts', 1],
+      ['apps/web/src/app/api/cron/passes.ts', 1], // T-225: the reminder is a pass of the reminders job
     ]
     for (const [file, count] of sites) expect(read(file).split('brand: await customerEmailBrand(').length - 1, file).toBe(count)
     // one piece of HTML for the line and the logo, in the shared package; no email file writes its own

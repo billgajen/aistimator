@@ -6,6 +6,7 @@ import { QUOTE_TURN_COPY } from '@qolumns/shared'
 import type { QuoteTurnTone } from '@qolumns/shared'
 import { TurnBadge } from '@/components/quotes/TurnBadge'
 import { QuoteThumb } from '@/components/quotes/CustomerPhotos'
+import { apiFetch } from '@/lib/api-fetch'
 
 export interface WaitingQuote {
   id: string
@@ -39,17 +40,17 @@ export function WaitingForYou({ quotes }: { quotes: WaitingQuote[] }) {
 
   async function approve(q: WaitingQuote) {
     setState((s) => ({ ...s, [q.id]: { busy: true } }))
-    try {
-      const res = await fetch(`/api/quotes/${q.id}/approve`, { method: 'POST' })
-      const json = await res.json().catch(() => null)
-      if (!res.ok) throw new Error(json?.error?.message || 'Could not approve this quote')
-      setState((s) => ({
-        ...s,
-        [q.id]: { sent: json?.emailed ? `Sent to ${q.customerName}` : 'Approved. No email went out; open it to text or copy the link.' },
-      }))
-    } catch (e) {
-      setState((s) => ({ ...s, [q.id]: { error: e instanceof Error ? e.message : 'Could not approve this quote' } }))
+    // T-225 (E6): read through apiFetch: a failure is a plain sentence, never an error's own text.
+    // Approving also sends the email, so it is given a minute before the page says it is taking too long
+    const res = await apiFetch<{ emailed?: boolean } | null>(`/api/quotes/${q.id}/approve`, { method: 'POST', timeoutMs: 60_000, fallback: 'This quote could not be approved. Try again.' })
+    if (!res.ok) {
+      setState((s) => ({ ...s, [q.id]: { error: res.message } }))
+      return
     }
+    setState((s) => ({
+      ...s,
+      [q.id]: { sent: res.data?.emailed ? `Sent to ${q.customerName}` : 'Approved. No email went out; open it to text or copy the link.' },
+    }))
   }
 
   const open = quotes.filter((q) => !state[q.id]?.sent).length

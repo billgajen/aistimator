@@ -302,6 +302,8 @@ export default function QuoteDetailPage({
     hasEmail: Boolean(customer?.email),
     total: pricing?.total,
     held,
+    // T-225 (D4): a quote the queue gave up says the owner's own sentence (quote-turn.ts shows no other stored reason)
+    failedReason: (content as { error?: string } | null)?.error ?? null,
     createdAt: quote.created_at,
     approvedAt: quote.approved_at,
     sentAt: quote.sent_at,

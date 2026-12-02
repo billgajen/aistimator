@@ -205,6 +205,15 @@ The price is worked out from the customer's own number, unchanged. The line star
 
 A size measured from photos that falls outside the usual range is brought back to the range, and the customer is asked to confirm it.
 
+## Why was an estimate held with "We couldn't match the service"?
+<!-- id: estimates-service-unmatched; page: /app/quotes/[quoteId] -->
+
+The customer gave only a description, and it could not be checked in time against the service they chose. Nothing was guessed. The price is for the service they chose, and the estimate waits for you, whatever the service's send setting is.
+
+1. Open the quote. The line starting "Held because:" says "We couldn't match the service", with the service's name.
+2. Read what the customer wrote. If it is the right service, press "Approve & send".
+3. If it is not, press "Edit", price what they need, then approve.
+
 ## Why was an estimate held because the credits came to more than the price?
 <!-- id: estimates-credits-over-price; page: /app/quotes/[quoteId] -->
 
@@ -312,11 +321,7 @@ The page then shows what you invoiced against the quote, and the difference as a
 
 A test estimate is one you made yourself, to see what your customers see. It has a "Test" tag beside the name in Quotes and on its own page. It does not count toward your plan, and it is left out of "Analytics", of "Won through {{product}}" and of the counts on "Home".
 
-You make one with "Try it yourself". The button is on the last step of setup, and on "Home" until your first real customer request arrives:
-
-1. Press "Try it yourself". Your request form opens in a new tab, with a "Test mode" line at the top.
-2. Fill in the form as a customer would and press "Get my estimate".
-3. You land on the estimate page your customer would get. The estimate is also in Quotes, with the "Test" tag. If it is waiting for your approval, you can approve it to see how approving works.
+You make one with "Try it yourself". The button is on the last step of setup, and on "Home" until your first real customer request arrives. The guide's entry "How do I see what a customer sees?" has the steps.
 
 You can make 5 test estimates in 24 hours. After the fifth, the button says when you can make another.
 
@@ -360,7 +365,7 @@ It means no price could be worked out for that request, so no estimate was sent.
 
 - The customer was told that you have their request and will be in touch. They were not shown an error.
 - You get one email about it, with how to reach them.
-- The request stays in "Needs you" with the status "Could not be priced".
+- The request stays in "Needs you" with the status "Could not be priced". Its page may say "We couldn't price this one. Please check it." It means the same.
 
 To try again:
 

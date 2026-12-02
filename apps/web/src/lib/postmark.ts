@@ -114,9 +114,76 @@ export function isPostmarkConfigured(): boolean {
 }
 
 /**
- * Send an email via Postmark
+ * T-225 (D2): how long the email service has to answer one request, and how long is waited before
+ * the one second try. Before this a request had no limit at all: an email service that hung held
+ * the request (and whoever was waiting on it) until the host stopped the function, and the email
+ * was lost without a word. Now the longest a send can take is two tries and the wait between them
+ * (16.3 seconds); the service normally answers in well under a second, so nothing that works
+ * today is slower.
  */
-export async function sendEmail(message: EmailMessage): Promise<PostmarkResponse> {
+export const POSTMARK_TIMEOUT_MS = 8000
+export const POSTMARK_RETRY_WAIT_MS = 300
+
+/** One try's answer, and whether trying again could help */
+interface SendTry {
+  result: PostmarkResponse
+  /** The service was busy, down or did not answer: worth one more try. Never set for a refusal. */
+  transient: boolean
+  /** What went wrong, with no address in it: `HTTP 503`, or an error's name */
+  what: string
+}
+
+async function sendOnce(apiToken: string, body: string): Promise<SendTry> {
+  try {
+    const response = await fetch(postmarkUrl(), {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        'X-Postmark-Server-Token': apiToken,
+      },
+      body,
+      signal: AbortSignal.timeout(POSTMARK_TIMEOUT_MS),
+    })
+
+    if (!response.ok) {
+      const errorData = (await response.json().catch(() => ({}))) as { Message?: string; ErrorCode?: number }
+      // T-157: the provider's message can name the recipient; no addresses in logs
+      const errorMessage = redactEmails(errorData.Message || `HTTP ${response.status}`)
+      const refused = refusalOf(errorData.ErrorCode)
+      console.error(`[Postmark] API error${refused ? ` (the address was refused: ${refused})` : ''}:`, errorMessage)
+      return {
+        result: { success: false, error: errorMessage, ...(refused && { refused }) },
+        // busy (429) or a fault of the service's own (5xx). Any other answer is a refusal of this request: asking again changes nothing.
+        transient: !refused && (response.status === 429 || response.status >= 500),
+        what: `HTTP ${response.status}`,
+      }
+    }
+
+    const data = (await response.json()) as { MessageID?: string }
+    return { result: { success: true, messageId: data.MessageID }, transient: false, what: 'sent' }
+  } catch (error) {
+    // the request never got an answer (no connection, or the time limit above)
+    const errorMessage = redactEmails(error instanceof Error ? error.message : 'Unknown error')
+    console.error('[Postmark] Request failed:', errorMessage)
+    return { result: { success: false, error: errorMessage }, transient: true, what: error instanceof Error && error.name ? error.name : 'unknown error' }
+  }
+}
+
+/**
+ * Send an email via Postmark.
+ *
+ * T-225 (D2): each request has a time limit, and a send that met a busy or failing service (no
+ * answer, 429, 5xx) is tried once more. A refusal is never tried again: an address the service
+ * will not send to (406, 300) keeps its own handling (T-217), and any other 4xx is a fault in the
+ * request that a second try would only repeat. A send that still has not gone is logged
+ * (`[Email] send failed: <kind of email> <status or error name>`, never an address) and the owner
+ * is alerted, whatever the caller does with the answer: several callers do not look at it, and
+ * until now such an email was lost silently. The alert is not awaited (lib/ops-alert.ts).
+ * `alertOnFailure: false` is for the alert's own email, which must not raise an alert about
+ * itself.
+ */
+export async function sendEmail(message: EmailMessage, options: { alertOnFailure?: boolean } = {}): Promise<PostmarkResponse> {
   const apiToken = process.env.POSTMARK_API_TOKEN
   const fromEmail = process.env.POSTMARK_FROM_EMAIL
 
@@ -127,54 +194,53 @@ export async function sendEmail(message: EmailMessage): Promise<PostmarkResponse
     }
   }
 
+  let last: SendTry
+  let tries = 0
   try {
-    const response = await fetch(postmarkUrl(), {
-      method: 'POST',
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-        'X-Postmark-Server-Token': apiToken,
-      },
-      body: JSON.stringify({
-        From: emailFromHeader(message.from, fromEmail),
-        To: message.to,
-        Subject: message.subject,
-        HtmlBody: message.htmlBody,
-        TextBody: message.textBody || stripHtml(message.htmlBody),
-        Tag: message.tag,
-        ReplyTo: message.replyTo,
-        MessageStream: 'outbound',
-        ...(message.attachments && message.attachments.length > 0 && {
-          Attachments: message.attachments.map((file) => ({ Name: file.name, Content: Buffer.from(file.content, 'utf8').toString('base64'), ContentType: file.contentType })),
-        }),
+    const body = JSON.stringify({
+      From: emailFromHeader(message.from, fromEmail),
+      To: message.to,
+      Subject: message.subject,
+      HtmlBody: message.htmlBody,
+      TextBody: message.textBody || stripHtml(message.htmlBody),
+      Tag: message.tag,
+      ReplyTo: message.replyTo,
+      MessageStream: 'outbound',
+      ...(message.attachments && message.attachments.length > 0 && {
+        Attachments: message.attachments.map((file) => ({ Name: file.name, Content: Buffer.from(file.content, 'utf8').toString('base64'), ContentType: file.contentType })),
       }),
     })
-
-    if (!response.ok) {
-      const errorData = (await response.json().catch(() => ({}))) as { Message?: string; ErrorCode?: number }
-      // T-157: the provider's message can name the recipient; no addresses in logs
-      const errorMessage = redactEmails(errorData.Message || `HTTP ${response.status}`)
-      const refused = refusalOf(errorData.ErrorCode)
-      console.error(`[Postmark] API error${refused ? ` (the address was refused: ${refused})` : ''}:`, errorMessage)
-      return {
-        success: false,
-        error: errorMessage,
-        ...(refused && { refused }),
-      }
-    }
-
-    const data = (await response.json()) as { MessageID?: string }
-    return {
-      success: true,
-      messageId: data.MessageID,
+    tries = 1
+    last = await sendOnce(apiToken, body)
+    if (!last.result.success && last.transient) {
+      console.warn(`[Email] ${message.tag ?? 'untagged'} did not go (${last.what}); trying once more`)
+      await new Promise((resolve) => setTimeout(resolve, POSTMARK_RETRY_WAIT_MS))
+      tries = 2
+      last = await sendOnce(apiToken, body)
     }
   } catch (error) {
     const errorMessage = redactEmails(error instanceof Error ? error.message : 'Unknown error')
     console.error('[Postmark] Request failed:', errorMessage)
-    return {
-      success: false,
-      error: errorMessage,
-    }
+    last = { result: { success: false, error: errorMessage }, transient: false, what: error instanceof Error && error.name ? error.name : 'unknown error' }
+  }
+
+  // An address the service refused is not a fault of ours or of the service: the business is told on its own page (T-217)
+  if (!last.result.success && !last.result.refused) {
+    const kind = (message.tag ?? 'untagged').slice(0, 60)
+    console.error(`[Email] send failed: ${kind} ${last.what}${tries > 1 ? ' (after a second try)' : ''}`)
+    if (options.alertOnFailure !== false) await raiseEmailAlert(kind, last.what, tries)
+  }
+  return last.result
+}
+
+/** The owner's alert for an email that did not go. Started, never waited for; never throws. */
+async function raiseEmailAlert(kind: string, what: string, tries: number): Promise<void> {
+  try {
+    // loaded here, not at the top: the alert module sends its own email through this one
+    const { alertInBackground } = await import('./ops-alert')
+    alertInBackground({ kind: 'email_failed', details: { Email: kind, Result: what, Tries: tries } })
+  } catch {
+    /* an alert never fails a send */
   }
 }
 

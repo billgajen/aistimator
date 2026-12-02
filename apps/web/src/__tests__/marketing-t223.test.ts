@@ -358,7 +358,7 @@ describe('T-223 C3: the owner’s reminder, once a day', () => {
   })
 
   it('the daily job makes the one call, and the email goes to the owner’s alert address only', () => {
-    const job = code('app/api/cron/lifecycle/route.ts')
+    const job = code('app/api/cron/passes.ts') // T-225: a pass of the whatsapp job
     expect(job.match(/sendReleaseAlert\(/g)).toHaveLength(1)
     expect(job).toContain('const whatsappRelease = await sendReleaseAlert(supabase)')
     const alert = code('lib/marketing/whatsapp-release-alert.ts')

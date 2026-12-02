@@ -140,8 +140,9 @@ describe('T-153: demo requests count toward nothing and email no one', () => {
     expect(read('apps/web/src/lib/measurement-memory.ts')).toContain('if (quote.is_demo || quote.is_test) return')
     expect(read('apps/web/src/app/api/learning/benchmarks/route.ts')).toContain(".eq('is_demo', false)")
     expect(read('apps/web/src/app/api/admin/tenants/route.ts')).toContain(".eq('is_demo', false)")
-    for (const r of ['accept', 'decline', 'feedback']) {
-      expect(read(`apps/web/src/app/api/public/quotes/[quoteId]/${r}/route.ts`)).toMatch(/isPostmarkConfigured\(\) && !\(quote as \{ is_demo\?: boolean \}\)\.is_demo/)
+    // T-225: the feedback route's work is in lib/quote-feedback.ts (the route and Murph both call it)
+    for (const file of ['app/api/public/quotes/[quoteId]/accept/route.ts', 'app/api/public/quotes/[quoteId]/decline/route.ts', 'lib/quote-feedback.ts']) {
+      expect(read(`apps/web/src/${file}`), file).toMatch(/isPostmarkConfigured\(\) && !\(quote as \{ is_demo\?: boolean \}\)\.is_demo/)
     }
   })
 
@@ -245,7 +246,7 @@ describe('T-153: clean-up after 24 hours', () => {
   })
 
   it('runs in the daily lifecycle cron', () => {
-    const cron = read('apps/web/src/app/api/cron/lifecycle/route.ts')
+    const cron = read('apps/web/src/app/api/cron/passes.ts') // T-225: a pass of the clean-up job
     expect(cron).toContain('cleanUpDemoRequests(supabase')
     expect(cron).toContain('retentionHours: DEMO_RETENTION_HOURS')
   })

@@ -405,11 +405,12 @@ check('a question’s hint is saved once: under the box, not inside it', field?.
 const trades = (await call('GET', `${app}/trades`)).text as string
 const cards = [...trades.matchAll(/data-testid="template-card"[\s\S]*?<h3[^>]*>([^<]+)<\/h3>([\s\S]*?)<\/li>/g)].map((m) => ({ title: m[1], rest: m[2] }))
 const servicesOf = (title: string) => /data-testid="template-services"[^>]*>([^<]*)</.exec(cards.find((c) => c.title === title)?.rest ?? '')?.[1] ?? null
-check('nine cards', cards.length === 9, cards.map((c) => c.title))
+// T-225: the seven templates of T-224 have cards now (cleaning to tree care), each with a line of services
+check('sixteen cards', cards.length === 16, cards.map((c) => c.title))
 check('a template whose only service has the card’s name shows no service line', ['Junk removal', 'Pressure washing', 'Fence installation'].every((title) => cards.some((c) => c.title === title) && servicesOf(title) === null), ['Junk removal', 'Pressure washing', 'Fence installation'].map(servicesOf))
 const lines = cards.map((c) => servicesOf(c.title!)).filter((line): line is string => Boolean(line))
 const tied = (line: string) => line.replace(/&nbsp;/g, '\u00A0')
-check('in every other card the "·" is tied to the name before it (a space that does not break), so it never starts a line', lines.length === 6 && lines.every((line) => !/[^\u00A0]·/.test(tied(line))) && lines.filter((line) => /\u00A0· /.test(tied(line))).length >= 4, lines.length)
+check('in every other card the "·" is tied to the name before it (a space that does not break), so it never starts a line', lines.length === 13 && lines.every((line) => !/[^\u00A0]·/.test(tied(line))) && lines.filter((line) => /\u00A0· /.test(tied(line))).length >= 4, lines.length)
 check('the words the app shows for its switches and its dev build are the shared ones', PUSH_COPY.unavailable === 'Available in the App Store version' && PUSH_COPY.refused === "Turned off in your device's settings") // T-207 made it "device" (found stale by T-213's full run)
 
 finish()

@@ -15,10 +15,13 @@
  *     (`/api/services/preview-price`), with the answers used and the total. If both come out at the
  *     minimum charge, it says so;
  *   - a service with no price line at all: it will be saved as "Not priced", unless the business
- *     ticks that it is one flat price.
+ *     ticks that it is one flat price;
+ *   - T-225 (B2): for each line measured from the customer's photos, what it is charged on (the
+ *     whole of it, or less what the business takes off). Asked, never required: a line left
+ *     without a choice is measured as it is described, and the review says so.
  */
 import { useEffect, useMemo, useState } from 'react'
-import { couldBeFlatPrice, markInfoOnly, priceByOption, recheckCompile, type CompileResult, type MatchProblem, type SuggestedField, type WorkStepConfig } from '@qolumns/shared'
+import { couldBeFlatPrice, isMeasuredLine, markInfoOnly, priceByOption, recheckCompile, setChargedOn, type ChargedOn, type CompileResult, type MatchProblem, type SuggestedField, type WorkStepConfig } from '@qolumns/shared'
 import { apiFetch } from '@/lib/api-fetch'
 import { servicePayload } from '@/lib/onboarding-service'
 import { describePricingRules } from '@/lib/pricing-describe'
@@ -26,6 +29,7 @@ import type { PreviewPrice } from '@/lib/pricing-preview'
 import { examplesWarning, pickExamples, type WorkedExample } from '@/lib/worked-examples'
 import { LeftOutNote } from '@/components/services/LeftOutNote'
 import { PricingFlagsNote } from '@/components/services/PricingFlagsNote'
+import { ChargedOnChoice } from '@/components/services/ChargedOnChoice'
 
 interface CompileReviewProps {
   result: CompileResult
@@ -61,10 +65,14 @@ export function CompileReview({ result, serviceName, serviceDescription, currenc
     recheck({ ...result, updatedConfig: { ...config, pricing: { ...config.pricing, workSteps: [...config.pricing.workSteps, ...lines] } } })
   }
   const setFlat = (flatPriceConfirmed: boolean) => recheck({ ...result, flatPriceConfirmed })
+  // T-225 (B2): no price and no question changes with it, so nothing is checked again
+  const measuredLines = config.pricing.workSteps.filter((step) => isMeasuredLine(step))
+  const setCharged = (stepId: string, chargedOn: ChargedOn | undefined) => onChange({ ...result, updatedConfig: { ...config, pricing: { ...config.pricing, workSteps: setChargedOn(config.pricing.workSteps, stepId, chargedOn) } } })
 
   // ---- two worked examples, priced by the worker's own pipeline ----
   const examplesKey = useMemo(
-    () => JSON.stringify([config.pricing.workSteps, config.pricing.baseFee, config.pricing.minimumCharge, config.suggestedFields, result.addons, result.multipliers]),
+    // what a measured line is charged on changes no example (an example's sizes are typed, not measured)
+    () => JSON.stringify([config.pricing.workSteps.map(({ chargedOn: _on, chargedOnChoice: _words, ...step }) => step), config.pricing.baseFee, config.pricing.minimumCharge, config.suggestedFields, result.addons, result.multipliers]),
     [config.pricing.workSteps, config.pricing.baseFee, config.pricing.minimumCharge, config.suggestedFields, result.addons, result.multipliers]
   )
   const [examples, setExamples] = useState<{ key: string; state: 'working' | 'ready' | 'unavailable'; list: WorkedExample[] }>({ key: '', state: 'working', list: [] })
@@ -137,6 +145,22 @@ export function CompileReview({ result, serviceName, serviceDescription, currenc
           <input type="checkbox" className="mt-0.5 h-4 w-4" checked onChange={(e) => setFlat(e.target.checked)} data-testid="review-flat-price" />
           <span>This is one flat price for every job.</span>
         </label>
+      )}
+
+      {/* T-225 (B2): what each measured line is charged on. Asked here; never stops the review. */}
+      {measuredLines.length > 0 && (
+        <div className="space-y-4 rounded-lg border border-border bg-background p-4" data-testid="review-charged-on">
+          {measuredLines.map((step) => (
+            <ChargedOnChoice
+              key={step.id}
+              step={step}
+              lineName={step.name}
+              showName
+              unsetNote="Not chosen. You can carry on: the size is then measured as this line is described, and you can choose later on the service's page."
+              onChange={(chargedOn) => setCharged(step.id, chargedOn)}
+            />
+          ))}
+        </div>
       )}
 
       {/* item 14: what cannot work */}

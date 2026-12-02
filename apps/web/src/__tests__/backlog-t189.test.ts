@@ -266,7 +266,8 @@ describe('T-189 item 4: data processing in the Terms', () => {
     expect(titles).toEqual(titles.map((_, i) => i + 1))
     // T-214: fourteen, with "12. The AI assistant on calls"
     expect(titles).toHaveLength(14)
-    expect(terms).toContain('Last updated: 28 November 2026')
+    // T-225 (E1): the export and closing sentences changed, so the date moved
+    expect(terms).toContain('Last updated: 2 December 2026')
   })
 
   it('it says each thing the ticket asked for, in plain words', () => {
@@ -277,7 +278,9 @@ describe('T-189 item 4: data processing in the Terms', () => {
     expect(section).toContain('${OPERATOR.name} is your processor')
     expect(section).toMatch(/only to provide the service to you/)
     expect(section).toMatch(/name and contact details \(email and phone\), the address of the job, the photos and documents they send, their answers/)
-    expect(section).toMatch(/stays available for export for 30 days and is then deleted/)
+    // T-225 (E1): the promise as it is built, with the number from ACCOUNT_DATA
+    expect(section).toContain('When an account is closed, you can still sign in and download your data for ${ACCOUNT_DATA.closeUndoDays} days, and it is then deleted.')
+    expect(section).toContain('You can download a copy of your data and close your account yourself, in Settings.')
     expect(section).toMatch(/we will tell you without undue delay, by email to your account’s address/)
     expect(section).toContain('If your business needs a data-processing agreement, ask for one at ${SUPPORT_EMAIL}.')
     expect(section).toContain('governed by ${GOVERNING_LAW}')
@@ -290,19 +293,29 @@ describe('T-189 item 4: data processing in the Terms', () => {
   it('it promises nothing about keeping or deleting that the Privacy Policy does not', () => {
     const privacy = src('app/privacy/page.tsx')
     expect(privacy).toMatch(/kept while the business account remains active/)
-    expect(privacy).toMatch(/Closed accounts are deleted after the 30-day export window/)
+    // T-225 (E1): the same days in both, from the one constant; neither types a number
+    expect(privacy).toContain('A closed account is deleted ${ACCOUNT_DATA.closeUndoDays} days after it is closed')
+    expect(privacy).toContain('until then the business can sign in, download its data or keep the account')
+    expect(src('app/terms/page.tsx')).toContain('you can sign in and download your data for ${ACCOUNT_DATA.closeUndoDays} days; the account and its data are then deleted.')
+    expect(privacy + src('app/terms/page.tsx')).not.toMatch(/30[- ]days?\b[^.]*export|export[^.]*30[- ]days?\b/)
     expect(privacy).toMatch(/Businesses can request deletion of individual enquiries/)
   })
 
   it('the providers are one list, proven by the settings the code really has', () => {
     const env = read('apps/web/.env.example')
     const settings = [...env.matchAll(/^([A-Z][A-Z0-9_]*)=/gm)].map((m) => m[1]!)
-    for (const p of SUB_PROCESSORS) expect(settings, `${p.name}: ${p.setting}`).toContain(p.setting)
-    expect(SUB_PROCESSORS.map((p) => p.name)).toEqual(['Supabase', 'Cloudflare', 'Vercel', 'Google', 'Postmark', 'DocRaptor', 'Upstash', 'Stripe', 'Meta'])
+    // T-225 (E2): a provider's setting may be an optional one (written with a "#" in front), or live in the worker's file
+    const optional = [...env.matchAll(/^# ?([A-Z][A-Z0-9_]*)=/gm)].map((m) => m[1]!)
+    const wrangler = read('apps/worker/wrangler.toml')
+    const workerSettings = [...wrangler.matchAll(/^#(?: -| {2}) ?([A-Z][A-Z0-9_]*(?:, [A-Z][A-Z0-9_]*)*)/gm)].flatMap((m) => m[1]!.split(', '))
+    expect(workerSettings).toContain('GEMINI_API_KEY')
+    for (const p of SUB_PROCESSORS) expect(p.in === 'worker' ? workerSettings : [...settings, ...optional], `${p.name}: ${p.setting}`).toContain(p.setting)
+    expect(SUB_PROCESSORS.map((p) => p.name)).toEqual(['Supabase', 'Cloudflare', 'Vercel', 'Google', 'Anthropic', 'Postmark', 'DocRaptor', 'Upstash', 'Stripe', 'Sentry', 'OpenAI', 'Expo', 'Meta'])
     // the other way round: every outside service with keys in that file is listed, or is named with the reason it is not
     const owner: Record<string, string> = {
       SUPABASE: 'Supabase', UPSTASH: 'Upstash', R2: 'Cloudflare', CLOUDFLARE: 'Cloudflare', GEMINI: 'Google', DOCRAPTOR: 'DocRaptor',
       POSTMARK: 'Postmark', STRIPE: 'Stripe', WHATSAPP: 'Meta',
+      ANTHROPIC: 'Anthropic', OPENAI: 'OpenAI', EXPO: 'Expo', SENTRY: 'Sentry',
     }
     // T-199: the own-address host and the key its Worker sends are our own settings (the Worker runs on Cloudflare, already listed)
     const ours = /^(NEXT_PUBLIC_APP_URL|NEXT_PUBLIC_OWN_ADDRESS_HOST|ADDRESS_PROXY_KEY|NEXT_PUBLIC_COMPANY_NUMBER|SYNC_QUOTE_PROCESSING|CRON_SECRET|DEMO_DAILY_CAP|APP_STORE_URL|PLAY_STORE_URL|ALERT_EMAIL|SMS_TEST_MODE|NEXT_PUBLIC_TURNSTILE_SITE_KEY|TURNSTILE_SECRET_KEY|RATE_LIMIT.*)$/
@@ -316,9 +329,20 @@ describe('T-189 item 4: data processing in the Terms', () => {
       expect(provider, `${setting} belongs to a provider this test does not know: add it to the list of providers, or to NOT_SUB_PROCESSORS with the reason`).toBeDefined()
       expect(listed.has(provider!), `${setting}: ${provider}`).toBe(true)
     }
+    // T-225 (E2): and in the optional settings of that file and the worker's own file, a name that belongs to a provider this test knows means the provider is listed
+    for (const setting of [...optional, ...workerSettings]) {
+      const provider = Object.entries(owner).find(([prefix]) => setting.replace(/^NEXT_PUBLIC_/, '').startsWith(prefix))?.[1]
+      if (provider) expect(listed.has(provider), `${setting}: ${provider}`).toBe(true)
+    }
+    for (const prefix of ['ANTHROPIC', 'EXPO', 'GEMINI', 'POSTMARK', 'SUPABASE', 'UPSTASH']) expect(workerSettings.some((name) => name.startsWith(prefix)), `the worker's file names ${prefix}`).toBe(true)
     // AI goes to one provider unless a setting overrides it: the registry names no other
-    const registry = JSON.parse(read('packages/shared/src/ai-models.json')) as { tasks: Record<string, { provider: string }> }
+    const registry = JSON.parse(read('packages/shared/src/ai-models.json')) as { tasks: Record<string, { provider: string; overflow?: string | { provider: string } }>; comparison?: Record<string, { provider: string }> }
     expect([...new Set(Object.values(registry.tasks).map((t) => t.provider))]).toEqual(['gemini'])
+    // T-225 (E2): a busy call's second provider, and the second voice engine, are providers too, and are listed
+    const named: Record<string, string> = { gemini: 'Google', anthropic: 'Anthropic', openai: 'OpenAI' }
+    const others = [...Object.values(registry.tasks).flatMap((t) => (typeof t.overflow === 'object' ? [t.overflow.provider] : [])), ...Object.values(registry.comparison ?? {}).map((c) => c.provider)]
+    expect(others.length).toBeGreaterThan(0)
+    for (const provider of new Set(others)) expect(listed.has(named[provider] ?? ''), `the registry's provider ${provider}`).toBe(true)
   })
 
   it('the Terms and the Privacy Policy both print that list, so they cannot drift apart', () => {
@@ -448,7 +472,7 @@ describe('T-189 item 6: where a new business came from', () => {
     expect(privacy).toMatch(/When a business signs up we also keep how it found us: the site it came from, any campaign tags on the link it followed, and the first page of ours it opened\./)
     expect(privacy).toMatch(/This is not a cookie, holds nothing that identifies you, and reaches us only if you sign up\./)
     // T-198 added what is sent to Help and to the help assistant; T-223 added page views and the sign-up question
-    expect(privacy).toContain('Last updated: 1 December 2026')
+    expect(privacy).toContain('Last updated: 2 December 2026')
   })
 })
 

@@ -111,7 +111,8 @@ describe('T-181: what Meta’s review needs from the site', () => {
     expect(DATA_DELETION).toEqual({ href: '/data-deletion', label: 'Delete your data' })
     expect(read('apps/web/src/components/marketing/SiteFooter.tsx')).toContain('<Link href={DATA_DELETION.href} className={FOOT_LINK}>{DATA_DELETION.label}</Link>')
     expect(page).toContain('Delete your data')
-    expect(page).toContain('Last updated: 18 November 2026')
+    // T-225 (E1): the page says how a business closes its own account, so its date moved
+    expect(page).toContain('Last updated: 2 December 2026')
   })
 
   it('it says how each kind of person asks, and what Disconnect does, in the words the policy already uses', () => {
@@ -119,9 +120,10 @@ describe('T-181: what Meta’s review needs from the site', () => {
     expect(page.match(/\$\{SUPPORT_EMAIL\}/g)!.length).toBeGreaterThanOrEqual(4)
     expect(page).toContain('press Disconnect')
     expect(page).toContain('we delete the access token we hold for it')
-    // the same promise as the Privacy Policy (section 5) and the Terms (section 9): 30 days, then deleted
-    expect(page).toContain('stays available for export for 30 days and is then deleted')
-    expect(read('apps/web/src/app/privacy/page.tsx')).toContain('Closed accounts are deleted after the 30-day export window.')
+    // the same promise as the Privacy Policy (section 6) and the Terms (sections 7 and 10). T-225 (E1): it is what is
+    // built, a business closes its own account in Settings and it is deleted ACCOUNT_DATA.closeUndoDays days later
+    expect(page).toContain('To close your whole account, sign in, open Settings and choose “Close my account”. It is deleted ${ACCOUNT_DATA.closeUndoDays} days later; until then you can sign in, download a copy of your data or keep the account.')
+    expect(read('apps/web/src/app/privacy/page.tsx')).toContain('A closed account is deleted ${ACCOUNT_DATA.closeUndoDays} days after it is closed')
     // and what Disconnect really does
     const connect = read('apps/web/src/lib/whatsapp-connect.ts')
     expect(connect).toContain("await admin.from('whatsapp_configs').delete().eq('tenant_id', tenantId)")

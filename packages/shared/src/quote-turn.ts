@@ -403,7 +403,16 @@ export interface QuoteTurnInput {
   madeByBusiness?: boolean
   /** How many questions are open on it, when known */
   openQuestions?: number | null
+  /** T-225 (D4): the reason stored on a failed quote (content_json.error). Only the queue's own sentence is ever shown. */
+  failedReason?: string | null
 }
+
+/**
+ * T-225 (D4): what a quote is told when the queue gave its job up (the dead-letter queue): the
+ * owner's sentence. It is the one stored reason a business is shown; every other stored reason is
+ * for us and stays unseen.
+ */
+export const DEAD_QUOTE_SENTENCE = "We couldn't price this one. Please check it."
 
 export interface QuoteTurn {
   group: QuoteGroup
@@ -505,7 +514,9 @@ export function quoteTurn(input: QuoteTurnInput, opts: QuoteTurnOptions = {}): Q
         'danger',
         L.failed,
         received(),
-        `We could not work out a price for this request. Contact ${name} and quote it yourself.`,
+        input.failedReason === DEAD_QUOTE_SENTENCE
+          ? `${DEAD_QUOTE_SENTENCE} Contact ${name} and quote it yourself.`
+          : `We could not work out a price for this request. Contact ${name} and quote it yourself.`,
         'contact'
       )
 
@@ -746,7 +757,7 @@ export function quoteSteps(input: QuoteStoryInput, opts: QuoteTurnOptions = {}):
 // ---------------------------------------------------------------------------
 
 /** Everything the status wording and the steps need, in one input */
-export type QuoteStoryInput = QuoteTrackerInput & Partial<Pick<QuoteTurnInput, 'customerName' | 'hasEmail' | 'madeByBusiness' | 'openQuestions'>>
+export type QuoteStoryInput = QuoteTrackerInput & Partial<Pick<QuoteTurnInput, 'customerName' | 'hasEmail' | 'madeByBusiness' | 'openQuestions' | 'failedReason'>>
 
 /**
  * The one main button of a quote screen:

@@ -67,7 +67,7 @@ The "Quotes" tab lists your quotes, with the ones that need you first. With no s
 2. Press "Try again". The screen shows the price being worked out again, from the same answers and photos, and then the price.
 3. If it still cannot be priced, the screen says so again and you can press "Try again" once more.
 
-Trying again does not use another quote from your plan. You can try one request up to five times, counting the tries made on the website. After that the button is gone and the screen says "This request has been tried 5 times and still has no price. Contact the customer and quote it yourself, or tell us with Help." The customer's email and phone number stay on the screen so you can reach them.{{/live}}
+It uses no quote from your plan. A request can be tried five times, the website's tries included. After that the button is gone and the screen says "This request has been tried 5 times and still has no price. Contact the customer and quote it yourself, or tell us with Help." The customer's email and phone number stay on the screen so you can reach them.{{/live}}
 
 ## How will I sign in to the phone app?
 <!-- id: app-sign-in; page: /app; flags: app -->

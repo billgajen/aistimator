@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
+import { apiFetch } from '@/lib/api-fetch'
 
 interface ActivityItem {
   id: string
@@ -20,26 +21,21 @@ export default function AdminActivityPage() {
   const [nextCursor, setNextCursor] = useState<string | null>(null)
 
   const fetchActivities = useCallback(async (cursor?: string | null, append = false) => {
-    try {
-      setLoading(true)
-      const params = new URLSearchParams()
-      if (resourceFilter) params.set('resourceType', resourceFilter)
-      if (cursor) params.set('cursor', cursor)
+    setLoading(true)
+    const params = new URLSearchParams()
+    if (resourceFilter) params.set('resourceType', resourceFilter)
+    if (cursor) params.set('cursor', cursor)
 
-      const response = await fetch(`/api/admin/activity?${params}`)
-      if (!response.ok) {
-        const err = await response.json()
-        throw new Error(err.error?.message || 'Failed to fetch activity')
-      }
-
-      const data = await response.json()
+    // T-225 (E6): read through apiFetch: a failure is a plain sentence, never an error's own text
+    const res = await apiFetch<{ items: ActivityItem[]; nextCursor: string | null }>(`/api/admin/activity?${params}`, { fallback: 'The activity could not be loaded. Try again.' })
+    if (res.ok && Array.isArray(res.data?.items)) {
+      const data = res.data
       setActivities((prev) => (append ? [...prev, ...data.items] : data.items))
       setNextCursor(data.nextCursor)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to fetch activity')
-    } finally {
-      setLoading(false)
+    } else {
+      setError(res.ok ? 'The activity could not be loaded. Try again.' : res.message)
     }
+    setLoading(false)
   }, [resourceFilter])
 
   useEffect(() => {

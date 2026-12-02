@@ -19,7 +19,7 @@ import { markQuoteFailed } from '@/lib/failed-quote'
 import { validateServiceMatch } from '@/lib/ai/service-matcher'
 import type { MatchService } from '@/lib/ai/service-matcher'
 import { DESCRIPTION_FIELD, decideServiceMatch, requestHasOwnContent } from '@/lib/service-match'
-import { getRegion, withinServiceArea } from '@qolumns/shared'
+import { getRegion, withServiceUnmatched, withinServiceArea } from '@qolumns/shared'
 import type { ServiceSuggestion } from '@qolumns/shared'
 import type { createAdminClient } from '@/lib/supabase/server'
 import { checkRequestAssets } from './request-assets'
@@ -153,6 +153,8 @@ export async function createQuoteSubmission(
   // service goes ahead untouched. See lib/service-match.ts.
   let isGeneralInquiry = false
   let serviceSuggestion: ServiceSuggestion | null = null
+  // T-225: the matcher was asked and gave no answer: nothing is guessed, the worker holds the quote for the business
+  let serviceUnmatched = false
   const projectDescription = input.job?.answers?.find((a) => a.fieldId === DESCRIPTION_FIELD)
     ?.value as string | undefined
   const descriptionOnly = !requestHasOwnContent({
@@ -184,6 +186,10 @@ export async function createQuoteSubmission(
         // Made on the service the customer chose; the worker holds the priced quote for the business
         serviceSuggestion = decision.suggestion
         console.log('[QuoteAPI] Description reads like another offered service: request kept on the chosen service and held for review')
+      } else if (decision.kind === 'unmatched') {
+        // Made on the service the customer chose, and held: "it matches" was never said (the failure is logged and alerted by the matcher)
+        serviceUnmatched = true
+        console.warn(`[QuoteAPI] The service could not be checked (${decision.why}): request kept on the chosen service and held for the business`)
       } else if (decision.kind === 'general_inquiry') {
         isGeneralInquiry = true
         console.log('[QuoteAPI] Description matches no offered service: saved as a general inquiry')
@@ -415,7 +421,8 @@ export async function createQuoteSubmission(
       job_answers: input.job?.answers || [],
       asset_ids: assetIds,
       // T-178: a suggested service travels with the request; the worker reads it and holds the quote
-      source_json: serviceSuggestion ? { ...input.source, serviceSuggestion } : input.source,
+      // T-225: so does the mark that the service could not be checked
+      source_json: serviceSuggestion ? { ...input.source, serviceSuggestion } : serviceUnmatched ? withServiceUnmatched(input.source) : input.source,
     })
     .select()
     .single()

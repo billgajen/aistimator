@@ -29,7 +29,7 @@ import { askWorker, isSyncProcessing } from '@/lib/queue'
 import { businessTimeZone } from '@/lib/won'
 import type { CallEvent } from './calls'
 import { generateHandoverCustomerEmailHtml, generateHandoverEmailHtml, handoverCustomerSubject, handoverSubject } from './email-templates'
-import { afterLaterSend, didFromEvents, firstNameOf, handoverOf, promiseOf, withAddition, type Handover, type HandoverAddition, type HandoverEmail } from './handover'
+import { afterLaterSend, didFromEvents, firstNameOf, handoverOf, promiseOf, promiseWithNoHours, withAddition, type Handover, type HandoverAddition, type HandoverEmail } from './handover'
 import { addWorkingMinutes, workingHoursOf, type WorkingHours } from './working-hours'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the admin client is not typed with the schema
@@ -49,12 +49,27 @@ interface TenantFacts {
   business_phone?: string | null
 }
 
-/** The business's working hours: its saved availability where it has a calendar, otherwise nine to five on weekdays */
+/** T-225: a failure that must not stop a call is still said, by its name only (never anything of the caller's) */
+const logFailed = (what: string) => (error: unknown) => {
+  console.error(`[Assistant] ${what}:`, error instanceof Error ? error.name : 'unknown error')
+}
+
+/**
+ * The business's working hours: its saved availability where it has a calendar, otherwise nine to five on weekdays.
+ * T-225: the weekday default is used ONLY to time the business's own reminder. What a caller is promised
+ * comes from saved availability alone (`promisedHours`).
+ */
 export async function businessHours(db: Db, tenantId: string, tenant: Pick<TenantFacts, 'time_zone' | 'region'> | null): Promise<WorkingHours> {
   const zone = businessTimeZone(tenant)
-  const calendar = await loadCalendar(db, tenantId).catch(() => null)
+  const calendar = await loadCalendar(db, tenantId).catch((error: unknown) => {
+    logFailed('the calendar could not be read for a handover')(error)
+    return null
+  })
   return workingHoursOf(calendar, zone)
 }
+
+/** T-225: the hours a promise to a caller may be made from: the business's own saved availability, or none */
+export const promisedHours = (hours: WorkingHours): WorkingHours | null => (hours.from === 'availability' ? hours : null)
 
 export interface PassOnInput {
   tenantId: string
@@ -77,7 +92,9 @@ export interface PassedOn {
 async function scheduleReminder(tenantId: string, callId: string, due: Date, now: Date): Promise<void> {
   // local development has no queue to wait on: there the daily job sends it (and a check asks the web app itself)
   if (isSyncProcessing()) return
-  await askWorker('/assistant/nudge', { tenantId, callId, delaySeconds: Math.max(0, Math.ceil((due.getTime() - now.getTime()) / 1000)), mode: 'queue' }, 8_000)
+  const asked = await askWorker('/assistant/nudge', { tenantId, callId, delaySeconds: Math.max(0, Math.ceil((due.getTime() - now.getTime()) / 1000)), mode: 'queue' }, 8_000)
+  // T-225: `askWorker` answers null for any failure and never throws, so this was silent. The daily job still sends it, later.
+  if (asked === null) console.error("[Assistant] a handover's reminder could not be scheduled: the worker did not take it")
 }
 
 export async function passOn(db: Db, input: PassOnInput): Promise<PassedOn | null> {
@@ -95,7 +112,9 @@ export async function passOn(db: Db, input: PassOnInput): Promise<PassedOn | nul
     const before = handoverOf(call.handover_json)
     const hours = await businessHours(db, input.tenantId, tenant)
     const built = withAddition(before, input.add, who, didFromEvents(call.events_json ?? [], { currency: tenant.currency || region.currency, locale: region.locale }), now)
-    const promise = promiseOf({ kind: built.kind, urgency: built.urgency, business: tenant.name, hours, now })
+    // T-225: with no saved availability nothing is promised about when (the spoken line and both emails read this)
+    const own = promisedHours(hours)
+    const promise = own ? promiseOf({ kind: built.kind, urgency: built.urgency, business: tenant.name, hours: own, now }) : promiseWithNoHours({ kind: built.kind, urgency: built.urgency, business: tenant.name })
     const handover: Handover = { ...built, promise, ...(input.test && { test: true }) }
     const turnedUrgent = !!before && before.urgency !== 'urgent' && handover.urgency === 'urgent'
     const tell = (!before || turnedUrgent) && !input.test && tenant.is_demo !== true
@@ -107,7 +126,10 @@ export async function passOn(db: Db, input: PassOnInput): Promise<PassedOn | nul
         const sent = await sendEmail({ from: { kind: 'business' }, to, subject: handoverSubject(handover), htmlBody: generateHandoverEmailHtml({ handover, callUrl: callUrl(input.callId) }), tag: 'assistant-handover' })
         handover.businessEmail = emailOutcome(sent, now)
       } else handover.businessEmail = { state: 'none', why: 'not_set_up' }
-      const pushed = await notifyPhonesOfCall(input.tenantId, handover.action, { callId: input.callId }, db as never).catch(() => null)
+      const pushed = await notifyPhonesOfCall(input.tenantId, handover.action, { callId: input.callId }, db as never).catch((error: unknown) => {
+        logFailed("a handover could not be sent to the business's phones")(error)
+        return null
+      })
       handover.pushed = pushed !== null
     } else if (!before) {
       handover.businessEmail = { state: 'none', why: 'test' }
@@ -122,7 +144,8 @@ export async function passOn(db: Db, input: PassOnInput): Promise<PassedOn | nul
       .update({ handover_json: handover, needs_action: true, ...(due && !input.test && tenant.is_demo !== true && { handover_nudge_at: due.toISOString() }) })
       .eq('id', input.callId)
       .eq('tenant_id', input.tenantId)
-    if (due && !input.test && tenant.is_demo !== true) await scheduleReminder(input.tenantId, input.callId, due, now).catch(() => undefined)
+    // (when this fails the daily job still sends the reminder, later: `remindDue`)
+    if (due && !input.test && tenant.is_demo !== true) await scheduleReminder(input.tenantId, input.callId, due, now).catch(logFailed("a handover's reminder could not be scheduled"))
     return { promise, first: !before, handover }
   } catch (error) {
     console.error('[Assistant] a handover could not be made:', error instanceof Error ? error.name : 'unknown error')
@@ -152,7 +175,8 @@ async function confirmToCaller(db: Db, tenantId: string, tenant: TenantFacts, ha
       replyTo,
     })
     return emailOutcome(sent, now)
-  } catch {
+  } catch (error) {
+    logFailed("a handover's confirmation could not be sent to the caller")(error)
     return { state: 'failed', at: now.toISOString() }
   }
 }
@@ -188,7 +212,7 @@ export async function remindIfStillNew(db: Db, tenantId: string, callId: string,
     if ((tenantRow as { is_demo?: boolean | null } | null)?.is_demo === true) return { sent: false, why: 'gone' }
     const to = isPostmarkConfigured() ? await resolveBusinessEmail(db, tenantId) : null
     if (to) await sendEmail({ from: { kind: 'business' }, to, subject: handoverSubject(handover, true), htmlBody: generateHandoverEmailHtml({ handover, callUrl: callUrl(callId), reminder: true }), tag: 'assistant-handover-reminder' })
-    await notifyPhonesOfCall(tenantId, `Still waiting: ${handover.action}`, { callId }, db as never).catch(() => undefined)
+    await notifyPhonesOfCall(tenantId, `Still waiting: ${handover.action}`, { callId }, db as never).catch(logFailed("a reminder could not be sent to the business's phones"))
     return { sent: true }
   } catch (error) {
     console.error('[Assistant] a reminder could not be sent:', error instanceof Error ? error.name : 'unknown error')

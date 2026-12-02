@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { TRACE_UNDERSTOOD_COPY, understoodTrace, understoodTraceEmpty } from '@/lib/trace-understood'
 import { TRACE_AS_SENT_COPY, configVersionLabel, quoteAsSent } from '@/lib/trace-as-sent'
 import type { Quote, PricingTrace, PricingTraceStep } from '@qolumns/shared'
+import { apiFetch } from '@/lib/api-fetch'
 
 interface QuoteWithService extends Quote {
   service: {
@@ -40,24 +41,19 @@ export default function PricingTracePage({
 
   useEffect(() => {
     async function fetchQuote() {
-      try {
-        setLoading(true)
-        const res = await fetch(`/api/quotes/${quoteId}?trace=1`)
-        const data = await res.json()
-
-        if (!res.ok) {
-          throw new Error(data.error?.message || 'Failed to fetch quote')
-        }
-
+      setLoading(true)
+      // T-225 (E6): read through apiFetch: a failure is a plain sentence, never an error's own text
+      const res = await apiFetch<{ quote: Quote; service?: QuoteWithService['service']; firstPricing?: unknown }>(`/api/quotes/${quoteId}?trace=1`, { fallback: 'This estimate could not be loaded. Try again.' })
+      if (res.ok && res.data?.quote) {
+        const data = res.data
         // T-204: the service comes beside the quote, not inside it. Reading `quote.service` was why
         // this page never showed the service's name.
         setQuote({ ...data.quote, service: data.service ?? null })
         setFirstPricing(data.firstPricing ?? null)
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to fetch quote')
-      } finally {
-        setLoading(false)
+      } else {
+        setError(res.ok ? 'This estimate could not be loaded. Try again.' : res.message)
       }
+      setLoading(false)
     }
 
     fetchQuote()

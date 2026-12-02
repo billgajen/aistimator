@@ -291,12 +291,14 @@ describe('T-222 item 9: no page can show a raw error string or a JSON parse mess
 
   /**
    * Pages that still read an answer by hand and can put an error's own text on screen (a parser's
-   * complaint on a non-JSON answer, the browser's "Failed to fetch"). None of them talks to an AI
-   * route. They are LEFT FOR LATER, by the ticket's own word, and the list can only get shorter:
-   * a page that is not on it fails the test below, and a page on it that no longer does so fails
-   * the test until it is taken off.
+   * complaint on a non-JSON answer, the browser's "Failed to fetch"). T-222 left fifteen of them
+   * FOR LATER, by the ticket's own word, on a list that could only get shorter. T-225 (E6) moved
+   * all fifteen onto the helper, so the list is empty: a page that shows an error's own text now
+   * fails the test below, whichever page it is.
    */
-  const LEFT_FOR_LATER = [
+  const LEFT_FOR_LATER: string[] = []
+  /** The fifteen that were on the list: each now reads every answer of our API through the helper */
+  const MOVED_IN_T225 = [
     'app/(dashboard)/app/analytics/page.tsx',
     'app/(dashboard)/app/quotes/[quoteId]/trace/page.tsx',
     'app/(dashboard)/app/quotes/page.tsx',
@@ -313,6 +315,20 @@ describe('T-222 item 9: no page can show a raw error string or a JSON parse mess
     'components/settings/NotificationsSettings.tsx',
     'components/share/FormFieldsBuilder.tsx',
   ]
+
+  it('T-225: the fifteen pages once left for later hold to the same rules as the pages that talk to an AI route', () => {
+    expect(LEFT_FOR_LATER).toEqual([])
+    for (const file of MOVED_IN_T225) {
+      const text = code(file)
+      // no answer of our API is read by hand
+      expect(text, file).not.toMatch(/\bfetch\(\s*[`'"]\/api\//)
+      expect(text, file).not.toMatch(/\.json\(\)/)
+      // and no error's own text is put on screen
+      expect(text, file).not.toMatch(/instanceof Error \? \w+\.message/)
+      expect(text, file).not.toMatch(/\b(?:err|error|e)\.message\b/)
+      expect(text, file).toContain("import { apiFetch } from '@/lib/api-fetch'")
+    }
+  })
 
   it('the pages that can still show an error’s own text are exactly the list left for later: no new one, and none excused by mistake', () => {
     const found = CLIENT.filter((file) => /instanceof Error \? \w+\.message/.test(code(file))).sort()
@@ -377,7 +393,7 @@ describe('T-222 part A: no slow AI work inside a web request', () => {
   })
 
   it('the daily job deletes setup jobs after 7 days', () => {
-    expect(code('app/api/cron/lifecycle/route.ts')).toContain('await deleteOldSetupJobs(supabase, SETUP_JOB_LIMITS.keepDays)')
+    expect(code('app/api/cron/passes.ts')).toContain('await deleteOldSetupJobs(supabase, SETUP_JOB_LIMITS.keepDays)') // T-225: a pass of the clean-up job
   })
 
   it('the migration is additive: one new table a business can only read, and two new columns', () => {

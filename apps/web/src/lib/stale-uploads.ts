@@ -48,7 +48,8 @@ export async function cleanUpStaleUploads(db: Db, opts: { now?: Date; deleteObje
     out.objects = await opts.deleteObjects(keys)
     // a photo's small copy sits beside it under a derived key and has no row of its own
     await opts.deleteObjects(rows.filter((row) => row.kind === 'image').map((row) => smallPhotoKey(row.r2_key)))
-    // T-224: and so does its vision copy
+    // T-225 (A2): a 1,280 px "vision copy" was uploaded beside each photo for one day (T-224, 2 Dec 2026). None is
+    // made any more; the ones made then still go with their photo here.
     await opts.deleteObjects(rows.filter((row) => row.kind === 'image').map((row) => visionPhotoKey(row.r2_key)))
   }
   // still unlinked, said again at the moment of deleting: a request that linked one in the meantime keeps its file's row.

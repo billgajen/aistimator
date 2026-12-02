@@ -113,7 +113,10 @@ async function POST(request: NextRequest) {
     if (outcome.change?.contact) await keep(db, session.tenantId, session.callId, 'contact', next.contact)
     // a price given is kept on the call: the notes say what the engine said, not what was heard
     if (body.name === 'get_estimate' && outcome.engine) {
-      await addEvent(db, session.tenantId, session.callId, { kind: 'estimate', text: String(outcome.result.service ?? ''), data: { total: outcome.engine.total, serviceId: next.notes.last?.serviceId, answers: next.notes.last?.answers } }).catch(() => undefined)
+      await addEvent(db, session.tenantId, session.callId, { kind: 'estimate', text: String(outcome.result.service ?? ''), data: { total: outcome.engine.total, serviceId: next.notes.last?.serviceId, answers: next.notes.last?.answers } }).catch((error: unknown) => {
+        // T-225: said, by its name only: the after-call notes then lack this price (the call itself is not stopped)
+        console.error("[Assistant] a call's estimate could not be kept on the call:", error instanceof Error ? error.name : 'unknown error')
+      })
     }
     // An off-topic or abusive ending is a strike for the device and the address the call started from: one a call
     if (outcome.end && isStrike(outcome.end)) await strikeOnce(guardStore(), session.callId, { deviceId: session.deviceId, ipHash: session.ipHash }, nowSeconds, CALL_GUARD)

@@ -247,6 +247,11 @@ export const paintingPack: VerticalPack = {
               optional: false,
               unitLabel: 'sqm',
               quantitySource: { type: 'ai_signal', signalKey: 'wall_area_sqm' },
+              // T-225 (B2): the business is asked which of the two it charges on
+              chargedOnChoice: { whole: 'The whole wall', less: 'The wall less windows and doors', takenOff: 'windows and doors' },
+              // T-225: NO default setting. Measured on 2 Dec 2026, a line told "the whole wall" measured this template's own
+              // test front about half as large again as a line with no setting (GB: past the plausible range, so every quote
+              // was cut to it and asked back). Until the business chooses at setup, the line is measured exactly as before.
             },
             {
               id: 'step_access',

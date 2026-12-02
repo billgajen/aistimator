@@ -15,6 +15,951 @@
 
 ## Issues & Resolutions
 
+### 2026-12-02: T-225 — Reliability and SaaS basics, the T-224 follow-ups, and nothing slower or worse (AD-139 to AD-158)
+
+<<LEAD: deploy record — "Deployed <date>, <time> UTC, in the ticket's order": migration 64 by `scripts/deploy-migration-64.sh` with its Before and After figures; the worker's version id and the one to go back to (`597a7c15`); the web deployment id and the one to go back to (`estimator-3hnyz9jx5`); how many addresses IndexNow was told of>>
+
+<<LEAD: checked on production, signed out, reading only — the list of what was looked at and what answered (include `GET /api/health`, the worker's `/health` with `checks.scheduled`, `/trades`, a footer link, `/sitemap.xml` and `/llms.txt` unchanged)>>
+
+<<LEAD: not checked on production — what was left to the owner's numbered steps in `OWNER-TODO.md`>>
+
+**The order matters: migration 64 first, then the worker, then the web app.** The migration is additive (two
+tables, five empty columns on `tenants`, one guard trigger, four functions) and the web app and worker of T-224
+run unchanged against it. The web app of T-225 NEEDS it: its Settings page reads `tenants.closing_at`, and
+"Download my data" writes `data_exports`. A web app ahead of the worker fails every "Download my data" at once
+with "could not start" (safe, but useless). Before the worker goes out, the dead-letter queue is looked at
+(D4, and `DEPLOY.md`). `scripts/deploy-migration-64.sh` was rehearsed twice on the local database, the
+migration's own "to go back" steps included. To go back: web and worker to T-224's; the migration can stay.
+
+**Why:** three lists came due together. T-224 left follow-ups, and three of its own choices turned out to cost
+a customer time or an honest answer (a third measurement pass that started late, a second copy of every photo
+that nothing read, and small model calls that were cut off and silently counted as "yes" or "no"). The 30 Nov
+2026 review still had open findings. And the product lacked things a business and its owner are entitled to
+expect: a copy of its data, a way to close its account, a true list of the companies that handle the data,
+error reports, a health address, a backup that can be restored. One ticket, six parts: A T-224's choices
+undone, B what a measured price line is charged on, C templates and the site, D reliability, E SaaS basics, F
+what was left of the 30 Nov review.
+
+**The ground rule: no delay, no loss of quality.** No estimate may take longer than before, for any kind of
+quote. Murph, the chat form, the quote page and the request form may not load or answer slower. So nothing new
+is awaited on a customer's path unless the ticket asked for it, and then it runs beside what was already
+there, not in front of it. Estimate values and answers stay the same unless the change is named below as a
+fix. Each change below says how today's behaviour and speed are kept.
+
+The lead built the worker's side of parts A and B, the measurements and the scripts. Ten helpers built or
+measured the rest at the same time, each in files of its own (the silent defaults in the web app, the same in
+the worker and Murph's model calls, the "charged on" screens, the templates and site, the web side of
+reliability, the worker side of it, the data copy and account closing, error reports and health, the review's
+open findings, and these documents), and the parts were put together afterwards.
+
+#### The numbers
+
+**Time, before and after (the ground rule).**
+
+Estimates (`scripts/hardcore-test/timing-t225.mts`, real models, the tests' own key, the same fixtures: the painting
+template's interior service with three rooms, the same with two photos, its exterior service with the two
+house-front photos in GB and US; six runs each, one quote at a time). T-223's code (the ticket's baseline) and the
+final code were timed back to back on 2 Dec, 10:18 to 10:49 UTC; the provider answered a two-sentence probe in 1.7
+to 3.5 s before and after (once 6.8 s). Worker time, median (fastest to slowest):
+
+| kind of quote | T-223 (before) | T-225 (after) |
+|---|---|---|
+| no photo | 12.6 s (11.4 to 26.0) | 10.1 s (8.8 to 11.4) |
+| photos read, nothing measured | 25.7 s (20.7 to 32.0) | 23.4 s (20.0 to 29.3) |
+| measured (12 quotes, a line with no "charged on" setting, as every existing service) | 38.9 s (32.0 to 60.2) | 30.0 s (23.3 to 45.1) |
+| measured, the line charged on the whole wall (12 quotes) | (did not exist) | 23.6 s (18.8 to 40.2) |
+
+What the customer waited (request to first settled price) follows the same: 12.9 → 10.3 s, 26.0 → 24.0 s, 39.3 →
+30.4 s. Prices of the measured quotes stayed in their usual spread: GB median 1,777.56 (1,690.08 to 1,929.84) →
+1,812.12 (1,692.24 to 1,947.12), US 2,365.40 (2,271.36 to 2,659.43) → 2,511.40 (2,381.50 to 2,637.24); T-224 found
+the same photos give US 2,232 to 2,817 on unchanged code. The no-photo and photos-read quotes priced 792 every time,
+before and after. An earlier "before" at 09:24 on a busier machine gave 16.0 s, 24.9 s and 33.6 s: also slower than
+after. The line charged on the whole wall measured the front about 1.5 times larger (US 3,602 against 2,511; in GB
+every one passed the template's plausible range and was asked back): see Part B, why the templates set nothing.
+
+**Murph** (`scripts/hardcore-test/real-call-t214.mts`: the recorded caller asks what the estimate includes, asks
+for a visit, takes the first time offered, leaves a message for the team, says goodbye; the real voice engine,
+the tests' own key, development servers, the business left by `verify-t214`). T-224's code and the final code
+under the same set-up on 2 Dec, 12:00 to 12:30 UTC:
+
+| | T-224 (2 calls) | T-225 (4 calls) |
+|---|---|---|
+| connected after the press | 5.0 s, 3.5 s | 5.3 s, 3.4 s, 4.3 s, 3.3 s |
+| her delay before each answer, median of the call | 0.90 s, 0.95 s | 0.98 s, 0.99 s, 0.95 s, 0.92 s |
+| free times / book / take a message | 131 / 196 / 1,834 ms; 81 / 215 / 135 ms | 206 / 337 / 323; 136 / 763 / 560; 226 / 294 / 426; 137 / 211 / 169 ms |
+| cost | $0.076, $0.090 | $0.095, $0.089, $0.081, $0.077 |
+
+Every call booked the visit, passed the message on and ended by her own words; no blank turn, no repeated
+question. No awaited step was added on her paths (the changes there say a failure that used to be silent); the
+tools' times swing from call to call on both codes (T-224's own "take a message" 1,834 ms once), and the last call
+on the warm server matched T-224's (211 and 169 ms). Without saved availability she now promises no time ("as soon
+as they're next available"); with it, as before (these calls' business has a calendar: "today").
+
+**The chat form's first reply** (`t225-chat-probe.mjs`, the route over HTTP, nine first messages each, real model):
+T-224's code 2.4 to 7.1 s, median 5.1 s; the final code 2.3 to 3.6 s, median 2.4 s. All 18 answered.
+
+**The quote page and the request form** (`look-t225.mts --timing-only`, a fresh browser each load, 20 loads a round,
+the two codes alternated twice, built apps with the AI stand-in, 2 Dec about 11:50 UTC), medians:
+
+| | T-224, round 1 / 2 | T-225, round 1 / 2 |
+|---|---|---|
+| quote page: first byte / loaded / largest paint | 34, 32 / 81, 80 / 324, 316 ms | 35, 35 / 84, 88 / 322, 324 ms |
+| request form: first byte / loaded / largest paint | 37, 38 / 78, 87 / 104, 108 ms | 35, 39 / 79, 89 / 102, 112 ms |
+| scripts fetched | 9 files, 144 KB (quote page) / 152 KB (form) | 10 files, 147 KB / 154 KB |
+
+The same within a few milliseconds. The one extra file on every page is `global-error`, the error screen the ticket
+asked for (Next.js hands it to every page; it imports nothing of ours and fetches the error sender only when a
+fault is shown): about 3 KB. A first, single pair of runs taken ten minutes apart had shown 80 against 166 ms;
+alternated back to back it was the machine, not the code.
+
+**The pictures** (`look-t225.mts`, eight pages at 1280 and 390 px, T-224 and T-225, kept under
+`scripts/hardcore-test/results/t225-look/before9` and `after9`): home, pricing and features are pixel for pixel the
+same down to the footer, which is 32 px taller at 1280 and 244 px at 390 (its "Who it's for" list now holds the
+seven new trades, two across). `/trades` is longer by its seven new cards (at 1280 "Tree care" sits alone on the
+last row). Sign-up and the dashboard home are the same but for the test business's name; the customer's quote page
+is laid out the same, its scope sentence worded differently by the model. `/murph` answered 404 locally on both
+(the site's launch switch). The footer at 1280: the Product column narrows and one line wraps; "Tree care" sits a
+little lower than its row because "Landscaping and lawn care" wraps beside it.
+
+**The measurement against the true size** (13 house fronts drawn to scale, each measured twice a setting; real
+models, the tests' own key; `scripts/hardcore-test/truth-t225.mts`; kept in `Docs/measurements/t225-truth/`).
+
+| Error against the TRUE size: median (mean, worst), 26 measurements | The wall priced is the WHOLE wall | The wall priced is the wall LESS windows and doors |
+|---|---|---|
+| Before: the passes with no setting on the line | 18% (20%, 43%) | 21% (21%, 72%) |
+| After: the passes told the line's setting | 4% (8%, 30%) | 7% (10%, 36%) |
+| After, with the senior review where the product calls it | not called | 5% (8%, 32%) |
+
+| | No setting (before) | Whole | Less |
+|---|---|---|---|
+| Time of the passes: median (slowest) | 20 s (55 s) | 9 s (20 s) | 11 s (14 s) |
+| Cost of one measurement | $0.0237 | $0.0101 | about $0.012 |
+
+**The two small text tasks that were cut off** (the same 104 requests T-224 counted, through the product's own
+functions; `scripts/hardcore-test/text-tasks-t225.mts`).
+
+| | Answered | No answer, and the product says so | Silent defaults | Seconds a customer waits: median / 90th / slowest | Requests sent |
+|---|---|---|---|---|---|
+| Before (09:21 UTC) | 90 of 104 | 0 | **14** | 3.06 / 8.00 / 8.05 | 104 |
+| After (09:35 UTC) | 95 of 104 | 9 | **0** | 3.00 / 6.71 / 8.01 | 145 |
+
+How to read them:
+- **A measured line with no setting measures neither wall reliably.** On the same front one run gives the
+  whole wall and the next gives it less its openings. That is what T-224's table showed as a gap between the
+  passes and the review; it is in the passes themselves. A line that says what it is charged on is measured
+  within 4% (whole) or 7% (less) of the truth at the median, in about half the time, at about half the cost.
+- **"0 silent defaults" is not "0 failures".** 9 of 104 requests still got no answer inside the same 8 seconds.
+  Each is now said: a quote held with the reason, or a log line and an alert. Every answered request gave the
+  expected label before and after, and no input changed its answer.
+- **The second request is what answers more.** In the after-run the first request alone would have left 15 of
+  104 without an answer (the same rate as before); the second answered 6 of those 15. It costs: 41 of 104
+  calls asked twice.
+- The two text-task runs were 14 minutes apart on a key the timed runs were also using, so the medians move
+  with the minute. The counts that do not depend on it are "0 silent" (by construction) and "6 of 15".
+
+#### A. T-224's choices undone
+
+**A1. The measurement passes start together again (AD-139; T-224's A4 and AD-125 undone).**
+- *What was wrong:* T-224 started two passes and asked a third only when they disagreed. On a quote whose
+  two passes disagreed, the third started after them, so that customer waited one pass longer (17 to 25
+  seconds, 3 to 5 of 14 measured quotes that evening). T-224 recorded it as "the price of A4, and the owner's
+  to overrule". The owner overruled it.
+- *Now:* `measureQuantities` (`apps/worker/src/ai/measurement.ts`) starts every pass at the same moment, as
+  before T-224. When the first two to finish agree within the CoV threshold the rest are stopped, and stopping
+  a pass cancels its request at the model (the stop signal of T-224's A9 is kept). `FIRST_PASSES` is gone.
+- *How the saving is kept:* T-224's aim was not to pay for a pass that is thrown away. A pass that is not
+  needed is still cancelled the moment two agree; it is no longer delayed to find that out.
+- Tests: `measurement.test.ts` (the T-223 test restored), `cost-t224.test.ts` (its A4 block rewritten as "A4,
+  as changed by T-225 (A1)").
+
+**A2. The second copy of each photo is removed (AD-140; T-224's A3 undone).**
+- *What was wrong:* since T-224 the form made a 1,280 px copy of every photo and uploaded it beside the
+  original, although reading the copies was switched off (they did not make the model cheaper). So every
+  customer uploaded each photo twice for nothing.
+- *Now:* `apps/web/src/lib/vision-photo-client.ts` is deleted; the form (`EstimateWidget.tsx`, both uploads)
+  makes and sends none; `POST /api/public/uploads/init` takes no `vision` and hands out no address for a copy
+  (a browser tab still running the old form that offers one is ignored: no error); the worker's
+  `fetchPhotoSet`, `visionCopyType` and the `VISION_COPY` setting are gone (`fetchImages` again, the original
+  for every reader).
+- *What stays:* `packages/shared/src/vision-photo.ts` is now one export, `visionPhotoKey`, because the
+  clean-ups (uploads never linked, a deleted test estimate, the demo) still delete a copy beside a photo:
+  copies were uploaded to production for one day (2 Dec 2026, from T-224's deploy to T-225's).
+- Tests: `upload-once-t225.test.ts` (replaces `vision-copy-t224.test.ts`), `cost-t224.test.ts` ("A3, as
+  removed by T-225 (A2)").
+
+**A3. No silent defaults (AD-141, AD-142).**
+- *What broke:* T-224 reported, under "Not done", that the product's own 8-second limit often cut off the two
+  small text tasks, "each a silent 'it matches' or 'stay silent'". Measured again here before anything was
+  changed: 14 of 104. A service match that got no answer was passed as "it matches" at confidence 0.5 (text
+  that was not JSON the same; a missing `isMatch` was read as true), and the request was priced and sent on the
+  service the customer chose. A WhatsApp message that got no answer was treated as the model's "not a price
+  request", with a `console.warn` nobody read.
+- *Root cause, measured (359 requests, $0.41):* not the prompt (about 1,000 tokens in, 40 out), not a schema
+  (there is none), not the settings, not the reads. Five ways of asking, 18 requests each: none is faster
+  outside the noise; 94% of a request's time is over before the first piece of the answer arrives. (1) The
+  provider's own time for this model varies with no pattern in the question: with no thinking at all, median
+  2.7 s, 90th 5.0 s, slowest 8.0 s for a 40-token answer. (2) On a note that is truly two-sided (moss at the
+  roof edge AND in the gutters) the model thinks for 5 to 19 seconds at the lowest level the provider accepts;
+  a thinking budget is accepted and not kept. The model may not be changed (T-224: the cheaper one's answers
+  differ).
+- *Resolution, the web app:*
+  - **A second request beside the first (AD-142).** `askTwice` in `apps/web/src/lib/ai/ask.ts`: when the first
+    request has not answered after 3.5 s (`LABEL_SECOND_ASK_MS`) the same request is sent once more beside it
+    and the first answer wins; a try that fails outright (the network; 408, 429, 5xx after 300 ms) or cannot
+    be read is asked once more at once; a refusal that asking again cannot mend (400, 401, 403, 404) is not.
+    Never a third. Both tasks keep their 8 seconds in all, so a customer's submit and the WhatsApp webhook
+    never wait longer than they did. It is built on `firstAnswer`, the chat form's helper from T-224.
+  - **Never a guess (AD-141).** `validateServiceMatch` answers `unanswered` when no answer came, never "it
+    matches". `decideServiceMatch` reads that first and answers `unmatched`. The request is then made on the
+    service the customer chose, exactly as a "hold with a suggestion" is (T-178), with
+    `quote_requests.source_json.serviceUnmatched: true`. The worker holds the quote for the business with "We
+    couldn't match the service: what the customer wrote could not be checked against "<service>". This price
+    is for the service they chose. Check it is the right one before you send it." (`serviceUnmatchedReason`,
+    `packages/shared/src/service-unmatched.ts`; the review email and the approval page say it too). The
+    customer is never stopped, the request is never refused and never turned into a general inquiry on a
+    failure. What happens when the model DOES answer is unchanged.
+  - **WhatsApp.** `classifyPriceIntent` answers `{ start: false, unread }`. The assistant still writes nothing
+    to the customer (T-177: unsure means the bot says nothing), but it is no longer the model's "no": a log
+    line and the owner's alert.
+  - **Said, every time.** `reportNoAnswer` (`apps/web/src/lib/ai/no-answer.ts`) logs
+    `[<Area>] no answer from the model: <failure name>; <what was done>` and raises the alert `ai_no_answer`
+    ("A model gave no answer"), one an hour per task, never awaited. No customer text, name, email or phone;
+    an error's name, never its message.
+  - **The other web-side model calls (D2 for models).** The chat form now gives a 408, 429 or 5xx the same
+    second request it already gave a slow answer (it used to go straight to the customer as an error). The
+    help answer asks once more when the first request cannot be made or is refused before any text has come,
+    inside the same 20 s. Both report a final failure.
+- *Resolution, Murph's three model calls* (`apps/web/src/lib/assistant/`): the notes of a call (`writeNotes`,
+  20 s, a second request beside the first after 8 s) and the knowledge calls (`lookUp` keeps its 8 s and asks
+  again at 3.5 s; `drawFacts` and `readScan` at half their limit) go through `askTwice` and report a final
+  failure with what was done ("the caller was told the team will confirm", "the notes were made from the
+  call's record alone"). The referee keeps its one request in 2 seconds on a live call (no room for a second)
+  and now logs when it gave no label. A call answered the first time is the same single request as before.
+- *Resolution, the worker (eight places where a failure was passed off as the model's answer).* "Failure" here
+  is anything but a busy answer, which is unchanged (T-203). When the model answers, nothing changes. Each
+  mark is on `quotes.pricing_trace_json`, for the business side only (`apps/worker/src/ai/no-answer.ts`).
+
+  | Step | Before | Now |
+  |---|---|---|
+  | The checker | A made-up result: PASS, 0 issues, and a `quote_validation_logs` row "passed" | No row is written; the trace says `checker: { ran: false, why }`. The quote goes as it went before (not held: decision below) |
+  | Add-ons from the customer's note | `[]`, read as the model's "none", which switched OFF the business's own keyword triggers: no add-ons at all | The business's keyword triggers stay on (what a timeout already did); `addonDetection: 'failed:<kind>'` |
+  | Add-ons the photos call for | `[]`, quote sent; T-204's hold fired only on the time cap | The quote is held: "Photos could not be read. … could not read the extras the photos show …" |
+  | Items in the photos (catalogue services) | `[]`: nothing priced, sent at the lower price | Held, with T-204's sentence (the catch was never reachable before) |
+  | Matching those items to the catalogue | `[]`: "Matched 0/N", sent | Held, the same sentence |
+  | The wording | The template came back as if the model wrote it; no mark | The caller's template (the one every wording timeout already used); `wordingFallback: <kind>`. Not held |
+  | Other services in the note | Nothing found, then the business's keywords | The same keywords; `crossServiceDetection: 'keywords_only'` |
+  | "Potential additional work" notes | `[]` | `[]`; `recommendations: 'failed'` |
+
+  Kinds are `error`, `timeout` and `bad_answer`. Also: a hard-limit stop is now recorded as a timeout (the
+  business reads "the reading took too long" where it read "the reading failed"), and a label reading with no
+  model available holds the quote instead of answering "nothing legible".
+- *How speed is kept:* the first request is the same request and whichever answers first is taken, so no call
+  can be slower than before. In the worker nothing is asked twice: only the failure paths changed.
+
+#### B. A measured price line says what it is charged on
+
+**B1. The setting (AD-143).** T-224's follow-up, in the owner's words: "measure the wall the business's rate is
+for, from configuration".
+- **The data.** `WorkStepConfig.chargedOn?: { basis: 'whole' | 'less'; less?: string }` on a price line whose
+  quantity is measured from photos, and `chargedOnChoice?: { whole, less, takenOff }`, the words the dashboard
+  shows for the two options (`packages/shared/src/database.types.ts`, helpers in
+  `packages/shared/src/charged-on.ts`). Both live inside the price line's JSON, in all three places a service's
+  lines are stored (`services.work_steps`, `service_pricing_rules.rules_json.workSteps`,
+  `services.draft_config.pricing.workSteps`): no migration. The business's words are cleaned (80 characters at
+  most; control characters and `< > { } " \`` removed).
+- **The passes.** A target with a setting gets one more sentence: "CHARGED ON THE WHOLE OF IT … Take NOTHING
+  off" or "CHARGED ON IT LESS: <the business's words> … give deductedShare". The answer's shape gains one
+  number, `deductedShare`, only for a "less" target. **Code takes the share off the outline, never the model**
+  (`computeAnchoredValue`, the share held between 0 and 0.9; AD-024).
+- **A line with NO setting: the request and the answer's shape are word for word what they were** (pinned by a
+  test). Every service made before T-225 is measured exactly as before until its business chooses.
+- **What people read.** The measurement's evidence ends "; the whole of it, nothing taken off" or "; less
+  <words>", which the business reads under "What Qolumns understood" on the quote page. The question that asks
+  a customer to confirm a measured size now says which size: "From your photos and details, we estimated wall
+  area sqm (less windows and doors): 61. Is that right?" (only when the line has a setting). The customer's
+  quote page shows the appended words nowhere else.
+- **The kept photo stage (AD-124)** includes the setting in its fingerprint only when one is set, so quotes in
+  flight at the deploy keep their fingerprint.
+- **How the business chooses.** One component, `ChargedOnChoice.tsx`: "What do you charge this line on?", "The
+  size is measured from the customer's photos.", two options, and where the business uses its own words a box
+  "What you take off". It is shown in three places: on "Check your prices" during setup, in the review after
+  "Describe your pricing", and inside the price line on a service's "Pricing Setup" step. With no setting
+  neither option is ticked and it says "Not set: measured as it always has been."; "Clear my choice" takes a
+  choice off again. It never blocks a save or the review.
+- **The setting survives every save.** The draft normaliser, the three save routes (`stepsAsSaved`) and a
+  recompile (`carryOverChargedOn`: matched by the line's id, else by what it measures) keep it, cleaned, only
+  on a measured line. A line with neither key is stored exactly as sent.
+- **The compile prompt** (rule 3a) may write `chargedOnChoice` in the trade's plain words for a measured line,
+  and `chargedOn` ONLY when the owner's own words settle it ("NEVER guess it").
+- **Templates.** The exterior line of the two painting templates carries the two options ("The whole wall" /
+  "The wall less windows and doors"; US: "…minus…") and NO setting: setup asks. (A default "whole" was built
+  and taken out on 2 Dec: told the whole wall, the passes measured the test front about 1.5 times larger than with
+  no setting, and in GB every quote hit the template's plausible range, written for the painted area, and was asked
+  back; the template's envelope would have to follow the setting first: a follow-up.) No other template has a
+  measured line. No trade, surface or unit is named in code.
+
+**B2. Production services this can affect** (a read-only question to production, 2 Dec 2026;
+`scripts/t225-production-report.mts`). Five services have a price line measured from photos. None has a
+setting, so each is measured exactly as before until its business chooses:
+
+| Business | Service | Measured line |
+|---|---|---|
+| Bluum | Exterior Painting | Exterior walls |
+| Kent Painters Test | Exterior Painting | Exterior walls |
+| Pravien's Ltd | Painting | Wheel preparation and painting |
+| Pravien's Ltd | Welding | Wheel crack welding |
+| Texas Painters Test | Exterior Painting | Exterior walls |
+
+**B3 and B4. The truth set, and the senior review brought back in one case (AD-144).** The tables are under
+"The numbers". 13 fronts (T-224's five and eight more: a garage door, patio doors, almost no openings, a lot of
+glass, a double garage; windows and doors take up 3% to 42% of the wall), 26 measurements a setting.
+- **The wording of "less" was changed on the evidence.** A first wording described the outline in its own
+  words and misread a wide front's outline by a third more often than "whole" did. The final wording asks for
+  the outline in the SAME words as "whole" and then the share: mean error 12% to 10%, worst 61% to 36%.
+- One front (detached, 11.0 m wide) is still misread by one or two passes in three under every setting, the
+  old one included: the passes' own spread, and what the review is for.
+- **The review**, at "medium" (the registry's `adjudication` thinking level; it was "default"), capped at
+  30 s, told the same setting as the passes. Every review answered inside 30 s (78 of 78).
+  - *Whole:* the product would have called it for 4 of 26. Closer on none, further on one (one answer 63%
+    out). **Not brought back.**
+  - *Less:* called for 5 of 52 (3 with the first wording, 2 with the final). Closer on 5 of 5: the passes were
+    17% to 36% out, the review 2% to 12%, answering in 11 to 15 s. **Brought back**, for a line charged on
+    "less", as a second opinion when its passes disagree or only one was usable.
+  - *"High stakes"* (a line worth 2,500 or more whose passes agree): no closer on average (mean error 10% to
+    15% against 8% to 11%) and now and then far out (121%, 53%). **Not brought back.**
+  - *A line with no setting:* never (T-224's decision stands).
+- In code: `seniorReviewFor` and `SENIOR_REVIEW_BY_SETTING` in `apps/worker/src/ai/measurement.ts`.
+  `SENIOR_REVIEW=on` or `off` on the worker still overrides.
+- *Honest limits:* five called measurements is a small sample, and the fronts are drawings, not photos in
+  bad light.
+
+#### C. Templates and the site
+
+**C1. Moving (US) starting prices** (`moving-us.ts`, data only; the owner's figures). Local move 550 / 950 /
+1,500 / 2,200 (were 450 / 750 / 1,150 / 1,700); packing scaled by the same ratio and rounded to the nearest
+$25: 375 / 575 / 850 / 1,175; labor-only crews $120 / $170 / $220 an hour for 2, 3 and 4 movers (were 90 / 130
+/ 170); minimum charges 550, 375 and 240. Stairs, travel, the add-ons and the materials share are unchanged.
+A service a business already made from the template keeps its own prices: a template is copied when a service
+is made.
+
+**C2. Roof Replacement: the attached garage, and a roof size the customer knows** (`roofing-us.ts`, data only;
+no engine capability was missing). Seven questions (were four) and ten price lines (were five).
+- "Is there an attached garage?" (required: none, 1-car, 2-car, 3-car) adds the garage's roof at the one-story
+  rate over 240, 400 or 600 sq ft of floor (12 x 20, 20 x 20 and 30 x 20 ft: the base sizes consumer guides
+  agree on; the 3-car figure is the least settled).
+- "Do you know your roof size?" (optional) with "Is that roof size in square feet or in squares?" (required).
+  When a size is given the price is worked out from it, at $5.50 a sq ft of roof or $550 a square, and the
+  size worked out from the home is not charged. One number with a unit choice, never two numbers: two could
+  both be filled in and be charged twice.
+- **With no garage and no roof size the price is exactly what it was:** 162 sets of answers give the same
+  total and the same lines as the service T-224 made (the real engine, `site-t225.test.ts`). 14,000 and 10,800,
+  the two figures T-224's checks name, still come out.
+- What differs on such an estimate: the per-story line's quantity is now a sum, so the customer reads
+  "Calculated from your answers" under it where it read "Quantity provided by you".
+
+**C3. "Who it's for", the footer, and sign-up with a template picked (AD-145).**
+- **Sixteen cards** on `/trades` (were nine): the seven trades T-224 gave templates to (Cleaning, Moving, Pest
+  control, Roofing, Handyman, Landscaping and lawn care, Tree care) each have a card, with the same card and
+  the same loop. The four "Businesses like:" pills that now have a template were replaced (Pool cleaning, Car
+  detailing, Deck building, Chimney sweeping).
+- **The footer's "Who it's for" has 14 links** (were 7): the six trades with a page, the seven, then "Any
+  other business". On a phone and from 1,280 px the list is two links across.
+- **A template without a page is a link to `/signup?template=<id>`.** Sign-up carries it the way it carries
+  the plan (`selected_template` in the new user's own details), and setup's first screen opens with that
+  template's card ticked. Nothing is saved and nothing is skipped: the business presses Continue as before.
+  The id is never trusted: `pickedTemplate` asks the registry.
+- **The sitemap, `/llms.txt` and IndexNow are unchanged, by construction:** the seven are links, not pages, so
+  the one page list is not touched.
+
+#### D. Reliability
+
+**D1. The daily job is eight jobs (AD-146).**
+- *What was wrong:* one route did sixteen things in order inside one time limit. A slow early step starved
+  the later ones (the review named the 90-day emptying of calls' words), and several failures were a log line
+  and nothing else.
+- *Now:* eight routes `GET /api/cron/<job>`, each scheduled in `apps/web/vercel.json`, all through one
+  wrapper (`apps/web/src/lib/cron-job.ts`): `expiry`, `reminders`, `cleanup`, `rereads`, `typical-prices`,
+  `calls`, `whatsapp`, and the new `closures` (expired data copies, closed accounts past their date). Every
+  pass of the old route is in exactly one job (a unit test counts sixteen). A pass that throws does not stop
+  the next; each job has a time budget 20 seconds under its limit, so a job that ran out of time can still say
+  so; one log line a pass (`[Cron] <job>/<pass> ok in N ms: …`); a failed or unreached pass makes the job
+  answer **500** and raises ONE alert, `cron_failed` ("A daily job did not finish"), once an hour per job.
+- *The old address `/api/cron/lifecycle` is kept, not scheduled, and still does the work:* ten verify scripts
+  call it and read its exact keys. It answers in the same shape plus `replacedBy` and `jobs`, and never runs
+  `closures`.
+- A quote reminder is not started with under 18 s of the job left, a call's notes not with under 15 s; what is
+  not reached is due again the next run.
+- Vercel's Hobby plan allows it: 100 cron jobs a project, once a day each, fired at some minute of the hour
+  (read on vercel.com/docs/cron-jobs/usage-and-pricing, 2 Dec 2026).
+
+**D2. A time limit and one retry on every email and PDF request (AD-147).**
+- *What was wrong:* a request to Postmark or DocRaptor had no limit at all: a silent service held the function
+  until the host killed it. Eleven sends ignored their result, so a failed email was lost without a word.
+- *Web* (`lib/postmark.ts`): 8 s a request, ONE retry after 300 ms on no answer, 429 or 5xx; never on a
+  refusal (T-217's `refused` handling is untouched). Longest: 16.3 s. A final failure that is not a refused
+  address is logged (`[Email] send failed: <tag> … (after a second try)`, never an address) and raises
+  `email_failed` ("An email could not be sent") from INSIDE `sendEmail`, so it happens whatever the caller does
+  with the answer. No caller was edited. `lib/docraptor.ts`: 25 s, one retry after 500 ms, longest 50.5 s,
+  under the PDF routes' 60 s; a final failure raises `pdf_failed`.
+- *Worker* (`email/postmark.ts`): 5 s, one retry after 0.5 s; longest 10.5 s, then at most 5.5 s for the alert
+  about it. An address Postmark refuses comes back as `refused` and is not alerted; a request refused for a
+  reason of ours is.
+- *How speed is kept:* a normal send is one request, exactly as before. An alert is never awaited on a
+  customer's request (`alertInBackground`).
+
+**D3. No test PDF on the live site (AD-148).** On production (`VERCEL_ENV === 'production'`) a missing
+`DOCRAPTOR_API_KEY` is an error and an alert, never a watermarked test document, and a key always means real
+documents (`DOCRAPTOR_TEST_MODE` is not read there). **What that means until the key is set:** a quote that
+already has its PDF still downloads it; a quote without one shows the customer NO "Download PDF" button (the
+page offers it only when a PDF exists or one can be made, `quote-view.ts`); the route called directly answers
+`503 PDF_NOT_CONFIGURED`; the owner is alerted once per server instance. Anywhere else it is as before.
+Read by name on 2 Dec 2026, before the deploy: Vercel production has NO `DOCRAPTOR_API_KEY` (nor `SENTRY_DSN`,
+`NEXT_PUBLIC_SENTRY_DSN` or `OPS_ALERT_WEBHOOK_URL`). Until now production made a watermarked TEST document for
+real customers. Setting the key is the owner's first, urgent step (`OWNER-TODO.md`, T-225).
+It was NOT present in Vercel production on 2 Dec (checked by name with `vercel env ls production`): until the
+owner sets it, a quote with no PDF yet shows no "Download PDF" (OWNER-TODO, T-225 step 1).
+
+**D4. The dead-letter queue has a consumer (AD-149).**
+- *What was wrong:* a job the queue gave up went to `quote-jobs-dlq`, which nothing read. Its quote stayed on
+  "Working out the price" for ever. A job the code is handling never gets there (it marks the quote failed on
+  its own last delivery); one does when deliveries are used up outside the code's count: the worker died
+  mid-run, the handler itself threw, or the worker had no database.
+- *Now:* the same worker consumes it (`apps/worker/src/dead-letters.ts`). A dead quote job is never run again.
+  Its quote is marked failed through the one existing mechanism (`markQuoteFailed`), ONLY if it is still
+  `queued` or `generating` (one conditional write first; a quote that was priced, sent or accepted is not
+  touched and its business gets no email), with the owner's sentence stored as the reason. A dead setup job is
+  finished as "lost". Always: one alert of a kind of its own, `dead_letter` ("A job ended in the dead-letter
+  queue"), one error report, then the message is acknowledged. If the mark could not be written, the message
+  is put back for five minutes, twice at most.
+- *What the business sees:* "We couldn't price this one. Please check it. Contact <name> and quote it
+  yourself." on the dashboard's quote page (`quoteTurn`'s `failed` case, `DEAD_QUOTE_SENTENCE` in
+  `packages/shared/src/quote-turn.ts`), and the usual "please reply to them yourself" email. It is the only
+  stored reason ever shown to a business.
+- The local queue has a dead-letter queue and consumer too.
+- *Production, read on 2 Dec 2026:* `quote-jobs-dlq` exists (made 8 Nov 2026) and had no consumer. Of 31
+  quotes none was waiting (queued or generating), and no setup job was: whatever the queue still holds (it
+  keeps messages four days) can mark no quote failed and email no business on the first deploy; at most the
+  owner gets an alert.
+
+**D5. One bucket name.** `R2_DEFAULT_BUCKET` in `packages/shared/src/r2-bucket.ts`. The web app's fallback
+named a bucket no worker reads; a unit test now holds `wrangler.toml`'s bindings to the constant. No bucket
+was renamed.
+
+**D6. Alerts on a second channel (AD-150).** `OPS_ALERT_WEBHOOK_URL` (web and worker): a JSON post
+`{ text, source, at }` beside the email, both started together under ONE claim of the hour, built by one
+shared function (`opsAlertWebhookBody`). It is also sent when the email channel is off or failed, so a day
+Postmark is down is not a silent day. Unset, alerts are exactly as before.
+
+**D7. Rate limits when Upstash cannot be reached (AD-151; AD-060 narrowed).** For the cost-bearing scopes only
+(`quotes`, `chat`, `assistant_start`, `ai_setup`, `ai_setup_free_day`): a count in the server instance's own
+memory (30 a minute an address, 120 a business) sits under Upstash and the database, so "Upstash fails AND the
+database cannot count" no longer means "everything goes ahead". Both numbers are at or above every per-minute
+limit of those scopes, so memory can only refuse what Upstash would have refused. Cheap scopes still fail
+open, `RATE_LIMITS_OFF` is unchanged, and no wait was added. Murph's guard keeps strikes and blocks per
+instance the same way.
+
+#### E. SaaS basics
+
+**E1. A business can download its data and close its account (AD-152; migration 64).**
+- **"Download my data"** (Settings, "Your data"). The web app writes a `data_exports` row and hands the job to
+  the worker, which reads the business's rows by pages, writes a zip of twelve CSV and JSON files (its own zip
+  writer, no dependency), stores it privately under `<tenant>/exports/<id>.zip` and emails the account's login
+  address. The email links to Settings; the file is downloaded signed in, through a 5-minute address. Kept 7
+  days, then deleted by the `closures` job. One copy at a time, three a day.
+  - *In it:* settings, services with their pricing, quotes with their requests, answers, customers and price
+    lines, bookings, unfinished requests, customers' messages, Murph's calls and notes.
+  - *Not in it:* photos, documents and PDFs (the page, the email and the README say so); our own workings;
+    every secret; WhatsApp and SMS message logs.
+  - *Isolation, two lines of defence:* every read names the business with an explicit column list, and every
+    row that comes back is checked to carry that business's id before anything is written. A test runs the job
+    against a database stand-in that ignores the filter: the zip still holds nothing of another business.
+- **"Close my account"** (Settings, "Close your account"; the business types its name exactly).
+  - *At once:* the website form, the quote link, Murph, WhatsApp and SMS stop taking new work. Estimates
+    already sent still open. A paid plan is set not to renew.
+  - *For 14 days:* the business can sign in, download its data, or press "Keep my account", which puts back
+    exactly what closing switched off. A notice shows on every dashboard page (`<ClosingNotice />`).
+  - *Then:* the `closures` job deletes the account: the plan is ended in Stripe (if that fails the account
+    waits: never deleted while a plan could charge), the stored files, the rows, the sign-ins, and a last
+    email. `account_deletions` keeps the id and the dates, nothing about the business or a person.
+  - *No read was added to any customer path.* Closing flips `tenant_sites.is_active` (and Murph's switch and
+    the two channel configs), which every public route already reads. A unit test asserts no customer-path
+    file mentions the new columns.
+  - *Guarded in the database:* a trigger refuses a signed-in account's write to the five closing columns; the
+    four functions are for the service role only; the two that delete check AGAIN, on the database's clock,
+    that the account is closed and past its date. The demo and a platform admin's own business can be neither
+    closed nor deleted.
+- **Admin:** a page per business (`/admin/tenants/<id>/account`) to start a copy, close (with a reason and the
+  exact name) or keep an account; each is written to the admin log. An admin is shown a copy's state, never
+  the file.
+- **The old "Danger Zone" block on Settings is gone**; the new section replaces it.
+- **The legal pages now say what is built** (they promised an "export window" of 30 days that did not exist).
+  `/privacy` section 6 (a copy in Settings; deleted 14 days after closing; what is kept after: the deletion's
+  record, our staff's log, a business's own web address) and section 9; `/terms` "How long it is kept", "How
+  it is deleted" and section 10 (closed by you or by us: 14 days to sign in and download, then deleted);
+  `/data-deletion` section 2 (close it in Settings; one request, or no sign-in, still by email). Each reads the
+  14 from `ACCOUNT_DATA.closeUndoDays`. The help guide's "How do I delete my account?" became "How do I
+  download a copy of my data?" and "How do I close or delete my account?" (the Settings section's id is kept).
+
+**E2. The list of companies that handle the data is true again.** `apps/web/src/lib/legal/sub-processors.ts`
+gained Anthropic (a second AI model when the first is too busy), Sentry (scrubbed error reports), OpenAI (only
+"if we move [the assistant's] voice to this provider") and Expo (only for a business that turns on
+notifications in the mobile app). The Privacy Policy and the Terms both print the list, so neither page's file
+changed for it. Every outside host the code names is now placed with a provider or with a reason it is not
+one (`OUTBOUND_HOSTS`), and a test reads the worker's `wrangler.toml` too.
+
+**E3. Error tracking, with our own small sender (AD-153).**
+- `reportError` in `packages/shared/src/error-report.ts`: Sentry's envelope protocol by `fetch`, no SDK and no
+  dependency, never throws, 3 s at most, nothing sent without a DSN.
+- *What is reported:* any API route that throws (`jsonRoute`'s failure branches, after the answer has gone);
+  the two new error screens in the browser (`app/global-error.tsx`, `app/(dashboard)/app/error.tsx`); in the
+  worker, an error nothing caught, a quote that fails for good, a dead letter.
+- *What leaves:* the error's name, its message through `scrubText`, the stack, a route PATTERN or a job's
+  name, the environment, and our own ids. *Never:* a request's body, headers, cookies, query string, a user,
+  or a customer's words. `scrubText` removes emails, phone-like numbers, tokens and keys, signed links'
+  queries, UUIDs, and words inside quotes. `infer_ip: never` is sent so the tracker does not store the
+  sender's address.
+- *The browser never imports the sender through the shared index* (it would attach it to every page): the two
+  screens fetch it only when a fault is on screen and the setting exists. A test holds this.
+- The new dashboard error screen keeps the menu and says "Something went wrong on this page." with "Try
+  again"; neither screen shows an error's own text.
+
+**E4. Health addresses (AD-154).**
+- `GET /api/health` (web, public): database, queue, storage and email looked at side by side, 2 s each, the
+  answer kept 30 s; `200` with `ok` beside each, or `503` with `fail`. "queue" means the worker answers its
+  own health address. No email is sent, nothing is written.
+- The worker's `GET /health` now looks too (database, queue binding, storage, and in production whether the
+  5-minute check has run in the last 15 minutes): `200`, or `503` naming what failed. The older keys are kept
+  for the check runner.
+- Neither ever prints a value, a host or an error's words.
+
+**E5. Backups: there were none, and now there is one that has been restored (AD-155).**
+- *Found:* production is on Supabase's Free plan, which keeps NO automatic backups (the management API's
+  backup list is empty and point-in-time recovery is off; checked 2 Dec 2026).
+- *Built:* `scripts/backup-database.sh` (a read-only dump of roles, schema, the auth and storage definitions
+  and all data into a dated private folder) and `scripts/restore-database.sh` (into a NEW, EMPTY project only;
+  refuses production; one transaction).
+- *Found by restoring:* a backup of the app's schema does not carry our one trigger on Supabase's `auth.users`
+  table, `on_auth_user_verified`, without which a new sign-up gets no business. The restore re-creates it.
+- *Proved once (2 Dec 2026):* production's dump restored into a temporary hosted project, all 55 tables with
+  production's row counts (454 rows), 44 functions and 105 policies as production, 43 triggers after the auth
+  trigger was re-created (42 before). The scratch project and the dump files were deleted straight after.
+- *Not backed up by anything:* the files in Cloudflare R2 (no versioning or copy is set up), the auth
+  settings, Vercel's and the worker's settings and secrets, Stripe, Postmark. `DEPLOY.md` has the section
+  "Backups and restoring".
+
+**E6. The last fifteen pages read their answers through `apiFetch`.** T-222 left fifteen dashboard pages
+reading API answers by hand (`LEFT_FOR_LATER`); the list is now empty and the fifteen are held to the same
+rules as the AI pages. Same requests, same loading and empty states; only the failure sentence changed, to
+our own route's sentence or a fixed plain one.
+
+#### F. What was left of the 30 Nov review
+
+Every finding of sections 1 to 3 of `Docs/review-gemini-30-nov.md` was judged again by reading today's code.
+46 rows: **33 already fixed** (T-221, T-223, T-224), **8 fixed here, 3 of them in part, 5 not fixed.**
+
+**Fixed in T-225:**
+- **Murph promised "today" for a business that had saved no hours (3.7; AD-157).** With no saved Availability
+  she now says "Someone from <business> will call you back as soon as they are next available." The same
+  sentence is stored and printed in both emails. With saved hours nothing changes. `promiseOf` itself is byte
+  for byte what it was (a marketing page imports it); the new words are a separate function.
+- **A change to an estimate asked for on a call (3.8).** It went by an HTTP request back to our own address
+  and its outcome was never read. It is now a direct call (`submitQuoteFeedback` in `lib/quote-feedback.ts`;
+  the public route's contract is the same byte for byte). When the change cannot go on the estimate (already
+  accepted, expired, held), it is passed to the business as a message handover, and she says "I've passed that
+  on", not "they'll update your estimate". If that fails too she says so.
+- **Swallowed failures on a call** (`.catch(() => undefined)`): each now logs what failed by the error's
+  name. *Found on the way:* `askWorker` never throws (it answers null), so a handover reminder the worker did
+  not take was silent either way; it logs now.
+- **The last "already covered by the service" rule (2.9; AD-156).** T-224 reported it and left it. The
+  worker's `isAddonCoveredByService` called an extra covered when ANY ONE word of over three letters in its
+  label appeared in the service's name or "what's included" text. On the local data it called 40 of 108
+  service-and-extra pairs covered ("Expansion tank" on Water Heater Replacement, "Accent wall" on Interior
+  Painting). A rule read from "what's included" was tried in its place and would call 6 covered, every one
+  wrongly (businesses list their extras there as options). So nothing replaces it. *Which quotes change:*
+  only one where the add-on detector names such an extra (it is now added, at its configured price) or where
+  it is simply not applied (it is now listed among the available extras). Nothing else of any quote changes.
+- **A model's own warning shown to the customer (1.17, in part).** A warning or site-visit reason written by
+  the model is left out of the customer's notes when it carries a web address, an email address, an amount of
+  money or a give-away (`apps/worker/src/pricing/model-notes.ts`). Every other warning is shown byte for byte.
+- **Text read during setup could give the model orders (1.19).** The three prompts that quote a website's or
+  a document's text take the quote marks out of the text and say after the block that it is material to read,
+  never an instruction.
+- **A customer's text could close the block it is quoted in (1.18, in part).** Fixed in the worker's two
+  prompts (`service-detection.ts`, `cross-service.ts`). The web app's two (`service-matcher.ts`,
+  `whatsapp-intent.ts`) are still open: one line each.
+- **Customer details in logs (1.14, in part).** The feedback function logs a code or a name only. One line of
+  the daily job's reminder pass still prints a database error whole.
+
+**Not fixed, and why:**
+- **No Postmark webhook for bounces and complaints (1.15b):** a new feature (a public address, a secret, a
+  setting in Postmark, a message id kept against its quote), not a repair. An address refused at send time is
+  already caught and shown (T-217).
+- **Lengths and volumes are not anchored to the reference object (2.10):** still true. It is a change to the
+  measurement prompt, which needs its own measured run.
+- **The four worker prompts do not fence the customer's text (the rest of 1.17):** a prompt change on the
+  quote path changes wording and readings, which the ground rule forbids without a measured run.
+- **Adjustments multiply one after another (2.11b)** and **`calculateCrossServicePricing` (2.11c):** rejected
+  in T-224 as not faults; confirmed again.
+- **A summary can still state the first figure after a customer's answer changes it (2.11f):** a reprice asks
+  no model by design. Measured on the local data: of 34 answers that changed a figure, none left the old one
+  in the summary.
+
+#### Found broken along the way
+
+- **Production had no backups** (E5), and **a schema backup does not carry our trigger on `auth.users`**.
+- **A check that never ran was recorded as "passed"** (A3, the checker). T-224 had noted it for the busy case;
+  it was true of every failure.
+- **A failed add-on check switched off the business's own keyword triggers** (A3): `[]` is truthy, and the
+  flag it set means "the AI decided".
+- **Three of T-204's "photos could not be read" holds could never fire** on anything but the time cap (A3).
+- **The web app's bucket fallback named a bucket that does not exist for the worker** (D5); the example value
+  in both `.env.example` files was that wrong name too.
+- **Nothing read the dead-letter queue** (D4).
+- **The legal pages promised a 30-day export** that no screen or route provided (E1).
+- **A reminder the worker did not take was silent** whatever the code around it did (F).
+- **`global-error.tsx` is handed to every page by the framework**, not loaded as a chunk of its own, so the
+  brief's design for the error screens could not be built as written (E3, and decision below).
+
+#### Decisions
+
+**AD-139: the measurement passes start together; a pass that is not needed is cancelled, never delayed.**
+Replaces AD-125. *Why:* no quote may wait longer for a measurement than it did before T-224.
+
+**AD-140: every reader reads the original photo, and a customer uploads each photo once.** T-224's 1,280 px
+copy is removed. A copy left in storage is deleted with its photo.
+
+**AD-141: no answer is not an answer.** When a model gives no answer, the product never answers for it. It
+does what its own configuration says for "the model did not decide" (the business's keywords, the business
+looking first), and says so: a hold with a reason, a mark on the quote's trace, or a log line and an alert.
+"Not asked at all" (no key, a description under ten characters) is a rule, not a failure, and stays.
+
+**AD-142: a small call that is slow is asked once more beside the first, inside the same limit.** Never a
+third, never past the limit the call already had. *Rejected:* a cheaper or faster model (T-224: its answers
+differ); a longer limit (the customer waits).
+
+**AD-143: what a measured line is charged on is the business's configuration, and code takes the share
+off.** The model gives the outline and the share; it never subtracts. A line with no setting is measured
+exactly as before. The words are the business's or the template's; no trade or surface is named in code.
+
+**AD-144: the senior review is a second opinion on a measurement in doubt, only for a line charged on
+"less".** Never a second measurement of one the passes agree on, never for a line with no setting. Narrows
+AD-138. Any change to it is judged against the truth set first.
+
+**AD-145: a template without a page is a link to sign-up with that template picked, never an entry in the
+page list.** A picked template only ticks a card in setup; nothing is saved before the business presses
+Continue, and the id is checked against the registry.
+
+**AD-146: the daily work is separate jobs through one wrapper.** Each has its own schedule and time budget; a
+failed pass fails its job and alerts. A new daily task is a pass in a job, never a new step in a long route.
+
+**AD-147: every request to an outside service has a time limit and at most one retry, and its final failure
+is alerted from inside the sender.** A caller that ignores the result cannot hide it. A retry after "no
+answer" can send twice; that is accepted (decisions below).
+
+**AD-148: the live site never makes a test document.** A missing key is an error and an alert.
+
+**AD-149: the dead-letter consumer never re-runs a job.** It only marks a quote that is still waiting, alerts,
+and acknowledges.
+
+**AD-150: the owner's alerts go on two channels under one claim.** The webhook is never sent more often than
+the email would be, and is sent when the email cannot be.
+
+**AD-151: for cost-bearing scopes a per-instance memory count sits under Upstash and the database.** AD-060
+stands for everything else: protections never block a customer.
+
+**AD-152: closing an account switches off through the switches the public routes already read; deleting is
+dated and checked in the database.** No customer path reads a closing column. A copy of the data is
+downloaded signed in, never from a link in an email. Stripe is told "do not renew", not "cancel", so keeping
+the account is one call back.
+
+**AD-153: error reports are sent by our own sender, scrubbed, and never from a browser bundle through the
+shared index.** No SDK. A customer's words never leave in a report.
+
+**AD-154: a health address is public and says names and states only.**
+
+**AD-155: a backup is only a backup once it has been restored.** Until the database plan keeps backups, the
+script is run by hand; the restore goes only into a new, empty project.
+
+**AD-156: an extra the business priced is an extra.** No rule guesses from words that the service already
+covers it. Only the business's own "not included" lines rule one out.
+
+**AD-157: Murph promises a time only from the business's saved availability.** With none saved she promises
+none. The weekday nine-to-five default times only the business's own reminder.
+
+**AD-158: the bucket's name is one constant in the shared package**, and a test holds the worker's bindings
+to it.
+
+#### New constraints
+
+- **Migration 64 before the web app; the worker before the web app** (above).
+- **`quote-jobs-dlq` must exist before a worker deploy**, and whatever is already in it is handled by the
+  first deploy (`DEPLOY.md`).
+- **`DOCRAPTOR_API_KEY` is required on production for any PDF.**
+- **A new daily task is a pass in `apps/web/src/app/api/cron/jobs.ts`**; the mapping test in
+  `reliable-t225.test.ts` counts them. A schedule that runs more than once a day fails the deployment on the
+  Hobby plan.
+- **A browser file must not import `error-report` through `@qolumns/shared`**, and that file keeps only
+  functions and literal constants at its top level.
+- **A new customer-path file must not carry a bare `.catch(() => undefined)` or an empty `catch {}`:**
+  `silent-t225.test.ts` walks the folders and fails on a new one outside its list of four.
+- **A new email sender, script or outside host needs its line** in `email-from.test.ts`,
+  `test-cost-t224.test.ts` or `OUTBOUND_HOSTS`.
+- **No customer-path file may read `tenants.closing_at` or the other closing columns** (a test).
+- **A table added later that carries a business's id without a cascading link** must be added to
+  `account_purge_step`, or a deleted account leaves rows behind.
+- **A backup of the app's schema does not carry triggers on Supabase's own tables.** One exists today.
+
+#### How this relates to earlier fixes
+
+- **T-224, A4 and AD-125 (two passes first): undone** (A1). The agreement rule and the cancel are kept.
+- **T-224, A3 (the vision copy): undone** (A2). "A vision copy is not an asset" still holds for the clean-ups.
+- **T-224, AD-138 (the review switched off) and its follow-up:** done as the owner asked. AD-138's condition
+  is met for a line with a setting; the review is back only where the truth set showed it closer (AD-144).
+- **T-224, AD-124 (the kept photo stage):** the fingerprint gains the setting, only when set.
+- **T-224, AD-126 (one review for several quantities):** unchanged, and live again for "less" lines.
+- **T-224, AD-130 and B6 (the chat form):** its second-request helper `firstAnswer` is now the base of
+  `askTwice`; a busy status earns the same second request.
+- **T-224, "Not done": the 8-second cut-offs** (A3), **the "passed" row for a check that never ran** (A3),
+  **the add-on coverage rule** (F, 2.9), **the seven trades with no card** (C3, T-224's decision 19), and
+  **"Setup takes one trade" in the templates help page** (now "up to four"): all done here. **T-224's two
+  gaps in the upload purge** are still open.
+- **T-224's follow-up "measure the wall the business's rate is for, from configuration":** done (B1, AD-143),
+  and judged against the drawn truth set (B3); the real photos with known sizes are still to come.
+- **T-224, AD-135 to AD-137:** the new by-hand scripts go through `requireTestModelKey` and are listed in
+  `test-cost-t224`; every template is still held by `templates-t224` (its Moving figures were updated).
+- **T-224, AD-127 to AD-129, AD-131 to AD-134:** not touched.
+- **T-223:** its holds stand; this ticket adds "We couldn't match the service" beside T-178's suggestion hold
+  and makes three of T-204's photo holds reachable. `photoNeed` is false for the changed Roof Replacement.
+- **T-222:** `LEFT_FOR_LATER` is empty (E6); route handlers are still exported through `jsonRoute`, which now
+  also reports a throw; a dead setup job is finished as "lost" with T-222's own message.
+- **T-221 (AD-113):** the database count for cost-bearing scopes stays, with memory under it (D7). The
+  export's isolation follows its "files by business" rule.
+- **T-219 (handover):** the promise's words are unchanged when hours are saved; the reminder's default hours
+  are unchanged.
+- **T-217 (`refused` emails):** untouched by the retry; a refused address is never retried or alerted.
+- **T-204 (holds for unread photos):** now fire on every failure of the three calls, not only the time cap.
+- **T-203 (busy requeues, `max_retries = 13`):** unchanged; it is why a handled job never reaches the
+  dead-letter queue. AD-095 ("the caps still win" during a busy wait) is unchanged, and no longer silent.
+- **T-189 (alerts, the sub-processor list):** five new alert kinds; the list is read by the same two pages.
+- **T-178 (no quote lost, AD-060):** the service-match hold is T-178's own hold, used when nobody could check.
+- **T-177 (WhatsApp: unsure means silent):** kept; the silence is now logged and alerted when it was a failure.
+
+#### What was NOT changed
+
+Any model, thinking level or prompt of the quote pipeline, except: the "charged on" sentence for a line that
+has a setting, the senior review's thinking level ("medium"), the compile prompt's one bullet, and the one
+sentence added to three setup prompts. The price of any quote whose service has no setting and no affected
+extra. Murph's instructions and the referee's prompt. Any stored service. The public feedback route's
+contract. The sitemap, `/llms.txt` and the page list. The look of any page except: the Settings section, the
+closing notice, the "charged on" control, the two error screens, `/trades`, the footer's list, and setup with
+a template ticked.
+
+#### Decisions the owner may want to overrule
+
+*Part A.*
+1. **A request whose service could not be checked is HELD**, so that customer waits for the business
+   instead of getting an instant price. Measured: 7 of 39 on this set (6 of them the one two-sided note);
+   without it 1 of 30. The other choice is the old one: send it unchecked.
+2. **The second request costs money.** 4 calls in 10 of the two small tasks ask twice; answered tokens rose
+   12%, and up to about 40% if the provider charges the request that was let go (about $0.0004 a call today).
+   `LABEL_SECOND_ASK_MS` (3.5 s) is the knob: later is cheaper and answers less often.
+3. **Photo quotes are held where they used to be sent** when the reading of extras, of items, or the
+   catalogue match fails. On a day of provider errors more quotes wait for the business.
+4. **A check that did not run does not hold the quote**, and **a quote worded by the template is not held**
+   although no model judged the trade for it. To hold on either: one line each.
+5. **A WhatsApp price request that could not be read in 8 s is not answered and not tried again** (2 of 65).
+   The owner is alerted, at most hourly.
+6. **A refused model key (401, 403) now holds every description-only request and alerts**, where it used to
+   pass them all silently.
+7. **Murph's look-up asks twice when slow** (its prompt is the business's whole stored text); only the request
+   whose answer was taken is counted in the call's cost.
+8. **The passes start together again** (A1): a pass that is cancelled may still be charged by the provider,
+   which it does not publish. That is the price of no customer waiting a pass longer.
+
+*Part B.*
+9. **The painting templates set no "charged on" until the business chooses** (a default was measured and taken
+   out, see Part B). Putting "whole" back is one line in each template, after its plausible range is widened.
+10. **The senior review is back for "less" lines in doubt, on five called measurements.** `SENIOR_REVIEW=off`
+    on the worker switches it off again.
+11. **A template's line offers exactly its two options**, with no box to change "windows and doors". A
+    painter who takes off something else says so in "Describe your pricing".
+12. **The choice is offered on every measured line**, a counted one included, because code may not know a
+    unit. It never blocks.
+13. **Existing services are not changed.** The five on production keep the old ambiguity (18% to 21% median
+    error on the drawings) until each business chooses.
+14. **The compile example carries the option words but no setting**, so a model cannot copy a guessed one.
+15. Smaller: "Clear my choice" exists; US wording says "minus"; the pricing test and the plain-words
+    description say the setting.
+
+*Part C.*
+16. **Packing is rounded to the nearest $25** (to $5: 365 / 570 / 850 / 1,165).
+17. **Garage sizes are the base builder sizes** (240 / 400 / 600 sq ft) **at the one-story rate, as three
+    lines.** A business that changes its one-story rate must change the three garage rates too.
+18. **A given roof size is priced at $5.50 a sq ft whatever the stories**, about 2% from the worked-out price
+    of the same roof (14,300 against 14,000).
+19. **The unit question is required** even for a customer who leaves the roof size empty. **A size typed in
+    squares with "Square feet" picked** prices 26 sq ft, so the minimum; only the business's look catches it.
+20. **A footer link named "Cleaning" opens the sign-up form**, not a page about cleaning (the ticket's choice).
+21. **The footer's layout at three widths, and one card alone on the last row of sixteen.** Never seen in a
+    browser by the helper who built them.
+The pictures (see "The numbers"): the footer is two across and reads well at 390, 768 and 1280 px; at 1280 the
+Product column narrows by one wrapped line and "Tree care" sits a little low beside the wrapped "Landscaping and
+lawn care". On `/trades` at 1280 "Tree care" is alone on the last row. Nothing overlaps or overflows.
+22. Smaller: the three older templates without a page (fence, junk removal, pressure washing) link to sign-up
+    the same way but are not in the footer; the four new pills are the helper's choice.
+
+*Part D.*
+23. **No PDF at all on production without the key** (D3), and **production never makes a test PDF even with
+    `DOCRAPTOR_TEST_MODE=true`** (real, paid documents instead).
+24. **An email or PDF request that got no answer is sent again.** If the first was in fact accepted, the
+    person gets the email twice (or a second document credit is used). A rare duplicate was judged better
+    than a lost approval or booking email.
+25. **`email_failed` is raised for every kind of email**, one alert an hour for the kind with a count of what
+    was held back.
+26. **A job with a failed pass answers 500**, and the cron alert is limited per job, not per kind.
+27. **The old daily address still does all the work** when called, instead of running nothing.
+28. **The worker's `/health` answers 503 when the 5-minute check is 15 minutes late**, so an uptime monitor
+    will page for a dead timer. **A check that is not set up says `fail`.**
+29. **A backlog already in the dead-letter queue is handled on the first deploy** (late "could not be
+    priced" emails) unless it is purged first. On production on 2 Dec no quote was waiting, so at most an
+    alert.
+30. **Memory limits of 30 and 120 a minute**, and "Upstash not set up on production" is treated as
+    "unreachable".
+31. Smaller: the worker's Postmark limits (5 s, 0.5 s) differ from the web's (8 s, 0.3 s); a refused address
+    is not alerted; all eight jobs run in the same hour; the alert about a failed email in the worker is
+    waited for, 5.5 s at most.
+
+*Part E.*
+32. **The data copy needs a sign-in**, and is kept 7 days. A link that works for whoever holds the email was
+    judged wrong for a file of every customer's contact details.
+33. **Photos, documents and PDFs are not in the copy**, nor are WhatsApp and SMS message logs.
+34. **14 days to keep a closed account** (the pages used to say 30 for an export that did not exist).
+35. **Stripe: "will not renew", not cancelled at once.** No refund is made. On "Keep", the plan carries on if
+    what was paid for has not run out.
+36. **Customers of a closing business see what an inactive form already says** ("This tenant is not active",
+    the server's own words; the quote link is the not-found page). Four strings to change if you want a plain
+    sentence.
+37. **Sentry is on the public list before a DSN is set; Anthropic with no condition; OpenAI as a
+    possibility.** Each can be reworded or removed.
+38. **`global-error.tsx` adds one small script to every page**, the quote page and the form included. The
+    framework hands it to every page; the ticket asked for the screen. To hold the ground rule literally,
+    drop the file and keep the framework's own screen.
+Measured in the built app: every page fetches one more script file than T-224's, about 3 KB, and the pages load in
+the same time (alternated back to back, see "The numbers"). The error sender is not among the scripts a page fetches
+on load.
+39. **Words inside quotes, dates and long numbers are removed from an error's message.** It costs debugging
+    detail; it is what keeps "no customer words" true.
+40. **Backups by hand until the plan changes** (recommended: before every migration, and weekly), **and the
+    files in R2 have no backup at all.** Supabase Pro is from $25 a month with daily backups kept 7 days;
+    point-in-time recovery is $100 a month per 7 days kept (supabase.com/pricing, read 2 Dec 2026).
+41. Smaller: emails about the account go to the login address, not the notification address; an admin cannot
+    download a business's copy; three copies a day; a copy over 60 MB fails with "write to us"; no email when
+    a copy fails; actions that send or make something are given 60 s before a page says "This is taking too
+    long".
+
+*Part F.*
+42. **An extra is no longer dropped as "already covered", with nothing in its place.** Expect a higher total
+    where a customer's note asks for such an extra, by exactly its configured price.
+43. **"As soon as they are next available"** is also said in place of "within one working day" for a business
+    with no saved hours.
+44. **A change that cannot go on the estimate becomes a message to the business** (one more email in that
+    case). **Her direct call takes no rate limit** (she is already held to 8 notes a call and 3 calls a day).
+45. **A model's warning with a price, a link or a give-away is not shown to the customer.** It stays in the
+    stored readings for the business.
+
+#### Tests and checks
+
+- **Unit tests, new** (counts as each author reported them): web `silent-t225` (29), `honest-t225` (13),
+  `chargedon-t225` (29), `site-t225` (22), `reliable-t225` (40), `account-t225` (39), `obs-t225` (34),
+  `review-t225` (28), `upload-once-t225`; worker `measure-t225`, `honest-t225` (25), `ops-t225` (46),
+  `export-t225` (22), `review-t225` (16).
+- **The migration's SQL** was applied twice (it is written to be run again) and exercised by a 46-step script
+  on a throwaway Postgres holding a schema-only copy of the local database.
+- **What the measurements cost** (the tests' own key): $0.41 for the text tasks.
+Real-model spend of this ticket's measurements, all with the tests' own key: the truth set $2.97 (two runs), the
+silent-default measurement $0.41, six real calls with Murph $0.50; the 132 timed quotes were not metered by the
+script (about $2 at T-224's cost per quote).
+
+<<LEAD: results on the final code — lint, typecheck, unit suites and builds; `verify-t225` (checks, time); the quick level; the full level (which, how long, what failed and why); the real-model scripts>>
+
+- **Older tests changed, each only in the lines that pinned what was changed on purpose:**
+  - the daily job's code moved (`assistant-t216`, `handover-t219`, `start-t217`, `billing-t201`, `email-from`,
+    `emails-t204`, `marketing-t223`, `no-raw-errors-t222`, `reminder-t201`, `quote-actions`, `public-demo`,
+    `t221-limits`, `data-t224`), and the bucket pin (`data-t224`, `rename-qolumns`);
+  - no answer is not an answer (`whatsapp-t177`, `no-quote-lost-t178`, `voice-t212`; worker `checker-t172`,
+    `several-services-t179`);
+  - the feedback function moved (`email-from`, `emails-t204`, `push-t196`, `quote-actions`), and a promise of
+    a time needs saved hours (`handover-t219`);
+  - the templates and site (`templates-t224`, `who-its-for-t195`, `home-t165`);
+  - the fifteen pages and the sub-processor list (`no-raw-errors-t222`, `backlog-t189`, `dashboard-t204`);
+  - the passes and the copy (worker `measurement`, `cost-t224`; web `vision-copy-t224` removed), the worker's
+    `/health` (`worker-entry`), the scripts list (`test-cost-t224`), and the Settings section
+    (`help-guide-t198`).
+  - the legal pages and the help guide: no pinned sentence had to change. The help guide was rebuilt
+    (`node scripts/build-help-guide.mjs`) and is 111 characters under its budget of 230,000 (four new
+    paragraphs were tightened rather than the budget raised); `help-guide-t198` and the 25 other files that
+    read the docs, the legal pages or the guide pass, one at a time.
+  No expected price in any older test was touched except the Moving figures the owner changed.
+- **Older scripts changed:** `scripts/hardcore-test/t224/templates.mts` and `verify-t196.mts` (the templates
+  and the cards; edited without being run), `verify-t219.mts` (two patterns accept the new promise).
+<<LEAD: whether these three passed when run, and the changes made to `verify-t172`, `t172-checker-cases` and `verify-t169` for a checker that did not answer (helper "honest", section 5)>>
+
+#### Not done / unproven
+
+**Nothing of this ticket was run end to end by the helper who built it:** no server, no build and no check
+run was allowed while the timed runs were being made. Each part is unit-tested and typechecked; the lead's
+runs are the proof.
+<<LEAD: which of the items below the final runs did prove>>
+
+**Part A.** The hold "We couldn't match the service" from form to dashboard. How often the three photo holds
+will now fire on production. Whether the provider charges a request that was let go. The trace page does not
+show the new marks; they are in the stored JSON only. AD-095's hole (a time cap that fires during a busy
+wait) is described, not closed. No alert when a handover reminder is not scheduled (it logs).
+
+**Part B.** The control was never seen in a browser (spacing at 390 px, keyboard order). The compile prompt's
+new bullet was not run against a real model. The mobile app was not looked at. The truth set is drawings; five reviewed
+measurements is a small sample. "AI (legacy)" in the collapsed price line now sits beside the new control and
+reads as "outdated": a small copy ticket.
+
+**Part C.** Nothing was looked at in a browser by its builder: the footer at four widths, sixteen cards, the
+form with the two new questions, setup with a template ticked. The sign-up pre-pick was not run through
+Supabase. No request for the changed templates was priced through the worker. The service editor shows the
+roof lines' formula as it is written (`rp_home_sqft * (1 - min(1, max(0, ceil(rp_roof_size))))`), which is not
+pretty; three general capabilities would tidy it (a second condition on a line, a formula reading a choice, a
+question shown only when another is answered). The garage sizes are from one web search.
+
+**Part D.** That Next builds the eight routes and Vercel lists eight crons. Slack's handling of the two extra
+keys in the webhook body (if it answers 400, send `{ text }` only: one line). The dead-letter consumer in a
+real worker (there is no way to put a message on a dead-letter queue from outside). The worker's Postmark retry (no stand-in address in the worker). The
+memory limit itself (it needs Upstash and the database both down). The S3 client has no request time limit.
+The mark-before-send rule of reminders is kept: a reminder whose email then fails is not sent again.
+
+**Part E.** Stripe's `cancel_at_period_end` on a Managed Payments subscription was not tried. The worker's
+first real R2 put and `CompressionStream('deflate-raw')` in the deployed worker (without it the zip is valid
+but larger). The worker's limits on a big account. The SQL through the database API on Postgres 15 and 17 (it
+was run on 16). `auth.admin.deleteUser`. No real Sentry project was used: whether its ingest accepts the
+envelope, and the browser's cross-origin request, are proven only when the owner sends the test event. A
+server-rendered page's fault reaches the browser screen without its real text (the framework hides it). No
+release id in the worker's reports. Errors in the middleware are not reported. The 58 other browser files that
+still call our API by hand show no raw error text, but were not moved to the helper.
+
+**Part F.** The four worker prompts are still unfenced; the web app's two blocks can still be closed by their
+text; lengths and volumes are still not anchored. That the setup prompts' extra sentence leaves drafts as good
+was not measured. The engine's legacy quantity path still reads unit words in code (21 old local lines).
+
+#### Follow-ups
+
+- Fence the customer's text in the four worker prompts, with a measured before and after (1.17).
+- One line each in `service-matcher.ts` and `whatsapp-intent.ts` (1.18); one in the reminder pass (1.14).
+- Anchor lengths to the reference object (2.10), judged against a truth set of lengths.
+- Real photos of walls whose size is known, for `truth-t225.mts --fixtures`.
+- A backup of the files in R2; the database plan.
+- A Postmark webhook for bounces and complaints (v2).
+- "AI (legacy)" renamed; a carry-over for a refine; the three template capabilities under Part C.
+- T-224's two gaps in the upload purge.
+- A plain sentence for customers of a closing business; a rate-limit scope of its own for the account routes.
+- Close AD-095's hole, if the owner wants a quote put back on the queue instead of sent with a fallback.
+
 ### 2026-12-01: T-224 — Cost and speed before the 1 January price rise, with no loss of quality (AD-124 to AD-138)
 
 **Deployed 2 Dec 2026, about 00:30 UTC, in the ticket's order.**
@@ -633,7 +1578,9 @@ the quality gate, as it was whenever the review timed out. Nothing of the review
 one way. The review comes back together with the follow-up below, not before, and not by a setting alone.
 
 **Follow-up, NOT in T-224 (the owner's words: "measure the wall the business's rate is for, from
-configuration").** Which wall a rate is for (the whole wall, or the wall less its openings) is the business's
+configuration"). DONE in T-225 (AD-143, AD-144): a measured line says what it is charged on, and the review is
+back for a line charged on "less" whose passes disagree; judged against the drawn truth set, real photos still
+to come.** Which wall a rate is for (the whole wall, or the wall less its openings) is the business's
 own fact and belongs in its configuration. The passes run on every quote, so that is where it must be
 measured; the review can then return, at the lower setting inside 30 seconds, as a second opinion on the same
 measure. Both to be judged against the drawn truth set and against real photos with known sizes.

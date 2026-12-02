@@ -211,7 +211,7 @@ describe('T-204 item 12: where the quote stands, beside the price', () => {
     expect(reminder('confirmed').indexOf('$2,512.38')).toBeLessThan(reminder('confirmed').indexOf('data-role="quote-status"'))
     // the daily job reads whether the business approved it
     expect(read('apps/web/src/lib/quote-reminders.ts')).toMatch(/sent_at, approved_at,/)
-    expect(read('apps/web/src/app/api/cron/lifecycle/route.ts')).toMatch(/row\.approved_at \? 'confirmed' : 'estimate'/)
+    expect(read('apps/web/src/app/api/cron/passes.ts')).toMatch(/row\.approved_at \? 'confirmed' : 'estimate'/)
   })
 
   it('every email to a customer carries exactly one status line; none to a business does', () => {
@@ -356,7 +356,8 @@ describe('T-204 item 14: the email to the business when a customer asks a questi
   })
 
   it('the route sends that subject, and marks a test', () => {
-    const route = read('apps/web/src/app/api/public/quotes/[quoteId]/feedback/route.ts')
+    // T-225: the route's work moved, unchanged, to lib/quote-feedback.ts
+    const route = read('apps/web/src/lib/quote-feedback.ts')
     expect(route).toContain('subject: customerQuestionEmailWords({ customerName: customer.name, feedbackType: body.feedbackType, isTest }).subject')
     expect(route).toContain('is_demo, is_test,')
     expect(route).not.toContain('on quote: ${customer.name}')

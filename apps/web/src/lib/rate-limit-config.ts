@@ -162,6 +162,12 @@ export const RATE_LIMITS = {
  * T-221: the scopes that cost money to serve (a model is asked, or a call is opened). For these, a
  * count is kept in our own database when Upstash is not set up or does not answer, instead of
  * allowing everything (lib/rate-limit.ts). Every other scope still fails open.
+ *
+ * T-225 (D7): and from the moment Upstash fails, these are also counted in the server instance's
+ * own memory (lib/rate-limit-memory.ts), so they are still held when the database cannot count
+ * either. A scope belongs here when serving one request of it asks a model or opens a paid call;
+ * a scope that only writes rows or signs an upload address (uploads, leads, the quote's actions)
+ * does not, and stays open when Upstash does not answer.
  */
 export const COST_BEARING_SCOPES = ['quotes', 'chat', 'assistant_start', 'ai_setup', 'ai_setup_free_day'] as const satisfies ReadonlyArray<keyof typeof RATE_LIMITS>
 

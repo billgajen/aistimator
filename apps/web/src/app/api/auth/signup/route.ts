@@ -5,6 +5,7 @@ import { BUSINESS_NAME_MAX_LENGTH, EMAIL_NOT_SENT_MESSAGE, passwordProblem, site
 import { authError, readJson } from '@/lib/auth-route'
 import { cleanSignupSource } from '@/lib/signup-source'
 import { cleanHeardFrom } from '@/lib/signup-heard'
+import { cleanTemplateId } from '@/lib/signup-template'
 import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
@@ -50,6 +51,8 @@ async function POST(request: Request) {
     password: body.password as string,
     businessName,
     selectedPlan,
+    // T-225: the template picked on the site, as an id of the right shape; setup checks that it is one
+    selectedTemplate: cleanTemplateId(body.template),
     // T-189: how they found us (campaign tags, the site they came from, the first page), cleaned here
     signupSource: cleanSignupSource(body.source),
     // T-223: the optional answer to "How did you hear about us?": one of the six choices, or nothing

@@ -218,7 +218,8 @@ describe('T-172: a time limit on the wording, add-on and checker calls', () => {
     expect(wording).toMatch(/\} catch \(error\) \{\s*console\.error\('\[Processor\] Wording generation failed, using fallback:', error\)\s*content = generateWordingFallback\(wordingContext\)/)
     // add-ons from the description: no AI add-ons
     const first = src.indexOf("withAiTimeout('addons'")
-    expect(src.slice(first, first + 700)).toMatch(/\.catch\(\(error\) => \{\s*console\.error\('\[Processor\] AI addon detection failed:', error\)\s*return null/)
+    // T-225 (A3): still null ("no AI add-ons"), and the quote's trace is now told the model did not answer
+    expect(src.slice(first, first + 1000)).toMatch(/\.catch\(\(error\) => \{\s*console\.error\('\[Processor\] AI addon detection failed:', error\)\s*(?:\/\/[^\n]*\s*)*noAnswer\.missed\('addonDetection', error\)\s*return null/)
     // add-ons from the photos: carries on without them
     const second = src.indexOf("withAiTimeout('addons'", first + 10)
     expect(src.slice(second, src.indexOf('// Continue without AI addon detection', second) + 10)).toContain("console.error('[Processor] AI image addon detection failed:', error)")

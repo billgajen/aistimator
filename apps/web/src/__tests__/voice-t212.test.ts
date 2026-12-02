@@ -157,7 +157,11 @@ describe('T-212 A1: a referee that fails leaves the call running', () => {
     expect(client).toMatch(/catch \{\s*\}\s*const ms = Math\.round\(performance\.now\(\) - began\)\s*this\.results\.referee\.push\(\{ at: this\.now\(\), turn, label, action: action\.kind, ms, usd \}\)/)
     expect(client).toContain("let action: RefereeAction = { kind: 'none' }")
     expect(code(`${VOICE_DIR}/referee-model.ts`)).toContain('signal: AbortSignal.timeout(timeoutMs)')
-    expect(code(`${VOICE_DIR}/referee-model.ts`)).not.toMatch(/console\./)
+    // T-225 (A3): a failure is no longer silent. The two lines carry a status or an error's name, and nothing else is logged there
+    expect(code(`${VOICE_DIR}/referee-model.ts`).match(/console\.[^\n]*/g)).toEqual([
+      "console.error('[Assistant] the referee gave no label:', response.status)",
+      "console.error('[Assistant] the referee gave no label:', error instanceof Error ? error.name : 'unknown error')",
+    ])
   })
 
   it('the referee sees words only, has no tools, and is told of the business by its own service names', () => {

@@ -12,9 +12,10 @@
 // order, and with which photos.
 //
 // One section per kind of quote, each in scripts/hardcore-test/t224/:
-//   photos   A4 two measurement passes, a third only when they disagree · A5 one senior review for
-//            all quantities · A6 and C5 nothing waits that does not have to · A3 the vision copy
-//            of a photo · A8 the photo stage kept for a later delivery · F1 a size from the photos
+//   photos   A4 (as T-225 changed it) every measurement pass starts together and one no longer
+//            needed is stopped · A5 one senior review for all quantities · A6 and C5 nothing waits
+//            that does not have to · A3 (as T-225 removed it) no vision copy of a photo: originals
+//            only · A8 the photo stage kept for a later delivery · F1 a size from the photos
 //   text     F1 the customer's own number is priced as given and the quote is held · F2 a critical
 //            checker finding holds a real quote and the page says "Held because:" (a browser) ·
 //            A9 a call past its cap is really stopped

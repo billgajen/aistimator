@@ -1,6 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { type NextRequest, NextResponse } from 'next/server'
-import type { PricingRules } from '@qolumns/shared'
+import { stepsAsSaved, type PricingRules } from '@qolumns/shared'
 import { jsonRoute } from '@/lib/api-route'
 import { murphAfterSave } from '@/lib/assistant/after-save'
 
@@ -142,13 +142,17 @@ async function PUT(request: NextRequest, { params }: { params: Promise<{ id: str
 
     // Parse and validate request body
     const body = await request.json()
-    const rules = body.rules as PricingRules
+    let rules = body.rules as PricingRules
 
     if (!rules || typeof rules !== 'object') {
       return NextResponse.json(
         { error: { code: 'INVALID_INPUT', message: 'Invalid pricing rules' } },
         { status: 400 }
       )
+    }
+    // T-225 (B1): what a measured line is charged on is stored cleaned, and only on a measured line
+    if (Array.isArray((rules as { workSteps?: unknown }).workSteps)) {
+      rules = { ...rules, workSteps: stepsAsSaved((rules as { workSteps: unknown[] }).workSteps) } as PricingRules
     }
 
     // Validate rules structure

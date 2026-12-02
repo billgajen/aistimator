@@ -1,9 +1,23 @@
 /**
  * T-189: the worker's side of the owner's alerts (packages/shared/src/ops-alerts.ts
- * has the rules: three kinds, one email per kind per hour, off without ALERT_EMAIL).
+ * has the rules: one email per kind per hour, off without ALERT_EMAIL).
  *
  * Nothing here ever throws or delays a quote's own outcome: an alert is sent
  * after the quote has been dealt with, and a fault in sending one is a log line.
+ *
+ * T-225 (D6): a second channel beside the email, a webhook (OPS_ALERT_WEBHOOK_URL; the body is
+ * made by the shared `opsAlertWebhookBody`, the same words the web app posts). Every alert until
+ * now was an email through the one email service, so on the day that service was down nothing
+ * was said, the outage included. Both channels are started together and neither waits for the
+ * other; the hour's limit is the same one claim for both; with only one of them set up, that
+ * one is used. `sent` means at least one of them went.
+ *
+ * T-225 (D2): an email that did not go after its last try raises `email_failed` (the kind of
+ * email and the service's answer, never an address). The sender waits for that alert, but for
+ * EMAIL_ALERT_WAIT_MS at most: by then the webhook has answered or run out of its own time.
+ * It is waited for, not left to the runtime, because an alert nobody waits for is dropped when
+ * the invocation ends; and it is after the work: the emails of a quote job are its last step,
+ * sent when the estimate is already saved and on the customer's page.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
@@ -13,6 +27,9 @@ import {
   QUEUE_WAIT_MINUTES,
   busyAlertDue,
   countBusy,
+  opsAlertWebhookBody,
+  opsAlertWebhookUrl,
+  postOpsAlertWebhook,
   raiseOpsAlert,
   stillWaiting,
   type BusyCount,
@@ -21,11 +38,13 @@ import {
   type OpsAlertKind,
   type OpsAlertOutcome,
 } from '@qolumns/shared'
-import { sendEmail } from './email/postmark'
+import { onEmailFailure, sendEmail, type EmailFailure } from './email/postmark'
 
 export interface OpsAlertEnv {
-  /** The owner's alert address. Not set: alerts are off. */
+  /** The owner's alert address. Not set: the email channel is off. */
   ALERT_EMAIL?: string
+  /** T-225: where alerts are also posted (a chat tool's incoming webhook). Not set: that channel is off. */
+  OPS_ALERT_WEBHOOK_URL?: string
   POSTMARK_API_TOKEN?: string
   POSTMARK_FROM_EMAIL?: string
   APP_URL?: string
@@ -34,20 +53,35 @@ export interface OpsAlertEnv {
 
 type Send = typeof sendEmail
 
-/** Email the owner about a fault, at most once per kind per hour. Never throws. */
+/** The tag of the alert's own email: a failure to send THAT is never itself an alert (it would go round for ever) */
+const ALERT_TAG = 'ops-alert'
+
+/** T-225: the longest an email's sender waits for the alert about its failure (the webhook's own limit, and a little) */
+export const EMAIL_ALERT_WAIT_MS = 5500
+
+/**
+ * Tell the owner about a fault, at most once per kind per hour, by email and by webhook
+ * (whichever are set up). Never throws.
+ */
 export async function sendOpsAlert(
   supabase: SupabaseClient | null,
   env: OpsAlertEnv,
   alert: OpsAlert,
   send: Send = sendEmail,
-  memory?: Map<OpsAlertKind, number>
+  memory?: Map<OpsAlertKind, number>,
+  fetchImpl?: typeof fetch
 ): Promise<OpsAlertOutcome> {
   const apiToken = env.POSTMARK_API_TOKEN
   const fromEmail = env.POSTMARK_FROM_EMAIL
+  const webhook = opsAlertWebhookUrl(env.OPS_ALERT_WEBHOOK_URL, env.ENVIRONMENT === 'production')
+  const emailOn = Boolean(apiToken && fromEmail)
   // no way to send: the same as off
-  if (!apiToken || !fromEmail) return 'off'
+  if (!emailOn && !webhook) return 'off'
+  // how many of this kind were held back since the last one (the claim says; the webhook's line says it too)
+  let heldBack = 0
   const outcome = await raiseOpsAlert(alert, {
-    to: env.ALERT_EMAIL,
+    to: emailOn ? env.ALERT_EMAIL : undefined,
+    secondChannel: Boolean(webhook),
     appUrl: env.APP_URL,
     environment: env.ENVIRONMENT,
     memory,
@@ -56,18 +90,76 @@ export async function sendOpsAlert(
       const { data, error } = await supabase.rpc('claim_ops_alert', { p_kind: kind, p_every_seconds: everySeconds })
       const row = (Array.isArray(data) ? data[0] : data) as { send?: boolean; held_back?: number } | null
       if (error || !row || typeof row.send !== 'boolean') return null
-      return { send: row.send, heldBack: typeof row.held_back === 'number' ? row.held_back : 0 }
+      heldBack = typeof row.held_back === 'number' ? row.held_back : 0
+      return { send: row.send, heldBack }
     },
     send: async (email) => {
-      const result = await send(
-        { apiToken, fromEmail },
-        { from: { kind: 'business' }, to: email.to, subject: email.subject, htmlBody: email.html, textBody: email.text, tag: 'ops-alert' }
-      )
-      return result.success
+      // both started now; neither waits for the other, and neither can throw
+      const channels: Array<Promise<boolean>> = []
+      if (email.to && apiToken && fromEmail) {
+        channels.push(
+          Promise.resolve()
+            .then(() =>
+              send(
+                { apiToken, fromEmail },
+                { from: { kind: 'business' }, to: email.to, subject: email.subject, htmlBody: email.html, textBody: email.text, tag: ALERT_TAG }
+              )
+            )
+            .then(
+              (result) => {
+                if (!result.success) console.error('[Alert] the email channel failed')
+                return result.success
+              },
+              (error: unknown) => {
+                console.error(`[Alert] the email channel failed: ${error instanceof Error ? error.name : 'unknown error'}`)
+                return false
+              }
+            )
+        )
+      }
+      if (webhook) {
+        channels.push(postOpsAlertWebhook(webhook, opsAlertWebhookBody(alert, { source: 'worker', environment: env.ENVIRONMENT, heldBack }), { fetchImpl }))
+      }
+      const went = await Promise.all(channels)
+      return went.some(Boolean)
     },
   })
   if (outcome !== 'off') console.log(`[Alert] ${alert.kind}: ${outcome}`)
   return outcome
+}
+
+/** T-225 (D2): the alert for an email that did not go. The kind of email and the service's answer (the web app's labels); nothing else. */
+export function emailFailedAlert(failure: EmailFailure): OpsAlert {
+  return { kind: 'email_failed', details: { Email: failure.tag, Result: failure.answer, Tries: failure.tries, From: 'the worker' } }
+}
+
+/**
+ * T-225 (D2): from now on an email that fails for good raises the owner's alert. Called by the
+ * entry file at the start of every invocation; it only sets who listens (the settings are the
+ * same for every invocation). The alert's own email is left out, the database is asked for only
+ * when there is something to tell, and the wait is bounded (see the top of this file).
+ */
+export function watchEmailFailures(env: OpsAlertEnv, supabaseOf: () => SupabaseClient | null, send: Send = sendEmail, waitMs: number = EMAIL_ALERT_WAIT_MS): void {
+  onEmailFailure(async (failure) => {
+    if (failure.tag === ALERT_TAG) return
+    let supabase: SupabaseClient | null = null
+    try {
+      supabase = supabaseOf()
+    } catch {
+      supabase = null
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      await Promise.race([
+        sendOpsAlert(supabase, env, emailFailedAlert(failure), send),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, waitMs)
+        }),
+      ])
+    } finally {
+      if (timer) clearTimeout(timer)
+    }
+  })
 }
 
 const WATCH = 'queue_watch'

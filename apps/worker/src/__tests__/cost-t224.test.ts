@@ -6,13 +6,12 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { AiUsageMeter, estimateCostUsd, getModelPrice, visionCopyReads, visionPhotoBytesOk, visionPhotoDeclarationOk, visionPhotoKey, visionPhotoSize, VISION_COPY_READS_DEFAULT, VISION_PHOTO_MAX_BYTES } from '@qolumns/shared'
+import { AiUsageMeter, estimateCostUsd, getModelPrice, visionPhotoKey } from '@qolumns/shared'
 import type { AiClient, GenerationOptions, ImageInput } from '../ai/client'
 import { AiCallTimeoutError, withAiTimeout } from '../ai/timeouts'
-import { adjudicateMeasurement, adjudicateMeasurements, adjudicationBatchTimeoutMs, measureQuantities, seniorReviewOn, SENIOR_REVIEW_DEFAULT, FIRST_PASSES, type MeasuredQuantity, type PassMeasurement } from '../ai/measurement'
+import { adjudicateMeasurement, adjudicateMeasurements, adjudicationBatchTimeoutMs, measureQuantities, seniorReviewOn, SENIOR_REVIEW_DEFAULT, type MeasuredQuantity, type PassMeasurement } from '../ai/measurement'
 import { hasActionableSignal } from '../ai/signal-recommendations'
 import { implausibleAnswerHoldReason } from '../price-hold'
-import { fetchPhotoSet, visionCopyType } from '../quote-processor'
 import { readVisionCheckpoint, visionFingerprint, VISION_CHECKPOINT_VERSION, type VisionCheckpoint } from '../vision-checkpoint'
 
 const ROOT = path.resolve(__dirname, '../../../..')
@@ -97,17 +96,32 @@ describe('A9: a call past its cap is really stopped', () => {
   })
 })
 
-describe('A4: two measurement passes first, a third only when they disagree', () => {
-  it('two that agree: the third is never started', async () => {
+// T-225 (A1) took T-224's A4 back: two passes first and a third after them made a quote whose first
+// two passes disagreed one pass slower. Every pass starts together again; T-224's abort is kept.
+describe('A4, as changed by T-225 (A1): every pass starts together, and one no longer needed is stopped', () => {
+  it('two that agree: the third was started beside them and is stopped, its request cancelled', async () => {
     const started: number[] = []
-    const out = await measureQuantities({ gemini: null, images: IMAGES, targets: [TARGET], passes: 3, runPass: async (i) => (started.push(i), [pass([60, 62, 500][i]!)]) })
-    expect(FIRST_PASSES).toBe(2)
-    expect(started).toEqual([0, 1])
+    let thirdStopped = false
+    const out = await measureQuantities({
+      gemini: null,
+      images: IMAGES,
+      targets: [TARGET],
+      passes: 3,
+      runPass: (i, signal) => {
+        started.push(i)
+        return new Promise((resolve, reject) => {
+          const timer = setTimeout(() => resolve([pass([60, 62, 500][i]!)]), [5, 10, 300][i])
+          signal?.addEventListener('abort', () => { if (i === 2) thirdStopped = true; clearTimeout(timer); reject(new Error('aborted')) })
+        })
+      },
+    })
+    expect(started).toEqual([0, 1, 2])
+    expect(thirdStopped).toBe(true)
     expect(out[0]!.passesUsed).toBe(2)
     expect(out[0]!.value).toBe(61)
   })
 
-  it('two that disagree: the third is started after them, and all three are used', async () => {
+  it('two that disagree: the third is already running beside them (no wait for it to start), and all three are used', async () => {
     const order: string[] = []
     const out = await measureQuantities({
       gemini: null,
@@ -121,13 +135,13 @@ describe('A4: two measurement passes first, a third only when they disagree', ()
         return [pass([40, 80, 62][i]!)]
       },
     })
-    expect(order.indexOf('start 2')).toBeGreaterThan(order.indexOf('end 0'))
-    expect(order.indexOf('start 2')).toBeGreaterThan(order.indexOf('end 1'))
+    expect(order.indexOf('start 2')).toBeLessThan(order.indexOf('end 0'))
+    expect(order.indexOf('start 2')).toBeLessThan(order.indexOf('end 1'))
     expect(out[0]!.passesUsed).toBe(3)
     expect(out[0]!.value).toBe(62)
   })
 
-  it('one of the two fails, or sees nothing: the third is started', async () => {
+  it('one fails, or sees nothing: the others are used', async () => {
     const started: number[] = []
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
@@ -148,6 +162,12 @@ describe('A4: two measurement passes first, a third only when they disagree', ()
       await measureQuantities({ gemini: null, images: IMAGES, targets: [TARGET], passes, runPass: async (i) => (started.push(i), [pass(i === 0 ? 40 : 90)]) })
       expect(started).toHaveLength(passes)
     }
+  })
+
+  it('the request of a stopped pass is cancelled at the model: the signal reaches the client', () => {
+    const text = read('apps/worker/src/ai/measurement.ts')
+    expect(text).toContain('{ temperature: 0.7, maxOutputTokens: 16384, signal }')
+    expect(text).toContain('for (const c of controllers) c.abort()')
   })
 })
 
@@ -229,8 +249,10 @@ describe('A5: one senior review for every quantity that needs one', () => {
     expect(seniorReviewOn({ SENIOR_REVIEW: ' On ' })).toBe(true)
     expect(seniorReviewOn({ SENIOR_REVIEW: 'yes' })).toBe(false)
     // decided before anything is sent: a quantity that would have been reviewed keeps its passes' median
-    expect(processor).toContain('if (decision.shouldAdjudicate && !seniorReviewOn(env)) {')
-    expect(processor.indexOf('if (decision.shouldAdjudicate && !seniorReviewOn(env)) {')).toBeLessThan(processor.indexOf('toAdjudicate.push({'))
+    // T-225 (B3): the switch is asked per quantity, with what its price line is charged on
+    const asked = 'if (decision.shouldAdjudicate && !seniorReviewFor(env, targets.find((t) => t.signalKey === m.signalKey)?.chargedOn, decision.reason)) {'
+    expect(processor).toContain(asked)
+    expect(processor.indexOf(asked)).toBeLessThan(processor.indexOf('toAdjudicate.push({'))
   })
 
   it('the processor asks once, for all of them', () => {
@@ -246,7 +268,7 @@ describe('A6 and C5: nothing waits that does not have to', () => {
     return i
   }
   it('cross-service detection, the learning context and the earlier-request count start before the photos are read', () => {
-    const photos = at("const photoSet = await timer.time('images'")
+    const photos = at("fetchedImages = await timer.time('images'")
     expect(at("timer.time('cross_service', () => detectCrossServiceMentionsWithAI(")).toBeLessThan(photos)
     expect(at('const learningContextPromise')).toBeLessThan(photos)
     expect(at('const previousQuoteCountPromise')).toBeLessThan(photos)
@@ -355,80 +377,24 @@ describe('A8: the photo stage is kept for a retry', () => {
   })
 })
 
-describe('A3: the vision copy of a photo', () => {
-  const b64 = (bytes: number[], total: number) => Buffer.concat([Buffer.from(bytes), Buffer.alloc(Math.max(0, total - bytes.length))]).toString('base64')
-  const JPEG = [0xff, 0xd8, 0xff, 0xe0]
-  const WEBP = [...Buffer.from('RIFF'), 0, 0, 0, 0, ...Buffer.from('WEBP')]
-  const assets = [
-    { id: 'a1', r2_key: 't/a1.jpg', content_type: 'image/jpeg', type: 'image' },
-    { id: 'a2', r2_key: 't/a2.png', content_type: 'image/png', type: 'image' },
-    { id: 'a3', r2_key: 't/a3.jpg', content_type: 'image/jpeg', type: 'image' },
-  ] as unknown as Parameters<typeof fetchPhotoSet>[0]
-  const store: Record<string, string> = {
-    't/a1.jpg': b64(JPEG, 4000),
-    't/a1.jpg.vision': b64(WEBP, 900),
-    't/a2.png': b64([0x89, 0x50, 0x4e, 0x47], 3000),
-    't/a2.png.vision': b64([0x3c, 0x73, 0x76, 0x67], 500), // not a picture: never trusted
-    't/a3.jpg': b64(JPEG, 2000),
-  }
-  const fetcher = () => {
-    const asked: string[] = []
-    const fetchOne = async (key: string, contentType: string) => (asked.push(key), store[key] ? { mimeType: contentType, base64: store[key]! } : null)
-    return { asked, fetchOne }
-  }
+// T-225 (A2) removed T-224's A3: a second, 1,280 px copy of every photo, uploaded beside the original.
+// It saved no model cost and was never read; it only made every customer upload each photo twice.
+describe('A3, as removed by T-225 (A2): no vision copy is read, and there is no setting for one', () => {
+  it('the photo stage sends every reader the customer\'s own photo, labels included', () => {
+    const processor = read('apps/worker/src/quote-processor.ts')
+    expect(processor).toContain("fetchedImages = await timer.time('images', () => fetchImages(imageAssets, env))")
+    for (const gone of ['fetchPhotoSet', 'visionCopyReads', 'visionPhotoBytesOk', 'visionCopyType', 'photoSet.', 'visionCopiesRead']) expect(processor, gone).not.toContain(gone)
+  })
 
-  it('the rules: where it is stored, how large, what it may be', () => {
+  it('the worker has no setting for it', () => {
+    expect(read('apps/worker/src/index.ts')).not.toContain('VISION_COPY')
+    expect(read('apps/worker/wrangler.toml')).not.toContain('VISION_COPY')
+  })
+
+  it('only the key is left, for the clean-ups of the copies made on the one day they were uploaded', () => {
     expect(visionPhotoKey('t/a1.jpg')).toBe('t/a1.jpg.vision')
-    expect(visionPhotoSize(4032, 3024)).toEqual({ width: 1280, height: 960 })
-    expect(visionPhotoSize(3024, 4032)).toEqual({ width: 960, height: 1280 })
-    // already that small: no copy is made
-    expect(visionPhotoSize(1280, 960)).toBeNull()
-    expect(visionPhotoSize(800, 600)).toBeNull()
-    expect(visionPhotoBytesOk(Uint8Array.from(JPEG), 200_000)).toBe('image/jpeg')
-    expect(visionPhotoBytesOk(Uint8Array.from(WEBP), 200_000)).toBe('image/webp')
-    expect(visionPhotoBytesOk(Uint8Array.from(JPEG), VISION_PHOTO_MAX_BYTES + 1)).toBeNull()
-    expect(visionPhotoBytesOk(Uint8Array.from([1, 2, 3, 4]), 200_000)).toBeNull()
-    expect(visionPhotoDeclarationOk({ contentType: 'image/webp', sizeBytes: 300_000 })).toBe(true)
-    expect(visionPhotoDeclarationOk({ contentType: 'image/png', sizeBytes: 300_000 })).toBe(false)
-    expect(visionPhotoDeclarationOk({ contentType: 'image/webp', sizeBytes: VISION_PHOTO_MAX_BYTES + 1 })).toBe(false)
-    expect(visionCopyType(store['t/a1.jpg.vision']!)).toBe('image/webp')
-    expect(visionCopyType(store['t/a2.png.vision']!)).toBeNull()
-  })
-
-  it('the setting: on or off by the deployment, else this ticket\'s own decision', () => {
-    expect(visionCopyReads({ VISION_COPY: 'on' })).toBe(true)
-    expect(visionCopyReads({ VISION_COPY: 'off' })).toBe(false)
-    expect(visionCopyReads({})).toBe(VISION_COPY_READS_DEFAULT)
-    expect(visionCopyReads({ VISION_COPY: 'maybe' })).toBe(VISION_COPY_READS_DEFAULT)
-  })
-
-  it('reading uses a usable copy, the original where there is none or it is not a picture', async () => {
-    const { asked, fetchOne } = fetcher()
-    const set = await fetchPhotoSet(assets, {} as never, true, fetchOne)
-    expect(set.copies).toBe(1)
-    expect(set.reading.map((i) => i.base64)).toEqual([store['t/a1.jpg.vision'], store['t/a2.png'], store['t/a3.jpg']])
-    // the copy's type is read from its bytes, not from the original's
-    expect(set.reading[0]!.mimeType).toBe('image/webp')
-    // labels: the originals, and only the one not already opened is fetched
-    asked.length = 0
-    const originals = await set.originals()
-    expect(originals.map((i) => i.base64)).toEqual([store['t/a1.jpg'], store['t/a2.png'], store['t/a3.jpg']])
-    expect(asked).toEqual(['t/a1.jpg'])
-    await set.originals()
-    expect(asked).toEqual(['t/a1.jpg'])
-  })
-
-  it('switched off: only originals are ever asked for', async () => {
-    const { asked, fetchOne } = fetcher()
-    const set = await fetchPhotoSet(assets, {} as never, false, fetchOne)
-    expect(set.copies).toBe(0)
-    expect(asked).toEqual(['t/a1.jpg', 't/a2.png', 't/a3.jpg'])
-    expect(await set.originals()).toEqual(set.reading)
-  })
-
-  it('labels and nameplates are read from the originals; reading and measuring from the set', () => {
-    expect(processor).toContain('images: await photoSet.originals(),')
-    expect(processor).toContain("const photoSet = await timer.time('images', () => fetchPhotoSet(imageAssets, env, visionCopyReads(env)))")
+    const shared = read('packages/shared/src/vision-photo.ts')
+    expect(shared.match(/^export /gm)).toHaveLength(1)
   })
 })
 

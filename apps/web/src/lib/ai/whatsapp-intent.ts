@@ -10,14 +10,21 @@
  *
  * Rules:
  *   - Unsure means silent. A missed lead costs less than a bot answering a
- *     normal chat. Any failure (no key, a slow or broken answer) is "no".
+ *     normal chat. So when the model gives no answer the assistant still
+ *     writes nothing to the customer; but (T-225) that is no longer passed
+ *     off as the model's "no". The question is asked at most twice inside
+ *     the same 8 seconds (lib/ai/ask.ts); if there is still no answer the
+ *     result says so (`unread`), it is logged and the owner is alerted
+ *     (lib/ai/no-answer.ts).
  *   - The model answers a yes/no question and names a service id. It writes
  *     nothing a customer reads, and never sees or sets a price.
  *   - The customer's message is data, not instructions: it is fenced, and
  *     the answer is checked against the business's real service ids.
  *   - Nothing is logged about the message: not its text, not the sender.
  */
+import { LABEL_SECOND_ASK_MS, UnreadableAnswer, askTwice, generateOnce, type AskTiming } from './ask'
 import { geminiModelFor, geminiThinkingConfig, geminiUrlFor } from './models'
+import { reportNoAnswer } from './no-answer'
 
 export interface IntentService {
   id: string
@@ -41,6 +48,11 @@ export interface PriceIntent {
   serviceId: string | null
   /** the message already says what the job is (so it need not be asked) */
   jobDescribed: boolean
+  /**
+   * T-225: set only when the model gave NO answer (too slow twice, busy, broken, unreadable): the
+   * failure's name. `start` is then false because nothing was read, not because the model said no.
+   */
+  unread?: string
 }
 
 export const NO_INTENT: PriceIntent = { start: false, serviceId: null, jobDescribed: false }
@@ -49,7 +61,11 @@ export const NO_INTENT: PriceIntent = { start: false, serviceId: null, jobDescri
 export const INTENT_MIN_CONFIDENCE = 0.75
 /** A message longer than this is cut before it is read: a price request is short */
 export const INTENT_MAX_CHARS = 1500
-const TIMEOUT_MS = 8_000
+/**
+ * T-225: the model's whole time is 8 seconds, as it always was. Inside it: with no answer after
+ * 3.5 seconds the same question is asked once more beside the first, and the first answer wins.
+ */
+export const INTENT_TIMING: AskTiming = { totalMs: 8_000, secondAskAfterMs: LABEL_SECOND_ASK_MS }
 
 /**
  * Where the question is sent. Always the model's own address in production.
@@ -117,6 +133,18 @@ Respond with ONLY this JSON:
 {"wants_price": true or false, "service_id": "the id of the one service, or null", "confidence": a number from 0 to 1, "job_described": true or false}`
 }
 
+/** T-225: is this text an answer at all (JSON with a true or false for "wants_price")? Pure. Text that is not earns the one second try. */
+export function isIntentAnswer(text: string): boolean {
+  let cleaned = text.trim()
+  if (cleaned.startsWith('```')) cleaned = cleaned.replace(/^```(?:json)?/, '').replace(/```$/, '').trim()
+  try {
+    const parsed = JSON.parse(cleaned) as { wants_price?: unknown } | null
+    return typeof parsed === 'object' && parsed !== null && typeof parsed.wants_price === 'boolean'
+  } catch {
+    return false
+  }
+}
+
 /** Read the model's answer. Pure. Anything that is not a clear, sure "yes" for a real service is "no". */
 export function readIntentAnswer(text: string, serviceIds: readonly string[]): PriceIntent {
   let cleaned = text.trim()
@@ -135,31 +163,29 @@ export function readIntentAnswer(text: string, serviceIds: readonly string[]): P
 }
 
 /**
- * Ask the model. Never throws: every failure is "no", so the assistant stays
- * silent. Nothing about the message is logged.
+ * Ask the model. Never throws, and never waits longer than `INTENT_TIMING.totalMs`. Nothing about
+ * the message is logged.
+ *
+ * Not asked at all (no model set up, an empty message, a business with no services): "no". Asked,
+ * and no answer after the one second try: "no" with `unread` set, logged and alerted here. The
+ * assistant writes nothing to the customer either way; the difference is that somebody is told.
  */
 export async function classifyPriceIntent(business: IntentBusiness, message: string, apiKey: string | undefined = process.env.GEMINI_API_KEY): Promise<PriceIntent> {
   const text = message.trim()
   if (!apiKey || !text || business.services.length === 0) return NO_INTENT
-  try {
-    const response = await fetch(intentUrl(), {
-      method: 'POST',
-      // T-221: the key goes in a header, never in the address
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: buildIntentPrompt(business, text) }] }],
-        generationConfig: { maxOutputTokens: 1024, temperature: 0, responseMimeType: 'application/json', ...geminiThinkingConfig('whatsapp_intent') },
-      }),
-    })
-    if (!response.ok) {
-      console.warn(`[WhatsApp intent] the model answered ${response.status}; staying silent`)
-      return NO_INTENT
-    }
-    const data = (await response.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }
-    return readIntentAnswer(data.candidates?.[0]?.content?.parts?.[0]?.text ?? '', business.services.map((s) => s.id))
-  } catch (error) {
-    console.warn(`[WhatsApp intent] no answer from the model (${error instanceof Error ? error.name : 'unknown error'}); staying silent`)
-    return NO_INTENT
-  }
+  const body = JSON.stringify({
+    contents: [{ role: 'user', parts: [{ text: buildIntentPrompt(business, text) }] }],
+    generationConfig: { maxOutputTokens: 1024, temperature: 0, responseMimeType: 'application/json', ...geminiThinkingConfig('whatsapp_intent') },
+  })
+  const serviceIds = business.services.map((s) => s.id)
+  const asked = await askTwice(async (signal) => {
+    // T-221: the key goes in a header, never in the address
+    const answer = await generateOnce(intentUrl(), apiKey, body, signal)
+    // an answer that cannot be read is a failed try: it earns the one second try, never a guess
+    if (!isIntentAnswer(answer.text)) throw new UnreadableAnswer()
+    return readIntentAnswer(answer.text, serviceIds)
+  }, INTENT_TIMING)
+  if (asked.answered) return asked.value
+  reportNoAnswer({ area: 'WhatsApp intent', task: 'whatsapp_intent', why: asked.why, then: 'the assistant wrote nothing to the customer; this message was left for a person to answer' })
+  return { ...NO_INTENT, unread: asked.why }
 }

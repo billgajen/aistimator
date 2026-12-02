@@ -16,13 +16,19 @@
  */
 
 import type { AiClient } from './client'
-import { normalizeUnit, unitKind, fromCanonical, getRegion, type ReferenceObject } from '@qolumns/shared'
+import { normalizeUnit, unitKind, fromCanonical, getRegion, type ReferenceObject, type ChargedOn } from '@qolumns/shared'
 
 export interface MeasurementTarget {
   signalKey: string
   description: string
   /** e.g. 'sqm', 'sqft', 'item', 'linear_m', 'wall' */
   unit: string
+  /**
+   * T-225 (B1): what the price line this quantity feeds is charged on, from the line's own
+   * configuration: the whole of what is measured, or less what the business takes off. The passes
+   * (and the senior review) are told it and measure exactly that. Absent: measured as it always was.
+   */
+  chargedOn?: ChargedOn
 }
 
 /** One pass's raw output for one target */
@@ -39,6 +45,11 @@ export interface PassMeasurement {
   heightInRefUnits?: number | null
   /** The model's own final value in the target unit (fallback / non-area units) */
   directValue?: number | null
+  /**
+   * T-225 (B1): for a target charged on what is measured LESS what the business takes off: the
+   * share (0 to 1) of the outline (width × height) that those things take up. Code takes it off.
+   */
+  deductedShare?: number | null
   reasoning?: string
 }
 
@@ -66,8 +77,11 @@ export interface MeasuredQuantity {
  * The anchored area is computed in square metres (canonical) and converted
  * into the target unit, so a 'sqft' target receives square feet.
  */
-export function computeAnchoredValue(unit: string, pass: PassMeasurement): number | null {
+export function computeAnchoredValue(unit: string, pass: PassMeasurement, chargedOn?: ChargedOn): number | null {
   const isArea = unitKind(unit) === 'area'
+  // T-225 (B1): a line charged on the outline LESS what the business takes off: the model gives the
+  // outline and the share of it those things take up, and code takes the share off (AD-024).
+  const kept = chargedOn?.basis === 'less' ? 1 - deductedShareOf(pass) : 1
 
   if (
     isArea &&
@@ -80,7 +94,7 @@ export function computeAnchoredValue(unit: string, pass: PassMeasurement): numbe
   ) {
     const widthM = pass.widthInRefUnits * pass.referenceDimensionM
     const heightM = pass.heightInRefUnits * pass.referenceDimensionM
-    const areaSqm = widthM * heightM
+    const areaSqm = widthM * heightM * kept
     const inTarget = fromCanonical(areaSqm, 'area', normalizeUnit(unit) ?? 'sqm') ?? areaSqm
     return Math.round(inTarget * 10) / 10
   }
@@ -89,6 +103,44 @@ export function computeAnchoredValue(unit: string, pass: PassMeasurement): numbe
     return pass.directValue
   }
   return null
+}
+
+/** The share a pass says is taken off, kept inside 0 to MAX_DEDUCTED_SHARE (anything else counts as nothing taken off) */
+export const MAX_DEDUCTED_SHARE = 0.9
+export function deductedShareOf(pass: Pick<PassMeasurement, 'deductedShare'>): number {
+  const share = pass.deductedShare
+  return typeof share === 'number' && Number.isFinite(share) && share > 0 ? Math.min(share, MAX_DEDUCTED_SHARE) : 0
+}
+
+/**
+ * T-225 (B1): the lines a pass is given under a target that has a "charged on" setting. A target
+ * without one gets nothing added, so its request is word for word what it always was.
+ */
+export function chargedOnInstruction(chargedOn: ChargedOn | undefined): string {
+  if (!chargedOn) return ''
+  // Both settings ask for the outline in the SAME words. On fronts drawn to scale (T-225's truth set) the
+  // outline came out right when asked for like this, and wrong by a third on a wide front when the
+  // "less" setting described it in other words.
+  const outline = 'measure the full outline (overall width × overall height)'
+  if (chargedOn.basis === 'whole') {
+    return `\n  CHARGED ON THE WHOLE OF IT: ${outline}. Take NOTHING off for anything set into it or standing in front of it. deductedShare, if asked for, is 0.`
+  }
+  return `\n  CHARGED ON IT LESS: ${chargedOn.less}. FIRST ${outline}, taking NOTHING off: that is the width and height you report. THEN give in "deductedShare" the share of that outline (a number from 0 to 1) taken up by: ${chargedOn.less}. Work the share out by comparing each of them with the reference object, not by eye. The system takes the share off; never take it off yourself in the width or height. A directValue, if you must give one, is the amount AFTER taking them off.`
+}
+
+/**
+ * T-225 (B1): what a measurement's evidence says at its end when the price line has a "charged on"
+ * setting, and how the same words are read back from an evidence line (for the question that asks
+ * the customer to confirm the size: they must know which size they are confirming).
+ */
+const WHOLE_NOTE = 'the whole of it, nothing taken off'
+export function chargedOnNote(chargedOn: ChargedOn | undefined): string {
+  if (!chargedOn) return ''
+  return chargedOn.basis === 'whole' ? `; ${WHOLE_NOTE}` : `; less ${chargedOn.less}`
+}
+export function chargedWordsInEvidence(evidence: string | null | undefined): string | null {
+  const found = /; (the whole of it, nothing taken off|less [^;]{1,80})$/.exec(evidence ?? '')
+  return found ? found[1]! : null
 }
 
 /**
@@ -172,6 +224,49 @@ const MEASUREMENT_SCHEMA: Record<string, unknown> = {
   required: ['measurements'],
 }
 
+/**
+ * T-225 (B1): the answer's shape when a target is charged on the outline LESS what the business
+ * takes off: the same shape with one more number, `deductedShare`. Requests with no such target
+ * keep the shape above, unchanged.
+ */
+const MEASUREMENT_SCHEMA_WITH_SHARE: Record<string, unknown> = {
+  type: 'object',
+  properties: {
+    measurements: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          targetKey: { type: 'string' },
+          feasible: { type: 'boolean' },
+          referenceObject: { type: 'string' },
+          referenceDimensionM: { type: 'number' },
+          widthInRefUnits: { type: 'number' },
+          heightInRefUnits: { type: 'number' },
+          deductedShare: { type: 'number' },
+          directValue: { type: 'number' },
+          reasoning: { type: 'string' },
+        },
+        required: ['targetKey', 'feasible'],
+      },
+    },
+  },
+  required: ['measurements'],
+}
+
+export const measurementSchemaFor = (targets: MeasurementTarget[]): Record<string, unknown> =>
+  targets.some((t) => t.chargedOn?.basis === 'less') ? MEASUREMENT_SCHEMA_WITH_SHARE : MEASUREMENT_SCHEMA
+
+/** The request one pass is sent (exported so a test can hold a target with no setting to its old words) */
+export function buildPassPrompt(targets: MeasurementTarget[], calibrationBlock = ''): string {
+  return `Measure these targets from the photos, using the reference-anchored protocol:
+${targets
+  .map((t) => `- targetKey "${t.signalKey}" (unit: ${t.unit}): ${t.description}${chargedOnInstruction(t.chargedOn)}`)
+  .join('\n')}${calibrationBlock}
+
+Return one measurement entry per targetKey.`
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Measurement memory (T-123) — learn from confirmed jobs
 // ─────────────────────────────────────────────────────────────────────────────
@@ -233,9 +328,6 @@ export function computeCalibrationFactor(
 
 export type RunPass = (passIndex: number, signal?: AbortSignal) => Promise<PassMeasurement[]>
 
-/** T-224 (A4): how many passes start together. A further pass is started only when these do not agree. */
-export const FIRST_PASSES = 2
-
 /**
  * Run the anchored-takeoff ensemble for the given targets.
  * `runPass` is injectable for tests; default performs a real Gemini call.
@@ -283,16 +375,11 @@ export async function measureQuantities(opts: {
       opts.calibrationHints && opts.calibrationHints.length > 0
         ? `\n\nCalibration from this business's previously CONFIRMED jobs:\n${opts.calibrationHints.join('\n')}\nAccount for any systematic bias these reveal.`
         : ''
-    const prompt = `Measure these targets from the photos, using the reference-anchored protocol:
-${targets
-  .map((t) => `- targetKey "${t.signalKey}" (unit: ${t.unit}): ${t.description}`)
-  .join('\n')}${calibrationBlock}
-
-Return one measurement entry per targetKey.`
+    const prompt = buildPassPrompt(targets, calibrationBlock)
     const result = await gemini.generateWithImagesAndSchema<{ measurements: PassMeasurement[] }>(
       prompt,
       images,
-      MEASUREMENT_SCHEMA,
+      measurementSchemaFor(targets),
       systemPrompt,
       // Higher temperature: pass-to-pass variation is what makes ensemble
       // agreement meaningful. Generous token budget: Gemini 2.5 thinking
@@ -305,65 +392,53 @@ Return one measurement entry per targetKey.`
 
   const runPass = opts.runPass ?? defaultRunPass
 
-  // T-224 (A4): two passes first; the rest only when those two do not settle it.
+  // T-225 (A1): every pass starts at the same moment again, as before T-224.
   //
-  // Until T-224 every pass started together, and when the first two to finish agreed the third was
-  // cancelled. Its request had already been sent and its work was paid for, to be thrown away. Now
-  // the first two run side by side, and a further pass is started only when they do not agree on
-  // every target within `earlyStopCov` (or one of them failed or measured nothing). What is
-  // measured does not change: two agreeing takeoffs gave the answer before, and still do; three are
-  // used when two disagree, as before. The cost of it: when the two disagree, the third now starts
-  // after them instead of beside them, so that quote takes one pass longer.
+  // T-224 started two passes and a third only when those two disagreed, to save the request of a
+  // third pass that would be thrown away. It cost time: on a quote whose first two passes disagreed
+  // (3 to 5 of 14 measured quotes) the third started after them instead of beside them, one pass
+  // longer for the customer. The owner's rule for T-225 is no delay, so all passes run side by side
+  // and, when the first two to finish agree on every target within `earlyStopCov`, the rest are
+  // stopped. T-224's abort is kept: stopping a pass cancels its request at the model (the signal
+  // goes down to the client), so a pass that is no longer needed stops being billed from then on.
+  // What is measured does not change: two agreeing takeoffs give the answer, three when two disagree.
   const earlyStopCov = opts.earlyStopCov ?? 0.15
   const allPasses: PassMeasurement[][] = []
   // T-204: how many passes failed outright, and the last failure (to say what kind it was)
   let failedPasses = 0
   let lastPassError: unknown
-  /** Run these passes side by side. With `stopWhenAgreed`, stop the others once enough agree (the old rule, for more than three passes). */
-  const runTogether = (indexes: number[], stopWhenAgreed: boolean) =>
-    new Promise<void>((resolve) => {
-      if (indexes.length === 0) return resolve()
-      const controllers = indexes.map(() => new AbortController())
-      let settled = 0
-      let stopped = false
-      indexes.forEach((passIndex, at) => {
-        const t0 = Date.now()
-        runPass(passIndex, controllers[at]!.signal)
-          .then((pass) => {
-            if (stopped) return
-            allPasses.push(pass)
-            opts.passTimingsMs?.push(Date.now() - t0)
-            if (stopWhenAgreed && allPasses.length >= 2 && allPasses.length < passes && passesAgree(allPasses, targets, referenceTable, earlyStopCov)) {
-              stopped = true
-              for (const c of controllers) c.abort()
-              console.log(`[Measurement] Early stop: ${allPasses.length} passes agree within CoV ${earlyStopCov}`)
-              resolve()
-            }
-          })
-          .catch((error) => {
-            if (!stopped) {
-              console.error(`[Measurement] Pass ${passIndex + 1} failed:`, error)
-              failedPasses += 1
-              lastPassError = error
-            }
-          })
-          .finally(() => {
-            settled += 1
-            if (settled === indexes.length) resolve()
-          })
-      })
-    })
-
-  const firstPasses = Math.min(FIRST_PASSES, passes)
-  await runTogether(Array.from({ length: firstPasses }, (_, i) => i), false)
-  if (passes > firstPasses) {
-    if (allPasses.length >= 2 && passesAgree(allPasses, targets, referenceTable, earlyStopCov)) {
-      console.log(`[Measurement] ${allPasses.length} passes agree within CoV ${earlyStopCov}: no further pass is started`)
-    } else {
-      console.log(`[Measurement] The first ${firstPasses} passes do not settle it: starting ${passes - firstPasses} more`)
-      await runTogether(Array.from({ length: passes - firstPasses }, (_, i) => firstPasses + i), true)
+  await new Promise<void>((resolve) => {
+    if (passes <= 0) return resolve()
+    const controllers = Array.from({ length: passes }, () => new AbortController())
+    let settled = 0
+    let stopped = false
+    for (let passIndex = 0; passIndex < passes; passIndex++) {
+      const t0 = Date.now()
+      runPass(passIndex, controllers[passIndex]!.signal)
+        .then((pass) => {
+          if (stopped) return
+          allPasses.push(pass)
+          opts.passTimingsMs?.push(Date.now() - t0)
+          if (allPasses.length >= 2 && allPasses.length < passes && passesAgree(allPasses, targets, referenceTable, earlyStopCov)) {
+            stopped = true
+            for (const c of controllers) c.abort()
+            console.log(`[Measurement] Early stop: ${allPasses.length} passes agree within CoV ${earlyStopCov}`)
+            resolve()
+          }
+        })
+        .catch((error) => {
+          if (!stopped) {
+            console.error(`[Measurement] Pass ${passIndex + 1} failed:`, error)
+            failedPasses += 1
+            lastPassError = error
+          }
+        })
+        .finally(() => {
+          settled += 1
+          if (settled === passes) resolve()
+        })
     }
-  }
+  })
 
   // T-204: every pass failed, so the photos were not measured at all
   if (allPasses.length === 0 && failedPasses > 0) opts.onAllPassesFailed?.(lastPassError)
@@ -380,6 +455,8 @@ Return one measurement entry per targetKey.`
       referencesUsed.length > 0
         ? `, anchored to ${mostCommon(referencesUsed).replace(/_/g, ' ')}`
         : ''
+    // T-225 (B1): what was measured, when the price line says what it is charged on
+    const chargedNote = chargedOnNote(target.chargedOn)
 
     results.push({
       signalKey: target.signalKey,
@@ -387,7 +464,7 @@ Return one measurement entry per targetKey.`
       confidence: stats.confidence,
       cov: stats.cov,
       passesUsed: values.length,
-      evidence: `Measured across ${values.length} independent pass${values.length === 1 ? '' : 'es'} (spread ±${stats.spreadPct}%)${refNote}`,
+      evidence: `Measured across ${values.length} independent pass${values.length === 1 ? '' : 'es'} (spread ±${stats.spreadPct}%)${refNote}${chargedNote}`,
       rawPasses,
       band: {
         low: Math.round(stats.median * (1 - stats.cov) * 10) / 10,
@@ -440,6 +517,46 @@ export function seniorReviewOn(env: { SENIOR_REVIEW?: string } = {}): boolean {
   if (set === 'on') return true
   if (set === 'off') return false
   return SENIOR_REVIEW_DEFAULT
+}
+
+/**
+ * T-225 (B3): is the senior review asked about THIS quantity?
+ *
+ * T-224 switched the review off because, told nothing, it measured a different wall from the passes
+ * it reviewed. Since T-225 a price line can say what it is charged on, and the review is told the
+ * same thing as the passes. So the question was put again, on fronts drawn to scale
+ * (scripts/hardcore-test/truth-t225.mts, 13 fronts): does the review, at the lower thinking setting
+ * that answers inside its 30 seconds, make the figure closer to the TRUE size of the wall being
+ * priced, on the measurements the product would send it (passes that disagree, or one usable pass)?
+ * The answer is kept per setting below, with its numbers in Docs/07-measurement-engine.md.
+ *
+ *   - a line with NO setting: never (T-224's decision stands: the review cannot know which wall);
+ *   - charged on the WHOLE of it: never. Of 26 measurements the product would have sent it 4; it
+ *     was closer on none and further on one (one answer 63% out). The passes alone are within 4%
+ *     (median) of the true whole wall;
+ *   - charged on it LESS what the business takes off: YES, as a second opinion when the passes
+ *     DISAGREE or only one was usable. Of 50 measurements the product would have sent it 5: it was
+ *     closer on all 5 (the passes 17% to 36% out, the review 2% to 12%), answering in 11 to 15
+ *     seconds. NOT because a line is worth a lot ("high stakes"): on passes that already agree it
+ *     was no closer, and now and then far out (one answer 121% out);
+ *   - `SENIOR_REVIEW=on` in the worker's settings asks it for every quantity it was asked for
+ *     before T-224, `off` for none.
+ * The thinking setting it runs at is the registry's (`adjudication`, "medium" since T-225: at the
+ * old setting 8 of 12 reviews of real photos ran past the 30-second cap and were thrown away).
+ */
+export const SENIOR_REVIEW_BY_SETTING: Record<'none' | 'whole' | 'less', boolean> = {
+  none: SENIOR_REVIEW_DEFAULT,
+  whole: false,
+  less: true,
+}
+
+export function seniorReviewFor(env: { SENIOR_REVIEW?: string } = {}, chargedOn?: ChargedOn, reason?: AdjudicationDecision['reason']): boolean {
+  const set = (env.SENIOR_REVIEW ?? '').trim().toLowerCase()
+  if (set === 'on') return true
+  if (set === 'off') return false
+  // a second opinion on a measurement in doubt, never a second measurement of one the passes agree on
+  if (reason === 'high_stakes') return false
+  return SENIOR_REVIEW_BY_SETTING[chargedOn?.basis ?? 'none']
 }
 
 /**
@@ -539,10 +656,10 @@ export async function adjudicateMeasurement(opts: {
 
   const defaultRun = async (signal: AbortSignal): Promise<AdjudicationResult> => {
     if (!adjudicator) throw new Error('No adjudicator model configured')
-    const passSummaries = measured.rawPasses.map((p, i) => juniorLine(p, i, target.unit)).join('\n')
+    const passSummaries = measured.rawPasses.map((p, i) => juniorLine(p, i, target.unit, target.chargedOn)).join('\n')
 
     return adjudicator.generateWithImagesAndSchema<AdjudicationResult>(
-      `Target: "${target.signalKey}" (unit: ${target.unit}) — ${target.description}
+      `Target: "${target.signalKey}" (unit: ${target.unit}) — ${target.description}${chargedOnForReview(target.chargedOn)}
 
 Junior takeoffs to review:
 ${passSummaries}${scopeBlock}
@@ -603,7 +720,7 @@ function adjudicatedQuantity(result: AdjudicationResult, target: MeasurementTarg
     confidence,
     cov: Math.round(halfSpread * 1000) / 1000,
     passesUsed: measured.passesUsed,
-    evidence: `Senior review of ${measured.passesUsed} takeoff${measured.passesUsed === 1 ? '' : 's'}: ${result.scopeResolution} (plausible ${low}-${high} ${target.unit})`,
+    evidence: `Senior review of ${measured.passesUsed} takeoff${measured.passesUsed === 1 ? '' : 's'}: ${result.scopeResolution} (plausible ${low}-${high} ${target.unit})${chargedOnNote(target.chargedOn)}`,
     rawPasses: measured.rawPasses,
     band: { low: Math.round(low * 10) / 10, high: Math.round(high * 10) / 10 },
     basis: 'adjudicated',
@@ -611,12 +728,25 @@ function adjudicatedQuantity(result: AdjudicationResult, target: MeasurementTarg
 }
 
 /** One junior takeoff, as the senior reads it (the same line for one target and for several) */
-const juniorLine = (p: { value: number; entry: PassMeasurement }, i: number, unit: string) =>
+const juniorLine = (p: { value: number; entry: PassMeasurement }, i: number, unit: string, chargedOn?: ChargedOn) =>
   `Junior ${i + 1}: ${p.value} ${unit}` +
   (p.entry.referenceObject
-    ? ` (anchored to ${p.entry.referenceObject}, ${p.entry.widthInRefUnits ?? '?'}×${p.entry.heightInRefUnits ?? '?'} ref units)`
+    ? ` (anchored to ${p.entry.referenceObject}, ${p.entry.widthInRefUnits ?? '?'}×${p.entry.heightInRefUnits ?? '?'} ref units${chargedOn?.basis === 'less' ? `, ${Math.round(deductedShareOf(p.entry) * 100)}% of the outline taken off` : ''})`
     : ' (direct estimate)') +
   (p.entry.reasoning ? ` — "${p.entry.reasoning}"` : '')
+
+/**
+ * T-225 (B1): what the senior is told about a target that has a "charged on" setting, so that the
+ * review measures the same thing as the passes it reviews (T-224 found that, told nothing, the
+ * review took openings off while the passes measured the whole outline). Nothing for a target
+ * with no setting.
+ */
+export function chargedOnForReview(chargedOn: ChargedOn | undefined): string {
+  if (!chargedOn) return ''
+  return chargedOn.basis === 'whole'
+    ? `\nThis quantity is CHARGED ON THE WHOLE OF IT: the full outline, with NOTHING taken off for anything set into it or standing in front of it. Your final value is the whole.`
+    : `\nThis quantity is CHARGED ON IT LESS: ${chargedOn.less}. Your final value is the full outline with those taken off, and nothing else taken off.`
+}
 
 const ADJUDICATION_BATCH_SCHEMA: Record<string, unknown> = {
   type: 'object',
@@ -695,7 +825,7 @@ export async function adjudicateMeasurements(opts: {
     const blocks = items
       .map(
         ({ target, measured }) =>
-          `Target: "${target.signalKey}" (unit: ${target.unit}) — ${target.description}\n\nJunior takeoffs to review:\n${measured.rawPasses.map((p, i) => juniorLine(p, i, target.unit)).join('\n')}`
+          `Target: "${target.signalKey}" (unit: ${target.unit}) — ${target.description}${chargedOnForReview(target.chargedOn)}\n\nJunior takeoffs to review:\n${measured.rawPasses.map((p, i) => juniorLine(p, i, target.unit, target.chargedOn)).join('\n')}`
       )
       .join('\n\n')
     return adjudicator.generateWithImagesAndSchema<{ results: Array<AdjudicationResult & { targetKey: string }> }>(
@@ -765,7 +895,7 @@ function usablePasses(
       ? referenceTable.find((r) => r.id === entry.referenceObject)
       : undefined
     const anchoredEntry = known ? { ...entry, referenceDimensionM: known.metres } : entry
-    const value = computeAnchoredValue(target.unit, anchoredEntry)
+    const value = computeAnchoredValue(target.unit, anchoredEntry, target.chargedOn)
     if (value !== null && value > 0) {
       rawPasses.push({ value, entry })
       if (entry.referenceObject) referencesUsed.push(entry.referenceObject)

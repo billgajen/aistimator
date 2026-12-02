@@ -208,7 +208,8 @@ describe('T-157: where emails to the business go', () => {
   })
 
   it('every sender uses the one rule; the copies are gone', () => {
-    const publicRoute = (name: string) => code(`apps/web/src/app/api/public/quotes/[quoteId]/${name}/route.ts`)
+    // T-225: the feedback route's work moved, unchanged, to lib/quote-feedback.ts
+    const publicRoute = (name: string) => code(name === 'feedback' ? 'apps/web/src/lib/quote-feedback.ts' : `apps/web/src/app/api/public/quotes/[quoteId]/${name}/route.ts`)
     for (const name of ['accept', 'decline', 'feedback']) {
       expect(publicRoute(name), name).toContain('resolveBusinessEmail(supabase,')
       // the old gate: nothing was sent unless the Settings address was filled in
@@ -224,7 +225,7 @@ describe('T-157: where emails to the business go', () => {
       'apps/web/src/lib/quote-approval.ts',
       'apps/web/src/app/api/quotes/[quoteId]/route.ts',
       'apps/web/src/app/api/quotes/[quoteId]/resend/route.ts',
-      'apps/web/src/app/api/cron/lifecycle/route.ts',
+      'apps/web/src/app/api/cron/passes.ts', // T-225: the reminder is a pass of the reminders job
     ]) {
       expect(code(file), file).toMatch(/replyTo/)
     }
@@ -387,9 +388,12 @@ describe('T-157: quoteTokenFilter', () => {
   })
 
   it('every public token route goes through the rule', () => {
-    for (const path of ['/accept', '/decline', '/feedback', '/pdf']) {
+    for (const path of ['/accept', '/decline', '/pdf']) {
       expect(code(`apps/web/src/app/api/public/quotes/[quoteId]${path}/route.ts`), path).toContain('.or(quoteTokenFilter(tokenHash))')
     }
+    // T-225: the feedback route's read moved, unchanged, to lib/quote-feedback.ts, and the route goes through it
+    expect(code('apps/web/src/lib/quote-feedback.ts')).toContain('.or(quoteTokenFilter(tokenHash))')
+    expect(code('apps/web/src/app/api/public/quotes/[quoteId]/feedback/route.ts')).toContain('submitQuoteFeedback(createAdminClient(), quoteId, body')
     // T-224: the quote's own read moved, unchanged, to lib/quote-view.ts; the route and the page's first read both go through it
     expect(code('apps/web/src/lib/quote-view.ts')).toContain('.or(quoteTokenFilter(tokenHash))')
     expect(code('apps/web/src/app/api/public/quotes/[quoteId]/route.ts')).toContain('readQuoteView(createAdminClient(), {')

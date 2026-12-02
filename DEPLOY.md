@@ -168,3 +168,173 @@ from quotes order by created_at desc limit 2;
 - Worker: `(cd apps/worker && npx wrangler rollback --env production)`. The old worker ignores the token.
 - Migrations stay in place. They are additive and the old code ignores the new columns and tables. A full rollback
   puts production on the 2.5 models again, so only do it before 1 December.
+
+---
+
+# Since launch: what T-225 added (2 December 2026)
+
+The steps above are the one-time launch. This part is what every later deploy and the day-to-day running need
+since T-225. The order for T-225 itself: **migration 64, then the worker, then the web app.**
+
+```bash
+bash scripts/deploy-migration-64.sh                      # refuses unless production is at 63 (or already has 64)
+(cd apps/worker && npx wrangler queues list)             # see "Before a worker deploy" below, FIRST
+(cd apps/worker && npx wrangler deploy --env production)
+bash scripts/deploy-web.sh
+```
+
+`scripts/deploy-migration-64.sh` was rehearsed twice on the local database, the migration's own "to go back"
+steps included. The migration is additive (two tables, five empty columns on `tenants`, one guard trigger,
+four functions); the web app and worker of T-224 run unchanged against it. The web app of T-225 NEEDS it (its
+Settings page reads `tenants.closing_at`). A web app ahead of the worker fails every "Download my data" at once
+with "could not start": safe, but useless, so keep the order.
+
+## Settings added or changed by T-225 (names only)
+
+| Name | Where | Needed? | What it is |
+|---|---|---|---|
+| `DOCRAPTOR_API_KEY` | Vercel, Production | **REQUIRED for PDFs** | Since T-225 the live site never makes a watermarked test PDF. Without the key no PDF is made at all: see below |
+| `DOCRAPTOR_TEST_MODE` | Vercel | no longer read on production | On production a key always means real documents. Anywhere else it works as before |
+| `OPS_ALERT_WEBHOOK_URL` | Vercel, Production AND a worker secret | optional | A second place the owner's alerts go, beside `ALERT_EMAIL`: an `https://` webhook that takes a JSON post `{ text, source, at }` (a Slack incoming webhook; a Discord webhook with `/slack` on the end). Unset = email only, exactly as before. With it set and no `ALERT_EMAIL`, alerts go to the webhook alone |
+| `SENTRY_DSN` | Vercel, Production AND a worker secret | optional | Error reports from the API routes and from the worker (our own small sender, no SDK). Unset = nothing is sent |
+| `NEXT_PUBLIC_SENTRY_DSN` | Vercel, Production | optional | The same DSN, for the two error screens in the browser. It is baked in at build time: redeploy the web app after setting it |
+| `R2_BUCKET_NAME` | Vercel | unchanged | If it is not set, the web app now falls back to the bucket the worker is bound to (`R2_DEFAULT_BUCKET` in `packages/shared/src/r2-bucket.ts`); before T-225 the fallback named a bucket no worker reads |
+| `CRON_SECRET` | Vercel | already set | All eight daily jobs use it |
+
+Worker secrets: `(cd apps/worker && npx wrangler secret put OPS_ALERT_WEBHOOK_URL --env production)` and the
+same for `SENTRY_DSN`. Vercel: `printf '%s' 'VALUE' | npx vercel env add NAME production --sensitive --yes`
+(`NEXT_PUBLIC_SENTRY_DSN` without `--sensitive`: it is public by design). Account closing and the data copies
+need no new setting.
+
+**PDFs without `DOCRAPTOR_API_KEY` on production.** A quote that already has its PDF still downloads it. A
+quote without one shows the customer NO "Download PDF" button (the page offers it only when a PDF exists or
+one can be made). The PDF route called directly answers `503 PDF_NOT_CONFIGURED`, which is what the
+dashboard's own "Download PDF" gets for a quote with no PDF yet. The log says
+`[PDF] DOCRAPTOR_API_KEY is not set on the live site`, and the owner's alert "A PDF could not be made" goes out
+once per server instance (and at most once an hour).
+
+## The daily jobs: eight, each with its own address and time
+
+The one daily job (`/api/cron/lifecycle`) became eight, scheduled in `apps/web/vercel.json`. Each is
+`GET /api/cron/<job>` with `Authorization: Bearer $CRON_SECRET`. On the Hobby plan each fires once a day, at
+some minute of its hour.
+
+| Job | Schedule (UTC) | What it does |
+|---|---|---|
+| `expiry` | `0 8 * * *` | quotes whose link has run out are marked expired |
+| `reminders` | `10 8 * * *` | booking reminders, Murph's handover reminders, quote reminders, one more try of a refused email |
+| `cleanup` | `20 8 * * *` | old calls' words (90 days), run-out counters, old setup jobs, uploads never linked, the demo's requests |
+| `rereads` | `30 8 * * *` | businesses' websites due a re-read are handed to the worker's queue |
+| `typical-prices` | `40 8 * * *` | Murph's typical price per service, where missing or out of date |
+| `calls` | `50 8 * * *` | calls nobody ended: ended, their notes written and sent |
+| `whatsapp` | `55 8 * * *` | WhatsApp connections renewed, and the release-date reminder |
+| `closures` | `5 9 * * *` | NEW: expired data copies removed; closed accounts past their date deleted |
+
+- After a deploy: Vercel, the project, "Cron Jobs" should list eight. The next morning each should have a run
+  with status 200. A job with a failed step answers **500** (so it shows there) and raises the alert "A daily
+  job did not finish", once an hour per job.
+- `/api/cron/lifecycle` still answers and still does the seven older jobs' work when called by hand (the
+  checks call it); it is no longer scheduled and never runs `closures`.
+- Each run writes one log line per step: `[Cron] <job>/<step> ok in N ms: …`.
+
+## Before a worker deploy: the dead-letter queue
+
+Since T-225 the worker also consumes `quote-jobs-dlq` (a job the queue gave up: its quote is marked "could not
+be priced" for the business if it still had no price, and the owner is alerted). Two things first, both in
+`apps/worker`:
+
+```bash
+npx wrangler queues list                 # `quote-jobs-dlq` must be in the list
+npx wrangler queues info quote-jobs-dlq  # how many messages are already waiting in it
+```
+
+1. **The queue must exist.** Step 3 above creates it. If it is missing: `npx wrangler queues create quote-jobs-dlq`
+   BEFORE the deploy. A deploy that names a consumer for a queue that does not exist is refused, and may leave
+   the new code live with the consumer not attached.
+2. **Look at what is in it.** Nothing read this queue before T-225, and a queue keeps messages for days. On the
+   first deploy the new consumer receives that backlog: each dead quote job still "queued" or "generating" is
+   marked failed and its business emailed (late, but true), and each message raises one alert (at most one an
+   hour). If you would rather start empty: `npx wrangler queues purge quote-jobs-dlq` before the deploy.
+   On 2 Dec 2026 production's `quote-jobs-dlq` existed (made 8 Nov) and no quote of 31 was waiting (queued or
+   generating), nor any setup job: whatever it still held could mark no quote failed; at most an alert.
+
+## Health addresses (for an uptime monitor, and for you)
+
+| Address | Healthy | Not healthy |
+|---|---|---|
+| `https://qolumns.com/api/health` | `200 { ok: true, checks: { database, queue, storage, email }, at }`, each `"ok"` | `503`, `"fail"` beside the check that failed |
+| `https://estimator-worker-production.billgajen.workers.dev/health` | `200 { ok: true, status: "ok", checks: { database, queue, storage, scheduled }, failed: [] … }` | `503`, `status: "failing"`, `failed` names the checks |
+
+- Both are public, read-only, send no email, ask no AI model, and keep their answer for 30 seconds. Neither
+  ever prints a value, a host or an error's words: names and states only.
+- Web: `queue` means "the worker answers its health address" (a queue cannot be asked anything without sending
+  it a job). A check whose service is not set up says `fail`.
+- Worker: `scheduled` is `late` (and the answer 503) in production when the 5-minute check has not run for 15
+  minutes. `curl -s …/health` after a worker deploy should show `"status":"ok"`, as step 8 above expects.
+- When the web address goes down, open it in a browser: database = Supabase, queue = the worker on
+  Cloudflare, storage = R2, email = Postmark.
+
+## Backups and restoring
+
+**Nothing is backed up automatically today.** Production is on Supabase's Free plan, which keeps no backups:
+the management API's backup list for the project is empty and point-in-time recovery is off (checked 2 Dec
+2026). Until the plan changes, the only backup is the one you take by hand.
+
+**Taking a backup** (read-only on production; needs the Supabase CLI signed in with `supabase login`, and
+Docker running; no database password):
+
+```bash
+bash scripts/backup-database.sh            # writes ~/qolumns-backups/<UTC date and time>/
+bash scripts/backup-database.sh /some/private/folder
+```
+
+It writes four files into a new dated folder: `roles.sql` (the database roles), `schema.sql` (the app's
+tables, functions, policies and triggers), `platform.sql` (the definitions in Supabase's own `auth` and
+`storage` schemas) and `data.sql` (every row: the app's tables, the sign-in users, the file records). The
+folder holds customers' personal data: keep it private and encrypted, never in the repository, and delete
+copies you no longer need.
+
+**How often, until the plan changes** (your choice; the recommendation): **before every migration, and once a
+week.** Everything since the last backup is lost if the project is lost.
+
+**The other option: Supabase's Pro plan.** From $25 a month, with "Daily backups stored for 7 days", restored
+from the Supabase dashboard. Point-in-time recovery is an add-on on Pro and above, "$100 per month per 7 days
+retention". The Free plan lists automatic backups as "Not included", and also says "Free projects are paused
+after 1 week of inactivity". (Read on supabase.com/pricing on 2 Dec 2026; check the page for today's figures.)
+With Pro, keep `backup-database.sh` for the copy before a migration.
+
+**What is NOT in a database backup, with or without Pro:**
+- **The files in Cloudflare R2**: customers' photos and documents, PDFs, logos, the data-copy zips. The
+  backup holds their records, not the files. R2 has no versioning and no copy set up for this bucket, so a
+  deleted or lost file is gone. (Setting that up is a decision still to take: see OWNER-TODO, T-225.)
+- **Supabase's auth settings**: the site URL, the redirect addresses, the email templates.
+- **Settings and secrets**: Vercel's environment variables, the worker's secrets.
+- **Stripe and Postmark**: their own data stays with them.
+
+**Restoring** (into a NEW, EMPTY Supabase project only; the script refuses production's project and refuses a
+project that already has tables). It needs `psql` version 17 and the new project's Session pooler connection
+string with its database password:
+
+1. Create a new Supabase project, in the same region, on the same Postgres version (17).
+2. `RESTORE_DB_URL='postgresql://postgres.<ref>:<password>@<host>:5432/postgres' bash scripts/restore-database.sh <backup folder>`
+   It runs the roles, the schema and the data in ONE transaction (a failure leaves the project empty), leaves
+   out three empty tables that only Supabase itself may write, and re-creates our one trigger on Supabase's
+   `auth.users` table, `on_auth_user_verified`. A backup of the app's schema does not carry that trigger, and
+   without it a new sign-up gets no business. It then prints the number of businesses, quotes and sign-in
+   users, and how many auth triggers it re-created (expect 1).
+3. By hand, in the new project's dashboard: the auth settings (site URL, redirect addresses, email templates),
+   as production had them.
+4. Point the product at the new project: in Vercel `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   and `SUPABASE_SERVICE_ROLE_KEY`; on the worker the secrets `SUPABASE_URL` and `SUPABASE_SERVICE_KEY`. Then
+   deploy the worker and the web app.
+5. Change `PROJECT_REF` in the deploy-migration scripts and in `scripts/backup-database.sh` to the new project
+   before the next migration or backup.
+6. Check: sign in as a business, open a quote, send a test request. Photos and PDFs open only if the R2 bucket
+   is the same one and still has its files.
+
+**Proved once, on 2 Dec 2026.** A backup of production was restored into a temporary hosted project
+(`qolumns-restore-proof`, same region, Postgres 17): all 55 tables came back with production's row counts (the
+app's 51, the sign-in users and identities, the storage buckets and objects; 454 rows in all), with 44
+functions and 105 policies as on production, and 43 triggers once the auth trigger was re-created (42 before:
+that is how the missing trigger was found). The scratch project was deleted straight afterwards, and the dump
+files too. The same restore was done first on a local scratch Postgres 17.

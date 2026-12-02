@@ -535,6 +535,13 @@ export const SCRIPTS = [
   // own number priced as given and held, and a critical checker finding holding a real quote ("Held because:", a
   // browser). No model is asked. It needs migration 63 on the local database.
   { id: 't224', server: 'standard', model: 'none', browser: true, minutes: 20 },
+  // T-225: reliability and SaaS basics, and the T-224 follow-ups. The worker's own pipeline runs in its process against
+  // T-224's stand-in model (port 8809) where a model's answer or failure must be scripted: every measurement pass
+  // starting together, one photo upload and no copy, "charged on" in the passes and the confirm question, failures that
+  // leave a mark or hold, a job the queue gave up, the email retry and the alerts (small listeners of its own). And the
+  // web side: the daily jobs, /api/health, the legal pages' companies, the error screens, "Download my data" and
+  // closing an account (a browser). No model is asked, no email is sent, Stripe is never called. Needs migration 64.
+  { id: 't225', server: 'standard', model: 'none', browser: true, minutes: 20 },
 ]
 
 /** Lint, typecheck and unit tests: every level runs these first */

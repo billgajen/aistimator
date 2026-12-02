@@ -62,7 +62,11 @@ describe('worker auth', () => {
       expect((await worker.fetch(req(path, { token: 'wrong', body: job }), prodEnv())).status).toBe(401)
     }
     expect((await worker.fetch(req('/stats', { method: 'GET' }), prodEnv())).status).toBe(401)
-    expect((await worker.fetch(req('/health', { method: 'GET' }), prodEnv())).status).toBe(200)
+    // T-225 (E4): /health now looks instead of only listing settings. It still needs no token; this worker has no
+    // queue, no file store and a database stand-in that cannot answer, so it says so by name (503), never 401.
+    const health = await worker.fetch(req('/health', { method: 'GET' }), prodEnv())
+    expect(health.status).toBe(503)
+    expect(((await health.json()) as { failed: string[] }).failed).toEqual(['database', 'queue', 'storage'])
     expect(processQuote).not.toHaveBeenCalled()
   })
 

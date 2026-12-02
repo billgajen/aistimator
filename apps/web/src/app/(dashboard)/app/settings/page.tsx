@@ -3,13 +3,19 @@
 import { CustomerContactSettings } from '@/components/settings/CustomerContactSettings'
 import { BenchmarkSharing } from '@/components/settings/BenchmarkSharing'
 import { ChangePassword } from '@/components/settings/ChangePassword'
+import { DataAndAccount } from '@/components/settings/DataAndAccount'
 import { CustomerReminderSetting } from '@/components/settings/CustomerReminderSetting'
 import { PDF_ONLY_LINE, PdfOnlyTag } from '@/components/dashboard/PdfOnlyTag'
 import { contactRequirementOf } from '@/lib/contact-rules'
 import { areaInputHint, formatAreaInput, parseAreaInput } from '@/lib/service-area-input'
 import { useState, useEffect, useCallback } from 'react'
 import type { ServiceAreaMode, RegionCode, UnitSystem } from '@qolumns/shared'
-import { DATA_DELETION_PATH, getRegion, listRegions, regionForTimeZone } from '@qolumns/shared'
+import { getRegion, listRegions, regionForTimeZone } from '@qolumns/shared'
+import { apiFetch } from '@/lib/api-fetch'
+
+/** What the page says when the settings could not be read or saved (T-225, E6) */
+const SETTINGS_NOT_LOADED = 'Your settings could not be loaded. Try again.'
+const SETTINGS_NOT_SAVED = 'Your settings could not be saved. Try again.'
 
 export const dynamic = 'force-dynamic'
 
@@ -101,12 +107,13 @@ export default function SettingsPage() {
     try {
       setLoading(true)
       setError(null)
-      const res = await fetch('/api/tenant')
-      const data = await res.json()
-
-      if (!res.ok) {
-        throw new Error(data.error?.message || 'Failed to fetch settings')
+      // T-225 (E6): every answer on this page is read through apiFetch: a failure is a plain sentence, never an error's own text
+      const res = await apiFetch<{ tenant?: TenantSettings; user?: { email?: string } }>('/api/tenant', { fallback: SETTINGS_NOT_LOADED })
+      if (!res.ok || !res.data?.tenant) {
+        setError(res.ok ? SETTINGS_NOT_LOADED : res.message)
+        return
       }
+      const data = res.data
 
       const tenant = data.tenant as TenantSettings
       setSettings(tenant)
@@ -139,8 +146,8 @@ export default function SettingsPage() {
       setIncludeExclusions(template.includeExclusions)
       setValidityDays(template.validityDays.toString())
       setDefaultTermsText(tenant.defaultTermsText || '')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to fetch settings')
+    } catch {
+      setError(SETTINGS_NOT_LOADED)
     } finally {
       setLoading(false)
     }
@@ -162,7 +169,8 @@ export default function SettingsPage() {
 
       if (section === 'business') {
         if (!/^[A-Za-z]{3}$/.test(currency.trim())) {
-          throw new Error('Currency must be a 3-letter ISO code, e.g. USD')
+          setError('Currency must be a 3-letter ISO code, e.g. USD')
+          return
         }
         updates = { name, region, unitSystem, currency: currency.trim().toUpperCase(), businessPhone, ...(basedIn !== null && { basedIn }), ...(timeZone !== null && { timeZone }) }
       } else if (section === 'tax') {
@@ -190,23 +198,17 @@ export default function SettingsPage() {
         }
       }
 
-      const res = await fetch('/api/tenant', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updates),
-      })
-
-      const data = await res.json()
-
-      if (!res.ok) {
-        throw new Error(data.error?.message || 'Failed to save settings')
+      const res = await apiFetch<{ tenant?: TenantSettings }>('/api/tenant', { method: 'PUT', json: updates, fallback: SETTINGS_NOT_SAVED })
+      if (!res.ok || !res.data?.tenant) {
+        setError(res.ok ? SETTINGS_NOT_SAVED : res.message)
+        return
       }
 
-      setSettings(data.tenant)
+      setSettings(res.data.tenant)
       setSuccess(true)
       setTimeout(() => setSuccess(false), 3000)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save settings')
+    } catch {
+      setError(SETTINGS_NOT_SAVED)
     } finally {
       setSaving(false)
     }
@@ -638,6 +640,9 @@ export default function SettingsPage() {
         {/* T-201: change the password (the email address is not changed here) */}
         <ChangePassword />
 
+        {/* T-225 (E1): download a copy of the data; close the account, or keep it again */}
+        <DataAndAccount />
+
         {/* Account Info (read-only) */}
         <div className="rounded-xl bg-background p-6">
           <h2 className="text-lg font-medium text-text-primary">Account Information</h2>
@@ -650,23 +655,7 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        {/* Danger Zone */}
-        <div className="rounded-xl border border-danger/20 bg-danger-light p-6">
-          <h2 className="text-lg font-medium text-danger">Danger Zone</h2>
-          <p className="mt-1 text-sm text-danger">Irreversible actions that affect your account</p>
-
-          <div className="mt-6">
-            {/* T-191: the same page the app's "Delete your account" opens (DATA_DELETION_PATH) */}
-            <a
-              href={DATA_DELETION_PATH}
-              className="inline-flex min-h-[44px] items-center rounded-xl border border-danger-line bg-surface px-4 py-2 text-sm font-medium text-danger hover:bg-danger-light"
-              data-testid="delete-account"
-            >
-              Delete your account
-            </a>
-            <p className="mt-2 text-xs text-danger">The steps to close your account and have its data deleted.</p>
-          </div>
-        </div>
+        {/* T-225 (E1): the old "Danger Zone" block (a link to the steps page) is gone: "Close your account" above does it here */}
       </div>
     </div>
   )

@@ -37,9 +37,12 @@ const SKIP_KEYWORDS = ['no', 'nope', 'n', 'skip', 'none', 'later']
 /** T-133: the tenant's region; a lookup failure falls back to the legacy region */
 export async function loadTenantRegion(supabase: SupabaseClient, tenantId: string): Promise<RegionDefinition> {
   try {
-    const { data } = await supabase.from('tenants').select('region').eq('id', tenantId).single()
+    const { data, error } = await supabase.from('tenants').select('region').eq('id', tenantId).single()
+    // T-225: a fallback is said, by the failure's code only (the business then gets the legacy region's wording)
+    if (error) console.error(`[Intake] the business's region could not be read: ${error.code ?? 'unknown'}; the legacy region's wording is used`)
     return getRegion((data as { region?: string | null } | null)?.region)
-  } catch {
+  } catch (error) {
+    console.error(`[Intake] the business's region could not be read: ${error instanceof Error ? error.name : 'unknown error'}; the legacy region's wording is used`)
     return getRegion(null)
   }
 }
@@ -845,7 +848,8 @@ export async function createQuoteFromIntake(
         : `Your quote request has been submitted!\n\nWe're generating your personalized quote now. You can view it here:\n${quoteViewUrl}`,
     }
   } catch (error) {
-    console.error('[Intake] Failed to create quote:', error)
+    // T-225: by its name only (an error object can carry the row, and the row has the customer's details)
+    console.error('[Intake] Failed to create quote:', error instanceof Error ? error.name : 'unknown error')
     return {
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error',

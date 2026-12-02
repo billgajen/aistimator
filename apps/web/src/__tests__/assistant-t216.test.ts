@@ -723,7 +723,8 @@ describe('T-216 the rest', () => {
     expect(notify).toContain('if (!read.changed) return out')
     expect(notify).toContain('if (!learned.ok || learned.added === 0 || tenant?.is_demo === true) return out')
     expect(notify.match(/tag: 'assistant-new-facts'/g)).toHaveLength(1)
-    expect(code('apps/web/src/app/api/cron/lifecycle/route.ts')).toContain('assistant.websites = await rereadDueWebsites(supabase)')
+    // T-225: the daily job is several jobs now; its passes are in one file
+    expect(code('apps/web/src/app/api/cron/passes.ts')).toContain('await rereadDueWebsites(supabase)')
   })
 
   it('her name is still typed in one place, and no new module names a model', () => {

@@ -19,8 +19,17 @@
  *
  * Logged: the method, the path and the error's name. Never its message (it can repeat a
  * customer's words) and never the request.
+ *
+ * T-225 (E3): the same throw is also sent to the error tracker, when SENTRY_DSN is set. It is sent
+ * AFTER the answer (the host is told the work is still running; nothing waits for it), it cannot
+ * fail the request, and it carries the method and the route's PATTERN ("GET /api/quotes/[quoteId]"),
+ * never the address as it was asked: no query, no token from a link, nothing of the request's body,
+ * headers or cookies. One of our own ids in the address ("qte_…") goes along as a tag; any other
+ * value does not. The error's message goes through the shared scrubber (packages/shared/src/error-report.ts).
  */
 import { NextResponse } from 'next/server'
+import { isOwnId, reportError, scrubPath } from '@qolumns/shared'
+import { afterResponse } from '@/lib/assistant/after-response'
 
 export const INTERNAL_ERROR_MESSAGE = 'Something went wrong on our side. Try again.'
 
@@ -44,6 +53,46 @@ function whereOf(args: unknown[]): string {
   }
 }
 
+/**
+ * The route as a pattern, from the request and the handler's own `params`: every part of the
+ * address that is a parameter's value is replaced by the parameter's name. Whatever is left goes
+ * through `scrubPath`, so a value that was not a parameter cannot travel either.
+ */
+export function routePattern(args: unknown[]): { where: string; tags: Record<string, string> } {
+  const request = args[0] as { method?: unknown; url?: unknown } | undefined
+  const tags: Record<string, string> = {}
+  if (!request || typeof request.url !== 'string') return { where: 'a route', tags }
+  let parts: string[]
+  try {
+    parts = new URL(request.url).pathname.split('/').filter((part) => part !== '')
+  } catch {
+    return { where: 'a route', tags }
+  }
+  const params = (args[1] as { params?: unknown } | undefined)?.params
+  if (params && typeof params === 'object') {
+    for (const [name, value] of Object.entries(params as Record<string, unknown>)) {
+      const values = (Array.isArray(value) ? value : [value]).filter((v): v is string => typeof v === 'string' && v !== '')
+      for (const one of values) {
+        parts = parts.map((part) => (part === one || part === encodeURIComponent(one) ? `[${name}]` : part))
+        if (isOwnId(one)) tags[name] = one
+      }
+    }
+  }
+  return { where: `${typeof request.method === 'string' ? request.method : 'a request'} ${scrubPath(parts.join('/'))}`, tags }
+}
+
+/** T-225 (E3): send a route's fault to the error tracker, after the answer and without waiting */
+function reportRouteFault(error: unknown, args: unknown[]): void {
+  try {
+    const dsn = process.env.SENTRY_DSN
+    if (!dsn) return
+    const { where, tags } = routePattern(args)
+    afterResponse(reportError(dsn, error, { where, release: process.env.VERCEL_GIT_COMMIT_SHA, environment: process.env.VERCEL_ENV ?? process.env.NODE_ENV, tags }))
+  } catch {
+    /* reporting a fault never becomes a second fault */
+  }
+}
+
 /** Wrap a route handler so that a throw becomes a JSON 500 with a plain sentence */
 export function jsonRoute<Args extends unknown[]>(handler: (...args: Args) => Response | undefined | void | Promise<Response | undefined | void>): (...args: Args) => Promise<Response> {
   return async (...args: Args): Promise<Response> => {
@@ -52,10 +101,12 @@ export function jsonRoute<Args extends unknown[]>(handler: (...args: Args) => Re
       if (response) return response
       // a handler that ends without answering (a branch with no return) is a fault of ours, said as JSON too
       console.error(`[API] ${whereOf(args)} ended without an answer`)
+      reportRouteFault(new Error('A route ended without an answer'), args)
       return NextResponse.json({ error: { code: 'INTERNAL_ERROR', message: INTERNAL_ERROR_MESSAGE } }, { status: 500 })
     } catch (error) {
       if (isFrameworkSignal(error)) throw error
       console.error(`[API] ${whereOf(args)} threw ${error instanceof Error ? error.name : 'a value that is not an error'}`)
+      reportRouteFault(error, args)
       return NextResponse.json({ error: { code: 'INTERNAL_ERROR', message: INTERNAL_ERROR_MESSAGE } }, { status: 500 })
     }
   }

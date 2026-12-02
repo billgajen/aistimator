@@ -251,7 +251,7 @@ She tells them what happens next, and they get a short email saying the same.
 - "…today" when it is passed on while at least an hour of your working day is left.
 - "…within one working day" at any other time, and when the customer said there is no hurry.
 
-Your working day is the hours you saved under "Availability" on the "Calendar" page. If you have not saved any, it is taken as 9 am to 5 pm, Monday to Friday, in your time zone.
+Your working day is the hours you saved under "Availability" on the "Calendar" page. If you have saved none, she promises no time: "…as soon as they are next available". Save your availability and she can say "today".
 
 The customer's email has what was passed on, the same promise, your email address to reply to, and your phone number when you have added one under "Settings" ("Business phone"). It has no price and no transcript. A customer who gave no email address gets no email: the call says so.
 
@@ -278,7 +278,7 @@ Yes. She takes the message, says its main point back to the customer once, and t
 
 Once. If the call is still "New" four working hours after she passed it on, you get one more email and one more notification, starting "Still waiting:". You are never reminded a second time.
 
-Working hours are counted as above. Something passed on at 4 pm on a Friday is reminded about at 12 noon on Monday, with 9 to 5 hours.
+Working hours are your saved "Availability" or, with none saved, 9 am to 5 pm, Monday to Friday, in your time zone. Something passed on at 4 pm on a Friday is reminded about at 12 noon on Monday, with 9 to 5 hours.
 
 To stop the reminder, mark the call "Called back" or "Done" when you have dealt with it.
 

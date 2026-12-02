@@ -11,6 +11,7 @@ import type { ServiceDraftConfig, WorkStepConfig } from '../database.types'
 import { extractFormulaIdentifiers } from '../formula'
 import { normalizeUnit } from '../units'
 import { photosRequired } from '../photos-required'
+import { chargedOnChoiceOf, chargedOnOf } from '../charged-on'
 
 /**
  * Fixed price lines that can never be charged: ticked "Only include when
@@ -166,6 +167,9 @@ interface WorkStepInput {
   unitLabel?: string
   percentOf?: string[] | 'subtotal'
   costBand?: { low?: number; high?: number }
+  /** T-225 (B1): what a measured line is charged on, and the words the choice is put to the business in */
+  chargedOn?: unknown
+  chargedOnChoice?: unknown
 }
 
 function normalizeQuantitySource(qs: WorkStepInput['quantitySource']): ServiceDraftConfig['pricing']['workSteps'][0]['quantitySource'] | undefined {
@@ -219,7 +223,7 @@ function normalizeTriggerCondition(tc: WorkStepInput['triggerCondition']): Servi
 export function normalizeWorkSteps(steps: WorkStepInput[]): ServiceDraftConfig['pricing']['workSteps'] {
   return steps
     .filter(step => (step.name || step.label || '').length > 0)
-    .map((step, index) => ({
+    .map((step, index) => withCharged(step, {
       id: step.id || `step_${index + 1}`,
       name: (step.name || step.label)!,
       description: step.description || (step.name || step.label)!,
@@ -249,6 +253,17 @@ export function normalizeWorkSteps(steps: WorkStepInput[]): ServiceDraftConfig['
       quantitySource: normalizeQuantitySource(step.quantitySource),
       unitLabel: step.unitLabel || undefined,
     }))
+}
+
+/**
+ * T-225 (B1, B2): a measured line keeps what it is charged on, and the words the choice is put to
+ * the business in, each in its cleaned form. A line that is not measured, or a setting that is not
+ * usable, gets no key at all: a draft with neither is exactly what it was before.
+ */
+function withCharged(raw: WorkStepInput, step: ServiceDraftConfig['pricing']['workSteps'][0]): ServiceDraftConfig['pricing']['workSteps'][0] {
+  const chargedOn = chargedOnOf({ quantitySource: step.quantitySource, chargedOn: raw.chargedOn as WorkStepConfig['chargedOn'] })
+  const chargedOnChoice = chargedOnChoiceOf({ quantitySource: step.quantitySource, chargedOnChoice: raw.chargedOnChoice as WorkStepConfig['chargedOnChoice'] })
+  return { ...step, ...(chargedOn && { chargedOn }), ...(chargedOnChoice && { chargedOnChoice }) }
 }
 
 interface AddonInput {

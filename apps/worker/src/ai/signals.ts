@@ -10,6 +10,7 @@ import type { PhotoFailure } from '@qolumns/shared'
 import { GeminiClient } from './gemini'
 import type { AiClient } from './client'
 import { EXTRACTED_SIGNALS_SCHEMA } from './schemas'
+import { isAiCallAborted } from './timeouts'
 import type {
   DetectedItem,
   MatchedItem,
@@ -654,7 +655,7 @@ export async function extractStructuredSignals(
       return { legacy: legacySignals, structured }
     } catch (fallbackError) {
       console.error('[Signals] Fallback also failed:', fallbackError)
-      context.onUnread?.(fallbackError instanceof Error && /timed out|timeout/i.test(fallbackError.message) ? 'timeout' : fallbackError instanceof SyntaxError ? 'bad_answer' : 'error')
+      context.onUnread?.((fallbackError instanceof Error && /timed out|timeout/i.test(fallbackError.message)) || isAiCallAborted(fallbackError) ? 'timeout' : fallbackError instanceof SyntaxError ? 'bad_answer' : 'error') // T-225: a hard-limit stop is a timeout
       return { legacy: getSignalsWithoutImages(), structured: getDefaultSignalsV2('Failed to parse AI response') }
     }
   }
@@ -1080,8 +1081,8 @@ Respond with ONLY the JSON array, no other text.`
     const results = GeminiClient.parseJSON<AddonDetectionResult[]>(response)
 
     if (!Array.isArray(results)) {
-      console.log('[AddonDetection] Invalid response format, expected array')
-      return []
+      // T-225 (A3): an answer that is not a list is no answer. It used to be read as "no add-ons".
+      throw new SyntaxError('the add-on answer was not a list')
     }
 
     // Validate and filter results
@@ -1101,8 +1102,12 @@ Respond with ONLY the JSON array, no other text.`
 
     return validated
   } catch (error) {
-    console.error('[AddonDetection] Failed to detect add-ons:', error)
-    return []
+    // T-225 (A3): no answer is not "no add-ons". Until now a failure returned an empty list, which
+    // the processor read as the model's own answer: it switched off the business's keyword triggers
+    // (the note) or let the quote go without the extras the photos call for (the conditions). Both
+    // callers have a catch of their own. The error's name only: its message can repeat the request.
+    console.error('[AddonDetection] Failed to detect add-ons:', error instanceof Error ? error.name : 'unknown error')
+    throw error
   }
 }
 
@@ -1253,8 +1258,10 @@ export async function extractInventoryItems(
 
     return validatedItems
   } catch (error) {
-    console.error('[InventoryDetection] Failed to extract inventory items:', error)
-    return []
+    // T-225 (A3): no answer is not "no items in the photos": the caller's catch holds the quote
+    // for the business (T-204), which an empty list could never reach
+    console.error('[InventoryDetection] Failed to extract inventory items:', error instanceof Error ? error.name : 'unknown error')
+    throw error
   }
 }
 
@@ -1392,7 +1399,9 @@ Respond with ONLY the JSON object.`
 
     return matchedItems
   } catch (error) {
-    console.error('[CatalogMatching] Failed to match items to catalog:', error)
-    return []
+    // T-225 (A3): no answer is not "nothing matched": the items the photos show would be left out
+    // of the price without a word. The caller's catch holds the quote for the business (T-204).
+    console.error('[CatalogMatching] Failed to match items to catalog:', error instanceof Error ? error.name : 'unknown error')
+    throw error
   }
 }

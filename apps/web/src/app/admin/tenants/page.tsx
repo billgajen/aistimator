@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react'
 import Link from 'next/link'
+import { apiFetch } from '@/lib/api-fetch'
 
 interface TenantItem {
   tenantId: string
@@ -42,68 +43,51 @@ export default function AdminTenantsPage() {
     setSaving(true)
     setError(null)
     setAddressSaid(null)
-    try {
-      const response = await fetch(`/api/admin/tenants/${tenantId}/address`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ address, note: addressNote }),
-      })
-      const result = await response.json()
-      if (!response.ok) throw new Error(result.error?.message || 'Could not change the address')
+    // T-225 (E6): every answer on this page is read through apiFetch: a failure is a plain sentence, never an error's own text
+    const res = await apiFetch<{ address: string | null; held?: { address: string; until: string } | null }>(`/api/admin/tenants/${tenantId}/address`, { method: 'PUT', json: { address, note: addressNote }, fallback: 'Could not change the address' })
+    if (res.ok && res.data) {
+      const result = res.data
       setTenants((prev) => prev.map((t) => (t.tenantId === tenantId ? { ...t, ownAddress: result.address } : t)))
       if (result.held) setAddressSaid(`“${result.held.address}” is held until ${new Date(result.held.until).toLocaleDateString()}: nobody else can take it before then.`)
       setAddressing(null)
       setAddressDraft('')
       setAddressNote('')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not change the address')
-    } finally {
-      setSaving(false)
+    } else {
+      setError(res.ok ? 'Could not change the address' : res.message)
     }
+    setSaving(false)
   }
 
   const setSuspended = async (tenantId: string, suspended: boolean, why: string) => {
     setSaving(true)
     setError(null)
-    try {
-      const response = await fetch(`/api/admin/tenants/${tenantId}/suspend`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ suspended, reason: why }),
-      })
-      const result = await response.json()
-      if (!response.ok) throw new Error(result.error?.message || 'Could not change the business')
+    const res = await apiFetch<{ suspended?: boolean }>(`/api/admin/tenants/${tenantId}/suspend`, { method: 'POST', json: { suspended, reason: why }, fallback: 'Could not change the business' })
+    if (res.ok && res.data) {
+      const result = res.data
       setTenants((prev) => prev.map((t) => (t.tenantId === tenantId ? { ...t, suspendedAt: result.suspended ? new Date().toISOString() : null } : t)))
       setSuspending(null)
       setReason('')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not change the business')
-    } finally {
-      setSaving(false)
+    } else {
+      setError(res.ok ? 'Could not change the business' : res.message)
     }
+    setSaving(false)
   }
 
   const fetchTenants = useCallback(async (cursor?: string | null, append = false) => {
-    try {
-      setLoading(true)
-      const params = new URLSearchParams()
-      if (search) params.set('search', search)
-      if (cursor) params.set('cursor', cursor)
+    setLoading(true)
+    const params = new URLSearchParams()
+    if (search) params.set('search', search)
+    if (cursor) params.set('cursor', cursor)
 
-      const response = await fetch(`/api/admin/tenants?${params}`)
-      if (!response.ok) {
-        const err = await response.json()
-        throw new Error(err.error?.message || 'Failed to fetch tenants')
-      }
-
-      const data = await response.json()
+    const res = await apiFetch<{ items: TenantItem[]; nextCursor: string | null }>(`/api/admin/tenants?${params}`, { fallback: 'The businesses could not be loaded. Try again.' })
+    if (res.ok && Array.isArray(res.data?.items)) {
+      const data = res.data
       setTenants((prev) => (append ? [...prev, ...data.items] : data.items))
       setNextCursor(data.nextCursor)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to fetch tenants')
-    } finally {
-      setLoading(false)
+    } else {
+      setError(res.ok ? 'The businesses could not be loaded. Try again.' : res.message)
     }
+    setLoading(false)
   }, [search])
 
   useEffect(() => {
@@ -284,6 +268,10 @@ export default function AdminTenantsPage() {
                     className="text-primary hover:underline"
                   >
                     View Quotes
+                  </Link>
+                  {/* T-225 (E1): a copy of the business's data, and closing or keeping its account */}
+                  <Link href={`/admin/tenants/${tenant.tenantId}/account`} className="mt-1 block text-primary hover:underline" data-testid="tenant-account-link">
+                    Data and closing
                   </Link>
                   {/* T-180: apart from the link above, as a destructive action is (design: Layout) */}
                   <div className="mt-3 border-t border-border pt-3">

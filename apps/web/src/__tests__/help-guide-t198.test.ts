@@ -133,7 +133,8 @@ describe('every dashboard page and Settings section has an entry', () => {
   it('each section of the Settings page has an entry that names it', () => {
     const page = readFileSync(join(APP, 'settings', 'page.tsx'), 'utf8')
     const headings = [...page.matchAll(/<h2[^>]*>\s*([^<{]+?)\s*<\/h2>/g)].map((m) => m[1]!.trim())
-    expect(headings).toEqual(expect.arrayContaining(['Business Information', 'Tax Settings', 'Service Area', 'Quote Template', 'Account Information', 'Danger Zone']))
+    expect(headings).toEqual(expect.arrayContaining(['Business Information', 'Tax Settings', 'Service Area', 'Quote Template', 'Account Information']))
+    // T-225 (E1): the "Danger Zone" block became the "Your data and your account" section (its own component)
     const named = new Set(guide.entries.filter((e) => routeOf(e.page) === '/app/settings').map((e) => e.section))
     const missing = headings.filter((heading) => !named.has(heading))
     expect(missing, `no help entry with "section: …" for: ${missing.join(', ')}`).toEqual([])

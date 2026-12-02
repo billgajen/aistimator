@@ -66,7 +66,7 @@ Press "Try it yourself". Your own request form opens in a new tab, in test mode,
 The button is on the last screen of setup, "Try it yourself", under "See what your customers see". It is also on "Home", in the "Try it yourself" box, until your first real customer request arrives. It needs at least one service switched on.
 
 1. Press "Try it yourself". Your request form opens in a new tab, with a line at the top that starts "Test mode".
-2. Fill in the form as a customer would and send it. You land on the estimate page your customer would get.
+2. Fill in the form as a customer would and press "Get my estimate". You land on the estimate page your customer would get.
 3. In setup, go back to the setup tab. It says "Waiting for your test request…", then "Got it. Pricing your test request…".
 4. Under "Here's the estimate your customer got" you see each line and the "Total". If your form asked a question first, answer it in the other tab and the estimate appears.
 5. If the estimate is waiting for your approval, press "Approve & send" to see what approving does. The page then says "Sent. Your customer now has your confirmed quote and can accept it."
@@ -117,10 +117,10 @@ You find them in three places:
 
 To watch one:
 
-1. Press "Watch how". The page goes dark and the video opens over it, as large as fits your screen, and starts playing. Nothing plays until you press it.
+1. Press "Watch how". The video opens over the page, as large as fits your screen, and starts playing. Nothing plays until you press it.
 2. Press the "✕" above the video, the dark page around it, or the Escape key, to go back to where you were.
 
-A video you have watched, or opened and closed, gets a small tick beside its link. The tick is remembered by the browser you are using, so another browser or another device starts without ticks. It changes nothing else: you can watch a video again as often as you like.
+A video you have watched, or opened and closed, gets a small tick beside its link. The tick is remembered by the browser you are using, so another browser or device starts without ticks. You can watch a video again as often as you like.
 
 "Hide" on the "Getting started" card puts the card away in the browser you are using. The videos stay beside each step and on the Support page.
 
@@ -153,7 +153,7 @@ Nothing is switched off while a step is unticked. The list is only a guide.
 It shows three counts, by whose turn it is. Pressing a count opens that tab in "Quotes".
 
 1. "Needs you": quotes waiting for you, such as one to approve, a customer's question, or a request that could not be priced. When the count is above zero it is marked in yellow.
-2. "Waiting for customer": quotes where the next move is the customer's, such as a quote you sent that has not been accepted yet.
+2. "Waiting for customer": quotes where the next move is the customer's: sent or opened and not answered yet, or the customer was asked for more details.
 3. "Accepted", marked "this month": every estimate accepted since the 1st of this month. The "Accepted" step in "Won through {{product}}" shows the same number.
 
 Before your first quote it says "No quotes yet. When a customer sends a request, you will see here whose turn it is." Test estimates are not counted.

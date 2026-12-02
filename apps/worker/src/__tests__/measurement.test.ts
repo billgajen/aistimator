@@ -102,9 +102,11 @@ describe('measureQuantities (full ensemble with injected passes)', () => {
     expect(m.evidence).toContain('3 independent passes')
   })
 
-  // T-224 (A4): the third pass is no longer started beside the first two and then thrown away
-  it('runs two passes side by side and never starts the third when they agree', async () => {
+  // T-225 (A1): every pass starts together again (T-224 started two and then a third, which made a
+  // quote whose first two passes disagreed one pass slower). A pass no longer needed is stopped.
+  it('runs passes in parallel and cancels the third when the first two agree', async () => {
     const started: number[] = []
+    let thirdAborted = false
     const delays = [10, 20, 500]
     const values = [60, 61, 200]
     const t0 = Date.now()
@@ -115,13 +117,21 @@ describe('measureQuantities (full ensemble with injected passes)', () => {
       targets: [TARGET],
       passes: 3,
       passTimingsMs: timings,
-      runPass: (i) => {
+      runPass: (i, signal) => {
         started.push(i)
-        return new Promise((resolve) => setTimeout(() => resolve([pass({ directValue: values[i] })]), delays[i]))
+        return new Promise((resolve, reject) => {
+          const timer = setTimeout(() => resolve([pass({ directValue: values[i] })]), delays[i])
+          signal?.addEventListener('abort', () => {
+            if (i === 2) thirdAborted = true
+            clearTimeout(timer)
+            reject(new Error('aborted'))
+          })
+        })
       },
     })
-    expect(started).toEqual([0, 1]) // the third was never asked for: nothing to pay for and throw away
-    expect(Date.now() - t0).toBeLessThan(400)
+    expect(started).toEqual([0, 1, 2]) // all launched before any finished
+    expect(Date.now() - t0).toBeLessThan(400) // did not wait for the slow third
+    expect(thirdAborted).toBe(true) // and its request is cancelled, so it stops being billed
     expect(results[0]!.passesUsed).toBe(2)
     expect(results[0]!.value).toBe(60.5)
     expect(timings).toHaveLength(2)

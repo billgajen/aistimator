@@ -9,13 +9,22 @@
  * NOT_SUB_PROCESSORS with the reason).
  *
  * Adding a provider to the product means adding it here in the same change.
+ *
+ * T-225 (E2): the review of 30 Nov 2026 found three companies the code sends data to that were
+ * not here: Anthropic (the worker's second AI provider, T-203), OpenAI (the second voice engine,
+ * T-211) and Expo (notifications to the app, T-196). They are added, with Sentry (error reports,
+ * new in T-225). A provider's setting can now live in the worker (`in: 'worker'`, a name in
+ * `apps/worker/wrangler.toml`), and the test reads that file too. The order is: always in use
+ * first, then the ones used only in some cases, with Meta last (a test holds the sentence's end).
  */
 export interface SubProcessor {
   name: string
   /** What it does for us, in plain words, as the pages print it */
   does: string
-  /** A setting in apps/web/.env.example that belongs to this provider */
+  /** A setting that belongs to this provider: a name in apps/web/.env.example, or in the worker's file */
   setting: string
+  /** Where that setting is named. Left out: apps/web/.env.example. 'worker': apps/worker/wrangler.toml */
+  in?: 'worker'
   /** Set when it handles data only for some businesses: the words that say which */
   onlyFor?: string
 }
@@ -25,22 +34,74 @@ export const SUB_PROCESSORS: readonly SubProcessor[] = [
   { name: 'Cloudflare', does: 'storage of photos, documents and PDFs, the processing of each request, and the check that tells people from bots', setting: 'R2_BUCKET_NAME' },
   { name: 'Vercel', does: 'hosting of the website, the dashboard and the quote pages', setting: 'NEXT_PUBLIC_APP_URL' },
   { name: 'Google', does: 'the AI models that read a request’s photos and words and, on a call with the AI assistant, hear and answer the caller', setting: 'GEMINI_API_KEY' },
+  { name: 'Anthropic', does: 'a second AI model that reads a request’s photos and words when the first is too busy to answer', setting: 'ANTHROPIC_API_KEY', in: 'worker' },
   { name: 'Postmark', does: 'sending email', setting: 'POSTMARK_API_TOKEN' },
   { name: 'DocRaptor', does: 'making the PDF of a quote', setting: 'DOCRAPTOR_API_KEY' },
   { name: 'Upstash', does: 'counting requests by network address for a few minutes, to stop abuse', setting: 'UPSTASH_REDIS_REST_URL' },
   { name: 'Stripe', does: 'payment for your own subscription, never your customers’ details', setting: 'STRIPE_SECRET_KEY' },
+  { name: 'Sentry', does: 'technical reports of faults in our own software, with no photo or message in them and with email addresses and phone numbers removed', setting: 'SENTRY_DSN' },
+  { name: 'OpenAI', does: 'hearing and answering the caller', setting: 'OPENAI_API_KEY', onlyFor: 'on a call with the AI assistant, if we move its voice to this provider' },
+  { name: 'Expo', does: 'notifications to that phone, which can name a customer and an accepted price, delivered by Apple’s or Google’s notification service', setting: 'EXPO_ACCESS_TOKEN', onlyFor: 'for a business that turns on notifications in the mobile app' },
   { name: 'Meta', does: 'WhatsApp messages to and from that number', setting: 'WHATSAPP_APP_SECRET', onlyFor: 'for a business that connects its WhatsApp number' },
 ]
+
+const NOT_TWILIO = 'Text messages are not offered. A business that used them would connect its own Twilio account, which is its provider, not ours.'
 
 /**
  * Settings in .env.example that belong to an outside service which is NOT a
  * sub-processor of customers' data, with why. (The prefix of the setting.)
  */
 export const NOT_SUB_PROCESSORS: Readonly<Record<string, string>> = {
-  TWILIO: 'Text messages are not offered. A business that used them would connect its own Twilio account, which is its provider, not ours.',
+  TWILIO: NOT_TWILIO,
   META_PIXEL: 'Measures our own advertising on our marketing pages. It never sees a business’s customers (Privacy Policy, Cookies).',
   META_CAPI: 'The same: our own advertising only.',
+  INDEXNOW: 'Tells search engines which of our own public pages changed: a page’s address and our key, nothing about anyone.',
+  OPS_ALERT: 'The owner’s own alert address and chat webhook: an alert carries ids, counts and an error’s name, never a customer’s details.',
 }
+
+/**
+ * T-225 (E2): every outside host the code names, by the family it belongs to. `provider` is a name
+ * in SUB_PROCESSORS; `not` is the reason the host is not one (a link a person follows, a service
+ * that gets nothing of a customer's). A unit test greps the code (web app, worker, shared) for
+ * hosts and fails on one that is not placed here, so a new provider cannot arrive unlisted.
+ */
+export const OUTBOUND_HOSTS: Readonly<Record<string, { provider: string } | { not: string }>> = {
+  'supabase.co': { provider: 'Supabase' },
+  'r2.cloudflarestorage.com': { provider: 'Cloudflare' },
+  'challenges.cloudflare.com': { provider: 'Cloudflare' },
+  'generativelanguage.googleapis.com': { provider: 'Google' },
+  'api.anthropic.com': { provider: 'Anthropic' },
+  'api.openai.com': { provider: 'OpenAI' },
+  'api.postmarkapp.com': { provider: 'Postmark' },
+  'postmarkapp.com': { not: 'A link to Postmark’s documentation in a comment.' },
+  'docraptor.com': { provider: 'DocRaptor' },
+  'upstash.io': { provider: 'Upstash' },
+  'stripe.com': { provider: 'Stripe' },
+  'exp.host': { provider: 'Expo' },
+  'sentry.io': { provider: 'Sentry' },
+  'graph.facebook.com': { provider: 'Meta' },
+  'connect.facebook.net': { provider: 'Meta' },
+  'facebook.com': { not: 'Links a business follows to Meta’s own pages when it connects WhatsApp.' },
+  'wa.me': { not: 'A link a person taps to open WhatsApp; we send nothing to it.' },
+  'api.twilio.com': { not: NOT_TWILIO },
+  'twilio.com': { not: NOT_TWILIO },
+  'api.indexnow.org': { not: 'Our own public pages’ addresses, for search engines.' },
+  'apple.com': { not: 'A link to the app’s page in the App Store.' },
+  'google.com': { not: 'A link to the app’s page in the Play store. (The AI models are on another address of Google’s, placed above.)' },
+  'achrnews.com': { not: 'A source cited on a marketing page.' },
+  'usemantel.com': { not: 'A source cited on a marketing page.' },
+  'roofingcontractor.com': { not: 'A source cited on a marketing page.' },
+  'alexhvac.com': { not: 'A source cited on a marketing page.' },
+}
+
+/** The provider an outside host belongs to (the longest family that fits), or undefined for a host not placed above */
+export function outboundHostFamily(host: string): string | undefined {
+  const name = host.toLowerCase()
+  return Object.keys(OUTBOUND_HOSTS)
+    .filter((family) => name === family || name.endsWith(`.${family}`))
+    .sort((a, b) => b.length - a.length)[0]
+}
+
 
 /** One provider as a line of a list: "Postmark: sending email" */
 export function subProcessorLine(p: SubProcessor): string {

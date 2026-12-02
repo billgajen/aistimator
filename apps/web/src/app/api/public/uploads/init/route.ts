@@ -4,7 +4,6 @@ import type { AssetType } from '@qolumns/shared'
 import { generateUploadUrl, isR2Configured } from '@/lib/r2'
 import { checkPublicRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
 import { smallPhotoDeclarationOk, smallPhotoKey } from '@/lib/small-photo'
-import { visionPhotoDeclarationOk, visionPhotoKey } from '@qolumns/shared'
 import { jsonRoute } from '@/lib/api-route'
 
 // Request body types
@@ -14,8 +13,6 @@ interface FileInput {
   sizeBytes: number
   /** T-172: the small copy the browser made of a photo (optional). Checked here, and again in storage before it is ever served. */
   small?: { contentType: string; sizeBytes: number }
-  /** T-224: the vision copy the browser made of a photo (optional). Checked here, and its bytes by the worker before it is read. */
-  vision?: { contentType: string; sizeBytes: number }
 }
 
 interface InitUploadsRequest {
@@ -122,8 +119,6 @@ async function POST(request: Request) {
       method: string
       /** T-172: where to PUT the photo's small copy; absent when none was offered or it was not acceptable */
       smallUploadUrl?: string
-      /** T-224: where to PUT the photo's vision copy; absent when none was offered or it was not acceptable */
-      visionUploadUrl?: string
     }> = []
     const errors: Array<{ fileName: string; error: string }> = []
 
@@ -205,20 +200,11 @@ async function POST(request: Request) {
         smallUploadUrl = await generateUploadUrl(smallPhotoKey(r2Key), file.small.contentType, 3600, file.small.sizeBytes)
       }
 
-      // T-224 (A3): and with a vision copy (1,280 px on its longest side), on the same terms: its own
-      // signed address at a key derived from the original's, only when declared as a WebP or JPEG
-      // within its limit; no row, no limit counted. The worker checks its bytes before reading it.
-      let visionUploadUrl: string | undefined
-      if (assetType === 'image' && isR2Configured() && visionPhotoDeclarationOk(file.vision)) {
-        visionUploadUrl = await generateUploadUrl(visionPhotoKey(r2Key), file.vision.contentType, 3600, file.vision.sizeBytes)
-      }
-
       uploads.push({
         assetId: asset.id,
         uploadUrl,
         method: 'PUT',
         ...(smallUploadUrl && { smallUploadUrl }),
-        ...(visionUploadUrl && { visionUploadUrl }),
       })
     }
 

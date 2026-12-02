@@ -1,0 +1,1440 @@
+[
+ {
+  "fixture": "bungalow",
+  "trueGross": 23.4,
+  "trueNet": 18.1,
+  "today": {
+   "value": 20.1,
+   "ms": 23535,
+   "cost": 0.022768,
+   "passes": [
+    22.4,
+    17.8
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "whole": {
+   "value": 22.7,
+   "ms": 8917,
+   "cost": 0.008361,
+   "passes": [
+    22.1,
+    23.3
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "less": {
+   "value": 18.3,
+   "ms": 10464,
+   "cost": 0.010481,
+   "passes": [
+    18.3,
+    18.3
+   ],
+   "shares": [
+    24,
+    25
+   ]
+  },
+  "wholeReview": {
+   "value": 23.6,
+   "ms": 14001,
+   "cost": 0.025756
+  },
+  "lessReview": {
+   "value": 18.3,
+   "ms": 6248,
+   "cost": 0.011406
+  }
+ },
+ {
+  "fixture": "bungalow",
+  "trueGross": 23.4,
+  "trueNet": 18.1,
+  "today": {
+   "value": 18,
+   "ms": 17842,
+   "cost": 0.018223,
+   "passes": [
+    17.6,
+    18.3
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "whole": {
+   "value": 22.3,
+   "ms": 9999,
+   "cost": 0.009224,
+   "passes": [
+    22.9,
+    21.7
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "less": {
+   "value": 17.7,
+   "ms": 12187,
+   "cost": 0.011411,
+   "passes": [
+    17.3,
+    18
+   ],
+   "shares": [
+    24,
+    24
+   ]
+  },
+  "wholeReview": {
+   "value": 22.3,
+   "ms": 13611,
+   "cost": 0.025468
+  },
+  "lessReview": {
+   "value": 18,
+   "ms": 6153,
+   "cost": 0.01059
+  }
+ },
+ {
+  "fixture": "terrace",
+  "trueGross": 27.6,
+  "trueNet": 21.9,
+  "today": {
+   "value": 27.4,
+   "ms": 18290,
+   "cost": 0.018422,
+   "passes": [
+    28.7,
+    26.1
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "whole": {
+   "value": 27.1,
+   "ms": 8806,
+   "cost": 0.008984,
+   "passes": [
+    28,
+    26.1
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "less": {
+   "value": 21.7,
+   "ms": 9428,
+   "cost": 0.010782,
+   "passes": [
+    21.7,
+    21.7
+   ],
+   "shares": [
+    23,
+    20
+   ]
+  },
+  "wholeReview": {
+   "value": 28.6,
+   "ms": 7775,
+   "cost": 0.011122
+  },
+  "lessReview": {
+   "value": 21.7,
+   "ms": 7914,
+   "cost": 0.012794
+  }
+ },
+ {
+  "fixture": "terrace",
+  "trueGross": 27.6,
+  "trueNet": 21.9,
+  "today": {
+   "value": 27.8,
+   "ms": 13226,
+   "cost": 0.013315,
+   "passes": [
+    27.4,
+    28.1
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "whole": {
+   "value": 26.7,
+   "ms": 6182,
+   "cost": 0.008369,
+   "passes": [
+    28,
+    25.3
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "less": {
+   "value": 21,
+   "ms": 9741,
+   "cost": 0.010872,
+   "passes": [
+    22,
+    20
+   ],
+   "shares": [
+    22,
+    22
+   ]
+  },
+  "wholeReview": {
+   "value": 28.4,
+   "ms": 8196,
+   "cost": 0.011682
+  },
+  "lessReview": {
+   "value": 21,
+   "ms": 7008,
+   "cost": 0.012684
+  }
+ },
+ {
+  "fixture": "semi",
+  "trueGross": 40,
+  "trueNet": 31.3,
+  "today": {
+   "value": 33.6,
+   "ms": 13799,
+   "cost": 0.015542,
+   "passes": [
+    33.8,
+    33.3
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "whole": {
+   "value": 37.2,
+   "ms": 8029,
+   "cost": 0.008931,
+   "passes": [
+    39.8,
+    34.5
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "less": {
+   "value": 26.1,
+   "ms": 11185,
+   "cost": 0.016328,
+   "passes": [
+    26.1,
+    36.7,
+    25.4
+   ],
+   "shares": [
+    23,
+    22,
+    24
+   ]
+  },
+  "wholeReview": {
+   "value": 44,
+   "ms": 11876,
+   "cost": 0.017328
+  },
+  "lessReview": {
+   "value": 35,
+   "ms": 11069,
+   "cost": 0.02082
+  }
+ },
+ {
+  "fixture": "semi",
+  "trueGross": 40,
+  "trueNet": 31.3,
+  "today": {
+   "value": 39.2,
+   "ms": 23702,
+   "cost": 0.031288,
+   "passes": [
+    39.2,
+    25.4,
+    40.2
+   ],
+   "shares": [
+    0,
+    0,
+    0
+   ]
+  },
+  "whole": {
+   "value": 39.3,
+   "ms": 9803,
+   "cost": 0.009074,
+   "passes": [
+    39.4,
+    39.3
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "less": {
+   "value": 28.5,
+   "ms": 8701,
+   "cost": 0.010256,
+   "passes": [
+    31,
+    26
+   ],
+   "shares": [
+    22,
+    24
+   ]
+  },
+  "wholeReview": {
+   "value": 39.4,
+   "ms": 8479,
+   "cost": 0.013082
+  },
+  "lessReview": {
+   "value": 32.5,
+   "ms": 15260,
+   "cost": 0.026146
+  }
+ },
+ {
+  "fixture": "detached",
+  "trueGross": 61.6,
+  "trueNet": 52.1,
+  "today": {
+   "value": 40.5,
+   "ms": 15451,
+   "cost": 0.021801,
+   "passes": [
+    33.8,
+    59.9,
+    40.5
+   ],
+   "shares": [
+    0,
+    0,
+    0
+   ]
+  },
+  "whole": {
+   "value": 59.1,
+   "ms": 12303,
+   "cost": 0.013145,
+   "passes": [
+    59.1,
+    39.5,
+    60.1
+   ],
+   "shares": [
+    0,
+    0,
+    0
+   ]
+  },
+  "less": {
+   "value": 33.4,
+   "ms": 11077,
+   "cost": 0.010298,
+   "passes": [
+    33.4,
+    33.4
+   ],
+   "shares": [
+    17,
+    17
+   ]
+  },
+  "wholeReview": {
+   "value": 63.8,
+   "ms": 7653,
+   "cost": 0.014762
+  },
+  "lessReview": {
+   "value": 38.5,
+   "ms": 10390,
+   "cost": 0.018234
+  }
+ },
+ {
+  "fixture": "detached",
+  "trueGross": 61.6,
+  "trueNet": 52.1,
+  "today": {
+   "value": 40,
+   "ms": 14168,
+   "cost": 0.013708,
+   "passes": [
+    40,
+    39.9
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "whole": {
+   "value": 58.5,
+   "ms": 8366,
+   "cost": 0.008279,
+   "passes": [
+    57.3,
+    59.7
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "less": {
+   "value": 33.4,
+   "ms": 12772,
+   "cost": 0.01737,
+   "passes": [
+    47.8,
+    33.2,
+    33.4
+   ],
+   "shares": [
+    17,
+    17,
+    17
+   ]
+  },
+  "wholeReview": {
+   "value": 60.5,
+   "ms": 9468,
+   "cost": 0.017302
+  },
+  "lessReview": {
+   "value": 48.5,
+   "ms": 7646,
+   "cost": 0.014176
+  }
+ },
+ {
+  "fixture": "townhouse",
+  "trueGross": 49.2,
+  "trueNet": 41,
+  "today": {
+   "value": 57.3,
+   "ms": 17054,
+   "cost": 0.01778,
+   "passes": [
+    57.6,
+    56.9
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "whole": {
+   "value": 52.9,
+   "ms": 7587,
+   "cost": 0.008744,
+   "passes": [
+    46.4,
+    59.4
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "less": {
+   "value": 37.9,
+   "ms": 13805,
+   "cost": 0.012885,
+   "passes": [
+    37.2,
+    38.5
+   ],
+   "shares": [
+    19,
+    18
+   ]
+  },
+  "wholeReview": {
+   "value": 51.5,
+   "ms": 11786,
+   "cost": 0.020066
+  },
+  "lessReview": {
+   "value": 48,
+   "ms": 13356,
+   "cost": 0.024552
+  }
+ },
+ {
+  "fixture": "townhouse",
+  "trueGross": 49.2,
+  "trueNet": 41,
+  "today": {
+   "value": 56.6,
+   "ms": 27623,
+   "cost": 0.025052,
+   "passes": [
+    56.9,
+    56.3
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "whole": {
+   "value": 58.9,
+   "ms": 8191,
+   "cost": 0.008575,
+   "passes": [
+    58.1,
+    59.7
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "less": {
+   "value": 42,
+   "ms": 10694,
+   "cost": 0.012255,
+   "passes": [
+    36.9,
+    47.1
+   ],
+   "shares": [
+    19,
+    19
+   ]
+  },
+  "wholeReview": {
+   "value": 48.5,
+   "ms": 11949,
+   "cost": 0.020892
+  },
+  "lessReview": {
+   "value": 38.8,
+   "ms": 10580,
+   "cost": 0.019756
+  }
+ },
+ {
+  "fixture": "garage-front",
+  "trueGross": 21.6,
+  "trueNet": 13.2,
+  "today": {
+   "value": 12.6,
+   "ms": 22422,
+   "cost": 0.016922,
+   "passes": [
+    12.3,
+    12.9
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "whole": {
+   "value": 20.7,
+   "ms": 7731,
+   "cost": 0.008399,
+   "passes": [
+    21.2,
+    20.2
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "less": {
+   "value": 13.7,
+   "ms": 11507,
+   "cost": 0.01128,
+   "passes": [
+    12.1,
+    15.2
+   ],
+   "shares": [
+    42,
+    36
+   ]
+  },
+  "wholeReview": {
+   "value": 20.5,
+   "ms": 5612,
+   "cost": 0.009782
+  },
+  "lessReview": {
+   "value": 29.2,
+   "ms": 11187,
+   "cost": 0.021936
+  }
+ },
+ {
+  "fixture": "garage-front",
+  "trueGross": 21.6,
+  "trueNet": 13.2,
+  "today": {
+   "value": 12.4,
+   "ms": 29510,
+   "cost": 0.022014,
+   "passes": [
+    12.3,
+    12.6
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "whole": {
+   "value": 21.3,
+   "ms": 8325,
+   "cost": 0.00925,
+   "passes": [
+    21.1,
+    21.5
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "less": {
+   "value": 12.1,
+   "ms": 8965,
+   "cost": 0.010688,
+   "passes": [
+    12.1,
+    12.2
+   ],
+   "shares": [
+    42,
+    42
+   ]
+  },
+  "wholeReview": {
+   "value": 21.5,
+   "ms": 7595,
+   "cost": 0.013706
+  },
+  "lessReview": {
+   "value": 12.8,
+   "ms": 8608,
+   "cost": 0.01657
+  }
+ },
+ {
+  "fixture": "patio-back",
+  "trueGross": 41.6,
+  "trueNet": 29.4,
+  "today": {
+   "value": 27.3,
+   "ms": 20935,
+   "cost": 0.020627,
+   "passes": [
+    26.9,
+    27.6
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "whole": {
+   "value": 40.7,
+   "ms": 8894,
+   "cost": 0.008992,
+   "passes": [
+    41,
+    40.3
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "less": {
+   "value": 25.1,
+   "ms": 10967,
+   "cost": 0.012462,
+   "passes": [
+    28,
+    22.2
+   ],
+   "shares": [
+    31,
+    32
+   ]
+  },
+  "wholeReview": {
+   "value": 45.8,
+   "ms": 7347,
+   "cost": 0.012636
+  },
+  "lessReview": {
+   "value": 28,
+   "ms": 10369,
+   "cost": 0.019384
+  }
+ },
+ {
+  "fixture": "patio-back",
+  "trueGross": 41.6,
+  "trueNet": 29.4,
+  "today": {
+   "value": 29.5,
+   "ms": 17294,
+   "cost": 0.017492,
+   "passes": [
+    27,
+    32
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "whole": {
+   "value": 36.8,
+   "ms": 7209,
+   "cost": 0.007698,
+   "passes": [
+    32.6,
+    40.9
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "less": {
+   "value": 25.4,
+   "ms": 8396,
+   "cost": 0.011885,
+   "passes": [
+    28.6,
+    22.1
+   ],
+   "shares": [
+    31,
+    31
+   ]
+  },
+  "wholeReview": {
+   "value": 34.7,
+   "ms": 9438,
+   "cost": 0.016622
+  },
+  "lessReview": {
+   "value": 28.6,
+   "ms": 13337,
+   "cost": 0.02471
+  }
+ },
+ {
+  "fixture": "gable-end",
+  "trueGross": 35,
+  "trueNet": 33,
+  "today": {
+   "value": 29.2,
+   "ms": 12574,
+   "cost": 0.012017,
+   "passes": [
+    29.3,
+    29.1
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "whole": {
+   "value": 31.7,
+   "ms": 7061,
+   "cost": 0.008792,
+   "passes": [
+    29.3,
+    34.1
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "less": {
+   "value": 33.1,
+   "ms": 8941,
+   "cost": 0.009458,
+   "passes": [
+    32.3,
+    33.9
+   ],
+   "shares": [
+    6,
+    6
+   ]
+  },
+  "wholeReview": {
+   "value": 36.7,
+   "ms": 9096,
+   "cost": 0.016656
+  },
+  "lessReview": {
+   "value": 33.9,
+   "ms": 7231,
+   "cost": 0.012724
+  }
+ },
+ {
+  "fixture": "gable-end",
+  "trueGross": 35,
+  "trueNet": 33,
+  "today": {
+   "value": 32.2,
+   "ms": 13675,
+   "cost": 0.020481,
+   "passes": [
+    29.3,
+    42.3,
+    32.2
+   ],
+   "shares": [
+    0,
+    0,
+    0
+   ]
+  },
+  "whole": {
+   "value": 29.2,
+   "ms": 7581,
+   "cost": 0.008672,
+   "passes": [
+    29.2,
+    29.2
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "less": {
+   "value": 29.7,
+   "ms": 8964,
+   "cost": 0.009686,
+   "passes": [
+    31.5,
+    27.8
+   ],
+   "shares": [
+    6,
+    6
+   ]
+  },
+  "wholeReview": {
+   "value": 30,
+   "ms": 6864,
+   "cost": 0.012344
+  },
+  "lessReview": {
+   "value": 33.9,
+   "ms": 9920,
+   "cost": 0.018828
+  }
+ },
+ {
+  "fixture": "glazed",
+  "trueGross": 55,
+  "trueNet": 31.9,
+  "today": {
+   "value": 38.6,
+   "ms": 35752,
+   "cost": 0.043192,
+   "passes": [
+    38.6,
+    53.4,
+    38.2
+   ],
+   "shares": [
+    0,
+    0,
+    0
+   ]
+  },
+  "whole": {
+   "value": 53.1,
+   "ms": 7740,
+   "cost": 0.008428,
+   "passes": [
+    53.4,
+    52.7
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "less": {
+   "value": 32.8,
+   "ms": 11547,
+   "cost": 0.012944,
+   "passes": [
+    36.2,
+    29.4
+   ],
+   "shares": [
+    44,
+    45
+   ]
+  },
+  "wholeReview": {
+   "value": 53,
+   "ms": 11247,
+   "cost": 0.019978
+  },
+  "lessReview": {
+   "value": 30.6,
+   "ms": 8510,
+   "cost": 0.015658
+  }
+ },
+ {
+  "fixture": "glazed",
+  "trueGross": 55,
+  "trueNet": 31.9,
+  "today": {
+   "value": 38.7,
+   "ms": 20835,
+   "cost": 0.032928,
+   "passes": [
+    54.6,
+    38.7,
+    30.6
+   ],
+   "shares": [
+    0,
+    0,
+    0
+   ]
+  },
+  "whole": {
+   "value": 38.6,
+   "ms": 12435,
+   "cost": 0.007569,
+   "passes": [
+    38.4,
+    38.8
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "less": {
+   "value": 29,
+   "ms": 12856,
+   "cost": 0.019276,
+   "passes": [
+    21.7,
+    30.5,
+    29
+   ],
+   "shares": [
+    44,
+    41,
+    45
+   ]
+  },
+  "wholeReview": {
+   "value": 40.5,
+   "ms": 7010,
+   "cost": 0.0126
+  },
+  "lessReview": {
+   "value": 29.5,
+   "ms": 16783,
+   "cost": 0.03083
+  }
+ },
+ {
+  "fixture": "cottage",
+  "trueGross": 16.3,
+  "trueNet": 13.1,
+  "today": {
+   "value": 15.5,
+   "ms": 18204,
+   "cost": 0.026909,
+   "passes": [
+    15.5,
+    10.3,
+    16
+   ],
+   "shares": [
+    0,
+    0,
+    0
+   ]
+  },
+  "whole": {
+   "value": 15.6,
+   "ms": 17566,
+   "cost": 0.019307,
+   "passes": [
+    15.6,
+    10.4,
+    15.8
+   ],
+   "shares": [
+    0,
+    0,
+    0
+   ]
+  },
+  "less": {
+   "value": 12.4,
+   "ms": 8933,
+   "cost": 0.009659,
+   "passes": [
+    12.7,
+    12.1
+   ],
+   "shares": [
+    21,
+    21
+   ]
+  },
+  "wholeReview": {
+   "value": 26.5,
+   "ms": 14349,
+   "cost": 0.025436
+  },
+  "lessReview": {
+   "value": 12.5,
+   "ms": 8580,
+   "cost": 0.01364
+  }
+ },
+ {
+  "fixture": "cottage",
+  "trueGross": 16.3,
+  "trueNet": 13.1,
+  "today": {
+   "value": 10.4,
+   "ms": 26329,
+   "cost": 0.030776,
+   "passes": [
+    16.5,
+    10.4,
+    10.4
+   ],
+   "shares": [
+    0,
+    0,
+    0
+   ]
+  },
+  "whole": {
+   "value": 15.8,
+   "ms": 8846,
+   "cost": 0.012914,
+   "passes": [
+    10.4,
+    15.8,
+    15.8
+   ],
+   "shares": [
+    0,
+    0,
+    0
+   ]
+  },
+  "less": {
+   "value": 12.3,
+   "ms": 10079,
+   "cost": 0.0158,
+   "passes": [
+    8,
+    12.5,
+    12.3
+   ],
+   "shares": [
+    22,
+    21,
+    21
+   ]
+  },
+  "wholeReview": {
+   "value": 16.8,
+   "ms": 10466,
+   "cost": 0.018726
+  },
+  "lessReview": {
+   "value": 13.2,
+   "ms": 14036,
+   "cost": 0.026316
+  }
+ },
+ {
+  "fixture": "tall-semi",
+  "trueGross": 49,
+  "trueNet": 39.9,
+  "today": {
+   "value": 51.5,
+   "ms": 20722,
+   "cost": 0.02162,
+   "passes": [
+    46.5,
+    56.4
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "whole": {
+   "value": 48.9,
+   "ms": 8673,
+   "cost": 0.008852,
+   "passes": [
+    49.3,
+    48.5
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "less": {
+   "value": 40.2,
+   "ms": 11342,
+   "cost": 0.013388,
+   "passes": [
+    44.3,
+    36.1
+   ],
+   "shares": [
+    21,
+    21
+   ]
+  },
+  "wholeReview": {
+   "value": 63.4,
+   "ms": 14847,
+   "cost": 0.02531
+  },
+  "lessReview": {
+   "value": 43.5,
+   "ms": 14838,
+   "cost": 0.02009
+  }
+ },
+ {
+  "fixture": "tall-semi",
+  "trueGross": 49,
+  "trueNet": 39.9,
+  "today": {
+   "value": 57.6,
+   "ms": 33140,
+   "cost": 0.022498,
+   "passes": [
+    57.9,
+    57.3
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "whole": {
+   "value": 57.3,
+   "ms": 7499,
+   "cost": 0.007469,
+   "passes": [
+    57.3,
+    57.3
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "less": {
+   "value": 40.2,
+   "ms": 11380,
+   "cost": 0.012338,
+   "passes": [
+    44.9,
+    35.4
+   ],
+   "shares": [
+    21,
+    21
+   ]
+  },
+  "wholeReview": {
+   "value": 57.5,
+   "ms": 8579,
+   "cost": 0.01294
+  },
+  "lessReview": {
+   "value": 47.9,
+   "ms": 10883,
+   "cost": 0.02409
+  }
+ },
+ {
+  "fixture": "ranch",
+  "trueGross": 37.8,
+  "trueNet": 21.8,
+  "today": {
+   "value": 28.7,
+   "ms": 34963,
+   "cost": 0.036434,
+   "passes": [
+    37.3,
+    20.8,
+    28.7
+   ],
+   "shares": [
+    0,
+    0,
+    0
+   ]
+  },
+  "whole": {
+   "value": 37.5,
+   "ms": 13377,
+   "cost": 0.010558,
+   "passes": [
+    37.8,
+    37.2
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "less": {
+   "value": 8.4,
+   "ms": 16237,
+   "cost": 0.016259,
+   "passes": [
+    8.3,
+    8.4
+   ],
+   "shares": [
+    45,
+    44
+   ]
+  },
+  "wholeReview": {
+   "value": 38,
+   "ms": 10122,
+   "cost": 0.01427
+  },
+  "lessReview": {
+   "value": 8.4,
+   "ms": 12736,
+   "cost": 0.024016
+  }
+ },
+ {
+  "fixture": "ranch",
+  "trueGross": 37.8,
+  "trueNet": 21.8,
+  "today": {
+   "value": 37.4,
+   "ms": 54681,
+   "cost": 0.067642,
+   "passes": [
+    21.4,
+    37.4,
+    38
+   ],
+   "shares": [
+    0,
+    0,
+    0
+   ]
+  },
+  "whole": {
+   "value": 36.5,
+   "ms": 19958,
+   "cost": 0.024434,
+   "passes": [
+    36.5,
+    14.7,
+    44.2
+   ],
+   "shares": [
+    0,
+    0,
+    0
+   ]
+  },
+  "less": {
+   "value": 20.9,
+   "ms": 10466,
+   "cost": 0.012378,
+   "passes": [
+    20.9,
+    20.9
+   ],
+   "shares": [
+    45,
+    45
+   ]
+  },
+  "wholeReview": {
+   "value": 36.5,
+   "ms": 10842,
+   "cost": 0.018308
+  },
+  "lessReview": {
+   "value": 20.9,
+   "ms": 7286,
+   "cost": 0.01175
+  }
+ },
+ {
+  "fixture": "plain",
+  "trueGross": 48.6,
+  "trueNet": 47.1,
+  "today": {
+   "value": 39.4,
+   "ms": 12579,
+   "cost": 0.012301,
+   "passes": [
+    34.5,
+    44.2
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "whole": {
+   "value": 35.5,
+   "ms": 10951,
+   "cost": 0.010749,
+   "passes": [
+    35.6,
+    35.3
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "less": {
+   "value": 34.4,
+   "ms": 8575,
+   "cost": 0.009209,
+   "passes": [
+    34.2,
+    34.5
+   ],
+   "shares": [
+    3,
+    3
+   ]
+  },
+  "wholeReview": {
+   "value": 48,
+   "ms": 12587,
+   "cost": 0.021428
+  },
+  "lessReview": {
+   "value": 34.3,
+   "ms": 6853,
+   "cost": 0.009086
+  }
+ },
+ {
+  "fixture": "plain",
+  "trueGross": 48.6,
+  "trueNet": 47.1,
+  "today": {
+   "value": 35.2,
+   "ms": 14675,
+   "cost": 0.014618,
+   "passes": [
+    35.1,
+    35.2
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "whole": {
+   "value": 39,
+   "ms": 9032,
+   "cost": 0.009234,
+   "passes": [
+    39.8,
+    38.1
+   ],
+   "shares": [
+    0,
+    0
+   ]
+  },
+  "less": {
+   "value": 39.2,
+   "ms": 8906,
+   "cost": 0.009146,
+   "passes": [
+    44,
+    34.4
+   ],
+   "shares": [
+    3,
+    4
+   ]
+  },
+  "wholeReview": {
+   "value": 51.5,
+   "ms": 8583,
+   "cost": 0.016416
+  },
+  "lessReview": {
+   "value": 52,
+   "ms": 9754,
+   "cost": 0.016446
+  }
+ }
+]

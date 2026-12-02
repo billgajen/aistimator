@@ -179,12 +179,12 @@ describe('T-177 item 1: the assistant is silent unless a customer asks for a pri
     const business: IntentBusiness = { name: 'Kent Home Services', services: [{ id: 'svc_paint', name: 'Interior Painting' }] }
     // no key
     expect(await classifyPriceIntent(business, 'How much to paint a room?', '')).toEqual(NO_INTENT)
-    // the model is down
+    // the model is down (T-225: still nothing is started, and the result now says it was not read: silent-t225.test.ts)
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 503 })))
-    expect(await classifyPriceIntent(business, 'How much to paint a room?', 'key')).toEqual(NO_INTENT)
+    expect(await classifyPriceIntent(business, 'How much to paint a room?', 'key')).toEqual({ ...NO_INTENT, unread: 'ModelStatus503' })
     // the network is down
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('network down') }))
-    expect(await classifyPriceIntent(business, 'How much to paint a room?', 'key')).toEqual(NO_INTENT)
+    expect(await classifyPriceIntent(business, 'How much to paint a room?', 'key')).toEqual({ ...NO_INTENT, unread: 'Error' })
     // a good answer
     const good = vi.fn(async (_url: string, _init: RequestInit) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"wants_price": true, "service_id": "svc_paint", "confidence": 0.9, "job_described": true}' }] } }] }), { status: 200 }))
     vi.stubGlobal('fetch', good)
@@ -820,8 +820,9 @@ describe('T-177 item 9: the Privacy and Terms pages', () => {
       expect(src, page).toContain('{operatorStatement(process.env.NEXT_PUBLIC_COMPANY_NUMBER)}')
       // T-189 added the data-processing section to the Terms and the sign-up source to the Privacy Policy;
       // T-198 added what is sent to Help and to the help assistant (the Privacy Policy only);
-      // T-223 added page views and the sign-up question to the Privacy Policy, so its date moved alone
-      expect(src, page).toContain(page.includes('/privacy/') ? 'Last updated: 1 December 2026' : 'Last updated: 28 November 2026')
+      // T-223 added page views and the sign-up question to the Privacy Policy, so its date moved alone;
+      // T-225 (E1) changed the export and closing sentences of both, so both carry its date
+      expect(src, page).toContain('Last updated: 2 December 2026')
       expect(src, page).not.toMatch(/Billiom|company number \d/)
     }
     expect(read('apps/web/.env.example')).toMatch(/^NEXT_PUBLIC_COMPANY_NUMBER=$/m)

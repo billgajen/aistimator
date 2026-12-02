@@ -206,7 +206,8 @@ describe('T-204 item 18: the pricing trace shows the quote as sent', () => {
   it('the page reads the service from beside the quote, asks for the first price, and prints no "Unknown Service" or "vv"', () => {
     const page = read('apps/web/src/app/(dashboard)/app/quotes/[quoteId]/trace/page.tsx')
     expect(page).toContain('setQuote({ ...data.quote, service: data.service ?? null })')
-    expect(page).toContain('fetch(`/api/quotes/${quoteId}?trace=1`)')
+    // T-225 (E6): the same request, read through the shared helper
+    expect(page).toMatch(/apiFetch<[^(]+>\(`\/api\/quotes\/\$\{quoteId\}\?trace=1`/)
     expect(page).not.toContain('Unknown Service')
     expect(page).not.toContain('Config v${')
     expect(page).toContain('{version && ` - Config ${version}`}')

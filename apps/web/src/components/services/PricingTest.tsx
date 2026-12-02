@@ -242,8 +242,8 @@ export function PricingTest({ service, serviceId, currencySymbol, onTested }: Pr
                   />
                   <p className="mt-1 text-xs text-text-muted">
                     {line.suggested !== null
-                      ? `Measured from the customer's photos. The sample uses ${line.suggested.toLocaleString('en-US')} ${line.unit} unless you type another size.`
-                      : "Measured from the customer's photos. Type a size to see a sample price."}
+                      ? `Measured from the customer's photos${line.chargedOn ? ` (${line.chargedOn})` : ''}. The sample uses ${line.suggested.toLocaleString('en-US')} ${line.unit} unless you type another size.`
+                      : `Measured from the customer's photos${line.chargedOn ? ` (${line.chargedOn})` : ''}. Type a size to see a sample price.`}
                   </p>
                 </div>
               ))}

@@ -99,18 +99,28 @@ Customers give these before the job's questions, so you can reach them even if t
 
 "Account Information" shows one line, "Tenant ID". It is the reference number of your business in {{product}}. It is there to read only. Nothing in this section can be changed.
 
-## How do I delete my account?
-<!-- id: account-delete; page: /app/settings; section: Danger Zone -->
+## How do I download a copy of my data?
+<!-- id: account-download-data; page: /app/settings#your-data; section: Your data -->
 
-You ask the team by email. The dashboard has no button that deletes an account.
+Press "Download my data" under "Your data", at the bottom of the "Business" tab of "Settings".
 
-1. Open "Settings" and go to "Danger Zone" at the bottom of the "Business" tab.
-2. Press "Delete your account". It opens the "Delete your data" page, which sets out the steps. Nothing is deleted when you press it.
-3. Email {{support.email}} from the email address of your account. Say that you want your whole account closed.
+1. The copy is made in the background, and you are emailed when it is ready.
+2. Sign in and press "Download" in the same place. The copy is kept for 7 days, then deleted.
 
-When an account is closed, your quote history stays available for export for 30 days. Then it is deleted: contact details, requests and their answers, photos and documents, and messages.
+It is one zip file of spreadsheet (CSV) and JSON files with your quotes, customers, services and settings. Photos and PDFs are not in it. You can ask for 3 copies in a day.
 
-If you have a paid plan, cancel it first on the "Billing" tab, or ask for that in the same email.
+## How do I close or delete my account?
+<!-- id: account-delete; page: /app/settings#your-account; section: Close your account -->
+
+Under "Close your account", at the bottom of the "Business" tab of "Settings".
+
+1. Press "Close my account…".
+2. Type your business's name exactly as it is written there and press "Close my account".
+
+- At once, your website form, your quote link and {{assistant}} stop taking new requests. Estimates you have already sent still open.
+- A plan you pay for will not renew, and nothing more is charged.
+- After 14 days the account and everything in it is deleted for good: quotes, customers' details, photos and documents, services, settings and your sign-in.
+- Until then a notice in the dashboard gives the date, and you can download your data or press "Keep my account", which switches everything back on as it was. Your plan carries on if what you paid for has not run out; if it has, pick a plan again on "Billing".
 
 ## How do I change my email or my password?
 <!-- id: account-email-password; page: /app/settings; section: Change password -->

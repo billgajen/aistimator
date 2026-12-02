@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { SiteNav } from '@/components/marketing/SiteNav'
 import { SiteFooter } from '@/components/marketing/SiteFooter'
-import { PRODUCT_NAME, SUPPORT_EMAIL, operatorStatement } from '@qolumns/shared'
+import { ACCOUNT_DATA, PRODUCT_NAME, SUPPORT_EMAIL, operatorStatement } from '@qolumns/shared'
 
 /**
  * T-181: how to have your data deleted, on a page of its own.
@@ -25,7 +25,8 @@ const SECTIONS = [
   },
   {
     title: `2. If your business uses ${PRODUCT_NAME}`,
-    body: `Email ${SUPPORT_EMAIL} from your account’s email address. Tell us whether you want a single customer’s request deleted or your whole account closed. When an account is closed, your quote history stays available for export for 30 days and is then deleted.`,
+    // T-225 (E1): a business closes its own account in Settings; a single request, or a business that cannot sign in, still writes to us
+    body: `To close your whole account, sign in, open Settings and choose “Close my account”. It is deleted ${ACCOUNT_DATA.closeUndoDays} days later; until then you can sign in, download a copy of your data or keep the account. To have a single customer’s request deleted, or if you cannot sign in, email ${SUPPORT_EMAIL} from your account’s email address.`,
   },
   {
     title: '3. If you connected a WhatsApp number',
@@ -49,7 +50,7 @@ export default function DataDeletionPage() {
         <h1 className="font-display text-4xl font-extrabold tracking-tight text-text-primary">
           Delete your data
         </h1>
-        <p className="mt-3 text-sm text-text-muted">Last updated: 18 November 2026</p>
+        <p className="mt-3 text-sm text-text-muted">Last updated: 2 December 2026</p>
         <p className="mt-3 leading-relaxed text-text-secondary" data-testid="operator">
           {operatorStatement(process.env.NEXT_PUBLIC_COMPANY_NUMBER)}
         </p>

@@ -480,7 +480,8 @@ describe('T-217 an email the email service refused', () => {
     expect(notify).toContain('if (!retryDue(call.notes_email_json) || !call.notes_json || !assistantOpen(call.tenant_id)) continue')
     expect(notify).toContain("notes_email_json: emailOutcome(sent, now, call.notes_email_json)")
     expect(notify.match(/tag: 'assistant-notes'/g)).toHaveLength(1)
-    expect(code('apps/web/src/app/api/cron/lifecycle/route.ts')).toContain('assistant.emails = await retryRefusedEmails(supabase)')
+    // T-225: the daily job is several jobs now; its passes are in one file
+    expect(code('apps/web/src/app/api/cron/passes.ts')).toContain('await retryRefusedEmails(supabase)')
   })
 })
 

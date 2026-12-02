@@ -7,7 +7,13 @@
  *   - a replacement is priced on the home's floor area (a figure homeowners
  *     know) at a rate for its number of stories. The rates assume a roof of
  *     about 1.3 times the floor it covers (pitch and overhang), so a two-story
- *     home has about half the roof of a one-story home of the same size;
+ *     home has about half the roof of a one-story home of the same size.
+ *     T-225: an attached garage adds the floor it covers, at the one-story
+ *     rate (its own roof is one story of roof, with the same 1.3 inside the
+ *     rate). A customer who knows the roof's size gives it, in square feet or
+ *     in squares (1 square = 100 sq ft), and it takes the place of everything
+ *     worked out: the price is then that size at the rate for a square foot
+ *     of roof;
  *   - an inspection is priced by what it is for.
  * Nothing is measured from a photo, so photos are optional (the photo rule,
  * T-223); they show the business the damage before the visit.
@@ -77,7 +83,39 @@ const STORIES = [
   { key: 'two', answer: 'Two stories', line: 'two-story home', rate: 3.6 },
   { key: 'three', answer: 'Three stories', line: 'three-story home', rate: 2.4 },
 ] as const
-const ROOF_STEPS = STORIES.map((s) => `rp_${s.key}`)
+
+/**
+ * T-225: an attached garage, by the cars it holds. `sqft` is the floor it covers, the common
+ * US builder size for each: 12 ft by 20 ft, 20 ft by 20 ft and 30 ft by 20 ft. Its roof is
+ * one story of roof, so it is charged at the one-story rate (the 1.3 for pitch and overhang
+ * is already inside that rate).
+ */
+const NO_GARAGE = 'No garage'
+const GARAGES = [
+  { key: 'one', answer: '1-car garage', line: '1-car', size: '12 ft by 20 ft', sqft: 240 },
+  { key: 'two', answer: '2-car garage', line: '2-car', size: '20 ft by 20 ft', sqft: 400 },
+  { key: 'three', answer: '3-car garage', line: '3-car', size: '30 ft by 20 ft', sqft: 600 },
+] as const
+const GARAGE_RATE = STORIES[0].rate
+
+/**
+ * T-225: the roof's own size, when the customer knows it. One number and the unit it is in.
+ * `rate` is the starting price for that unit of ROOF: the figure the per-story rates above
+ * were worked out from (about $5.50 a square foot of roof; a square is 100 of them).
+ */
+const ROOF_UNITS = [
+  { key: 'sqft', answer: 'Square feet', name: 'New shingle roof, on the roof size you gave', unitLabel: 'sq ft', rate: 5.5 },
+  { key: 'squares', answer: 'Squares', name: 'New shingle roof, on the squares you gave', unitLabel: 'squares', rate: 550 },
+] as const
+
+/**
+ * The home's size and the garage count only while no roof size is given: 1 when the roof size
+ * is empty (it then counts as 0), 0 once it is a number. So a roof size takes the place of
+ * what is worked out, and never adds to it.
+ */
+const UNLESS_ROOF_SIZE_GIVEN = '(1 - min(1, max(0, ceil(rp_roof_size))))'
+
+const ROOF_STEPS = [...STORIES.map((s) => `rp_${s.key}`), ...GARAGES.map((g) => `rp_garage_${g.key}`), ...ROOF_UNITS.map((u) => `rp_known_${u.key}`)]
 
 const replacementSteps: WorkStepConfig[] = [
   ...STORIES.map((stories) => ({
@@ -89,7 +127,29 @@ const replacementSteps: WorkStepConfig[] = [
     optional: true,
     unitLabel: 'sq ft',
     when: { fieldId: 'rp_stories', operator: 'equals' as const, equals: stories.answer },
-    quantitySource: { type: 'form_field' as const, fieldId: 'rp_home_sqft' },
+    quantitySource: { type: 'derived' as const, formula: `rp_home_sqft * ${UNLESS_ROOF_SIZE_GIVEN}` },
+  })),
+  ...GARAGES.map((garage) => ({
+    id: `rp_garage_${garage.key}`,
+    name: `Attached garage roof, ${garage.line}`,
+    description: `The garage's own roof, on a floor of about ${garage.sqft} sq ft (${garage.size})`,
+    costType: 'per_unit' as const,
+    defaultCost: GARAGE_RATE, // starting price for each square foot of the garage, for the business to change
+    optional: true,
+    unitLabel: 'sq ft',
+    when: { fieldId: 'rp_garage', operator: 'equals' as const, equals: garage.answer },
+    quantitySource: { type: 'derived' as const, formula: `${garage.sqft} * ${UNLESS_ROOF_SIZE_GIVEN}` },
+  })),
+  ...ROOF_UNITS.map((unit) => ({
+    id: `rp_known_${unit.key}`,
+    name: unit.name,
+    description: 'Tear-off, underlayment, architectural shingles, flashing and clean-up, on the roof size the customer gave',
+    costType: 'per_unit' as const,
+    defaultCost: unit.rate, // starting price for each square foot (or square) of roof, for the business to change
+    optional: true,
+    unitLabel: unit.unitLabel,
+    when: { fieldId: 'rp_roof_unit', operator: 'equals' as const, equals: unit.answer },
+    quantitySource: { type: 'form_field' as const, fieldId: 'rp_roof_size', missingMeansZero: true },
   })),
   {
     id: 'rp_steep',
@@ -186,7 +246,7 @@ export const roofingPackUS: VerticalPack = {
           ],
           excluded: ['Rotted roof decking (priced by the sheet if found)', 'Metal, tile, slate and flat roofs', 'Gutters, skylights and chimney work', 'Permit fees where the city charges them separately'],
           assumptions: [
-            'The roof\'s size is worked out from the home\'s size and stories, and measured on site before the price is final',
+            'The roof\'s size is worked out from the home\'s size, stories and garage, or is the size you give, and is measured on site before the price is final',
             'One layer of old shingles unless you say otherwise',
             'The roof decking is sound',
           ],
@@ -220,8 +280,33 @@ export const roofingPackUS: VerticalPack = {
             helpText: 'The figure on your listing or tax record is fine. Leave out the garage.',
           },
           { label: 'How many stories is the home?', fieldId: 'rp_stories', type: 'dropdown', required: true, criticalForPricing: true, options: STORIES.map((s) => s.answer) },
+          {
+            label: 'Is there an attached garage?',
+            fieldId: 'rp_garage',
+            type: 'dropdown',
+            required: true,
+            criticalForPricing: true,
+            options: [NO_GARAGE, ...GARAGES.map((g) => g.answer)],
+            helpText: 'Its roof is replaced with the home\'s.',
+          },
           { label: 'Is the roof steep?', fieldId: 'rp_steep', type: 'dropdown', required: true, criticalForPricing: true, options: STEEP_OPTIONS },
           { label: 'How many layers of shingles are on the roof now?', fieldId: 'rp_layers', type: 'dropdown', required: true, criticalForPricing: true, options: ['One', 'Two or more', 'Not sure'] },
+          {
+            label: 'Do you know your roof size?',
+            fieldId: 'rp_roof_size',
+            type: 'number',
+            required: false,
+            helpText: 'Only if a roofer or a report has given it to you, in square feet or in squares (the next question asks which). Leave it empty and we work it out from your home\'s size.',
+          },
+          {
+            label: 'Is that roof size in square feet or in squares?',
+            fieldId: 'rp_roof_unit',
+            type: 'dropdown',
+            required: true,
+            criticalForPricing: true,
+            options: ROOF_UNITS.map((u) => u.answer),
+            helpText: 'A roofing square is 100 square feet. If you left the roof size empty, either answer is fine.',
+          },
         ],
       },
       addons: [{ id: 'addon_ridge_vent', label: 'Ridge vent', price: 450, triggerKeywords: ['ridge vent', 'ventilation'] }],

@@ -40,6 +40,11 @@ export interface TemplateCard {
   label: string
   /** One line from the customer's side: what they do on the form */
   customer: string
+  /**
+   * T-225: also a link in the site footer's "Who it's for" (lib/marketing/template-links.ts). For a
+   * template with no page of its own: one with a page is in the footer already.
+   */
+  footer?: boolean
 }
 
 /** In the pack registry's order (a test checks it) */
@@ -66,6 +71,14 @@ export const TEMPLATE_CARDS: readonly TemplateCard[] = [
   { packId: 'fencing-us', label: 'Fence installation', customer: 'The customer gives the length, height and material.' },
   { packId: 'junk-removal-us', label: 'Junk removal', customer: 'The customer photographs the pile and picks how much of a truck it fills.' },
   { packId: 'pressure-washing-us', label: 'Pressure washing', customer: 'The customer picks what needs cleaning and how big it is.' },
+  // T-225: the seven templates of T-224. No page of their own yet: the card and the footer link go to sign-up with the template picked.
+  { packId: 'cleaning-us', label: 'Cleaning', customer: 'The customer counts the bedrooms and bathrooms and picks the kind of clean.', footer: true },
+  { packId: 'moving-us', label: 'Moving', customer: 'The customer picks the size of the home, the stairs and how far.', footer: true },
+  { packId: 'pest-control-us', label: 'Pest control', customer: 'The customer picks the size of the home and where to treat.', footer: true },
+  { packId: 'roofing-us', label: 'Roofing', customer: 'The customer picks the problem, or gives the size of the home for a new roof.', footer: true },
+  { packId: 'handyman-us', label: 'Handyman', customer: 'The customer books hours, or counts the small jobs.', footer: true },
+  { packId: 'landscaping-us', label: 'Landscaping and lawn care', customer: 'The customer picks the size of the yard, or counts the plants.', footer: true },
+  { packId: 'tree-care-us', label: 'Tree care', customer: 'The customer counts the trees by height, or the stumps by width.', footer: true },
 ]
 
 export const WHO_TEMPLATES = {
@@ -89,7 +102,8 @@ export const WHO_OTHER = {
     { title: 'I’ll describe it', text: says(['service-draft', 'price-sentence'], 'Say what you offer and how you charge, in your own words. It becomes services and prices for you to check.') },
   ],
   likeLabel: 'Businesses like:',
-  like: ['Gutter cleaning', 'Tree work', 'Flooring', 'Window cleaning', 'Lawn care', 'Carpet cleaning', 'Appliance installation', 'Handyman jobs', 'Dog grooming', 'Moving'],
+  // T-225: four of these now have a template and a card above (tree work, lawn care, handyman jobs, moving), so four others took their places
+  like: ['Gutter cleaning', 'Pool cleaning', 'Flooring', 'Window cleaning', 'Car detailing', 'Carpet cleaning', 'Appliance installation', 'Deck building', 'Dog grooming', 'Chimney sweeping'],
 } as const
 
 export const WHO_CLOSING = { heading: 'Never lose a lead to a slower quote.' } as const

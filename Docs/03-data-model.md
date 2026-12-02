@@ -192,8 +192,8 @@ What the photos measured against what was confirmed, per business, service and q
   with such a figure keeps it until it is edited. A quote for a tax-exempt service has no `taxLabel` and no
   `taxRate`, after an edit too.
 - **In `pricing_trace_json` (T-224):** `photoStageReused: true` when a delivery started from the kept photo
-  stage; `visionCopy`, one line such as "2 of 5 photos read from the vision copy", only when the worker read
-  vision copies.
+  stage. (`visionCopy`, T-224's line for copies read, is no longer written since T-225. The stage's
+  fingerprint also includes a measured line's "charged on" setting, only when one is set.)
 
 ### services: Murph's typical price (T-224, migration 63)
 - **`typical_price_json`** (jsonb, nullable): the typical price Murph may say for the service, as the pricing
@@ -221,12 +221,148 @@ client after the route's own auth check, never with an id that came from the bro
 - `quote_status_counts(p_tenant_id TEXT)` → `(status, quotes)`: every quote.
 
 ### assets: copies and PDFs (T-224)
-- A photo uploaded from the form may have a **vision copy** in storage at `<key>.vision` (longest side 1,280
-  px, WebP or JPEG, at most 1,536 KB), beside the 480 px copy at `<key>.small` (T-172). Neither is an asset: no
-  row, no limit counted. Every clean-up that removes a photo removes both copies with it.
+- T-224 gave a photo uploaded from the form a **vision copy** in storage at `<key>.vision` (longest side 1,280
+  px, WebP or JPEG, at most 1,536 KB), beside the 480 px copy at `<key>.small` (T-172). **T-225 removed it:**
+  none is made or read any more (see "Storage (T-225)"). Neither copy is an asset: no row, no limit counted.
+  Every clean-up that removes a photo still removes both keys with it.
 - **A quote's older PDFs are removed when a new one is made and recorded** (`removeOldQuotePdfs`). They are
   found by what they are: this business, `type = 'pdf'`, a key of exactly `<business>/pdfs/<quote>-<digits>.pdf`.
   Never the new one, never one made in the last two minutes, never a row any `quotes.pdf_asset_id` points at.
+
+### data_exports (T-225, migration 64)
+One row for each copy of its data a business asks for ("Download my data"). The web app writes the row, the
+worker makes the zip, and the daily job `closures` removes it when it expires.
+(Migration 64, `supabase/migrations/00000000000064_t225.sql`, is the whole of T-225's database change: two
+tables, five columns on `tenants`, one guard trigger and four functions, additive only. Production goes from 63
+to 64. The web app and worker of T-224 read and write none of it; the web app of T-225 needs it.)
+- id (text, pk, prefix `exp_`)
+- tenant_id (references tenants, ON DELETE CASCADE)
+- requested_by (uuid, nullable): the signed-in account that asked, the business's own or a platform admin's
+- requested_via (`owner` | `admin`, default `owner`)
+- status (`queued` | `working` | `ready` | `failed` | `expired`, default `queued`)
+- r2_key (text, nullable): where the zip is, `<tenant>/exports/<export id>.zip`, in private storage. Never given
+  to a browser; emptied when the copy expires
+- size_bytes (bigint), counts_json (jsonb: how many rows of each kind went in; counts only)
+- error_code (text): a code of our own, never an error's text. From the web app: `not_started` (the worker did
+  not take it), `lost` (still open 30 minutes later). From the worker: `read_failed`, `too_large` (over 60 MB
+  compressed), `store_failed`, `failed`
+- expires_at (the zip is deleted after this: finished + 7 days), emailed_at, started_at, finished_at
+- created_at, updated_at (trigger `data_exports_updated_at`, BEFORE UPDATE, `update_updated_at_column()`)
+- Indexes: `data_exports_one_open_idx` UNIQUE (tenant_id) WHERE status IN ('queued', 'working'): one copy at a
+  time for a business, refused by the database; `data_exports_tenant_idx` (tenant_id, created_at DESC);
+  `data_exports_expiry_idx` (expires_at) WHERE status = 'ready'.
+- RLS on. `anon`: nothing. `authenticated`: SELECT only, of its own business's rows (policy "Businesses can
+  view own data exports"), and only these columns: `id, tenant_id, requested_via, status, size_bytes,
+  counts_json, error_code, expires_at, emailed_at, started_at, finished_at, created_at, updated_at`. **`r2_key`
+  and `requested_by` are not granted.** Only the service role writes.
+- A `failed` or `expired` row is removed 90 days after it was made.
+- What is in the zip, and what is left out on purpose (our own workings, secrets, files), is one list:
+  `apps/worker/src/data-export-tables.ts`.
+
+### tenants: an account that is being closed (T-225, migration 64)
+Five columns, all null for an open account:
+- `closing_at` (timestamptz): when the account was closed. While set, the form, the quote link, Murph, WhatsApp
+  and SMS take no new work, because closing switched them off (below); no public route reads this column.
+- `delete_after` (timestamptz): the account and its data are deleted once this has passed (closing + 14 days,
+  `ACCOUNT_DATA.closeUndoDays`). Until the deletion starts the account can be kept.
+- `closed_by` (text): `owner` or `admin`.
+- `closing_state` (jsonb): what closing switched off, so that keeping the account puts back exactly that:
+  `{ "sites": [ids], "assistant": bool, "whatsapp": bool, "sms": bool, "plan": "will_not_renew" |
+  "already_ending" | "no_plan" }`.
+- `purge_started_at` (timestamptz): set when the deletion has started. From then the account cannot be kept.
+- Index `tenants_delete_after_idx` (delete_after) WHERE closing_at IS NOT NULL.
+- **Trigger `tenants_closing_guard`** (BEFORE INSERT OR UPDATE OF those five columns): any writer but the
+  service role that sets or changes one is refused (42501). A business cannot close, keep or date its own
+  account through the database API.
+
+### account_deletions (T-225, migration 64)
+The record that an account was deleted: its id and the dates, nothing about the business or a person.
+- tenant_id (text, pk; no foreign key: the row outlives the business it names)
+- closed_by, closing_at, delete_after, purge_started_at (default now)
+- files_deleted (integer: stored files removed so far), files_done_at, rows_deleted_at, finished_at
+- user_ids (uuid[]: the sign-ins still to delete) and notify_email (where the last email goes): held only
+  while the deletion is under way, emptied when it is finished
+- Index `account_deletions_open_idx` (purge_started_at) WHERE finished_at IS NULL.
+- RLS on, no policy, no grant to `anon` or `authenticated`: the service role only.
+
+### Closing and deleting an account: four functions (T-225, migration 64)
+All `LANGUAGE plpgsql`, `SET search_path = public`, no `SECURITY DEFINER`. `EXECUTE` is revoked from PUBLIC,
+`anon` and `authenticated` and granted to `service_role` only, and each also refuses (42501) a caller whose JWT
+role is not the service role.
+- `account_closure_begin(p_tenant_id TEXT, p_closed_by TEXT, p_days INTEGER, p_state JSONB DEFAULT '{}')` →
+  one row `(started BOOLEAN, reason TEXT, closing_since TIMESTAMPTZ, deletes_after TIMESTAMPTZ)`. One
+  transaction: sets the marks, and switches off `tenant_sites.is_active`, `assistant_settings.enabled`,
+  `whatsapp_configs.is_active` and `sms_configs.is_active`, remembering which were on in `closing_state`
+  (merged over `p_state`, what the caller already asked of Stripe). `reason`: `ok` | `already` (with the dates
+  of the closing under way) | `not_found` | `demo` | `platform_admin` (a business that has an account with the
+  platform's `admin` role). `p_closed_by` must be `owner` or `admin`, `p_days` 1 to 90.
+- `account_closure_undo(p_tenant_id TEXT)` → `(kept BOOLEAN, reason TEXT, state JSONB)`. Puts back exactly
+  what closing switched off (a site that was off before closing stays off) and clears all five marks. `reason`:
+  `ok` | `not_found` | `not_closing` | `too_late` (the deletion has started, or a deletion record exists).
+- `account_purge_claim(p_tenant_id TEXT, p_notify_email TEXT DEFAULT NULL)` → `(claimed BOOLEAN, reason TEXT)`.
+  The point of no return, and the first place the date is checked, on the database's own clock. Writes the
+  `account_deletions` row (with the business's sign-in ids and the address for the last email) and stamps
+  `purge_started_at`. `reason`: `ok` | `not_found` | `not_closing` | `not_due` | `demo` | `platform_admin`.
+- `account_purge_step(p_tenant_id TEXT, p_batch INTEGER DEFAULT 500)` → TEXT `'more'` | `'done'`. One step, one
+  transaction, at most `p_batch` rows (1 to 5,000) of each large table; the caller repeats it until `done`. It
+  raises 42501 and deletes nothing unless the account was claimed, is closed, is past its date, is not the
+  example business and has no platform admin. Order: `quotes` (their bookings, amendments, approval links,
+  messages and logs go with them), `quote_requests`, `whatsapp_messages`, `sms_messages`, then the WhatsApp and
+  SMS conversations, configs and opt-outs and `measurement_examples` (tables with the business's id and no
+  link to it), `assistant_calls`, `assets`, then the `tenants` row itself: everything else is linked to it
+  ON DELETE CASCADE (services, prices, form settings, leads, the calendar, the assistant, support messages,
+  usage, the plan's row, profiles, copies of its data).
+- **What stays after a deletion:** `account_deletions` (the proof), `own_address_changes` (its link is ON DELETE
+  SET NULL by design, so an address stays held, without the business's id), `admin_activity_logs` (what an
+  admin did) and `stripe_events` (no business in them).
+- **Outside the database**, in this order (`runAccountClosures`, `apps/web/src/lib/account/closure.ts`): the
+  plan is ended in Stripe first (if that fails the account waits: never deleted while a plan could charge);
+  the stored files under the business's three folders (`<tenant>/`, `whatsapp/<tenant>/`, `sms/<tenant>/`);
+  the rows, by `account_purge_step`; each sign-in (`auth.users`); the last email; then `user_ids` and
+  `notify_email` are emptied. It can stop anywhere and carry on the next day from the record's own columns.
+
+### Stored in JSON, with no migration (T-225)
+- **A measured price line: what it is charged on.** A price line (`WorkStepConfig`) whose quantity is measured
+  from photos (`quantitySource.type = 'ai_signal'`) may carry `chargedOn`: `{ "basis": "whole" }` or
+  `{ "basis": "less", "less": "<the business's words for what is taken off>" }`, and `chargedOnChoice`:
+  `{ "whole", "less", "takenOff" }`, the words the choice is put to the business in (a template's, or the AI
+  draft's). Both live in all three places price lines are kept: `services.work_steps`,
+  `service_pricing_rules.rules_json.workSteps` and `services.draft_config.pricing.workSteps`. Stored cleaned
+  (80 characters at most; control characters and `< > { } ` "` removed), and only on a measured line. **A line
+  with no `chargedOn` is measured exactly as before T-225**; no stored service was changed. Only `chargedOn`
+  is read by the measurement (`Docs/07-measurement-engine.md`); `chargedOnChoice` is shown on the dashboard
+  and read by nothing that prices.
+- **`quote_requests.source_json.serviceUnmatched: true`**: the form could not check the customer's description
+  against the service they chose (the model gave no answer). The worker holds such a quote for the business.
+- **`quotes.content_json.error`** of a quote the queue gave up (its job ended in the dead-letter queue):
+  "We couldn't price this one. Please check it." It is the only stored reason the dashboard shows a business.
+- **`quotes.pricing_trace_json`**, only when a step asked a model and got no answer: `checker: { ran: false,
+  why }`, `wordingFallback`, `addonDetection`, `photoAddonDetection`, `inventoryDetection`,
+  `crossServiceDetection: 'keywords_only'`, `recommendations: 'failed'` (the values are in
+  `Docs/02-api-contracts.md`, "T-225"). `signals_json._reprice.firstPass.noAnswer` carries them across a
+  question to the customer. `visionCopy` (T-224) is no longer written.
+- **`quote_validation_logs`**: a check that did not finish writes no row. Before, it wrote a row that said
+  "passed".
+- **A new user's own details (`auth.users`, user metadata) may hold `selected_template`**: the id of a
+  template picked on the site, beside `selected_plan`. Setup's first screen ticks it only when the registry
+  knows the id; nothing is saved from it.
+- **`admin_activity_logs.action`** gains `data_export`, `close_account`, `keep_account`.
+- **`ops_alerts`** (migration 45; one row per kind, written by `claim_ops_alert`): new claim keys
+  `cron_failed:<job>` (one an hour for each daily job), `email_failed`, `pdf_failed`, `dead_letter`,
+  `ai_no_answer:<task>` (one an hour for each task). The column is free text: no migration. The worker's
+  `GET /health` reads the row `queue_watch`, which the 5-minute check writes at every run.
+
+### Storage (T-225)
+- **A business's copy of its data**: `<tenant>/exports/<export id>.zip`, private, read only through a 5-minute
+  signed address made for the signed-in business. Deleted 7 days after it was made, and with the account.
+- **The vision copy is gone.** Nothing makes, accepts or reads `<key>.vision` any more (T-224 made them; no
+  reader was ever switched on). Copies were uploaded on production for one day, 2 December 2026, between the
+  T-224 and T-225 deploys; `visionPhotoKey` (`packages/shared/src/vision-photo.ts`) is kept only so that the
+  three clean-ups (uploads never linked, a deleted test estimate, the demo) still delete such a copy beside
+  its photo. The 480 px copy at `<key>.small` (T-172) is unchanged.
+- **One bucket name**: the web app's fallback when `R2_BUCKET_NAME` is not set is now `R2_DEFAULT_BUCKET`
+  (`packages/shared/src/r2-bucket.ts`), the bucket the worker's `wrangler.toml` binds. A unit test holds the two
+  together.
 
 ### request_leads (T-151, migration 34; T-160, migration 39)
 A request saved the moment the customer gives their contact details, before they finish. Not a quote: it never
@@ -310,7 +446,8 @@ after the day that row was created are taken as the plan's.
 
 ### admin_activity_logs (T-180, migration 44)
 - id, admin_user_id, action, resource_type, resource_id, details_json, created_at
-- What a platform admin did (suspend, restore, retry, view). The admin area had written to this table since it
+- What a platform admin did (suspend, restore, retry, view; T-225: `data_export`, `close_account`,
+  `keep_account`). The admin area had written to this table since it
   was built, but no migration created it until 44. Service role only.
 
 ### tenants: billing columns (T-180, migration 44)
@@ -509,6 +646,11 @@ Every choice and every change of an address, and the hold on a changed one.
 - quote_feedback: (tenant_id, status) where `status = 'pending'` (migration 17): the pending questions' count
 - assets: (tenant_id, created_at desc)
 - tenant_sites: (tenant_key), (domain)
+- T-225 (migration 64): data_exports: unique (tenant_id) where `status in ('queued','working')`
+  `data_exports_one_open_idx`, (tenant_id, created_at desc) `data_exports_tenant_idx`, (expires_at) where
+  `status = 'ready'` `data_exports_expiry_idx`; tenants: (delete_after) where `closing_at is not null`
+  `tenants_delete_after_idx`; account_deletions: (purge_started_at) where `finished_at is null`
+  `account_deletions_open_idx`
 
 ## RLS
 - All tenant tables restricted by `tenant_id` for authenticated users.
@@ -521,7 +663,10 @@ Every choice and every change of an address, and the hold on a changed one.
 - `subscriptions`: read by the business, written by the server only.
 - Guarded columns on `tenants`: `slug` (migration 32), `is_demo` (migration 36), `suspended_at`, `suspended_reason`
   and `free_warning_sent_at` (migration 44), `own_address`, `own_address_chosen_at` and `own_address_later_at`
-  (migration 49).
+  (migration 49), `closing_at`, `delete_after`, `closed_by`, `closing_state` and `purge_started_at`
+  (migration 64, `tenants_closing_guard`).
+- `data_exports` (migration 64): a business reads its own rows without `r2_key` and `requested_by` (a column
+  grant); the server only writes. `account_deletions` (migration 64): no rule and no grant; the server only.
 - `own_address_changes` (migration 49): no rule and no grant; the server only.
 ### WhatsApp channel (migration 25; T-175, migration 42)
 - whatsapp_configs: one row per business, **server-only** (no policy or grant for a signed-in browser since

@@ -26,18 +26,20 @@ export {
 /**
  * T-133: the tenant's region as a prompt block, so every AI-draft path writes
  * in the right language variant, currency and units. Never throws — a lookup
- * failure falls back to the legacy region's conventions.
+ * failure falls back to the legacy region's conventions, and (T-225) says so in a log line.
  */
 export async function loadTenantRegionBlock(
   supabase: SupabaseClient,
   tenantId: string
 ): Promise<string> {
   try {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('tenants')
       .select('region, currency, unit_system, tax_label')
       .eq('id', tenantId)
       .single()
+    // T-225: a fallback is said, by the failure's code only (the draft is then written in the legacy region's conventions)
+    if (error) console.error(`[AI draft] the business's region could not be read: ${error.code ?? 'unknown'}; the legacy region's conventions are used`)
     const row = (data ?? {}) as {
       region?: string | null
       currency?: string | null
@@ -45,7 +47,8 @@ export async function loadTenantRegionBlock(
       tax_label?: string | null
     }
     return regionPromptBlock(resolveRegionContext(row))
-  } catch {
+  } catch (error) {
+    console.error(`[AI draft] the business's region could not be read: ${error instanceof Error ? error.name : 'unknown error'}; the legacy region's conventions are used`)
     return regionPromptBlock(resolveRegionContext({}))
   }
 }

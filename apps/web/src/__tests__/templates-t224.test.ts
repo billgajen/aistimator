@@ -229,9 +229,10 @@ describe('T-224 G2: the new templates, as a customer and a business meet them', 
       'House Cleaning': 'From $60',
       'Deep or Move-Out Cleaning': '$55 per bedroom',
       'Recurring House Cleaning': 'From $60',
-      'Local Move': 'From $450',
-      'Packing Service': 'From $300',
-      'Labor-Only Moving Help': 'From $180',
+      // T-225: the owner's 2026 figures; each is still the price of the service's smallest job
+      'Local Move': 'From $550',
+      'Packing Service': 'From $375',
+      'Labor-Only Moving Help': 'From $240',
       'General Pest Treatment': 'From $150',
       'Rodent Control': 'From $225',
       'Termite Inspection': 'From $95',
@@ -357,27 +358,27 @@ describe('T-224: Cleaning', () => {
 describe('T-224: Moving', () => {
   it('Local Move: by the size of the home, with stairs and distance; a piano is an optional extra', () => {
     const svc = service('moving-us', 'Local Move')
-    expect(price(svc, { mv_size: 'Studio or 1 bedroom', mv_stairs: 'No stairs, or an elevator', mv_distance: 'Under 10 miles' }).lines).toEqual([['Local move, studio or 1 bedroom', 450]])
+    expect(price(svc, { mv_size: 'Studio or 1 bedroom', mv_stairs: 'No stairs, or an elevator', mv_distance: 'Under 10 miles' }).lines).toEqual([['Local move, studio or 1 bedroom', 550]])
     const bigger = price(svc, { mv_size: '2 bedrooms', mv_stairs: 'One flight', mv_distance: '10 to 30 miles' })
-    expect(bigger.lines).toEqual([['Local move, 2 bedrooms', 750], ['Stairs, one flight', 75], ['Travel, 10 to 30 miles', 60]])
-    expect(bigger.total).toBe(885)
+    expect(bigger.lines).toEqual([['Local move, 2 bedrooms', 950], ['Stairs, one flight', 75], ['Travel, 10 to 30 miles', 60]])
+    expect(bigger.total).toBe(1085)
     expect(svc.addons).toEqual([{ id: 'addon_heavy_item', label: 'Piano, safe or pool table', price: 150, triggerKeywords: ['piano', 'gun safe', 'pool table'] }])
   })
 
   it('Packing Service: materials are 30% of the packing when the business brings them', () => {
     const svc = service('moving-us', 'Packing Service')
-    expect(price(svc, { pk_size: '3 bedrooms', pk_supplies: 'I have my own' }).total).toBe(650)
+    expect(price(svc, { pk_size: '3 bedrooms', pk_supplies: 'I have my own' }).total).toBe(850)
     const all = price(svc, { pk_size: '3 bedrooms', pk_supplies: 'Please bring them' })
-    // 650 + 30% of 650
-    expect(all.lines).toEqual([['Packing, 3 bedrooms', 650], ['Boxes and packing materials', 195]])
-    expect(all.total).toBe(845)
+    // 850 + 30% of 850
+    expect(all.lines).toEqual([['Packing, 3 bedrooms', 850], ['Boxes and packing materials', 255]])
+    expect(all.total).toBe(1105)
   })
 
   it('Labor-Only Moving Help: the crew’s hourly rate times the hours booked, never under the two-hour minimum', () => {
     const svc = service('moving-us', 'Labor-Only Moving Help')
-    expect(price(svc, { lb_crew: '2 movers', lb_hours: 3 }).lines).toEqual([['Two movers', 270]])
-    expect(price(svc, { lb_crew: '3 movers', lb_hours: 4 }).total).toBe(520)
-    expect(price(svc, { lb_crew: '2 movers', lb_hours: 1 }).total).toBe(180)
+    expect(price(svc, { lb_crew: '2 movers', lb_hours: 3 }).lines).toEqual([['Two movers', 360]])
+    expect(price(svc, { lb_crew: '3 movers', lb_hours: 4 }).total).toBe(680)
+    expect(price(svc, { lb_crew: '2 movers', lb_hours: 1 }).total).toBe(240)
   })
 })
 

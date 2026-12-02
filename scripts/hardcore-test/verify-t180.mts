@@ -437,7 +437,9 @@ async function checkout(b: Business, planId: string, interval: 'monthly' | 'annu
   const started = await call('POST', `${app}/api/billing/checkout`, { headers: b.cookie, body: { planId, interval } })
   const url = expectOk('checkout', started).checkoutUrl as string
   const page = await signedInPage(b)
-  await page.goto(url, { waitUntil: 'networkidle' })
+  // T-225 (D8): Stripe's page keeps a connection open: wait for it to load and for the card choice to appear
+  await page.goto(url, { waitUntil: 'load', timeout: 60_000 })
+  await page.locator('[data-testid="card-accordion-item-button"]').waitFor({ state: 'attached', timeout: 45_000 })
   await page.waitForTimeout(1200)
   const soldThrough = /Sold through/i.test(await page.locator('body').innerText())
   await page.locator('[data-testid="card-accordion-item-button"]').dispatchEvent('click')
@@ -470,7 +472,10 @@ async function inPortal<T>(b: Business, fn: (page: Page) => Promise<T>): Promise
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 1500 } })
   const page = await ctx.newPage()
   try {
-    await page.goto(await portalUrl(b), { waitUntil: 'networkidle' })
+    // T-225 (D8): Stripe's own pages keep a connection open, so "the network goes quiet" can never come (a 30 s
+    // timeout that came and went). Wait for the page, then for the portal's own words to be on it.
+    await page.goto(await portalUrl(b), { waitUntil: 'load', timeout: 60_000 })
+    await page.getByText(/payment method|subscription|plan/i).first().waitFor({ timeout: 45_000 })
     return await fn(page)
   } catch (error) {
     await page.screenshot({ path: path.join(outDir, `portal-error-${shortId()}.png`), fullPage: true }).catch(() => undefined)
@@ -602,6 +607,22 @@ async function advance(clock: string, days: number): Promise<void> {
     if ((await stripe.testHelpers.testClocks.retrieve(clock)).status === 'ready') return
   }
   throw new Error('the Stripe test clock did not finish advancing')
+}
+
+/**
+ * T-225 (D8): move a clock to just past the customer's renewal. Stripe makes the renewal invoice AT the period's
+ * end and charges it about an hour later, so the clock must pass the end by more than an hour. Until T-225 the
+ * clock was moved a fixed 31 days: a plan bought on a day whose month has 31 days renews exactly 31 days on, so
+ * the clock stopped at the moment the invoice was made, before the charge, and "past due" never came (the
+ * "Stripe sandbox timing" failure, which came and went with the calendar). Now it goes to the subscription's
+ * own period end plus two hours.
+ */
+async function advancePastRenewal(clock: string, customer: string): Promise<void> {
+  const subscription = (await stripe.subscriptions.list({ customer, status: 'all', limit: 1 })).data[0]
+  const periodEnd = subscription?.items.data[0]?.current_period_end
+  if (!periodEnd) throw new Error('the customer has no subscription with a period end to renew at')
+  const now = (await stripe.testHelpers.testClocks.retrieve(clock)).frozen_time
+  await advance(clock, (periodEnd + 2 * 3600 - now) / 86_400)
 }
 
 try {
@@ -737,7 +758,7 @@ try {
   await changeCard(retry.b, TEST_CARD.failsLater)
   check('its card is changed in the portal to one that will be refused at renewal', (await subscriptionCard(retry.customer)) === '0341', await subscriptionCard(retry.customer))
 
-  await advance(retry.clock, 31)
+  await advancePastRenewal(retry.clock, retry.customer)
   const failedRenewal = await deliverUntil(retry.b.tenantId, (row) => row?.status === 'past_due')
   check('the renewal fails: Stripe marks the subscription past due and the webhook stores it', failedRenewal.row?.status === 'past_due' && failedRenewal.row.payment_failed_at !== null && failedRenewal.events.includes('invoice.payment_failed'), { status: failedRenewal.row?.status, events: failedRenewal.events })
   const failNotice = await notice(retry.b)
@@ -821,7 +842,7 @@ try {
   await deliverUntil(lapse.b.tenantId, (row) => row?.status === 'active' && row.plan_id === 'plan_us_pro')
   await changeCard(lapse.b, TEST_CARD.failsLater)
   check('a business on Pro, its card one that will be refused', lapsePaid.outcome === 'paid' && (await subscriptionCard(lapse.customer)) === '0341')
-  await advance(lapse.clock, 31)
+  await advancePastRenewal(lapse.clock, lapse.customer)
   const lapseFailed = await deliverUntil(lapse.b.tenantId, (row) => row?.status === 'past_due')
   const lapseDuring = await submit(lapse.b)
   check('the renewal fails: past due, the plan still working (a request is priced)', lapseFailed.row?.status === 'past_due' && lapseDuring.ok && !held(lapseDuring))

@@ -3,7 +3,8 @@
 import { useState, useEffect, useMemo } from 'react'
 import { AmountSymbol, amountBoxPadding } from '@/components/services/AmountSymbol'
 import { linesNeverCharged } from '@/lib/service-questions'
-import { linkWordsOf, optionalNumberQuestions } from '@qolumns/shared'
+import { isMeasuredLine, linkWordsOf, optionalNumberQuestions, withChargedOn } from '@qolumns/shared'
+import { ChargedOnChoice } from '@/components/services/ChargedOnChoice'
 import { SCAN_FILL_CHOICES, stepScanMeasure, stepTakesScan, withStepScanMeasure, type WorkStepConfig, type ExpectedSignalConfig, type SuggestedField, type ScanMeasure, type UnitSystem } from '@qolumns/shared'
 
 /**
@@ -676,6 +677,15 @@ export function WorkStepEditor({
                           Only for quotes you make in the app with a room scan. Your customers&apos; website form is unchanged, and a number you type on site is used instead.
                         </p>
                       </div>
+                    )}
+
+                    {/* T-225 (B1): what a line measured from the customer's photos is charged on. Untouched, it changes nothing. */}
+                    {isMeasuredLine(step) && (
+                      <ChargedOnChoice
+                        step={step}
+                        lineName={step.name || undefined}
+                        onChange={(chargedOn) => onChange(workSteps.map((s) => (s.id === step.id ? withChargedOn(s, chargedOn) : s)))}
+                      />
                     )}
 
                     {/* Unit Label - Only for per_unit */}

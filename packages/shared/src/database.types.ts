@@ -231,6 +231,30 @@ export interface WorkStepConfig {
   quantitySource?: QuantitySource
   /** Display label for quantity (e.g., "bedrooms", "sq ft", "hours") */
   unitLabel?: string
+  /**
+   * T-225 (B1): what a line priced from a measurement of the customer's photos is charged on.
+   * The business's own setting; the measurement measures exactly that (charged-on.ts).
+   * Absent: the line is measured as it always was.
+   */
+  chargedOn?: ChargedOn
+  /**
+   * T-225 (B2): the two options as they are put to the business, in its trade's plain words, and
+   * the words for what is taken off. Data (a template's, or the AI draft's); shown on the
+   * dashboard only, never read by pricing or by a measurement.
+   */
+  chargedOnChoice?: { whole: string; less: string; takenOff: string }
+}
+
+/**
+ * T-225 (B1): what a measured price line is charged on.
+ *  - 'whole': the whole of what is measured, with nothing taken off;
+ *  - 'less':  what is measured less what the business takes off, named in `less` in its own
+ *             words (for a wall: "windows and doors").
+ */
+export interface ChargedOn {
+  basis: 'whole' | 'less'
+  /** For 'less': what is taken off, in the business's own words */
+  less?: string
 }
 
 /**

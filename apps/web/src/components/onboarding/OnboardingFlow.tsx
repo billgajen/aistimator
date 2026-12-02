@@ -55,6 +55,8 @@ interface OnboardingFlowProps {
   /** T-150: a previous answer to "What kind of work do you do?" */
   initialTrade: string | null
   initialTradeOther: string
+  /** T-225: a template picked on the site before signing up; it starts ticked on the first screen, nothing more */
+  pickedTemplate?: string | null
 }
 
 type Step = 'trade' | 'source' | 'extracting' | 'services' | 'pricing' | 'prices' | 'basics' | 'creating' | 'test'
@@ -101,6 +103,7 @@ export function OnboardingFlow({
   initialTaxRate,
   initialTrade,
   initialTradeOther,
+  pickedTemplate = null,
 }: OnboardingFlowProps) {
   const router = useRouter()
   const [step, setStep] = useState<Step>('trade')
@@ -503,7 +506,7 @@ export function OnboardingFlow({
           region={region}
           onRegionChange={handleRegionChange}
           packs={availablePacks}
-          initialTrade={initialTrade}
+          initialTrade={initialTrade ?? pickedTemplate}
           initialOther={initialTradeOther}
           saving={savingTrade}
           error={error}

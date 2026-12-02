@@ -18,7 +18,7 @@
  * This is a preview on the settings page. A real quote is priced by the
  * worker's rules engine, which this does not touch.
  */
-import { minimumTopUp } from '@qolumns/shared'
+import { chargedOnOf, chargedOnWords, minimumTopUp } from '@qolumns/shared'
 import type { ExpectedSignalConfig, MultiplierConfig, SuggestedField, WorkStepConfig } from '@qolumns/shared'
 
 export type SampleValues = Record<string, string | number | boolean>
@@ -85,9 +85,9 @@ export function sampleSize(signal: ExpectedSignalConfig | undefined, values: Sam
 }
 
 /** The measured lines of a service, with the box each one has and the size it would be sampled at */
-export function measuredLines(service: Pick<SampleService, 'workSteps' | 'expectedSignals'>, values: SampleValues): Array<{ key: string; name: string; unit: string; suggested: number | null }> {
+export function measuredLines(service: Pick<SampleService, 'workSteps' | 'expectedSignals'>, values: SampleValues): Array<{ key: string; name: string; unit: string; suggested: number | null; chargedOn?: string }> {
   const seen = new Set<string>()
-  const lines: Array<{ key: string; name: string; unit: string; suggested: number | null }> = []
+  const lines: Array<{ key: string; name: string; unit: string; suggested: number | null; chargedOn?: string }> = []
   for (const step of service.workSteps) {
     if (step.costType !== 'per_unit' && step.costType !== 'per_hour') continue
     if (step.quantitySource?.type !== 'ai_signal' || !step.quantitySource.signalKey) continue
@@ -95,7 +95,9 @@ export function measuredLines(service: Pick<SampleService, 'workSteps' | 'expect
     if (seen.has(signalKey)) continue
     seen.add(signalKey)
     const signal = service.expectedSignals.find((s) => s.signalKey === signalKey)
-    lines.push({ key: sampleKey(signalKey), name: step.name || 'Unnamed', unit: unitOf(step), suggested: sampleSize(signal, values) })
+    // T-225 (B1): what the business said the line is charged on, in words; no key when it has not said
+    const chargedOn = chargedOnWords(chargedOnOf(step))
+    lines.push({ key: sampleKey(signalKey), name: step.name || 'Unnamed', unit: unitOf(step), suggested: sampleSize(signal, values), ...(chargedOn && { chargedOn }) })
   }
   return lines
 }

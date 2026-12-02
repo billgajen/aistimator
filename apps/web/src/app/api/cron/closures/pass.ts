@@ -1,0 +1,27 @@
+/**
+ * T-225: the daily deletion of closed accounts whose date has passed (lib/account/closure.ts).
+ * A pass like the others (lib/cron-job.ts): counts only, and a throw is reported and alerted.
+ * It is given what is left of its job's time and stops starting new work when that is used up;
+ * the next day's run carries on from there.
+ */
+import { runAccountClosures } from '@/lib/account/closure'
+import { purgeExpiredExports } from '@/lib/account/export'
+import type { CronPass } from '@/lib/cron-job'
+
+/** Kept back from the job's time for the pass to finish what it has in hand */
+export const CLOSURES_RESERVE_MS = 5000
+
+export const accountClosures: CronPass = {
+  name: 'accounts',
+  async run({ supabase, timeLeftMs }) {
+    return { ...(await runAccountClosures(supabase, { budgetMs: Math.max(1000, timeLeftMs() - CLOSURES_RESERVE_MS) })) }
+  },
+}
+
+/** T-225 (E1): a business's copy of its data is kept seven days; the zip and its row's link are removed after that */
+export const expiredExports: CronPass = {
+  name: 'exports',
+  async run({ supabase, timeLeftMs }) {
+    return { ...(await purgeExpiredExports(supabase, { budgetMs: Math.max(1000, timeLeftMs() - CLOSURES_RESERVE_MS) })) }
+  },
+}

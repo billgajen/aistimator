@@ -2,8 +2,36 @@
   "installCommand": "cd ../.. && pnpm install",
   "crons": [
     {
-      "path": "/api/cron/lifecycle",
+      "path": "/api/cron/expiry",
       "schedule": "0 8 * * *"
+    },
+    {
+      "path": "/api/cron/reminders",
+      "schedule": "10 8 * * *"
+    },
+    {
+      "path": "/api/cron/cleanup",
+      "schedule": "20 8 * * *"
+    },
+    {
+      "path": "/api/cron/rereads",
+      "schedule": "30 8 * * *"
+    },
+    {
+      "path": "/api/cron/typical-prices",
+      "schedule": "40 8 * * *"
+    },
+    {
+      "path": "/api/cron/calls",
+      "schedule": "50 8 * * *"
+    },
+    {
+      "path": "/api/cron/whatsapp",
+      "schedule": "55 8 * * *"
+    },
+    {
+      "path": "/api/cron/closures",
+      "schedule": "5 9 * * *"
     }
   ]
 }

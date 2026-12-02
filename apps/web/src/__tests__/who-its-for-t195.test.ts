@@ -31,12 +31,10 @@ describe('T-195: the page', () => {
     for (const text of [WHO_HERO.lede, WHO_TEMPLATES.lede, WHO_OTHER.text, ...TEMPLATE_CARDS.map((c) => c.customer)]) expect(text).not.toMatch(/\bexact/i)
   })
 
-  it('nine cards, in the one template order, each a US template', () => {
-    // T-224: seven more US templates are offered in setup and in "Add from a template". That ticket leaves the
-    // site's pages as they are, so they have no card yet; they are named here, so a later template is still held to a card.
-    const noCardYet = ['cleaning-us', 'moving-us', 'pest-control-us', 'roofing-us', 'handyman-us', 'landscaping-us', 'tree-care-us']
-    expect([...TEMPLATE_CARDS.map((c) => c.packId), ...noCardYet]).toEqual(usIds())
-    expect(TEMPLATE_CARDS).toHaveLength(9)
+  it('sixteen cards, in the one template order, each a US template', () => {
+    // T-225: the seven templates of T-224 (cleaning to tree care) have their cards now, so every US template has one again
+    expect(TEMPLATE_CARDS.map((c) => c.packId)).toEqual(usIds())
+    expect(TEMPLATE_CARDS).toHaveLength(16)
   })
 
   it('a card links to its trade page when there is one, otherwise to sign-up', () => {
@@ -94,7 +92,7 @@ describe('T-195: "Trades" becomes "Who it’s for"', () => {
     expect(SETUP.steps[0]!.text).toContain('Any other business: add your own services and prices.')
   })
 
-  it('the footer lists only the trades with a page, in the template order', () => {
+  it('the footer lists the trades with a page first, in the template order (T-225: then the templates with no page yet)', () => {
     expect(templateTrades(listPacks().map((p) => p.id)).map((t) => t.label)).toEqual(['Water heaters', 'HVAC', 'Electrical', 'Plumbing', 'Garage doors', 'Painting'])
   })
 })

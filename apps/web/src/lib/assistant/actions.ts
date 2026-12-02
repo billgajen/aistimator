@@ -39,6 +39,7 @@ import { tellBusiness, tellCustomer } from '@/lib/calendar/notify'
 import { BOOKING_COLUMNS, bookTime, bookingById, cancelBooking, customerCanChange, freeDays, loadCalendar, moveBooking, type BookingRow } from '@/lib/calendar/store'
 import { dayLabel, windowDate, windowLabel, zoneLabel } from '@/lib/calendar/words'
 import { isCivilDate } from '@/lib/calendar/zone'
+import { isFeedbackStopped, submitQuoteFeedback } from '@/lib/quote-feedback'
 import { createQuoteSubmission } from '@/lib/quote-intake'
 import type { createAdminClient } from '@/lib/supabase/server'
 import type { VoiceBusiness } from './business'
@@ -97,6 +98,30 @@ export async function quoteVisits(db: Db, tenantId: string, quoteId: string | nu
   return ((data ?? []) as BookingRow[]).filter((b) => sameCustomer(b, { quoteId, email: on.email, phone: on.phone }))
 }
 
+/** T-225: a write that must not stop a call is still said when it fails, by its name only (nothing of the caller's) */
+const logFailed = (what: string) => (error: unknown) => {
+  console.error(`[Assistant] ${what}:`, error instanceof Error ? error.name : 'unknown error')
+}
+
+/**
+ * T-225: a change the caller wants to their estimate goes in as the estimate page's own "ask a
+ * question", by the function that page's route runs (lib/quote-feedback.ts). It used to be an HTTP
+ * request back to our own address whose outcome was never read. True only when it was saved.
+ */
+async function changeOnEstimate(db: Db, quoteId: string, token: string, said: string): Promise<boolean> {
+  try {
+    const result = await submitQuoteFeedback(db, quoteId, { token, feedbackType: 'feedback', feedbackText: `${said} (said on a call with ${ASSISTANT_NAME})` })
+    if (!isFeedbackStopped(result) && result.status === 200) return true
+    // by its code (ours: INVALID_STATUS, TOKEN_EXPIRED, DB_ERROR …), never the caller's words
+    const code = isFeedbackStopped(result) ? 'stopped' : ('error' in result.json ? result.json.error.code : `status ${result.status}`)
+    console.error(`[Assistant] a change request did not reach the estimate: ${code}`)
+    return false
+  } catch (error) {
+    logFailed('a change request did not reach the estimate')(error)
+    return false
+  }
+}
+
 export interface CallActionsInput {
   db: Db
   business: VoiceBusiness
@@ -108,7 +133,7 @@ export function callActions({ db, business, session, kind }: CallActionsInput): 
   // The business is the session's, and so is the call: nothing below reads either from anywhere else
   const tenantId = session.tenantId
   const callId = session.callId
-  const event: typeof addEvent = (d, t, c, e, more) => addEvent(d, t, c, e, more).catch(() => undefined)
+  const event: typeof addEvent = (d, t, c, e, more) => addEvent(d, t, c, e, more).catch(logFailed(`what happened on a call could not be kept (${e.kind})`))
   // T-219: the one way anything is passed to the business. The owner's own test is kept and shown, and nobody is emailed.
   const pass = async (add: Parameters<typeof passOn>[1]['add']) => {
     const passed = await passOn(db, { tenantId, callId, test: kind !== 'customer', add })
@@ -278,13 +303,13 @@ export function callActions({ db, business, session, kind }: CallActionsInput): 
       }
       if (what === 'change_request' && session.quoteId && session.quoteToken && kind === 'customer') {
         // the estimate page's own "ask a question": the business is emailed and told by its existing path
-        const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
-        await fetch(`${appUrl}/api/public/quotes/${session.quoteId}/feedback`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token: session.quoteToken, feedbackType: 'feedback', feedbackText: `${said} (said on a call with ${ASSISTANT_NAME})` }),
-          signal: AbortSignal.timeout(15_000),
-        }).catch(() => undefined)
+        if (!(await changeOnEstimate(db, session.quoteId, session.quoteToken, said))) {
+          // T-225: it did NOT reach the estimate (it used to be lost, and she said it had been passed on). It is
+          // kept on the call as before and passed to the business as a message, and she is told which happened.
+          await event(db, tenantId, callId, { kind: what, text: said }, { needs_action: true })
+          const passed = await pass({ kind: 'message', text: said, about: 'their estimate' })
+          return passed ? { promise: passed.promise, instead: 'passed_on' } : { instead: 'failed' }
+        }
       }
       await event(db, tenantId, callId, { kind: what, text: said }, { needs_action: true })
       return what === 'complaint' ? pass({ kind: 'complaint', text: said }) : undefined
@@ -301,7 +326,7 @@ export function callActions({ db, business, session, kind }: CallActionsInput): 
         const corpus = await lookupCorpus(db, tenantId)
         const looked = await lookUp(corpus, asked)
         // what it took is ours to know, kept beside the call's cost: never among what a business reads
-        if (looked.asked) await addLookupUse(db, tenantId, callId, { ...looked.use, found: looked.answer.found }).catch(() => undefined)
+        if (looked.asked) await addLookupUse(db, tenantId, callId, { ...looked.use, found: looked.answer.found }).catch(logFailed("a look-up's cost could not be kept"))
         if (looked.answer.found) {
           await event(db, tenantId, callId, { kind: 'looked_up', text: asked, data: { answer: looked.answer.answer, source: looked.answer.source } })
           return { found: true, answer: looked.answer.answer, source: looked.answer.source }

@@ -446,8 +446,14 @@ export async function generateWording(
       const content = GeminiClient.parseJSON<QuoteContent>(response)
       return validateContent(content, context)
     } catch (fallbackError) {
-      console.error('[Wording] Fallback also failed:', fallbackError)
-      return getDefaultContent(context)
+      // T-225 (A3): two requests and no usable answer. Until now the template wording was
+      // returned from here as if the model had written it, with nothing on the quote to say so
+      // (and a template cannot carry the model's "this is another trade" or its doubt about a
+      // stated quantity). The caller already uses the same template for any failure
+      // (`generateWordingFallback`); now it is the caller that does so, and it marks the quote's
+      // trace. The error's name only: its message can repeat the request.
+      console.error('[Wording] Fallback also failed:', fallbackError instanceof Error ? fallbackError.name : 'unknown error')
+      throw fallbackError
     }
   }
 }

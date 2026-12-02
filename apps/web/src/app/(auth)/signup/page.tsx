@@ -9,6 +9,7 @@ import { useTurnstile } from '@/components/embed/useTurnstile'
 import { AUTH_INPUT, AUTH_LABEL, AUTH_LINK, AuthError, Honeypot, postAuth } from '@/components/auth/auth-form'
 import { readFirstVisit, rememberFirstVisit } from '@/lib/signup-source'
 import { HEARD_FROM_CHOICES, HEARD_FROM_QUESTION } from '@/lib/signup-heard'
+import { templateInQuery } from '@/lib/signup-template'
 
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
 
@@ -40,6 +41,8 @@ export default function SignupPage() {
       // in the user's metadata; the tenant (created on verification) keeps it
       // for the billing page to pre-select. Never starts checkout.
       const plan = new URLSearchParams(window.location.search).get('plan')
+      // T-225: a template picked on the site (/signup?template=…) rides the same way; setup starts with it ticked
+      const template = templateInQuery(window.location.search)
 
       // T-173: sign-up goes through our server (rate limit, human check, and
       // the confirmation email sent by us). The business is created when the
@@ -50,6 +53,7 @@ export default function SignupPage() {
         password,
         businessName,
         ...(plan && { plan }),
+        ...(template && { template }),
         // T-189: how they found us, from this tab's first visit (no cookie)
         source: readFirstVisit() ?? undefined,
         // T-223: the optional answer; left out when nothing was chosen

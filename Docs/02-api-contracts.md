@@ -33,9 +33,9 @@
   They also take the hidden field `website`, which must be empty.
 - The quote actions (`accept`, `decline`, `feedback`, `clarify`) are limited by address first, then, once the
   quote's link token has been checked, per quote and per business.
-- `POST /api/public/uploads/init`: `sizeBytes` must be a whole number. The `uploadUrl` (and `smallUploadUrl`, and
-  since T-224 `visionUploadUrl`) is signed for exactly that size and the declared `contentType`; a PUT of
-  anything else is refused by storage (403).
+- `POST /api/public/uploads/init`: `sizeBytes` must be a whole number. The `uploadUrl` (and `smallUploadUrl`) is
+  signed for exactly that size and the declared `contentType`; a PUT of anything else is refused by storage
+  (403). (T-224's `visionUploadUrl` was removed in T-225.)
 
 ## Requests are never refused for what the customer wrote (T-178)
 - `POST /api/public/quotes` **no longer returns `SERVICE_MISMATCH`** (400, with `suggestedService`). That code
@@ -216,6 +216,253 @@ T-201 (billing, the service area, customer emails):
   emails) carry the business's logo when it has one, and "Powered by" only when the estimate page would show
   "Prepared with" (`canUse(access, 'no_badge')`).
 
+## T-225: reliability and SaaS basics (data export, closing an account, the daily jobs, health, alerts, error reports, "charged on")
+
+Migration 64 must be on the database before this web app (its Settings page reads `tenants.closing_at`, and
+"Download my data" writes `data_exports`). Deploy order: migration 64, the worker, the web app. A web app ahead
+of the worker fails every copy at once with `NOT_STARTED`.
+
+**A business's copy of its data ("Download my data")**
+- These routes, and the three for closing an account below, need a signed-in account whose role may act for its business (`requireAccountOwner`,
+  `apps/web/src/lib/account/route-auth.ts`): signed out **401** `UNAUTHORIZED`; no business **404** `NO_TENANT`;
+  a role the code does not know **403** `FORBIDDEN`. Each call is counted for the business under the
+  `address_check` scope (there is no scope of its own yet); over it, the usual **429** `RATE_LIMITED`.
+  Every refusal is `{ "error": { "code", "message" } }`; the sentences a page shows are ours
+  (`lib/account/copy.ts`), never an error's own text.
+- **`GET /api/tenant/data-export`** → 200 `{ "exports": ExportView[], "keptDays": 7, "perDay": 3 }`: the
+  business's five latest copies, newest first.
+  `ExportView = { id, status, by, createdAt, keptUntil, sizeBytes, canDownload, message }`: `status` is
+  `queued | working | ready | failed | expired`; `by` is `owner | admin`; `keptUntil` (a date in words) and
+  `sizeBytes` are set only when `ready`; `message` is the one line to show under it, or null. A copy still open
+  30 minutes after it was asked for is answered as `failed`, and a `ready` copy past its date as `expired`,
+  whatever the row says. The storage key is never in an answer.
+- **`POST /api/tenant/data-export`** (no body) → **202** `{ "export": ExportView }` with `status: "queued"`. The
+  web app writes the row and hands `{ exportId, tenantId }` to the worker; the copy is made in the background.
+  - **409 `IN_PROGRESS`**: a copy is already being made (one at a time; the database refuses a second open row).
+  - **429 `TOO_MANY`**: three copies in 24 hours (`ACCOUNT_DATA.exportsPerDay`). A copy an admin started, and
+    one that never started, do not count.
+  - **503 `NOT_STARTED`**: the worker did not take it. The row is marked failed at once.
+- **`GET /api/tenant/data-export/:exportId/download`** → 200 `{ "url", "expiresInSeconds": 300 }`,
+  `Cache-Control: no-store`. `url` is a signed storage address that saves the zip as `my-data-<date>.zip`.
+  **404 `NOT_FOUND`** (a made-up id, or another business's copy) · **410 `EXPIRED`** (the file was deleted on
+  its date) · **409 `NOT_READY`** (still being made, or failed) · **503 `STORAGE`**.
+- A copy is kept **7 days** (`ACCOUNT_DATA.exportLinkDays`), then the daily job `closures` deletes the file and
+  marks the row `expired`. The "your data is ready" email goes to the login address of the account that asked
+  (or, asked by an admin, the business's first account) and links to `/app/settings#your-data`: never the file
+  or its address.
+- **The worker, `POST /data-export/job`** (the shared worker token, like every job route):
+  `{ "exportId", "tenantId", "mode" }`. `mode: "queue"` puts `{ "kind": "data_export", "exportId", "tenantId" }`
+  on the `quote-jobs` queue and answers 202 `{ "success": true, "queued": true }` (a job the queue cannot take is
+  run directly instead); `mode: "wait"` runs it now and answers 200 `{ "success": true, "outcome": "done" |
+  "skipped" | "failed" }` (for checks; `skipped` = the row was not there to claim); any other mode (the web app
+  sends `"direct"` when it prices in sync mode) runs it after the answer: 202 `{ "success": true, "queued":
+  false }`. A body that is not a job: 400; no database settings: 503. The copy is made once: the first delivery
+  claims the row (`queued` → `working`). The zip is stored at `<tenant>/exports/<export id>.zip`.
+
+**Closing an account ("Close my account", "Keep my account")**
+- The same auth and count as above.
+- **`GET /api/tenant/close-account`** → 200 `{ "closure": ClosureView, "businessName", "undoDays": 14 }`.
+  `ClosureView = { closing, closedAt, deleteAfter, closedBy, deletionStarted }` (`closedBy` is `owner | admin`;
+  the times are ISO strings, null for an open account). 404 `NOT_FOUND` when the business is gone.
+- **`POST /api/tenant/close-account`** `{ "confirmName" }` → 200 `{ "closure", "plan", "emailed" }`. `plan` is
+  `will_not_renew` (Stripe was told `cancel_at_period_end: true`) | `already_ending` | `no_plan`. Stripe is told
+  first, then the database is marked in one transaction (`account_closure_begin`); if the database then fails,
+  Stripe is set back. From that moment the form, the quote link, Murph, WhatsApp and SMS take no new work
+  (closing switches off `tenant_sites.is_active` and the three channel switches, which every public route
+  already reads); estimates already sent still open. The account is deleted `undoDays` later.
+  - **400 `NAME`**: `confirmName` is not the business's name exactly (capitals and spaces included). Nothing
+    is changed and Stripe is not told.
+  - **409 `ALREADY`** (the answer also carries `closure`) · **403 `DEMO`** · **403 `PLATFORM_ADMIN`** (a
+    platform admin's own sign-in, or its business: refused in the route and in the database) ·
+    **404 `NOT_FOUND`** · **503 `BILLING`** (Stripe could not be told; nothing was closed) · **500 `FAILED`**.
+- **`POST /api/tenant/close-account/keep`** (no body) → 200 `{ "closure", "plan", "planLine", "emailed" }`. What
+  closing switched off is switched back on, each as it was, and the marks are cleared. `plan` is `carries_on` |
+  `ended` | `still_ending` | `not_resumed` | `no_plan`; `planLine` is the sentence for it, or null.
+  **409 `NOT_CLOSING`** · **410 `TOO_LATE`** (the deletion has started) · 404 `NOT_FOUND` · 500 `FAILED`.
+- The deletion itself has no route: the daily job `closures` runs it (below).
+
+**The admin's side** (platform admins only; anyone else **403** `FORBIDDEN`)
+- **`GET /api/admin/tenants/:tenantId/account`** → 200 `{ "tenantId", "businessName", "closure", "exports",
+  "deletion", "undoDays" }`. `deletion` is the `account_deletions` record of a business that has been deleted
+  (`tenant_id, closed_by, closing_at, delete_after, purge_started_at, files_deleted, rows_deleted_at,
+  finished_at`), or null; for a deleted business `businessName` and `closure` are null and `exports` is empty.
+  404 `NOT_FOUND` when there is neither a business nor a record. An admin is shown a copy's state, never the
+  file or an address for it.
+- **`POST /api/admin/tenants/:tenantId/data-export`** (no body) → 202 `{ "export" }` (the row has
+  `requested_via = 'admin'`) · 409 `IN_PROGRESS` · 503 `NOT_STARTED` · 400 `DEMO_BUSINESS` · 404 `NOT_FOUND`.
+  Written to `admin_activity_logs` as `data_export`, started or refused.
+- **`POST /api/admin/tenants/:tenantId/close-account`**
+  `{ "action": "close", "confirmName", "reason" }` or `{ "action": "keep", "reason"? }` → 200
+  `{ "closure", "plan", "emailed" }`. The same steps and the same refusals as the business's own routes. A
+  close needs a reason (the admin's note, 500 characters at most, never shown to the business) and the exact
+  name; a missing reason or another `action` is 400 `VALIDATION_ERROR`. Written to `admin_activity_logs` as
+  `close_account` / `keep_account`.
+
+**The daily jobs (`GET /api/cron/<job>`)**
+- The one daily job became eight, each a route of its own, scheduled once a day in `apps/web/vercel.json`
+  (`apps/web/src/app/api/cron/jobs.ts` is the list; `apps/web/src/lib/cron-job.ts` runs them):
+
+  | Job (route) | Schedule (UTC) | Passes, in order | Limit / budget |
+  |---|---|---|---|
+  | `/api/cron/expiry` | `0 8 * * *` | `expire` | 30 s / 10 s |
+  | `/api/cron/reminders` | `10 8 * * *` | `bookings`, `handovers`, `quotes`, `emails` | 60 s / 40 s |
+  | `/api/cron/cleanup` | `20 8 * * *` | `old-calls`, `counters`, `setup-jobs`, `uploads`, `demo` | 60 s / 40 s |
+  | `/api/cron/rereads` | `30 8 * * *` | `websites` | 60 s / 40 s |
+  | `/api/cron/typical-prices` | `40 8 * * *` | `fill` | 60 s / 40 s |
+  | `/api/cron/calls` | `50 8 * * *` | `abandoned`, `unfinished` | 60 s / 40 s |
+  | `/api/cron/whatsapp` | `55 8 * * *` | `renewal`, `release-alert` | 60 s / 40 s |
+  | `/api/cron/closures` (new work) | `5 9 * * *` | `exports` (copies past their 7 days), `accounts` (closed accounts past their date) | 60 s / 40 s |
+
+- Auth, as the old route: `Authorization: Bearer $CRON_SECRET`. No setting: **503** `NOT_CONFIGURED`; a wrong
+  or missing secret: **401** `UNAUTHORIZED`.
+- Answer: **200** `{ "job", "ok": true, "ms", "passes": { "<pass>": { "ok", "ms", "result" } } }`. A pass that
+  threw has `{ "ok": false, "ms", "error": "<the error's name>" }`; a pass still running when the job's budget
+  ended, and every pass after it, has `"error": "out of time"`. When any pass failed the same body is sent with
+  `"ok": false` and status **500**, so the host's own list of runs shows it, and ONE `cron_failed` alert is
+  raised for the job. A pass that throws does not stop the next. `result` is the pass's counts, or null when
+  its feature is switched off.
+- **`GET /api/cron/lifecycle`** still answers and is no longer scheduled. It runs the seven older jobs one after
+  another (never `closures`), with no time budget of its own, and answers 200 in the shape it always had
+  (`expired, remindersSent, remindersFailed, demoDeleted, uploadsDeleted, countersEmptied, whatsapp,
+  bookingReminders?, assistant?, whatsappRelease?`) plus two keys: `replacedBy` (the seven addresses) and `jobs`
+  (each job's report, as above). A failed pass no longer fails the whole answer.
+
+**Health**
+- **`GET /api/health`** (web; public, no sign-in; `HEAD` too) → **200**
+  `{ "ok": true, "checks": { "database": "ok", "queue": "ok", "storage": "ok", "email": "ok" }, "at": "<ISO time
+  of the run>" }`, or **503** with `"ok": false` and `"fail"` beside each failing check. The keys are exactly
+  these. Four looks side by side, 2 s each; one answer is reused for 30 s on a server; `Cache-Control:
+  no-store`. `database` is one small read; `queue` means the worker answers its own `/health` (the queue itself
+  cannot be asked without sending it a job); `storage` is a read of a file that need not exist; `email` asks the
+  email service about its own settings and sends nothing. A check whose service is not set up is `fail`. No
+  error text, host or setting name is ever in the answer.
+- **The worker, `GET /health`** (public, no token) → **200** or **503**:
+  `{ "ok", "status": "ok" | "failing", "checks": { "database", "queue", "storage", "scheduled" }, "failed":
+  ["database", …], "scheduledLastRunAt", "checkedAt", "env", "hasRedis", "hasSupabase", "hasGemini", "aiKey",
+  "ai" }`. Each check is `ok | failed | missing | late | not_checked`: `database` is one read of the
+  `ops_alerts` row `queue_watch`; `queue` and `storage` are `missing` without their binding, and `storage` also
+  asks the file store for a file that need not exist; `scheduled` is checked in production only (`late` when
+  the 5-minute check last ran over 15 minutes ago; elsewhere `not_checked`). It answered 200 always before
+  T-225. 2 s a look; the answer is kept 30 s (5 s while failing). Names and states only.
+
+**Alerts on two channels, and the new kinds**
+- Every owner alert of the web app and the worker now goes by email (`ALERT_EMAIL`, as before) AND by a POST
+  to `OPS_ALERT_WEBHOOK_URL` when that is set (an `https://` address; plain `http://` only outside production).
+  Both are started together under the one hourly claim; with only the webhook set, alerts go there alone; with
+  neither, alerts are off as before.
+- The webhook's body is exactly `{ "text", "source", "at" }`, all strings
+  (`packages/shared/src/ops-alert-webhook.ts`): `text` is the alert's email subject, then its details as
+  `label: value` joined with ` | ` (each value cut to 200 characters, the text to 1,000), then "N more of this
+  kind in the last hour" when some were held back; `source` is `"web"` or `"worker"`; `at` is an ISO time. Ids,
+  counts, a job's name and an error's name only. 5 s limit, no retry, the answer's body is not read.
+- New kinds (subjects in `packages/shared/src/ops-alerts.ts`): `cron_failed` "A daily job did not finish"
+  (claimed per job, `cron_failed:<job>`), `email_failed` "An email could not be sent", `pdf_failed` "A PDF
+  could not be made", `dead_letter` "A job ended in the dead-letter queue", `ai_no_answer` "A model gave no
+  answer" (claimed per task, `ai_no_answer:<task>`).
+
+**Error reports (outgoing, only when a DSN is set)**
+- One POST per fault to the tracker's `/api/<project>/envelope/` (`packages/shared/src/error-report.ts`; no
+  SDK): headers `Content-Type: application/x-sentry-envelope` and `X-Sentry-Auth`; three lines (the envelope
+  header, the item header, the event). The event carries the error's name, its message and `where` after
+  scrubbing (`scrubText`), the stack's frames, `release`, `environment`, tags of our own ids, and
+  `sdk.settings.infer_ip: "never"`. Never a request body, header, cookie, query string or user. 3 s at most;
+  never awaited in front of an answer; never throws.
+- Sent by: any API route that throws (`jsonRoute`; `where` is the method and the route's PATTERN, such as
+  `POST /api/quotes/[quoteId]/approve`), the two error screens in the browser (`NEXT_PUBLIC_SENTRY_DSN`), and
+  the worker (an uncaught error of `fetch`, `queue` or `scheduled`, a quote marked failed, a dead letter).
+  Settings: `SENTRY_DSN` (web server, worker), `NEXT_PUBLIC_SENTRY_DSN` (browser). Unset: nothing is sent.
+
+**Emails and PDFs: a time limit and one retry**
+- The web app's `sendEmail`: 8 s a request, one retry after 300 ms on no answer, 429 or 5xx; never on a
+  refusal. The worker's: 5 s and 500 ms; an address the email service refuses comes back as
+  `refused: 'inactive' | 'invalid'` and is not retried. A final failure that is not a refused address raises
+  `email_failed` (the email's tag, the result, the tries; never an address).
+- PDFs: 25 s a request to the PDF service, one retry after 500 ms on no answer, 429 or 5xx; a final failure
+  raises `pdf_failed`. **On production (`VERCEL_ENV=production`) with no `DOCRAPTOR_API_KEY`,
+  `POST /api/quotes/:id/pdf` and `GET /api/public/quotes/:id/pdf` answer 503 `PDF_NOT_CONFIGURED`** ("PDF
+  generation is not configured") and no request is made: never a watermarked test document. With a key,
+  production always makes real documents (`DOCRAPTOR_TEST_MODE` is not read there). Anywhere else: as before.
+
+**The dead-letter queue**
+- `quote-jobs-dlq` (locally `quote-jobs-local-dlq`) has a consumer in the worker
+  (`apps/worker/src/dead-letters.ts`). A dead **quote job** marks its quote `failed` only while it is still
+  `queued` or `generating`, with `content_json.error` = "We couldn't price this one. Please check it." (the
+  business is emailed and its phones told once, as for any failed quote); a dead **setup job** ends its row
+  `failed` with `error_code: 'lost'`; any other kind has nothing to mark. Every dead message raises one
+  `dead_letter` alert and one error report, and is acknowledged. A job is never run again from there.
+- The business's quote page shows that sentence for such a quote (`quoteTurn`'s `failed` case); it is the only
+  stored reason ever shown to a business. The quote can be tried again like any failed quote.
+
+**Uploads: the vision copy is gone**
+- **`POST /api/public/uploads/init`** no longer takes `vision` and never answers `visionUploadUrl` (both were
+  T-224's). A form still open in a browser tab from before the deploy that sends `vision` is not refused: the
+  key is ignored and the photo is accepted as before. `small` / `smallUploadUrl` (T-172) are unchanged.
+- The worker reads the original photo for every reader; its `VISION_COPY` setting and the trace line
+  `pricing_trace_json.visionCopy` are gone.
+
+**Sign-up with a template picked**
+- **`POST /api/auth/signup`** takes an optional `template`: a template's id (lower-case letters, digits and
+  hyphens, 60 characters at most). Anything else is ignored, never an error. It is kept in the new user's own
+  details as `selected_template`, the way the plan is, and setup's first screen then opens with that template
+  ticked (only when the registry knows the id). `/signup?template=<id>` is the address that sets it. No answer
+  changed.
+
+**Price lines: what a measured line is charged on**
+- `POST /api/services`, `PATCH /api/services/:id` and `PUT /api/services/:id/pricing`: a price line
+  (`workSteps[]`) may carry two optional keys, understood only on a line whose quantity is measured from
+  photos (`quantitySource.type: "ai_signal"`):
+  `"chargedOn": { "basis": "whole" }` or `{ "basis": "less", "less": "<what is taken off>" }`, and
+  `"chargedOnChoice": { "whole", "less", "takenOff" }` (the words the choice is put to the business in).
+- Both are stored cleaned (`packages/shared/src/charged-on.ts`): control characters and `< > { } ` "` removed,
+  spaces joined, 80 characters at most; `less` with nothing named, or either key on a line that is not
+  measured, is not stored. A line with neither key is stored exactly as sent.
+- The compile job's result (`updatedConfig.pricing.workSteps[]`) may carry both. No migration.
+
+**A request whose service could not be checked**
+- `quote_requests.source_json` may carry **`"serviceUnmatched": true`**: the form asked the model whether the
+  customer's description fits the service they chose (asked only when a description is all they gave) and got
+  no answer, after one more try inside the same 8 s. `POST /api/public/quotes` answers as before (200
+  `queued`, the chosen service, never a general inquiry, never a refusal). The worker prices it on the chosen
+  service and holds it: `quality_gate_json` is `{ "action": "require_review", "reason": "We couldn't match the
+  service: what the customer wrote could not be checked against \"<service>\". This price is for the service
+  they chose. Check it is the right one before you send it." }`. When the model answers, nothing changed.
+- The service match and the WhatsApp price-request reader ask the model at most twice inside their 8 s; the
+  chat form (`POST /api/public/widget/chat`) and the Help answer ask once more on a 408, 429 or 5xx. No body
+  or answer of any of these routes changed.
+
+**The worker's results: a step that got no answer says so**
+- `pricing_trace_json` may carry, only when a step asked a model and got no answer
+  (`apps/worker/src/ai/no-answer.ts`): `checker: { "ran": false, "why" }` (nothing was checked and no "passed"
+  row is written to `quote_validation_logs`), `wordingFallback: "<why>"` (the wording is the template),
+  `addonDetection: "failed:<why>"` (the business's own keyword triggers decided the add-ons),
+  `photoAddonDetection` and `inventoryDetection: "failed:<why>"` (the quote is also held, as for any photo that
+  could not be read), `crossServiceDetection: "keywords_only"`, `recommendations: "failed"`. `why` is
+  `error`, `timeout` (a cap or a hard-limit stop) or `bad_answer`. Absent when every step answered. A quote that
+  stops to ask the customer a question carries them across in `signals_json._reprice.firstPass.noAnswer`.
+- `content_json.photosUnread.steps[].why` may now be `timeout` for a request stopped at its hard limit (it read
+  `error`), and `no_model` for the label step when no model is available to read a label.
+- An extra the business priced is no longer dropped as "already part of the service" by a guess from words:
+  when the customer's words or photos call for it, it is a line and in `pricing_json.recommendedAddons`;
+  otherwise it is in `pricing_json.availableAddons`, unless a "not included" line of the business rules it out.
+- A warning or a site-visit reason the photo-reading model wrote is left out of the customer's notes when it
+  carries a web address, an email address, an amount of money or a give-away
+  (`apps/worker/src/pricing/model-notes.ts`). Every other note is unchanged.
+- A measured reading's evidence ends "; the whole of it, nothing taken off" or "; less <the business's words>"
+  when its price line has a "charged on" setting (`Docs/07-measurement-engine.md`).
+
+**Murph**
+- `POST /api/public/assistant/tool`, `note_for_team` with `kind: "change_request"`: the result is
+  `{ "status": "recorded", "tellTheCaller" }` when the change was saved on the estimate (as before);
+  `{ "status": "passed on", "tellTheCaller" }` when it could not be (the estimate is accepted, expired, held…)
+  and went to the business as a message handover instead; and `{ "status": "NOT PASSED ON", "tellTheCaller",
+  "doNot" }` when nothing reached the team. The change is now saved by the estimate page's own function, called
+  directly: no request to `POST /api/public/quotes/:quoteId/feedback`, whose own contract is unchanged.
+- `request_person` and `take_message`: for a business with no saved Availability the promise in
+  `tellTheCaller` (and on the handover, and in both emails) names no time: "…as soon as they are next
+  available." With saved Availability it is "today" or "within one working day", as before.
+- The notes of a call and the two knowledge models are asked at most twice inside the limit each already had;
+  the referee keeps its one request in 2 s. No route's answer changed.
+
 ## T-224: cost and speed (the pulse, the form's settings, the estimate page, uploads, the editor's save)
 
 Nothing a page reads changed its shape except where this section says so. Migration 63 must be on the database
@@ -275,7 +522,10 @@ before this web app: without it the pulse and `/api/analytics` answer 500.
   `sent`.
 
 **Uploads**
-- **`POST /api/public/uploads/init`**: a photo's entry in `files` may carry
+- **REMOVED IN T-225 (this bullet and the next are kept as the record of what T-224 built):** the form no
+  longer makes a vision copy, the route neither takes `vision` nor answers `visionUploadUrl`, and the worker
+  reads originals only. See "T-225" above.
+- **`POST /api/public/uploads/init`** (T-224, removed): a photo's entry in `files` may carry
   `"vision": { "contentType": "image/webp", "sizeBytes": 234567 }`: the copy the browser made of it with its
   longest side at 1,280 px. When that is declared as `image/webp` or `image/jpeg` and at most 1,572,864 bytes
   (1,536 KB), the photo's entry in `uploads` also carries **`"visionUploadUrl"`**, a signed PUT address for the
@@ -338,8 +588,8 @@ before this web app: without it the pulse and `/api/analytics` answer 500.
   sent."; and "The quantity for "…" was not given, so it could only be priced as one. No price was sent. Ask the
   customer for it, or price this request yourself, then approve."
 - `pricing_trace_json.photoStageReused: true`: this delivery of the job started from the photo stage an earlier
-  delivery kept, and read no photo. `pricing_trace_json.visionCopy`: one line, for example "2 of 5 photos read
-  from the vision copy", only when the worker read copies.
+  delivery kept, and read no photo. (`pricing_trace_json.visionCopy`, T-224's line for copies read, went with
+  the vision copy in T-225.)
 - The second adjustment's sum in a trace step now starts from the first's result ("1200 × 1.1 = 1320").
 
 **The model registry, `packages/shared/src/ai-models.json`**
@@ -416,6 +666,8 @@ before this web app: without it the pulse and `/api/analytics` answer 500.
   handler (production: every 5 minutes) that reads waiting quotes and changes none.
   T-203 adds the kind `ai_busy` (counts only: busy retries, overflow calls, requests put back), raised by the
   same handler when a five-minute window has 20 busy retries or 5 overflow calls. No route and no new column.
+  T-225 adds a second channel (a webhook) and five kinds (`cron_failed`, `email_failed`, `pdf_failed`,
+  `dead_letter`, `ai_no_answer`): see "T-225" above.
 - **The public quote's price lines**: the customer's page words an added line from the line's `source`
   (`seen` / `words`), not from `recommendationReason`, which is still sent and no longer shown.
 
@@ -676,8 +928,9 @@ are `{ "error": { "code", "message" } }`; the message is written for the person 
 ## T-201: change password, Analytics, the benchmarks switch, the WhatsApp page
 - `GET /api/tenant` returns `tenant.customerReminder` (boolean; true unless the business switched the reminder to
   its customers off). `PUT /api/tenant` accepts `customerReminder`: only `true` or `false` (**400**
-  `INVALID_INPUT` for anything else; nothing is written). The reminder is sent by `GET /api/cron/lifecycle`
-  (Vercel Cron, daily), which leaves out every quote of a business with it off.
+  `INVALID_INPUT` for anything else; nothing is written). The reminder is sent by the daily job `GET /api/cron/reminders`
+  (Vercel Cron; until T-225 it was a pass of `GET /api/cron/lifecycle`), which leaves out every quote of a
+  business with it off.
 - `POST /api/auth/change-password` `{ "currentPassword", "newPassword", "confirmPassword" }`. Signed-in only
   (**401** `UNAUTHORIZED` otherwise). Limited like log-in (by address and by the account's email) before anything
   is checked. **400** `VALIDATION_ERROR` when the current password is missing, the new one breaks sign-up's rules
@@ -796,9 +1049,8 @@ never read by the AI. File size limits, the file count and the rate limit are un
 Before a small copy is served, the server reads its first bytes and its size from storage: it must start as a WebP
 or a JPEG and be within the limit. A copy that is missing or fails is never served; the original is.
 
-Vision copies (T-224). A photo's entry may also carry `"vision": { "contentType", "sizeBytes" }` (longest side 1,280 px,
-`image/webp` or `image/jpeg`, at most 1,572,864 bytes), and its entry in `uploads` then carries `"visionUploadUrl"`
-(key `<key>.vision`). Optional, like `small`. See "T-224" above for who reads it.
+Vision copies (T-224) were removed in T-225: the route no longer takes `"vision"` in a photo's entry and never
+answers `"visionUploadUrl"`. An older page that still sends `vision` is not refused; the key is ignored.
 
 POST /api/public/quotes
 
@@ -1018,7 +1270,7 @@ T-153 public demo ("Try it as a customer", /demo):
 	•	`POST /api/public/leads` to the demo business → `{ skipped: true }` (no unfinished lead).
 	•	`GET /api/public/widget/config` for the demo business serves the shipped logo `/demo/example-home-services-logo.svg`.
 	•	Demo quotes send no email (worker, accept, decline, feedback, reminders), use no adjudication model, read one photo at most, are never recorded for calibration, and are excluded from benchmarks and the admin tenant list.
-	•	`GET /api/cron/lifecycle` pass 3 deletes demo quotes, requests and uploads (R2 objects first) older than 24 h; the response carries `demoDeleted: { quotes, requests, assets, objects }`.
+	•	`GET /api/cron/lifecycle` pass 3 deletes demo quotes, requests and uploads (R2 objects first) older than 24 h; the response carries `demoDeleted: { quotes, requests, assets, objects }`. (Since T-225 the scheduled run is `GET /api/cron/cleanup`, pass `demo`; the old address still answers with `demoDeleted`.)
 
 T-152 simpler dashboard:
 	•	`PUT /api/tenant` accepts `pricesChecked: true` (the business confirmed its prices: setup's "These are my prices", or saving a service on Prices). It stamps `tenants.prices_checked_at`, which ticks "Check your prices" on Home. Nothing else sets it.

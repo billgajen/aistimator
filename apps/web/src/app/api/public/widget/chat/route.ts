@@ -1,7 +1,9 @@
 import { checkContact, contactRequirementOf, usableContact } from '@/lib/contact-rules'
 import { getRegion } from '@qolumns/shared'
 import { createAdminClient } from '@/lib/supabase/server'
+import { busyAsResponse, busyEarnsSecondTry, failureName } from '@/lib/ai/ask'
 import { geminiThinkingConfig, geminiUrlFor } from '@/lib/ai/models'
+import { reportNoAnswer } from '@/lib/ai/no-answer'
 import { checkPublicRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
 import { DESCRIPTION_FIELD, activeService, chatContents, chatModelRequest, chatStandIn, cleanMessage, cleanModelAnswers, cleanState, firstAnswer, isFirstMessage, mergeExtracted, readChatAnswer, type ChatBusiness, type ChatField } from '@/lib/widget-chat'
 import { HUMAN_CHECK_FAILED_MESSAGE, verifyTurnstileToken } from '@/lib/turnstile'
@@ -30,6 +32,12 @@ import { jsonRoute } from '@/lib/api-route'
  *     no answer from Cloudflare lets the message through (lib/turnstile.ts, AD-060);
  *   - the model is sent the last 12 turns as turns; the customer's own words from older turns
  *     still go to it, as data, and what was collected is never dropped (lib/widget-chat.ts).
+ *
+ * T-225 (D2): a busy or broken answer from the model's service (408, 429, 5xx) used to be handed
+ * straight to the customer as "try again". It now earns the one second request `firstAnswer`
+ * already had for a slow or failed one, inside the same 30 seconds; a first reply that comes is not
+ * touched and not slower. When there is still no answer the customer is told what they were always
+ * told, and the failure is logged by its name and the owner is alerted (lib/ai/no-answer.ts).
  */
 
 
@@ -209,18 +217,27 @@ async function POST(request: Request) {
     // T-224: when the first request has not answered after a few seconds the same request is sent once more beside
     // it, and the first answer is used (lib/widget-chat.ts `firstAnswer`, CHAT_TIMING). The model's whole time is
     // 30 seconds, as before; running out of it ends below as it always did.
+    // T-225: a busy or broken answer is a failed try (it earns that second request, once); when both ended so,
+    // the status comes back here and is handled below as an error status always was
+    const secondTryIfBusy = busyEarnsSecondTry()
     const geminiResponse = await firstAnswer((signal) =>
       fetch(chatStandIn() ?? geminiUrlFor('chat_widget'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': geminiKey },
         signal,
         body: modelRequest,
-      })
+      }).then((response) => secondTryIfBusy(response, signal))
     )
+      .catch(busyAsResponse)
+      .catch((error: unknown) => {
+        // out of time, or no network, twice: said by its name, the owner is alerted, and it ends below as it always did
+        reportNoAnswer({ area: 'Chat', task: 'chat_widget', why: failureName(error), then: 'the customer was shown an error and can send the message again' })
+        throw error
+      })
 
     if (!geminiResponse.ok) {
       // by its status only: the provider's own words can repeat what was sent
-      console.error('[Chat] The model answered', geminiResponse.status)
+      reportNoAnswer({ area: 'Chat', task: 'chat_widget', why: `ModelStatus${geminiResponse.status}`, then: 'the customer was asked to try again' })
 
       if (geminiResponse.status === 429) {
         return NextResponse.json(

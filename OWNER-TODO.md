@@ -5373,3 +5373,220 @@ to overrule" (31 of them). The ones most worth a look:
 - **An old PDF really being removed** (step 10): it needs the PDF service, which this machine does not have.
 
 From the deploy and the signed-out checks: nothing to add. The form settings are cached by the CDN as intended (a first request missed, the second was served from it), so after you save a change to a service or its questions, give the public form up to a minute before judging it; "Try it" in the dashboard always shows the saved state.
+
+## T-225 — Reliability and SaaS basics, the T-224 follow-ups, and nothing slower or worse
+
+<<LEAD: deploy line in the style of T-224's: "Deployed <date>, about <time> UTC: migration 64 (production is at 64), worker `<id>` (back: `597a7c15`), web `<id>` (back: `estimator-3hnyz9jx5`). The migration can stay if you go back.">>
+
+What it did, in one paragraph: the measurement passes start together again and every photo is uploaded once
+(two of T-224's choices undone). A small model call that gets no answer is never counted as a "yes" or a "no":
+it is asked once more beside the first, and if it still says nothing the quote waits for you with the reason.
+A price line measured from photos can now say what it is charged on (the whole wall, or the wall less windows
+and doors), which made the measurement far closer to the true size. Sixteen cards on "Who it's for". The daily
+job is eight jobs; every email and PDF request has a time limit and one retry; the dead-letter queue is read. A
+business can download its data and close its account in Settings. Error reports, two health addresses, and a
+backup that has been restored once. Nothing was meant to be slower: the timings are in `Docs/CHANGELOG.md`
+under T-225.
+
+### For you to do (signed in, in order)
+
+1. **URGENT: set `DOCRAPTOR_API_KEY` in Vercel, Production.** It is not set there (read by name on 2 Dec).
+   Since T-225 the live site never makes a watermarked test PDF, so until the key is set: a quote that already
+   has its PDF still downloads it; a quote with no PDF yet simply shows the customer **no "Download PDF"
+   button**, with no error; your own "Download PDF" in the dashboard fails for such a quote (the route
+   answers `503 PDF_NOT_CONFIGURED`); you get the alert "A PDF could not be made" once per server instance. Set it with
+   `printf '%s' 'KEY' | npx vercel env add DOCRAPTOR_API_KEY production --sensitive --yes`, redeploy the web app
+   (`bash scripts/deploy-web.sh`), then download the PDF of a quote that had none: it should be a real
+   document, with no "TEST" watermark.
+2. **Backups. Today production has none.** It is on Supabase's Free plan, which keeps no automatic backups
+   (the backup list is empty and point-in-time recovery is off).
+   - Run `bash scripts/backup-database.sh` **now**, and again **before every migration** (and weekly until the
+     plan changes). It needs `supabase login` and Docker, writes to `~/qolumns-backups/<date and time>/`, and
+     the folder holds customers' personal data: keep it private and encrypted, never in the repository.
+   - Decide on Supabase Pro. On supabase.com/pricing, read 2 Dec 2026: Pro is "from $25/month" with "Daily
+     backups stored for 7 days", restored from the dashboard; point-in-time recovery is an add-on at "$100 per
+     month per 7 days retention"; the Free plan lists automatic backups as "Not included" and says "Free
+     projects are paused after 1 week of inactivity". Keep the script for the copy before a migration either way.
+   - The files in Cloudflare R2 (photos, documents, PDFs, logos) are in no backup at all. A decision still to
+     take (see Follow-ups). How to restore is in `DEPLOY.md`, "Backups and restoring".
+3. **Error reports (Sentry, free "Developer" plan: 1 user, 5,000 errors, 30 days; read on sentry.io/pricing,
+   2 Dec 2026).**
+   1. Create an account at sentry.io. When asked where data is kept, choose **EU** (it cannot be changed later).
+   2. Create one project, platform "Browser JavaScript", named `qolumns`. Skip the "install the SDK" steps:
+      nothing is installed.
+   3. Settings, Projects, qolumns, **Client Keys (DSN)**: copy the DSN. Under **Security & Privacy** leave the
+      data scrubbers on and turn ON "Prevent Storing of IP Addresses".
+   4. Send a test event from your Mac, in the repo folder:
+      `SENTRY_DSN='<the DSN>' npx tsx scripts/error-report-test.mts`. It should say "the tracker answered 200",
+      and an issue "TestEvent" appears under Issues within a minute. Its message must read "… Reach me at
+      [email] or [number]: …". If you can read an email address or a phone number there, stop and tell me.
+   5. Set the DSN under three names: **`SENTRY_DSN`** in Vercel Production, **`NEXT_PUBLIC_SENTRY_DSN`** in
+      Vercel Production (not sensitive: it is public by design, and it only takes effect at a build, so
+      redeploy the web app), and **`SENTRY_DSN`** as a worker secret
+      (`cd apps/worker && npx wrangler secret put SENTRY_DSN --env production`).
+   6. Keep Sentry's default alert ("email me when a new issue is seen"). Delete the "TestEvent" issue.
+4. **An uptime monitor (UptimeRobot, free plan: 50 monitors, checked every 5 minutes, email alerts, allowed for
+   commercial use; read on uptimerobot.com/pricing, 2 Dec 2026).** Create a free account with the address alerts
+   should go to, and two "HTTP(s)" monitors at 5 minutes:
+   - "Qolumns web": `https://qolumns.com/api/health`
+   - "Qolumns worker": `https://estimator-worker-production.billgajen.workers.dev/health`
+   Both should show "Up" within a few minutes. When one goes down, open the address in a browser: the check that
+   says "fail" names the service (database = Supabase, queue = the worker, storage = R2, email = Postmark;
+   the worker's `scheduled` = its 5-minute check has not run for 15 minutes).
+5. **A second place for alerts (optional): `OPS_ALERT_WEBHOOK_URL`.** An `https://` webhook that takes a JSON post
+   (a Slack incoming webhook; for Discord, its webhook address with `/slack` on the end). Set it in Vercel
+   Production and as a worker secret
+   (`cd apps/worker && npx wrangler secret put OPS_ALERT_WEBHOOK_URL --env production`), then redeploy the web
+   app. Alerts then go to email AND the webhook, under one limit an hour; a day Postmark is down is no longer
+   silent. Unset, alerts are exactly as before. The first real alert is the test: if Slack answers 400, tell me.
+6. **The daily jobs.** In Vercel, the project, "Cron Jobs": there should be eight (`expiry`, `reminders`,
+   `cleanup`, `rereads`, `typical-prices`, `calls`, `whatsapp`, `closures`). The next morning each should have
+   a run with status 200. A 500 there comes with the alert "A daily job did not finish".
+7. **Settings, "Your data" and "Close your account": on a TEST business only, with no paid plan.**
+   1. "Settings", the "Business" tab, "Your data": press "Download my data". An email should arrive when the
+      copy is ready; press "Download" in the same place and open the zip (twelve CSV and JSON files and a
+      README; no photos or PDFs). This is the first real file the worker writes to R2 for it.
+   2. "Close your account": press "Close my account…", type the business's name exactly, press "Close my
+      account". The notice with the deletion date should show on every dashboard page; the business's quote
+      link and website form should stop taking requests; an estimate it already sent should still open.
+   3. Press "Keep my account". Everything should be switched back on as it was.
+   Never close a real business to try it: 14 days later it is deleted for good. A close and keep on a business
+   with a paid plan has only been tested against a stand-in for Stripe; try it in the Stripe sandbox first if
+   you will rely on it.
+8. **What a measured line is charged on.**
+   1. In the editor: open a painting business's "Exterior Painting" service, "Pricing Setup", and open the
+      "Exterior walls" line. It should ask "What do you charge this line on?" with "The whole wall" and "The
+      wall less windows and doors", say "Not set: measured as it always has been." for an older service, and
+      save either choice. "Clear my choice" takes it off again.
+   2. In setup: start a new test business with the painting template. "Check your prices" should show the same
+      choice on the exterior line, starting on "The whole wall". Also try "Describe your pricing": the review
+      shows it for a line measured from photos.
+   3. Send a request with house photos to a service set to "less": on the quote, under "What Qolumns
+      understood", the measured size should end "; less windows and doors".
+9. **Five services on production a "charged on" choice could affect.** Each has a price line measured from
+   photos and no choice set, so each is measured exactly as before, with the old ambiguity (18% to 21% median
+   error on the drawings; 4% to 7% once a choice is set). Decide for each, or tell the business:
+
+   | Business (id) | Service (id) | Measured line |
+   |---|---|---|
+   | Bluum (`tnt_4cbe2121dc1e4139b4ed84e1`) | Exterior Painting (`svc_e08c34b502d1b826c4e1cf6b`) | Exterior walls |
+   | Kent Painters Test (`tnt_76f7a07922d8d215c1e43d35`) | Exterior Painting (`svc_7c1b0828db839da4a3aaa9d7`) | Exterior walls |
+   | Pravien's Ltd (`tnt_99744736ed58fd583cccf711`) | Painting (`svc_aaec11c6eefa3edcbdf2082e`) | Wheel preparation and painting |
+   | Pravien's Ltd (`tnt_99744736ed58fd583cccf711`) | Welding (`svc_63620c45e429249f8012d0de`) | Wheel crack welding |
+   | Texas Painters Test (`tnt_8d75fefa1e7deb3857b249f3`) | Exterior Painting (`svc_8d41f482813b477a10fe66d7`) | Exterior walls |
+
+   The two wheel lines count rather than measure an area: "whole" or "less" may mean nothing there, and leaving
+   them unset is fine.
+10. **"Who it's for" and the footer.** On `/trades` there should be sixteen cards (were nine), the seven US
+    trades among them. The footer's "Who it's for" should have fourteen links, two across on a phone and on a
+    wide screen. A card or link for a trade without a page of its own (for example "Cleaning") goes to
+    `/signup?template=<id>`; after sign-up, setup's first screen opens with that template ticked and nothing
+    saved until "Continue".
+11. **Check two US starting prices** with the others: Roofing (US) Roof Replacement's garage sizes (240 / 400 /
+    600 sq ft at the one-story rate) and its rate for a roof size the customer gives ($5.50 a sq ft, $550 a
+    square). And Moving (US)'s new figures, which are yours.
+
+### From now on
+
+- **Migration 64 first, then the worker, then the web app.** The web app of T-225 needs the migration.
+- **Back up the database before every migration** (step 2), until the plan keeps backups.
+- **Before a worker deploy, look at the dead-letter queue** (`npx wrangler queues info quote-jobs-dlq` in
+  `apps/worker`; `DEPLOY.md`). Whatever is in it is handled by the new consumer.
+- New alerts you may get: "A model gave no answer", "A daily job did not finish", "An email could not be
+  sent", "A PDF could not be made", "A job ended in the dead-letter queue". Each at most once an hour.
+- A quote may now wait for you with "We couldn't match the service" or "Photos could not be read …" where it
+  used to be sent unchecked.
+
+### Decisions you may want to overrule
+
+The full list (45), with the reason for each, is in `Docs/CHANGELOG.md` under T-225, "Decisions the owner may
+want to overrule". One line each, most consequential first in each part:
+
+*Part A (T-224 undone, no silent defaults)*
+- A request whose service could not be checked in time is HELD for you (7 of 39 on the test set), not sent
+  unchecked.
+- A small call that is slow is asked a second time after 3.5 s: about 4 calls in 10 ask twice; answered tokens
+  up 12%, up to about 40% if the provider charges the request that was let go (about $0.0004 a call).
+- A photo quote is held when reading the extras, the items or the catalogue match fails: on a bad provider day,
+  more quotes wait for you.
+- A check that did not run does not hold the quote, and a quote worded by the template is not held.
+- A refused model key now holds every description-only request and alerts, where it passed them silently.
+- A WhatsApp price request that could not be read in 8 s gets no reply and no second try; you are alerted.
+- Murph's look-up asks twice when slow; only the answer used is counted in the call's cost.
+- The passes start together again: a pass that is stopped may still be charged by the provider.
+
+*Part B (charged on)*
+- The painting templates carry the choice but set nothing: until a business chooses, the line is measured as before.
+  (A default "whole wall" priced the test front about 1.5 times higher, and in GB hit the template's plausible range.)
+- The senior review is back for "less" lines whose passes disagree, on five reviewed measurements;
+  `SENIOR_REVIEW=off` on the worker switches it off.
+- Existing services are not changed: the five above keep the old ambiguity until someone chooses.
+- A template's line offers exactly its two options; the choice is offered on every measured line, a counted
+  one included, and never blocks a save.
+
+*Part C (templates and site)*
+- A given roof size is priced at $5.50 a sq ft whatever the stories (about 2% off the worked-out price).
+- The unit question is required even when the roof size is left empty; a size in squares with "Square feet"
+  picked prices the minimum.
+- Garage sizes 240 / 400 / 600 sq ft at the one-story rate, as three lines; packing rounded to the nearest $25.
+- A footer link named "Cleaning" opens the sign-up form, not a page about cleaning.
+<<LEAD: what the before-and-after pictures of the footer and the sixteen cards showed>>
+
+*Part D (reliability)*
+- No PDF at all on production without the key; production never makes a test PDF, even with
+  `DOCRAPTOR_TEST_MODE=true`.
+- An email or PDF request with no answer is sent again: rarely a customer gets an email twice.
+- The worker's `/health` answers 503 when its 5-minute check is 15 minutes late, so the monitor pages you for it.
+- A job with a failed step answers 500; the old daily address still does all the work when called by hand.
+- Rate limits when Upstash is down: 30 a minute an address, 120 a business, per server instance, for the
+  costly routes only.
+
+*Part E (SaaS basics)*
+- The data copy is downloaded signed in (no link in the email that works for anyone), kept 7 days, three a day;
+  it holds no photos, documents, PDFs, WhatsApp or SMS logs.
+- 14 days to keep a closed account (the pages said 30, for an export that did not exist).
+- A paid plan of a closed account is set to not renew, not cancelled at once; no refund.
+- Customers of a closing business see what an inactive form already says ("This tenant is not active"; the
+  quote link shows the not-found page). Four strings to change if you want a plain sentence.
+- A deleted account stays in the backups you took by hand until you delete them; the Privacy Policy says
+  nothing about backups. Tell me a figure if you want a sentence ("Copies in our backups are overwritten
+  within N days").
+- The list of companies that handle the data now names Sentry (before a DSN is set), Anthropic, OpenAI (only
+  if Murph's voice moved there) and Expo (only with phone notifications).
+- `global-error.tsx` adds one small script to every page, the quote page and the form included.
+- Words inside quotes, dates and long numbers are removed from an error's message: less detail, no customer
+  words.
+
+*Part F (the 30 Nov review)*
+- An extra the customer asks for is no longer dropped as "already covered": such a quote is higher by exactly
+  that extra's price.
+- With no saved Availability, Murph promises no time ("as soon as they are next available"), not "today" or
+  "within one working day".
+- A change to an estimate she cannot make becomes a message to you (one more email in that case).
+- A model's warning carrying a price, a link or a give-away is no longer shown to the customer.
+
+### Not proven
+
+- **Nothing of T-225 has been tried on production while signed in**: the steps above.
+<<LEAD: what the final runs proved, and what was checked on production signed out>>
+- The hold "We couldn't match the service" from the form to the dashboard; how often the three photo holds will
+  fire on production; whether the provider charges a request that was let go.
+- The "charged on" control in a browser (spacing on a phone, keyboard order); the compile prompt's new rule
+  with a real model; the mobile app.
+- The truth set is drawings, not photos; five reviewed measurements is a small sample.
+- The dead-letter consumer in the real worker (a message cannot be put on that queue from outside); the
+  worker's email retry; the memory rate limit (it needs Upstash and the database down at once).
+- Stripe's "do not renew" on a Managed Payments subscription; the first real zip in R2 and the deployed worker's
+  compression; a very large account's copy; deleting a sign-in for real.
+- Sentry taking our reports, and the browser's report, until your test event (step 3).
+
+### Follow-ups
+
+- Real photos of walls whose size you know make the "charged on" measurements much stronger:
+  `scripts/hardcore-test/truth-t225.mts --fixtures <file.json>` takes them.
+- A backup of the files in R2, and the database plan (step 2).
+- Fence the customer's words in the four worker prompts, with a measured before and after; one line each in
+  the web app's service matcher and WhatsApp reader; anchor lengths and volumes to the reference object.
+- A Postmark webhook for bounces and complaints (v2).
+- A plain sentence for customers of a closing business; "AI (legacy)" beside the new control renamed.
+- T-224's two gaps in the upload purge (photos sent more than a day after upload).

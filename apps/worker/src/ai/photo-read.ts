@@ -38,7 +38,8 @@ export class PhotoReadLog {
 export function failureKind(error: unknown): PhotoFailure {
   const name = error instanceof Error ? error.name : ''
   const message = error instanceof Error ? error.message : ''
-  if (name === 'AiCallTimeoutError' || name === 'AbortError' || name === 'TimeoutError' || /timed out|timeout/i.test(message)) return 'timeout'
+  // T-225: a request stopped at its hard limit (`AiCallAbortedError`, ai/timeouts.ts) took too long too; it used to be read as "error"
+  if (name === 'AiCallTimeoutError' || name === 'AiCallAbortedError' || name === 'AbortError' || name === 'TimeoutError' || /timed out|timeout/i.test(message)) return 'timeout'
   if (name === 'SyntaxError' || /\bJSON\b|parse/i.test(message)) return 'bad_answer'
   return 'error'
 }

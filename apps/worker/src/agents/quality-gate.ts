@@ -13,6 +13,7 @@
  */
 
 import type { AiClient } from '../ai/client'
+import { chargedWordsInEvidence } from '../ai/measurement'
 import type { ExtractedSignalsV2, ClarificationQuestion, QualityGateResult } from '@qolumns/shared'
 import type { PricingResult } from '../pricing/rules-engine'
 import type { FusedSignals, SignalConflict } from './types'
@@ -463,7 +464,10 @@ async function generateClarificationQuestions(
     const signal = structuredSignals.signals.find(sig => sig.key === s.key)
     const value = signal?.value
     if (value !== undefined && value !== null && String(value).trim() !== '') {
-      const label = s.key.replace(/_/g, ' ')
+      // T-225 (B1): when the price line says what it is charged on, the question says which size is
+      // being confirmed ("less windows and doors"); a line with no setting is asked as before.
+      const charged = chargedWordsInEvidence(signal?.evidence)
+      const label = `${s.key.replace(/_/g, ' ')}${charged ? ` (${charged})` : ''}`
       confirmQuestions.push({
         id: `cq_${Date.now()}_c${confirmQuestions.length}`,
         targetSignalKey: s.key,

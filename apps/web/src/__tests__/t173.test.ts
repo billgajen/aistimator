@@ -52,10 +52,21 @@ describe('T-173: every open door has its guard, before anything is read or writt
     for (const action of ['accept', 'decline', 'feedback', 'clarify']) {
       const src = route(`public/quotes/[quoteId]/${action}`)
       before(src, 'limitQuoteAction(request)', 'request.json()')
+      if (action === 'feedback') {
+        // T-225: the feedback route's work moved, unchanged, into one function that the route and Murph both
+        // call (lib/quote-feedback.ts). The route still limits by address first and hands the function its
+        // second limit, which the function runs once the link is checked and before anything is written.
+        const work = code('apps/web/src/lib/quote-feedback.ts')
+        before(src, 'limitQuoteAction(request)', 'submitQuoteFeedback(')
+        expect(src).toContain('afterToken: (tenantId) => limitQuoteAndBusinessActions(quoteId, tenantId)')
+        before(work, 'token_expires_at && new Date(quote.token_expires_at) < new Date()', 'options.afterToken ? await options.afterToken(')
+        before(work, 'options.afterToken ? await options.afterToken(', ".from('quote_feedback')")
+        continue
+      }
       before(src, 'limitQuoteAction(request)', 'createAdminClient()')
       before(src, 'token_expires_at && new Date(quote.token_expires_at) < new Date()', 'limitQuoteAndBusinessActions(quoteId')
       // and before the action itself is carried out
-      const write = action === 'feedback' ? ".from('quote_feedback')" : action === 'clarify' ? "status: 'queued'" : '.update({'
+      const write = action === 'clarify' ? "status: 'queued'" : '.update({'
       before(src, 'limitQuoteAndBusinessActions(quoteId', write)
     }
     const lib = code('apps/web/src/lib/quote-action-limit.ts')

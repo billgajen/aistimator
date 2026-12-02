@@ -196,7 +196,7 @@ If the payment for the period you are in is refunded in full, the plan ends stra
 
 The line is removed on {{badge.plans}}. It is also removed for a new business that has never had a plan, while it still has free quotes left. On other plans, and on no plan once the free quotes are used up, your quote pages say "Prepared with {{product}}" at the bottom and your request form says "Powered by {{product}}".
 
-There is no switch for it: it goes when you are on one of those plans and comes back if the plan ends. It also comes back when your free quotes are used up, until you pick one of those plans. Your logo and your colour work on every plan.
+There is no switch for it. Your logo and your colour work on every plan. The guide's entry "Can I remove 'Prepared with {{product}}' from my quotes?" says when the line comes back.
 
 ## Where do I see how many quotes I have used?
 <!-- id: billing-usage; page: /app/settings/billing -->

@@ -425,30 +425,13 @@ export async function validateQuote(
     // Validate and normalize the result
     return normalizeValidationResult(result, quote.pricing.total)
   } catch (error) {
-    console.error('[Validator] Validation failed:', error)
-    return getDefaultValidationResult(quote.pricing.total)
-  }
-}
-
-/**
- * Get default validation result (pass with no issues)
- */
-function getDefaultValidationResult(actualTotal: number): ValidationResult {
-  return {
-    overallStatus: 'PASS',
-    confidenceScore: 0.5,
-    issues: [],
-    summary: {
-      criticalCount: 0,
-      highCount: 0,
-      mediumCount: 0,
-      lowCount: 0,
-      autoFixableCount: 0,
-      configIssueCount: 0,
-    },
-    calculatedExpectedTotal: actualTotal,
-    actualTotal,
-    pricingGapPercent: 0,
+    // T-225 (A3): a check that did not finish is not a check that passed. Until now any failure
+    // but the caller's own cap returned a made-up result here (PASS, no issues, confidence 0.5),
+    // and the processor stored it in `quote_validation_logs` as a quote that had been checked.
+    // Now the failure goes to the caller, whose catch writes no row and marks the quote's trace.
+    // The error's name only: its message can repeat the request.
+    console.error('[Validator] check did not finish:', error instanceof Error ? error.name : 'unknown error')
+    throw error
   }
 }
 

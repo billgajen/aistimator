@@ -18,6 +18,18 @@
  * everything. Only when the database cannot be asked either does such a
  * request go ahead unchecked (it could not be served without the database
  * anyway). The one switch, RATE_LIMITS_OFF, still turns every limit off.
+ *
+ * T-225 (D7): that last hole is closed. From the moment Upstash fails, what costs money is also
+ * counted in this server instance's own memory (lib/rate-limit-memory.ts: 30 a minute from one
+ * address, 120 a minute for one business, per scope), and a caller over that is refused whether
+ * or not the database can count. The numbers are above every real per-minute limit of those
+ * scopes, so no request the real limiter would allow is refused. Cheap scopes are untouched: they
+ * still go ahead when Upstash does not answer. It adds no wait (a look in a Map), and Upstash's
+ * own half second is unchanged.
+ *   Upstash set up, not answering        memory, then the database        (this ticket)
+ *   Upstash not set up, live site        the same: on the live site that is a fault, not a choice
+ *   Upstash not set up, anywhere else    the database only, as before     (development, the checks)
+ *   RATE_LIMITS_OFF                      nothing is counted anywhere, as before
  */
 
 import { Redis } from '@upstash/redis'
@@ -26,6 +38,7 @@ import { NextResponse } from 'next/server'
 import { addressProxyCaller } from '@qolumns/shared'
 import { COST_BEARING_SCOPES, RATE_LIMIT_TIMEOUT_MS, blockedMessage, rateLimitsSwitchedOff, type LimitWindow, type RateLimitScope } from './rate-limit-config'
 import { buildCounters, evaluateCounters, getScopeWindows, type RateLimitResult, type WindowCounter } from './rate-limit-counters'
+import { countInMemory } from './rate-limit-memory'
 
 export type { RateLimitScope, LimitWindow, RateLimitResult, WindowCounter }
 // The counting itself is pure and lives in rate-limit-counters.ts, so the middleware (Edge) can share it (T-178)
@@ -106,8 +119,23 @@ export function setRateLimitFallbackForTesting(store: RateLimitStore | null | un
 
 const costBearing = (scope: RateLimitScope): boolean => (COST_BEARING_SCOPES as readonly string[]).includes(scope)
 
+/** The live site (the host says so itself). Read when asked, so a test can set it. */
+const liveSite = (): boolean => process.env.VERCEL_ENV === 'production'
+
+/**
+ * T-225 (D7): this instance's own count of a request that costs money, kept while Upstash cannot
+ * be asked. Answers a refusal when the caller is over it, null when the request may go on to the
+ * database's count. Synchronous: it adds no wait.
+ */
+function refusedInMemory(scope: RateLimitScope, identifiers: { ip?: string; key?: string }): RateLimitResult | null {
+  const result = countInMemory(scope, identifiers)
+  if (result.allowed) return null
+  console.warn(`[RateLimit] Blocked ${scope} request, counted on this server instance while Upstash cannot be asked (${result.limitType} limit, ${result.retryAfterSeconds}s left)`)
+  return result
+}
+
 /** The database's count for a scope that costs money. Any failure lets the request through, and says so. */
-async function countInDatabase(scope: RateLimitScope, counters: WindowCounter[]): Promise<RateLimitResult> {
+async function countInDatabase(scope: RateLimitScope, counters: WindowCounter[], inMemory = false): Promise<RateLimitResult> {
   try {
     const store = await getFallbackStore()
     if (!store) return { allowed: true, retryAfterSeconds: 0 }
@@ -117,7 +145,8 @@ async function countInDatabase(scope: RateLimitScope, counters: WindowCounter[])
     if (!result.allowed) console.warn(`[RateLimit] Blocked ${scope} request, counted in the database (${result.limitType} limit, ${result.retryAfterSeconds}s left)`)
     return result
   } catch (error) {
-    console.error(`[RateLimit] FAILING OPEN: neither Upstash nor the database could count a ${scope} request; it went ahead unchecked:`, error instanceof Error ? error.message : 'unknown error')
+    // T-225: where this instance's own count was kept (it was asked first, and let this one through), "unchecked" is no longer true
+    console.error(`[RateLimit] FAILING OPEN: neither Upstash nor the database could count a ${scope} request; it went ahead ${inMemory ? 'on this server instance’s own count alone' : 'unchecked'}:`, error instanceof Error ? error.message : 'unknown error')
     return { allowed: true, retryAfterSeconds: 0 }
   }
 }
@@ -153,7 +182,11 @@ export async function checkRateLimit(
   if (counters.length === 0) return { allowed: true, retryAfterSeconds: 0 }
   if (!store) {
     // T-221: Upstash is not set up: what costs money is counted in the database (unless every limit is switched off)
-    if (costBearing(scope) && !rateLimitsSwitchedOff()) return countInDatabase(scope, counters)
+    if (costBearing(scope) && !rateLimitsSwitchedOff()) {
+      // T-225: on the live site a missing Upstash is treated as one that does not answer: this instance's own count first
+      const live = liveSite()
+      return (live ? refusedInMemory(scope, identifiers) : null) ?? countInDatabase(scope, counters, live)
+    }
     return { allowed: true, retryAfterSeconds: 0 }
   }
 
@@ -167,8 +200,9 @@ export async function checkRateLimit(
     return result
   } catch (error) {
     if (costBearing(scope)) {
-      console.error(`[RateLimit] Upstash did not answer for ${scope} (${RATE_LIMIT_TIMEOUT_MS} ms limit); the request is counted in the database instead:`, error instanceof Error ? error.message : 'unknown error')
-      return countInDatabase(scope, counters)
+      console.error(`[RateLimit] Upstash did not answer for ${scope} (${RATE_LIMIT_TIMEOUT_MS} ms limit); the request is counted in the database instead, after this server instance’s own count:`, error instanceof Error ? error.message : 'unknown error')
+      // T-225: this instance's own count first (no wait); over it, the request is refused whatever the database can say
+      return refusedInMemory(scope, identifiers) ?? countInDatabase(scope, counters, true)
     }
     console.error(`[RateLimit] FAILING OPEN: Upstash did not answer for ${scope} (${RATE_LIMIT_TIMEOUT_MS} ms limit); the request went ahead unchecked:`, error instanceof Error ? error.message : 'unknown error')
     return { allowed: true, retryAfterSeconds: 0 }

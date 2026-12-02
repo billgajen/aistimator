@@ -131,8 +131,12 @@ export interface PassOnMore {
   about?: string | null
   when?: 'today' | 'when_convenient' | null
 }
-/** T-219: what came of passing something on: the promise the caller is told (absent when nothing was passed on) */
-export type Passed = { promise?: string } | void
+/**
+ * T-219: what came of passing something on: the promise the caller is told (absent when nothing was passed on).
+ * T-225: `instead` is set when the usual path did NOT work (a change that could not be added to the caller's
+ * estimate): 'passed_on' when it reached the team as a message instead, 'failed' when it reached nobody.
+ */
+export type Passed = { promise?: string; instead?: 'passed_on' | 'failed' } | void
 
 /** T-216: what a look-up came back with. `recorded`: the question was kept for the business to answer. */
 export type LookedUp = { found: true; answer: string; source: string } | { found: false; why: 'not_found' | 'price' | 'not_ours'; recorded: boolean }
@@ -684,6 +688,9 @@ async function takeMessage({ session }: ToolCall, args: unknown, deps: ToolDeps)
   return { ok: true, change: { notes: { ...session.notes, message: true } }, result: { status: 'message passed on', whatToDo: MESSAGE_READ_BACK, tellTheCaller: "I've passed that on to the team." }, wouldDo: `would pass on a message: ${message}` }
 }
 
+/** T-225: what she says when something could not be passed on at all: that it was not, and what the caller can do */
+export const NOT_PASSED_ON_WORDS = "I'm sorry, I couldn't pass that on from this call. Please ask the team about it directly."
+
 async function noteForTeam(args: unknown, deps: ToolDeps): Promise<ToolOutcome> {
   const given = only(args, ['kind', 'text', 'needsAnswer'])
   const kind = given?.kind
@@ -692,6 +699,10 @@ async function noteForTeam(args: unknown, deps: ToolDeps): Promise<ToolOutcome> 
   if (!said) return refuse('INVALID_ARGUMENT', 'note_for_team needs what to record, in a sentence.')
   if (given.needsAnswer !== undefined && typeof given.needsAnswer !== 'boolean') return refuse('INVALID_ARGUMENT', 'needsAnswer must be true or false.')
   const passed = deps.actions ? await deps.actions.note(kind as TeamNote, said, { needsAnswer: given.needsAnswer === true }) : undefined
+  // T-225: a change that did NOT reach the estimate. She never says "they'll update your estimate" for one that
+  // was only passed on as a message, and never says it was passed on when it reached nobody.
+  if (passed?.instead === 'failed') return { ok: true, result: { status: 'NOT PASSED ON', tellTheCaller: NOT_PASSED_ON_WORDS, doNot: 'Do not say that it was passed on, noted or recorded, or that the estimate will be updated.' } }
+  if (passed?.instead === 'passed_on') return { ok: true, result: { status: 'passed on', tellTheCaller: passed.promise ? `I've passed that on. ${passed.promise}` : "I've passed that on to the team." } }
   const tell: Record<TeamNote, string> = {
     question: "I'll get the team to confirm that.",
     complaint: "I've passed that on to the team.",

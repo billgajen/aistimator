@@ -347,6 +347,85 @@ what `pnpm check:failed` reads. The exit code is 0 only when everything passed.
   wrote in `brand/icons-made.json`; `apps/mobile/src/__tests__/icons-t202.test.ts` fails when the drawing and
   the record disagree. To look at old against new: `python3 scripts/make-icons.py --compare out.png <revision>`.
 
+## T-225: the ticket's script, the scripts run by hand, and the backup scripts
+
+<<LEAD: verify-t225 — what it proves, sections, check count, run time>>
+
+- **It needs migration 64** on the local database (the Settings page reads `tenants.closing_at`; "Download my
+  data" writes `data_exports`).
+- **The eight daily jobs can each be asked by hand**, with the checks' cron secret:
+  `GET /api/cron/{expiry,reminders,cleanup,rereads,typical-prices,calls,whatsapp,closures}`. The older scripts
+  that make "the day's work" happen (`verify-t153`, `t157`, `t175`, `t201`, `t213`, `t214`, `t216`, `t217`,
+  `t219`, `t221`) still call `GET /api/cron/lifecycle`, which runs the seven older jobs and answers in the shape
+  it always had. It never runs `closures`: a check about deleting an account asks `/api/cron/closures` itself,
+  with a fixture business of its own (the job deletes it).
+- **`/api/health` in a check:** a stand-in for the email service must answer `GET /server` with 200, or the
+  `email` check says `fail`; the worker must be up, or `queue` does. The worker's own `/health` now answers 503
+  when its database, queue or file store cannot be reached: if the runner says "The worker did not come up",
+  `curl localhost:8787/health` first, and read `failed`.
+- **A real-model script that expects `sent`** can now end `pending_review` in two more cases, both on purpose:
+  a description-only form request whose service check got no answer (about 1 in 30 in the measurement), and a
+  photo request whose add-on, inventory or catalogue call failed (the T-204 hold now applies to every failure,
+  not only the time cap). A check that waits for a `quote_validation_logs` row finds none when the real
+  checker did not answer: the quote's `pricing_trace_json.checker.ran` is then `false`.
+
+**New unit test files.** Each is one file for its part of the ticket; no model is asked in any of them.
+
+| File | What it holds |
+|---|---|
+| `apps/web/src/__tests__/silent-t225.test.ts` | A3 and D2 in the web app: one retry, once, inside the task's old limit; a service match with no answer is held with the reason and never guessed; an unread WhatsApp message is logged and alerted and still writes nothing to the customer; the chat form and the Help answer ask once more on a busy answer; no new bare swallowed failure on the customer paths (a folder walk with a short list of allowed entries) |
+| `apps/web/src/__tests__/honest-t225.test.ts` | Murph's three model calls: at most two requests inside the old limit, a final failure logged and alerted; the referee's one request in two seconds |
+| `apps/worker/src/__tests__/honest-t225.test.ts` | A3 in the worker: the "could not check the service" hold; the checker never returns a made-up "passed"; a failed add-on check leaves the business's keyword triggers on; the photo holds can be reached; every such step is on the trace; nothing changes when the model answers |
+| `apps/worker/src/__tests__/measure-t225.test.ts` | Part B: a measured line's "charged on" setting in the pass prompt, the answer's shape, the share taken off in code, the senior review, the evidence; a line with no setting sends the request it always sent, word for word. (A1 and A2 are pinned beside the T-224 tests they changed: `cost-t224.test.ts`, `measurement.test.ts`) |
+| `apps/web/src/__tests__/chargedon-t225.test.ts` | Part B, web and setup: the setting and its words survive the draft normaliser, a recompile, a template added later and the three save routes (cleaned; dropped when the line stops being measured); a line with no setting is saved exactly as it was; the control names no trade, surface or unit |
+| `apps/web/src/__tests__/upload-once-t225.test.ts` | A2: nothing makes, accepts or reads a vision copy; the clean-ups still delete one beside its photo. It replaces `vision-copy-t224.test.ts` |
+| `apps/web/src/__tests__/site-t225.test.ts` | Part C: Moving's prices and Roof Replacement's garage and known roof size, priced by the real engine; the sixteen cards and the footer's links; sign-up with a template picked; the sitemap and `/llms.txt` list nothing new |
+| `apps/web/src/__tests__/reliable-t225.test.ts` | Part D, web: the eight jobs hold every pass of the old one exactly once; time limits and one retry on email and PDF; no test PDF on production; one bucket name (it reads `apps/worker/wrangler.toml`); alerts on two channels; the memory count under Upstash and the database |
+| `apps/worker/src/__tests__/ops-t225.test.ts` | Part D and E, worker: the email retry; the dead-letter consumer (a dead quote job marks the quote only while it still waits); alerts by email and webhook; error reports with nothing of a customer in them; `/health` |
+| `apps/web/src/__tests__/account-t225.test.ts` | E1, web: closing asks for the exact name and tells Stripe first; keeping puts back what closing switched off; the deletion refuses an account that is not closed and past its date; a copy is one at a time, never another business's, and its storage key is never told; the admin routes are admin-only |
+| `apps/worker/src/__tests__/export-t225.test.ts` | E1, worker: the zip reads back (every file inflated with Node's own zlib, its CRC-32 checked); another business's rows and every secret column stay out even when the database stand-in ignores the filter; a copy is made once |
+| `apps/web/src/__tests__/obs-t225.test.ts` | E2, E3, E4: the scrubber and the envelope; no DSN, no request; a route's fault reported by its pattern, after the answer; `/api/health`; the two error screens; every outside host placed against the providers' list. (E6, the fifteen pages on the fetch helper, is held in `no-raw-errors-t222.test.ts`, whose "left for later" list is now empty) |
+| `apps/web/src/__tests__/review-t225.test.ts`, `apps/worker/src/__tests__/review-t225.test.ts` | Part F: the call-back promise with and without saved hours; a change to an estimate saved directly, passed on, or said not to be; the feedback route's answers unchanged; no extra dropped by a guess from words; a model's warning with a link, a price or a give-away left out; setup's prompts cannot be closed by the text they quote |
+
+- **A new script in `scripts/hardcore-test`** is listed in `test-cost-t224.test.ts`, as before: the four of this
+  ticket are there (`text-tasks-t225.mts` and `truth-t225.mts` as by-hand real-model scripts, `timing-t225.mts`
+  as one that needs servers started with the tests' own key, `look-t225.mts` and the `t225/` folder as asking
+  no model).
+
+**Run by hand, never by the runner.** None is a pass-or-fail check: each prints a measurement or a report. The
+real-model ones ask only with the tests' own key (`requireTestModelKey`; they stop without
+`GEMINI_API_KEY_TEST`). Run one alone: a busy provider, or a busy machine, changes the times.
+
+| Script | What it answers | Command | Needs | Cost |
+|---|---|---|---|---|
+| `scripts/hardcore-test/timing-t225.mts` | The timing table of the ground rule ("no delay"). Three kinds of quote, the same fixtures every run, one after another: `none` (the painting template's interior service, no photo), `read` (the same with two photos: read, nothing measured), `measured` (the exterior service, GB and US, with the two house-front photos, its line carrying NO "charged on" setting: the like-for-like line), and on request `set` (the same line charged on the whole wall, as the template now makes it). For each quote: the time the customer waits for the first settled price, the worker's own time and stages, the model calls, the total. It talks to the servers over HTTP and reads the local database, so the same script times an older checkout's servers | `npx tsx scripts/hardcore-test/timing-t225.mts --label before --runs 6` (`--kinds none,read,measured,set`) | The local servers started with the tests' own key (for example `node scripts/checks/run.mjs full --only t169 --keep-servers`; the web app through `node scripts/checks/with-test-key.mjs`). The photos come from `test-assets/` (git-ignored, on the owner's Mac only). Results in `scripts/hardcore-test/results/<time>-timing-<label>-…` | <<LEAD: what one timing run of 6 costs>> |
+| `scripts/hardcore-test/truth-t225.mts` (fronts in `scripts/hardcore-test/t225/fronts.mts`) | Is the measurement closer to the TRUE size when the passes are told what the line is charged on, and does the senior review then help? 13 house fronts drawn to an exact scale (T-224's five and eight more with other things to take off: a garage door, patio doors, almost nothing, a lot of glass), so the true whole wall and the true wall less its windows and doors are both known. Each front, `--repeats` times: `today` (no setting), `whole`, `less`, and for whole and less the senior review at the lower thinking setting with the product's own 30-second cap. Reported: the error against the true size of the wall being priced, time, cost, and whether the review made the figure closer than the passes it reviewed. No server, no queue, no database; nothing is switched on by it | `PLAYWRIGHT_DIR=$PWD/.checks/browser npx tsx scripts/hardcore-test/truth-t225.mts [--repeats 2] [--lower medium] [--only id,id] [--no-review]` | The tests' own key; the checks' browser (it draws the fronts). Results in `scripts/hardcore-test/results/t225-truth/` | about $0.10 a front a repeat (about $2.60 at 2 repeats of 13) |
+| `scripts/hardcore-test/text-tasks-t225.mts` | How often do the web app's two label tasks (the service match, the WhatsApp price-request reader) end WITHOUT the model's answer, how long does a customer wait, and is anything then guessed? The same 104 requests T-224 made, word for word, through the product's own functions. Counted per call: answered, said so (held, or logged and alerted), silent default. `T225_MODE=probe` asks why a request is slow (several ways of asking, turn about) | `npx tsx --tsconfig apps/web/tsconfig.json scripts/hardcore-test/text-tasks-t225.mts`; options `T225_MODE=set\|probe`, `T225_AT_ONCE`, `T225_LIMIT`, `T225_LABEL`, `T225_PROBES`, `T225_PROBE_INPUTS`, `T225_PROBE_RUNS` | The tests' own key in `apps/web/.env.local`. It refuses any request that carries another key or goes anywhere but the model's own address. Results in `scripts/hardcore-test/results/t225-text/` (git-ignored) | about 10 to 11 cents a run of the 104 (the ticket's two runs and its probes together: $0.41) |
+| `scripts/hardcore-test/look-t225.mts` | The before-and-after pictures the ticket asks for, and how fast the customer's two pages load. Pictures: Home, Pricing, Features, Murph's page, "Who it's for", sign-up, a customer's quote page and the dashboard's Home, each as ONE whole-page picture at 1280 and 390 px wide. Timing: the quote page and the website form, `--loads` loads each in a fresh browser context: first byte, DOM ready, load, largest paint, the bytes of script fetched. `--compare before after` counts the pixels that differ and prints both timings | `PLAYWRIGHT_DIR=$PWD/.checks/browser npx tsx scripts/hardcore-test/look-t225.mts --label before [--loads 9]`; then `… look-t225.mts --compare before after` | The local servers with the AI stand-in (for example `node scripts/checks/run.mjs quick --only t170 --keep-servers`). It also looks at an older checkout's servers. Results in `scripts/hardcore-test/results/t225-look/<label>/` | nothing (no model is asked) |
+| `scripts/t225-production-report.mts` | Which production services have a price line measured from the customer's photos, and so could be given a "charged on" setting. READ ONLY: one SELECT inside a transaction set to read only. It prints ids and names only: no price, no customer, no words a business typed | `npx tsx scripts/t225-production-report.mts` (production, through the Supabase management API, the token from the macOS keychain item "Supabase CLI"); `--local` for the local database | Run from the repo root. Production: the owner's Mac (the keychain item) | nothing |
+| `scripts/error-report-test.mts` | Does the error tracker take our reports? It sends ONE test event (an error named "TestEvent" at "owner test", environment "test") with the product's own sender and prints what the tracker answered. The DSN is read from the setting and never printed. For the owner, once, after making the tracker's project (`OWNER-TODO.md`, T-225) | `SENTRY_DSN='<the project's DSN>' npx tsx scripts/error-report-test.mts` | A DSN. It touches no database, server or customer | nothing |
+
+**Backups, by hand (`DEPLOY.md`, "Backups and restoring").**
+- **`bash scripts/backup-database.sh [folder]`**: a copy of the production database, READ ONLY on production.
+  Four files in a new dated folder (default `~/qolumns-backups/<UTC time>/`): `roles.sql`, `schema.sql` (schema
+  `public`), `platform.sql` (the definitions of Supabase's own `auth` and `storage` schemas) and `data.sql`
+  (every row: the app's tables, the sign-in users, the file records). It needs the Supabase CLI signed in
+  (`supabase login`) and Docker running; no database password. It links a scratch folder to production, so the
+  repository's own link is not changed, and stops if any of the four files is empty. The folder holds
+  customers' personal data: keep it private, never in the repository. The files in R2 are not in it.
+- **`RESTORE_DB_URL='<the new project's session pooler address>' bash scripts/restore-database.sh <backup folder>`**:
+  puts a backup into a NEW, EMPTY Supabase project. It refuses the production project's id, and a project that
+  already has tables in `public`. One transaction (a failure leaves the project empty): roles, schema, then
+  the data with triggers off, then our one trigger on Supabase's `auth.users` (`on_auth_user_verified`), which a
+  schema backup of `public` does not carry and without which a new sign-up gets no business. Three empty
+  tables only Supabase itself may write are left out of the data. It needs `psql` 17. It ends by printing the
+  counts of businesses, quotes and sign-in users now there.
+- **Proved once, on 2 December 2026:** a dump of production restored into a temporary hosted project (same
+  region, Postgres 17): all 55 tables with production's row counts, 44 functions and 105 policies as on
+  production, and 43 triggers once the `auth.users` trigger was re-created (42 before, which is how the missing
+  trigger was found). The scratch project and the dump files were deleted straight after. It was also run first
+  on a local scratch Postgres 17. Neither script is run by a check level.
+
 ## T-224: one script, six sections, with its own stand-in model; and the scripts run by hand
 
 - **`verify-t224` (quick level, no model; about 100 seconds):** `scripts/hardcore-test/verify-t224.mts`, sections in

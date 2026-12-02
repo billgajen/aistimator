@@ -223,9 +223,14 @@ const BY_HAND_REAL_MODEL: Record<string, 'itself' | 'servers'> = {
   'scripts/hardcore-test/chat-t224.mts': 'itself',
   'scripts/hardcore-test/vision-eval-t224.mts': 'itself',
   'scripts/hardcore-test/text-tasks-t224.mts': 'itself',
+  // T-225 (A3): the same 104 requests again, counting answers that never came and what was done then
+  'scripts/hardcore-test/text-tasks-t225.mts': 'itself',
   'scripts/hardcore-test/lookup-t224.mts': 'itself',
   // the senior review against house fronts drawn to scale (their true size is known)
   'scripts/hardcore-test/senior-truth-t224.mts': 'itself',
+  // T-225: the measurement against 13 drawn fronts, for both kinds of wall; and the timing table of its ground rule
+  'scripts/hardcore-test/truth-t225.mts': 'itself',
+  'scripts/hardcore-test/timing-t225.mts': 'servers',
 }
 
 /**
@@ -254,6 +259,9 @@ const ASKS_NO_MODEL = [
   'scripts/hardcore-test/built-t216.mts',
   'scripts/hardcore-test/look-t217.mts',
   'scripts/hardcore-test/look-t218.mts',
+  // T-225: the before-and-after pictures and page-load timing (the AI stand-in), and the drawn fronts
+  'scripts/hardcore-test/look-t225.mts',
+  'scripts/hardcore-test/t225/',
   'scripts/hardcore-test/t201/',
   'scripts/hardcore-test/t202/',
   'scripts/hardcore-test/t209/',

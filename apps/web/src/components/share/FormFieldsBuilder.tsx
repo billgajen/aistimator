@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
+import { apiFetch } from '@/lib/api-fetch'
 
 /**
  * Field type options
@@ -96,35 +97,21 @@ export function FormFieldsBuilder() {
 
   // Load services for service selector
   const loadServices = useCallback(async () => {
-    try {
-      const res = await fetch('/api/services')
-      const data = await res.json()
-      if (res.ok && data.services) {
-        setServices(data.services.filter((s: Service) => s.active))
-      }
-    } catch (err) {
-      console.error('Failed to load services:', err)
-    }
+    // T-225 (E6): every answer here is read through apiFetch: a failure is a plain sentence, never an error's own text
+    const res = await apiFetch<{ services?: Service[] }>('/api/services')
+    if (res.ok && Array.isArray(res.data?.services)) setServices(res.data.services.filter((s: Service) => s.active))
+    // not said on the page (as before): without the list a field can still be added for every service
+    else console.error('Failed to load services:', res.ok ? 'no list in the answer' : res.code)
   }, [])
 
   // Load config on mount
   const loadConfig = useCallback(async () => {
-    try {
-      setLoading(true)
-      setError(null)
-      const res = await fetch('/api/widget/config')
-      const data = await res.json()
-
-      if (!res.ok) {
-        throw new Error(data.error?.message || 'Failed to load config')
-      }
-
-      setConfig(data.config || DEFAULT_CONFIG)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load config')
-    } finally {
-      setLoading(false)
-    }
+    setLoading(true)
+    setError(null)
+    const res = await apiFetch<{ config?: WidgetConfig }>('/api/widget/config', { fallback: 'Your form fields could not be loaded. Try again.' })
+    if (res.ok) setConfig(res.data?.config || DEFAULT_CONFIG)
+    else setError(res.message)
+    setLoading(false)
   }, [])
 
   useEffect(() => {
@@ -134,26 +121,12 @@ export function FormFieldsBuilder() {
 
   // Save config
   const saveConfig = async () => {
-    try {
-      setSaving(true)
-      setError(null)
-      const res = await fetch('/api/widget/config', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ config }),
-      })
-      const data = await res.json()
-
-      if (!res.ok) {
-        throw new Error(data.error?.message || 'Failed to save config')
-      }
-
-      setHasChanges(false)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save config')
-    } finally {
-      setSaving(false)
-    }
+    setSaving(true)
+    setError(null)
+    const res = await apiFetch('/api/widget/config', { method: 'PUT', json: { config }, fallback: 'Your form fields could not be saved. Try again.' })
+    if (res.ok) setHasChanges(false)
+    else setError(res.message)
+    setSaving(false)
   }
 
   // Update config and mark as changed

@@ -6,6 +6,10 @@ import { UNFINISHED_CHANGED_EVENT } from '@/lib/unfinished-leads'
 import { NEEDS_YOU_MARK } from '@/lib/status-tone'
 import { NeedsYouDot } from './NeedsYouDot'
 import { useDashboardChanged } from '@/components/dashboard/LivePulse'
+import { apiFetch } from '@/lib/api-fetch'
+
+/** What the list says when it could not be read (T-225, E6) */
+const LEADS_NOT_LOADED = 'Unfinished requests could not be loaded. Try again.'
 
 export interface UnfinishedLead {
   leadId: string
@@ -58,27 +62,22 @@ export function UnfinishedLeads({ onChange }: { onChange?: () => void }) {
 
   useEffect(() => {
     let cancelled = false
-    fetch('/api/leads?days=30')
-      .then(async (res) => {
-        const json = await res.json()
-        if (!res.ok) throw new Error(json.error?.message || 'Failed to load')
-        if (cancelled) return
-        const list = json.items as UnfinishedLead[]
-        setItems(list)
-        // The people now on screen have been seen. Only those: `asOf` is when
-        // the list was read, so someone who starts later stays new.
-        if (list.some((lead) => lead.isNew)) {
-          await fetch('/api/leads/seen', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ asOf: json.asOf }),
-          }).catch(() => undefined)
-          announceChange()
-        }
-      })
-      .catch((e: unknown) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : 'Failed to load')
-      })
+    // T-225 (E6): every answer here is read through apiFetch: a failure is a plain sentence, never an error's own text
+    void apiFetch<{ items: UnfinishedLead[]; asOf: string }>('/api/leads?days=30', { fallback: LEADS_NOT_LOADED }).then(async (res) => {
+      if (cancelled) return
+      if (!res.ok || !Array.isArray(res.data?.items)) {
+        setError(res.ok ? LEADS_NOT_LOADED : res.message)
+        return
+      }
+      const list = res.data.items
+      setItems(list)
+      // The people now on screen have been seen. Only those: `asOf` is when
+      // the list was read, so someone who starts later stays new.
+      if (list.some((lead) => lead.isNew)) {
+        await apiFetch('/api/leads/seen', { method: 'POST', json: { asOf: res.data.asOf } })
+        announceChange()
+      }
+    })
     return () => {
       cancelled = true
     }
@@ -90,27 +89,20 @@ export function UnfinishedLeads({ onChange }: { onChange?: () => void }) {
   busyNow.current = busy !== null
   const reloadQuietly = useCallback(async () => {
     if (busyNow.current) return
-    try {
-      const res = await fetch('/api/leads?days=30')
-      if (!res.ok) return
-      const json = (await res.json()) as { items: UnfinishedLead[]; asOf: string }
-      if (busyNow.current) return
-      setItems((shown) => {
-        if (!shown) return json.items
-        const wasNew = new Set(shown.filter((lead) => lead.isNew).map((lead) => lead.leadId))
-        return json.items.map((lead) => (wasNew.has(lead.leadId) ? { ...lead, isNew: true } : lead))
-      })
-      if (json.items.some((lead) => lead.isNew)) {
-        await fetch('/api/leads/seen', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ asOf: json.asOf }),
-        }).catch(() => undefined)
-        // the menu's badge; the page's own quiet refresh keeps the tab count right
-        announceChange()
-      }
-    } catch {
-      // a quiet reload that fails changes nothing
+    const res = await apiFetch<{ items: UnfinishedLead[]; asOf: string }>('/api/leads?days=30')
+    // a quiet reload that fails changes nothing
+    if (!res.ok || !Array.isArray(res.data?.items)) return
+    const json = res.data
+    if (busyNow.current) return
+    setItems((shown) => {
+      if (!shown) return json.items
+      const wasNew = new Set(shown.filter((lead) => lead.isNew).map((lead) => lead.leadId))
+      return json.items.map((lead) => (wasNew.has(lead.leadId) ? { ...lead, isNew: true } : lead))
+    })
+    if (json.items.some((lead) => lead.isNew)) {
+      await apiFetch('/api/leads/seen', { method: 'POST', json: { asOf: json.asOf } })
+      // the menu's badge; the page's own quiet refresh keeps the tab count right
+      announceChange()
     }
   }, [])
   useDashboardChanged(reloadQuietly)
@@ -118,19 +110,16 @@ export function UnfinishedLeads({ onChange }: { onChange?: () => void }) {
   async function markDone(lead: UnfinishedLead) {
     setBusy(lead.leadId)
     setNote(null)
-    try {
-      const res = await fetch(`/api/leads/${lead.leadId}/done`, { method: 'POST' })
-      const json = await res.json().catch(() => null)
-      if (!res.ok) throw new Error(json?.error?.message || U.saveFailed)
+    const res = await apiFetch(`/api/leads/${lead.leadId}/done`, { method: 'POST', fallback: U.saveFailed })
+    if (res.ok) {
       setItems((current) => (current ?? []).filter((l) => l.leadId !== lead.leadId))
       setNote({ text: U.doneNote, tone: 'ok' })
       announceChange()
       onChange?.()
-    } catch (e) {
-      setNote({ text: e instanceof Error ? e.message : U.saveFailed, tone: 'error' })
-    } finally {
-      setBusy(null)
+    } else {
+      setNote({ text: res.message, tone: 'error' })
     }
+    setBusy(null)
   }
 
   if (error) return <div className="mb-6 rounded-xl bg-danger-light border border-danger/20 p-4 text-danger">{error}</div>

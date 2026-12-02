@@ -49,7 +49,7 @@ import { initializeFusionFromStructuredSignals } from './agents/signal-fusion'
 import { evaluateQualityGate } from './agents/quality-gate'
 import type { TriageDecision, TriageInput, FusedSignals } from './agents/types'
 import type { QualityGateResult, ClarificationQuestion } from '@qolumns/shared'
-import { AiUsageMeter, CHECKER_SETTINGS_VERSION, approvalDetail, serviceSuggestionOf, suggestedServiceReason, alsoAskedOf, MAX_ADDED_SECTIONS, sectionPriceWaits } from '@qolumns/shared'
+import { AiUsageMeter, CHECKER_SETTINGS_VERSION, approvalDetail, serviceSuggestionOf, suggestedServiceReason, serviceUnmatchedOf, serviceUnmatchedReason, alsoAskedOf, MAX_ADDED_SECTIONS, sectionPriceWaits } from '@qolumns/shared'
 import type { AlsoAsked } from '@qolumns/shared'
 import { priceSection, withoutMentionsOf, namedWithoutACard } from './section-pricing'
 import { declinedOrOnlyAsked, coveredByMainService, sentenceAround } from './ai/service-detection'
@@ -59,6 +59,7 @@ import { withAiTimeout, aiCallTimeoutMs } from './ai/timeouts'
 import { createAiClient } from './ai/factory'
 import { AiBusyLog } from './ai/busy'
 import { PhotoReadLog, failureKind } from './ai/photo-read'
+import { NoAnswerLog } from './ai/no-answer'
 import { aiStandInOn } from './ai/client'
 import { photosUnreadReason, pricedStepsOf, criticalFindings, criticalHoldReason, formFieldsOfService, type FormFieldsRow, type MatchField } from '@qolumns/shared'
 import { priceHold, missingSizeHoldReason, missingQuantityHoldReason, implausibleAnswerHoldReason, type ImplausibleAnswer } from './price-hold'
@@ -66,8 +67,8 @@ import type { BusyState } from './queue-consumer'
 import type { AiClient } from './ai/client'
 import type { QuantityProvenance } from '@qolumns/shared'
 import type { QuestionField } from './agents/question-choices'
-import { formatMoney, taxRatePercent, visionCopyReads, visionPhotoBytesOk, visionPhotoKey, computeEnvelope, enforceEnvelope, computeEstimateGrade, capFlatRateGrade, priceDependsOnJobFacts, isQuestionWorthAsking, extractFormulaIdentifiers, resolveRegionContext, resolveReferenceObjects, regionPromptBlock, matchPossibleValue, parseRoomScan, scanAnswers, scanEvidence, summarizeRoomScan, mergeScanAnswers, ROOM_SCAN_FIELD, type ScanMeasure, decideReviewHold, reviewModeOf, customerEstimateRange, isMadeByBusiness, repairCustomerWording, businessPhrasesFrom } from '@qolumns/shared'
-import { measureQuantities, decideAdjudication, adjudicateMeasurements, seniorReviewOn, computeCalibrationFactor, CONFIRMED_EXAMPLE_SOURCES, DEFAULT_ADJUDICATION_VALUE_THRESHOLD, DEFAULT_ADJUDICATION_TIMEOUT_MS, type CalibrationUsed, type AdjudicationItem, type MeasuredQuantity } from './ai/measurement'
+import { formatMoney, taxRatePercent, chargedOnOf, computeEnvelope, enforceEnvelope, computeEstimateGrade, capFlatRateGrade, priceDependsOnJobFacts, isQuestionWorthAsking, extractFormulaIdentifiers, resolveRegionContext, resolveReferenceObjects, regionPromptBlock, matchPossibleValue, parseRoomScan, scanAnswers, scanEvidence, summarizeRoomScan, mergeScanAnswers, ROOM_SCAN_FIELD, type ScanMeasure, decideReviewHold, reviewModeOf, customerEstimateRange, isMadeByBusiness, repairCustomerWording, businessPhrasesFrom } from '@qolumns/shared'
+import { measureQuantities, decideAdjudication, adjudicateMeasurements, seniorReviewFor, computeCalibrationFactor, CONFIRMED_EXAMPLE_SOURCES, DEFAULT_ADJUDICATION_VALUE_THRESHOLD, DEFAULT_ADJUDICATION_TIMEOUT_MS, type CalibrationUsed, type AdjudicationItem, type MeasuredQuantity } from './ai/measurement'
 import { formatScopeAnswers } from './ai/scope-answers'
 import { fieldOptions, snapToOption, answersOutsideOptions, type OptionField } from './answer-options'
 import { identificationTargets, identifyFromLabels, applyIdentifications, weakenUnreadGuesses, pricingReferencedKeys, checkIdentifications, identificationProvenance, identificationQuestion, DEFAULT_IDENTIFICATION_TIMEOUT_MS, type IdentificationOutcome } from './ai/identification'
@@ -486,6 +487,9 @@ export async function processQuote(
   // (error, timeout, unusable answer) still falls back as it always did, but the quote is then
   // held for the business with "Photos could not be read" and is never sent by itself.
   const photoRead = new PhotoReadLog()
+  // T-225 (A3): the steps of this run that asked a model and got no answer. Each still goes on as
+  // its catch always decided; the marks are stored on the quote's trace (ai/no-answer.ts).
+  const noAnswer = new NoAnswerLog()
   // T-223 (A3): the calibration factor used for each quantity the photos measured (1 = none)
   const calibrationUsed: CalibrationUsed[] = []
 
@@ -753,6 +757,9 @@ export async function processQuote(
           )
           .catch((error) => {
             console.error('[Processor] AI addon detection failed:', error)
+            // T-225 (A3): no answer. null = "the model did not decide", so the business's own
+            // keyword triggers still price its add-ons (an empty list used to switch them off).
+            noAnswer.missed('addonDetection', error)
             return null
           })
       : Promise.resolve(null)
@@ -776,7 +783,9 @@ export async function processQuote(
             scopeExcludes: service.scope_excludes,
             addons: (pricingRules?.addons ?? []).map((a) => a.label),
           },
-          quoteData.otherServices || []
+          quoteData.otherServices || [],
+          // T-225 (A3): the model gave no answer, so only the business's keywords were matched: said on the trace
+          (error) => noAnswer.missed('crossServiceDetection', error)
         ))
       : Promise.resolve<AlsoAskedDetection>({ services: [], notOffered: [] })
   crossServiceDetectionPromise.catch(() => undefined)
@@ -785,14 +794,20 @@ export async function processQuote(
   // here, beside the photo work, and read there. Optional: any failure means "none", as before.
   const learningContextPromise: Promise<string | undefined> = (async () => {
     try {
-      const { data: learningData } = await supabase
+      const { data: learningData, error: learningReadError } = await supabase
         .from('tenant_learning_context')
         .select('prompt_context')
         .eq('tenant_id', quoteData.quote.tenant_id)
         .eq('service_id', quoteData.quote.service_id)
         .single()
+      // T-225 (A3): "no row" (PGRST116) is the usual case and is not a failure; anything else is said
+      if (learningReadError && learningReadError.code !== 'PGRST116') {
+        console.warn(`[Processor] the business's learning context could not be read (${learningReadError.code || 'no code'}); the wording is written without it`)
+      }
       return (learningData?.prompt_context as string | undefined) || undefined
-    } catch {
+    } catch (learningError) {
+      // T-225 (A3): still "none", but said: the wording then lacks the business's learned style
+      console.warn(`[Processor] the business's learning context could not be read (${learningError instanceof Error ? learningError.name : 'unknown error'}); the wording is written without it`)
       return undefined
     }
   })()
@@ -807,15 +822,15 @@ export async function processQuote(
           serviceId: service.id,
           measured: service.work_steps
             .filter((s) => s.quantitySource?.type === 'ai_signal' && s.quantitySource.signalKey)
-            .map((s) => ({ signalKey: s.quantitySource!.signalKey!, unit: s.unitLabel || '' })),
+            // T-225 (B1): a line's "charged on" setting is part of what was measured (only when set, so a quote
+            // already being worked on keeps its print)
+            .map((s) => ({ signalKey: s.quantitySource!.signalKey!, unit: s.unitLabel || '', ...(chargedOnOf(s) && { chargedOn: chargedOnOf(s) }) })),
           expectedSignalKeys: (service.expected_signals || []).map((e) => e.signalKey),
           answers: quoteRequest.job_answers || [],
         })
       : null
   const keptVision = visionPrint ? readVisionCheckpoint(quoteData.quote.vision_stage_json, visionPrint) : null
   let visionResumed = false
-  /** T-224 (A3): how many photos were read from their vision copy (0 = the originals) */
-  let visionCopiesRead = 0
   /** A checkpoint is on the quote (kept by this run or an earlier one) and is removed when the quote is stored */
   let visionKept = Boolean(keptVision)
   if (reprice) {
@@ -839,11 +854,10 @@ export async function processQuote(
     timer.setMeasurementPasses(keptVision.measurementPassesMs)
   } else if (imageAssets.length > 0 && gemini) {
     console.log(`[Processor] Extracting signals from ${imageAssets.length} images`)
-    // T-224 (A3): what is read and measured is the photo's vision copy where there is one and the
-    // setting says so; labels are always read from the originals (photoSet.originals()).
-    const photoSet = await timer.time('images', () => fetchPhotoSet(imageAssets, env, visionCopyReads(env)))
-    fetchedImages = photoSet.reading
-    visionCopiesRead = photoSet.copies
+    // T-225 (A2): every reader is sent the customer's own photo. T-224's 1,280 px "vision copy" is gone:
+    // it saved no model cost (an image is charged the same whatever its size) and made every customer
+    // upload each photo twice.
+    fetchedImages = await timer.time('images', () => fetchImages(imageAssets, env))
 
     // Measurement Engine M2+M3 (T-117/T-118): for quantities priced from AI
     // signals, replace the single-shot guess with a reference-anchored
@@ -874,6 +888,9 @@ export async function processQuote(
           description: es?.description || `Quantity for "${step.name}"`,
           // T-133: the signal's declared unit wins; the step's billing label is the fallback
           unit: es?.unit || step.unitLabel || 'unit',
+          // T-225 (B1): what the price line is charged on, when the business has said (the whole of
+          // it, or less what it takes off): the passes measure exactly that. No setting: as before.
+          ...(chargedOnOf(step) && { chargedOn: chargedOnOf(step) }),
         }
       })
     const images = fetchedImages
@@ -953,8 +970,7 @@ export async function processQuote(
         ? timer.time('identification', async () =>
             identifyFromLabels({
               ai: createAiClient('identification', env, aiUsage, { busy }),
-              // T-224 (A3): small print is read from the original, never from a copy
-              images: await photoSet.originals(),
+              images,
               targets: idTargets,
               timeoutMs: Number(env.IDENTIFICATION_TIMEOUT_MS ?? DEFAULT_IDENTIFICATION_TIMEOUT_MS) || 0,
             })
@@ -1028,8 +1044,9 @@ export async function processQuote(
         // T-224: the senior review is not called unless the deployment switches it on (the owner's
         // decision; the reasons are beside `SENIOR_REVIEW_DEFAULT`). The passes' median stands, and a
         // quantity whose passes disagree is still put to the customer by the quality gate.
-        if (decision.shouldAdjudicate && !seniorReviewOn(env)) {
-          console.log(`[Processor] ${m.signalKey}: a senior review would have been asked for (${decision.reason}); it is switched off, the passes' median stands`)
+        // T-225 (B3): decided per quantity, from what its price line is charged on (`seniorReviewFor`).
+        if (decision.shouldAdjudicate && !seniorReviewFor(env, targets.find((t) => t.signalKey === m.signalKey)?.chargedOn, decision.reason)) {
+          console.log(`[Processor] ${m.signalKey}: no senior review (${decision.reason}; it is asked only for a line charged on less what the business takes off, when its passes disagree); the passes' median stands`)
         } else if (decision.shouldAdjudicate && quoteData.quote.is_demo === true) {
           console.log(`[Processor] Demo request: adjudication skipped for ${m.signalKey}`)
         } else if (decision.shouldAdjudicate) {
@@ -1408,8 +1425,10 @@ export async function processQuote(
     } catch (error) {
       console.error('[Processor] Inventory detection failed:', error)
       // Continue without inventory items. T-204: the items in the photos were not counted, so the
-      // quote is held for the business.
+      // quote is held for the business. (T-225: reachable now. Until then the two calls above
+      // answered a failure with an empty list and this catch never ran.)
       if (fetchedImages.length > 0) photoRead.missed('photos', failureKind(error))
+      noAnswer.missed('inventoryDetection', error)
     }
   }
 
@@ -1465,11 +1484,8 @@ export async function processQuote(
           continue
         }
 
-        // Skip if addon functionality is already part of the core service
-        if (isAddonCoveredByService(detected.addonId, service.name, service.scope_includes, addonLabel)) {
-          console.log(`[Processor] Skipping addon ${detected.addonId} - already part of core service "${service.name}"`)
-          continue
-        }
+        // T-225: no "already part of the core service" guess here any more (see the note where
+        // `isAddonCoveredByService` used to be). An extra the business priced is an extra.
 
         // Only add if not already selected by customer
         const alreadySelected = formAnswers.some(
@@ -1526,11 +1542,7 @@ export async function processQuote(
           continue
         }
 
-        // Skip if addon functionality is already part of the core service
-        if (isAddonCoveredByService(detected.addonId, service.name, service.scope_includes, addonLabel)) {
-          console.log(`[Processor] Skipping addon ${detected.addonId} from image - already part of core service "${service.name}"`)
-          continue
-        }
+        // T-225: no "already part of the core service" guess (as above)
 
         // Only add if not already selected
         const alreadySelected = formAnswers.some(
@@ -1551,8 +1563,10 @@ export async function processQuote(
     } catch (error) {
       console.error('[Processor] AI image addon detection failed:', error)
       // Continue without AI addon detection. T-204: an extra the photos call for may be missing
-      // from the price, so the quote is held for the business.
+      // from the price, so the quote is held for the business. (T-225: for every failure now, not
+      // only the cap: the call used to answer any other failure with an empty list.)
       photoRead.missed('extras', failureKind(error))
+      noAnswer.missed('photoAddonDetection', error)
     }
   }
 
@@ -1977,7 +1991,8 @@ export async function processQuote(
       return recommendations
     } catch (error) {
       console.error('[Processor] Failed to generate signal recommendations:', error)
-      // Continue without recommendations
+      // Continue without recommendations (T-225: and say so on the trace)
+      noAnswer.missed('recommendations', error)
       return []
     }
   })()
@@ -2058,6 +2073,9 @@ export async function processQuote(
     } catch (error) {
       console.error('[Processor] Wording generation failed, using fallback:', error)
       content = generateWordingFallback(wordingContext)
+      // T-225 (A3): the customer still gets a quote, worded from the business's own
+      // configuration. The trace says no model wrote it (so none judged the trade either).
+      noAnswer.missed('wordingFallback', error)
     }
   } else {
     console.log('[Processor] Generating wording without AI')
@@ -2285,7 +2303,10 @@ export async function processQuote(
     } catch (error) {
       // The error is the call's name and cap, or the provider's error: never the customer's text
       console.error('[Processor] Quote validation failed:', error instanceof Error ? error.message : 'unknown error')
-      // Continue without validation - don't block the quote
+      // Continue without validation - don't block the quote. T-225 (A3): a check that did not
+      // finish is not a finding and holds nothing (T-223: only a critical finding holds), but it is
+      // no longer stored as "passed": no row is written, and the trace says the check did not run.
+      noAnswer.missed('checker', error)
     }
   }
 
@@ -2574,9 +2595,9 @@ export async function processQuote(
               crossServicePricing,
               validationRequiresReview,
               ...(checkerHoldReason && { checkerHoldReason }),
-              firstPass: { aiUsage: aiUsage.summary(), timings: timer.summary(), ...(calibrationUsed.length > 0 && { measurementCalibration: calibrationUsed }) },
+              firstPass: { aiUsage: aiUsage.summary(), timings: timer.summary(), ...(calibrationUsed.length > 0 && { measurementCalibration: calibrationUsed }), ...(Object.keys(noAnswer.marks).length > 0 && { noAnswer: noAnswer.marks }) },
             }),
-            pricing_trace_json: { ...pricingTrace, aiUsage: aiUsage.summary(), timings: timer.summary(), ...(calibrationUsed.length > 0 && { measurementCalibration: calibrationUsed }), ...(visionResumed && { photoStageReused: true }) }, // T-135, T-223, T-224
+            pricing_trace_json: { ...pricingTrace, aiUsage: aiUsage.summary(), timings: timer.summary(), ...(calibrationUsed.length > 0 && { measurementCalibration: calibrationUsed }), ...(visionResumed && { photoStageReused: true }), ...noAnswer.marks }, // T-135, T-223, T-224, T-225
             triage_json: triageDecision,
             // T-109 range-first: store provisional pricing + content so the
             // customer sees an estimated range immediately instead of nothing
@@ -2671,6 +2692,9 @@ export async function processQuote(
     const serviceSuggestion = serviceSuggestionOf(quoteRequest.source_json)
     if (serviceSuggestion) {
       guardReason = suggestedServiceReason(serviceSuggestion, service.name)
+    } else if (serviceUnmatchedOf(quoteRequest.source_json)) {
+      // T-225 (A3): the form could not check the service (the model gave no answer): held, never guessed
+      guardReason = serviceUnmatchedReason(service.name)
     } else if (content.serviceMismatch) {
       // R2-1: the wording layer detected the request is for a different trade
       // entirely — never send a priced quote with an apology attached
@@ -2742,9 +2766,8 @@ export async function processQuote(
     )
     for (const addon of rules.addons) {
       if (!triggeredAddonIds.has(addon.id)) {
-        // Skip addons that conflict with scope_excludes or are covered by core service
+        // Skip addons that conflict with scope_excludes (T-225: the "covered by the core service" guess is gone)
         if (isAddonConflictingWithExcludes(addon.id, addon.label, service.scope_excludes)) continue
-        if (isAddonCoveredByService(addon.id, service.name, service.scope_includes, addon.label)) continue
         availableAddons.push({ id: addon.id, label: addon.label, price: addon.price })
       }
     }
@@ -2870,8 +2893,10 @@ export async function processQuote(
         ...((reprice?.firstPass?.measurementCalibration ?? calibrationUsed).length > 0 && { measurementCalibration: reprice?.firstPass?.measurementCalibration ?? calibrationUsed }),
         // T-224 (A8): the photo stage was taken from an earlier delivery of this job (its cost and times are in the figures above)
         ...(visionResumed && { photoStageReused: true }),
+        // T-225 (A3): the steps that asked a model and got no answer (on a reprice: the first pass's, then its own)
+        ...reprice?.firstPass?.noAnswer,
+        ...noAnswer.marks,
         // T-224 (A3): how the photos were read
-        ...(visionCopiesRead > 0 && { visionCopy: `${visionCopiesRead} of ${fetchedImages.length} photos read from the vision copy` }),
       },
       // Store triage decision for analytics
       triage_json: triageDecision,
@@ -3312,82 +3337,6 @@ interface SignalExtractionResult {
  * Extract signals from R2 assets using rich context
  * Returns both legacy ExtractedSignals and new ExtractedSignalsV2 for trace support
  */
-/**
- * T-224 (A3): the photos of a quote as each reader needs them.
- *
- *   reading     what the signals call, the measurement passes and the senior review are sent: a
- *               photo's vision copy (1,280 px, vision-photo.ts) when `useCopies` is on and a
- *               usable copy is in storage, else the original
- *   originals() the originals of the same photos, for reading labels and nameplates (small print
- *               is never read from a copy). Fetched only when asked for, and only those that were
- *               not already fetched as originals.
- *   copies      how many of `reading` are vision copies
- *
- * A copy is never trusted because it is there: its first bytes must say WebP or JPEG and it must
- * be within the size limit, or the original is read. Unreadable photos are skipped, as before.
- */
-export interface PhotoSet {
-  reading: Array<{ mimeType: string; base64: string }>
-  originals: () => Promise<Array<{ mimeType: string; base64: string }>>
-  copies: number
-}
-
-export async function fetchPhotoSet(
-  assets: QuoteData['assets'],
-  env: Env,
-  useCopies: boolean,
-  fetchOne: (r2Key: string, contentType: string, env: Env, quiet?: boolean) => Promise<{ mimeType: string; base64: string } | null> = fetchImageFromR2
-): Promise<PhotoSet> {
-  const chosen = assets.slice(0, 5)
-  const fetched = await Promise.all(
-    chosen.map(async (asset) => {
-      try {
-        if (useCopies) {
-          const copy = await fetchOne(visionPhotoKey(asset.r2_key), asset.content_type, env, true).catch(() => null)
-          const type = copy ? visionCopyType(copy.base64) : null
-          if (copy && type) return { image: { mimeType: type, base64: copy.base64 }, copy: true, asset }
-        }
-        const original = await fetchOne(asset.r2_key, asset.content_type, env)
-        return original ? { image: original, copy: false, asset } : null
-      } catch (error) {
-        console.error(`[Processor] Failed to fetch image ${asset.id}:`, error)
-        return null
-      }
-    })
-  )
-  const present = fetched.filter((f): f is NonNullable<typeof f> => Boolean(f))
-  const copies = present.filter((f) => f.copy).length
-  if (copies > 0) console.log(`[Processor] Reading the vision copy of ${copies} of ${present.length} photos`)
-  let originals: Promise<Array<{ mimeType: string; base64: string }>> | undefined
-  return {
-    reading: present.map((f) => f.image),
-    copies,
-    originals: () =>
-      (originals ??= Promise.all(
-        present.map(async (f) => {
-          if (!f.copy) return f.image
-          try {
-            return await fetchOne(f.asset.r2_key, f.asset.content_type, env)
-          } catch (error) {
-            console.error(`[Processor] Failed to fetch image ${f.asset.id}:`, error)
-            return null
-          }
-        })
-      ).then((list) => list.filter((img): img is { mimeType: string; base64: string } => Boolean(img)))),
-  }
-}
-
-/** The type of a stored vision copy, read from its first bytes; null when it is not a usable copy */
-export function visionCopyType(base64: string): 'image/webp' | 'image/jpeg' | null {
-  try {
-    const head = Uint8Array.from(atob(base64.slice(0, 16)), (ch) => ch.charCodeAt(0))
-    const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0
-    return visionPhotoBytesOk(head, Math.floor((base64.length * 3) / 4) - padding)
-  } catch {
-    return null
-  }
-}
-
 /** Fetch up to 5 photos from R2 in parallel; unreadable ones are skipped. */
 async function fetchImages(
   assets: QuoteData['assets'],
@@ -3490,9 +3439,7 @@ async function extractSignalsFromImages(
 async function fetchImageFromR2(
   r2Key: string,
   contentType: string,
-  env: Env,
-  /** T-224: a missing object is expected (a photo with no vision copy) and is not logged */
-  quiet: boolean = false
+  env: Env
 ): Promise<{ mimeType: string; base64: string } | null> {
   // Try native R2 binding first (works in production)
   if (env.ASSETS) {
@@ -3502,20 +3449,20 @@ async function fetchImageFromR2(
       const base64 = arrayBufferToBase64(arrayBuffer)
       return { mimeType: contentType, base64 }
     }
-    if (!quiet) console.log(`[Processor] R2 binding didn't find object, trying S3 API fallback`)
+    console.log(`[Processor] R2 binding didn't find object, trying S3 API fallback`)
   }
 
   // Fallback to S3-compatible API (for dev mode where binding is simulated)
   if (env.R2_ACCOUNT_ID && env.R2_ACCESS_KEY_ID && env.R2_SECRET_ACCESS_KEY && env.R2_BUCKET_NAME) {
     try {
-      const result = await fetchImageFromR2ViaS3(r2Key, contentType, env, quiet)
+      const result = await fetchImageFromR2ViaS3(r2Key, contentType, env)
       if (result) return result
     } catch (error) {
-      if (!quiet) console.error(`[Processor] S3 API fallback failed:`, error)
+      console.error(`[Processor] S3 API fallback failed:`, error)
     }
   }
 
-  if (!quiet) console.warn(`[Processor] R2 object not found: ${r2Key}`)
+  console.warn(`[Processor] R2 object not found: ${r2Key}`)
   return null
 }
 
@@ -3525,8 +3472,7 @@ async function fetchImageFromR2(
 async function fetchImageFromR2ViaS3(
   r2Key: string,
   contentType: string,
-  env: Env,
-  quiet: boolean = false
+  env: Env
 ): Promise<{ mimeType: string; base64: string } | null> {
   const endpoint = `https://${env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`
   const bucket = env.R2_BUCKET_NAME!
@@ -3543,7 +3489,7 @@ async function fetchImageFromR2ViaS3(
   })
 
   if (!response.ok) {
-    if (!quiet) console.warn(`[Processor] S3 API returned ${response.status} for ${r2Key}`)
+    console.warn(`[Processor] S3 API returned ${response.status} for ${r2Key}`)
     return null
   }
 
@@ -3953,7 +3899,9 @@ async function detectCrossServiceMentionsWithAI(
   gemini: AiClient | null,
   projectDescription: string,
   main: MainServiceContext,
-  otherServices: Array<{ id: string; name: string; description?: string; detection_keywords?: string[]; scope_includes?: string[] | null; scope_excludes?: string[] | null; addons?: string[] | null }>
+  otherServices: Array<{ id: string; name: string; description?: string; detection_keywords?: string[]; scope_includes?: string[] | null; scope_excludes?: string[] | null; addons?: string[] | null }>,
+  /** T-225 (A3): told when the model gave no answer and the keywords alone decided */
+  onNoAnswer?: (error: unknown) => void
 ): Promise<AlsoAskedDetection> {
   console.log(`[CrossService] Description length: ${projectDescription?.length || 0}`)
   console.log(`[CrossService] Available services: ${otherServices.map((s) => s.name).join(', ') || 'none'}`)
@@ -4002,6 +3950,7 @@ async function detectCrossServiceMentionsWithAI(
       notOffered.push(...aiDetected.notOffered)
     } catch (error) {
       console.error('[CrossService] AI detection failed, falling back to keywords:', error)
+      onNoAnswer?.(error)
     }
   } else {
     console.log('[CrossService] Gemini not available, using keyword-only matching')
@@ -4263,7 +4212,7 @@ export function detectAccessOverrideFromDescription(description: string): { valu
 
 /**
  * Stop words to exclude when extracting significant words from addon/service text.
- * Used by isAddonCoveredByService() and isAddonConflictingWithExcludes().
+ * Used by isAddonConflictingWithExcludes() and deduplicateNotes().
  */
 const ADDON_STOP_WORDS = new Set([
   'and', 'the', 'for', 'with', 'from', 'into', 'onto', 'upon',
@@ -4281,27 +4230,16 @@ function extractSignificantWords(text: string): string[] {
     .filter(word => word.length > 3 && !ADDON_STOP_WORDS.has(word))
 }
 
-/**
- * Check if an addon's functionality is already part of the core service.
- * Uses generic word-overlap matching — no hardcoded keywords.
- * Returns true if the addon should be filtered out (not recommended).
- */
-function isAddonCoveredByService(
-  _addonId: string,
-  serviceName: string,
-  scopeIncludes: string[] = [],
-  addonLabel: string = ''
-): boolean {
-  if (!addonLabel) return false
-
-  const addonWords = extractSignificantWords(addonLabel)
-  if (addonWords.length === 0) return false
-
-  const serviceText = [serviceName, ...scopeIncludes].join(' ').toLowerCase()
-
-  // Check if any significant word from the addon label appears in the service text
-  return addonWords.some(word => serviceText.includes(word))
-}
+// T-225 (the 30 Nov 2026 review): `isAddonCoveredByService` used to be here. It called an extra
+// "already part of the core service" when ANY one word of over three letters in the extra's label
+// appeared anywhere in the service's name or its "what's included" lines ("tank" in "Expansion
+// tank" and in "removal of the old tank"). An extra the detector found in the customer's own words
+// or photos was then left out of the price, and was not offered on the estimate either. It guessed
+// from words; it read no setting. It is gone, as the engine's own copy went in T-224: an extra the
+// business priced is an extra. What still keeps one out is the business's own configuration: its
+// "not included" lines (`isAddonConflictingWithExcludes`) and, for a typed trigger, the trigger.
+// A rule read from "what's included" was tried on the local data and is NOT safe either: businesses
+// list their extras there as options ("Pet hair removal (where selected)"), so it would drop them.
 
 /**
  * Check if an addon conflicts with scope_excludes.

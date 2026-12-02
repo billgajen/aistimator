@@ -23,6 +23,10 @@ import { EmptyState, PageHeader } from '@/components/dashboard/EmptyState'
 import { useDashboardChanged } from '@/components/dashboard/LivePulse'
 import { mergeRefreshed, quietRefreshSize } from '@/lib/quote-list-refresh'
 import type { QuoteListCounts, QuoteListGroup, QuoteListItem, QuoteListTab, QuotesListResponse } from '@qolumns/shared'
+import { apiFetch } from '@/lib/api-fetch'
+
+/** What the list says when it could not be read (T-225, E6) */
+const QUOTES_NOT_LOADED = 'Your quotes could not be loaded. Try again.'
 
 // One grid per row, so the last column has a fixed width: an `auto` column
 // would be sized per row and the columns would not line up. Wide screens only;
@@ -95,49 +99,45 @@ function QuotesList() {
 
   const fetchQuotes = useCallback(async (cursor?: string | null, append = false) => {
     const mine = ++latestFetch.current
-    try {
-      if (append) {
-        setLoadingMore(true)
-      } else {
-        setLoading(true)
-      }
-
-      const params = new URLSearchParams()
-      if (search) params.set('search', search)
-      // The Unfinished tab lists requests, not quotes: it only needs the counts
-      params.set('group', tab === null ? 'default' : tab === 'unfinished' ? 'all' : tab)
-      if (tab === 'unfinished') params.set('limit', '1')
-      if (cursor) params.set('cursor', cursor)
-
-      const response = await fetch(`/api/quotes?${params.toString()}`)
-      const data = await response.json()
-      if (mine !== latestFetch.current) return // overtaken by a newer request
-
-      if (!response.ok) {
-        throw new Error(data.error?.message || 'Failed to fetch quotes')
-      }
-      const list = data as QuotesListResponse
-
-      if (append) {
-        setQuotes((prev) => [...prev, ...list.items])
-      } else {
-        setQuotes(list.items)
-      }
-      setNextCursor(list.nextCursor)
-      if (list.counts) setCounts(list.counts)
-      if (tab === null && list.group) {
-        resolvedTab.current = list.group
-        setTab(list.group)
-      }
-      setError(null)
-      setLoading(false)
-      setLoadingMore(false)
-    } catch (err) {
-      if (mine !== latestFetch.current) return
-      setError(err instanceof Error ? err.message : 'Failed to fetch quotes')
-      setLoading(false)
-      setLoadingMore(false)
+    if (append) {
+      setLoadingMore(true)
+    } else {
+      setLoading(true)
     }
+
+    const params = new URLSearchParams()
+    if (search) params.set('search', search)
+    // The Unfinished tab lists requests, not quotes: it only needs the counts
+    params.set('group', tab === null ? 'default' : tab === 'unfinished' ? 'all' : tab)
+    if (tab === 'unfinished') params.set('limit', '1')
+    if (cursor) params.set('cursor', cursor)
+
+    // T-225 (E6): every answer on this page is read through apiFetch: a failure is a plain sentence, never an error's own text
+    const res = await apiFetch<QuotesListResponse>(`/api/quotes?${params.toString()}`, { fallback: QUOTES_NOT_LOADED })
+    if (mine !== latestFetch.current) return // overtaken by a newer request
+
+    if (!res.ok || !res.data || !Array.isArray(res.data.items)) {
+      setError(res.ok ? QUOTES_NOT_LOADED : res.message)
+      setLoading(false)
+      setLoadingMore(false)
+      return
+    }
+    const list = res.data
+
+    if (append) {
+      setQuotes((prev) => [...prev, ...list.items])
+    } else {
+      setQuotes(list.items)
+    }
+    setNextCursor(list.nextCursor)
+    if (list.counts) setCounts(list.counts)
+    if (tab === null && list.group) {
+      resolvedTab.current = list.group
+      setTab(list.group)
+    }
+    setError(null)
+    setLoading(false)
+    setLoadingMore(false)
   }, [search, tab])
 
   // T-204: the list updates by itself. When the dashboard's pulse says something changed, the
@@ -152,26 +152,23 @@ function QuotesList() {
   const refreshQuietly = useCallback(async () => {
     if (!ready || tab === null || busyNow.current) return
     const mine = ++latestFetch.current
-    try {
-      const params = new URLSearchParams()
-      if (search) params.set('search', search)
-      params.set('group', tab === 'unfinished' ? 'all' : tab)
-      const ask = quietRefreshSize(listed.current)
-      params.set('limit', tab === 'unfinished' ? '1' : String(ask))
-      const response = await fetch(`/api/quotes?${params.toString()}`)
-      if (!response.ok) return
-      const list = (await response.json()) as QuotesListResponse
-      if (mine !== latestFetch.current || busyNow.current) return
-      if (tab !== 'unfinished') {
-        const coversAll = listed.current <= ask
-        setQuotes((shown) => mergeRefreshed(shown, list.items, coversAll))
-        // More pages than one request reads are on screen: the place "Load more" continues from stays
-        if (coversAll) setNextCursor(list.nextCursor)
-      }
-      if (list.counts) setCounts(list.counts)
-    } catch {
-      // a quiet refresh that fails changes nothing: the next change asks again
+    const params = new URLSearchParams()
+    if (search) params.set('search', search)
+    params.set('group', tab === 'unfinished' ? 'all' : tab)
+    const ask = quietRefreshSize(listed.current)
+    params.set('limit', tab === 'unfinished' ? '1' : String(ask))
+    const res = await apiFetch<QuotesListResponse>(`/api/quotes?${params.toString()}`)
+    // a quiet refresh that fails changes nothing: the next change asks again
+    if (!res.ok || !res.data || !Array.isArray(res.data.items)) return
+    const list = res.data
+    if (mine !== latestFetch.current || busyNow.current) return
+    if (tab !== 'unfinished') {
+      const coversAll = listed.current <= ask
+      setQuotes((shown) => mergeRefreshed(shown, list.items, coversAll))
+      // More pages than one request reads are on screen: the place "Load more" continues from stays
+      if (coversAll) setNextCursor(list.nextCursor)
     }
+    if (list.counts) setCounts(list.counts)
   }, [ready, search, tab])
   useDashboardChanged(refreshQuietly)
 
@@ -209,100 +206,68 @@ function QuotesList() {
 
   const handleCopyLink = async (quoteId: string) => {
     setActionLoading(quoteId)
-    try {
-      const response = await fetch(`/api/quotes/${quoteId}/link`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ force: true }), // Always generate fresh link for sharing
-      })
-      const data = await response.json()
-
-      if (!response.ok) {
-        throw new Error(data.error?.message || 'Failed to generate link')
-      }
-
-      try {
-        await navigator.clipboard.writeText(data.quoteViewUrl)
-        showToast('Quote link copied to clipboard', 'success')
-      } catch {
-        // The browser refused the clipboard: leave the link on screen to copy by hand
-        setToast({ message: copyLinkFallbackMessage(data.quoteViewUrl), type: 'success' })
-      }
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to copy link', 'error')
-    } finally {
+    // Always generate fresh link for sharing
+    const res = await apiFetch<{ quoteViewUrl?: string }>(`/api/quotes/${quoteId}/link`, { method: 'POST', json: { force: true }, fallback: 'The link could not be made. Try again.' })
+    const link = res.ok ? res.data?.quoteViewUrl : undefined
+    if (!link) {
+      showToast(res.ok ? 'The link could not be made. Try again.' : res.message, 'error')
       setActionLoading(null)
+      return
     }
+    try {
+      await navigator.clipboard.writeText(link)
+      showToast('Quote link copied to clipboard', 'success')
+    } catch {
+      // The browser refused the clipboard: leave the link on screen to copy by hand
+      setToast({ message: copyLinkFallbackMessage(link), type: 'success' })
+    }
+    setActionLoading(null)
   }
 
   const handleResendEmail = async (quoteId: string) => {
     setActionLoading(quoteId)
-    try {
-      const response = await fetch(`/api/quotes/${quoteId}/resend`, {
-        method: 'POST',
-      })
-      const data = await response.json()
-
-      if (!response.ok) {
-        throw new Error(data.error?.message || 'Failed to resend email')
-      }
-
-      showToast(`Quote email sent to ${data.sentTo}`, 'success')
+    const res = await apiFetch<{ sentTo?: string }>(`/api/quotes/${quoteId}/resend`, { method: 'POST', timeoutMs: 60_000, fallback: 'The email could not be sent. Try again.' })
+    if (res.ok) {
+      showToast(`Quote email sent to ${res.data?.sentTo}`, 'success')
       // Refresh: the quote's detail line and the tab counts change
       fetchQuotes()
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to resend email', 'error')
-    } finally {
-      setActionLoading(null)
+    } else {
+      showToast(res.message, 'error')
     }
+    setActionLoading(null)
   }
 
   const handleGeneratePdf = async (quoteId: string) => {
     setActionLoading(quoteId)
-    try {
-      const response = await fetch(`/api/quotes/${quoteId}/pdf`, {
-        method: 'POST',
-      })
-      const data = await response.json()
-
-      if (!response.ok) {
-        throw new Error(data.error?.message || 'Failed to generate PDF')
-      }
-
-      if (data.downloadUrl) {
-        window.open(data.downloadUrl, '_blank')
-        showToast('PDF generated successfully', 'success')
-      } else {
-        showToast('PDF generated but download URL not available', 'error')
-      }
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to generate PDF', 'error')
-    } finally {
-      setActionLoading(null)
+    // making a PDF can take a while: it is given a minute, as the request itself has no shorter limit
+    const res = await apiFetch<{ downloadUrl?: string }>(`/api/quotes/${quoteId}/pdf`, { method: 'POST', timeoutMs: 60_000, fallback: 'The PDF could not be made. Try again.' })
+    if (!res.ok) {
+      showToast(res.message, 'error')
+    } else if (res.data?.downloadUrl) {
+      window.open(res.data.downloadUrl, '_blank')
+      showToast('PDF generated successfully', 'success')
+    } else {
+      showToast('PDF generated but download URL not available', 'error')
     }
+    setActionLoading(null)
   }
 
   const handleDownloadPdf = async (quoteId: string) => {
     setActionLoading(quoteId)
-    try {
-      const response = await fetch(`/api/quotes/${quoteId}/pdf`)
-      const data = await response.json()
-
-      if (!response.ok) {
-        // If PDF doesn't exist, try generating it
-        if (data.error?.code === 'PDF_NOT_FOUND') {
-          await handleGeneratePdf(quoteId)
-          return
-        }
-        throw new Error(data.error?.message || 'Failed to download PDF')
+    const res = await apiFetch<{ downloadUrl?: string }>(`/api/quotes/${quoteId}/pdf`, { fallback: 'The PDF could not be opened. Try again.' })
+    if (!res.ok) {
+      // If PDF doesn't exist, try generating it
+      if (res.code === 'PDF_NOT_FOUND') {
+        await handleGeneratePdf(quoteId)
+        return
       }
-
-      window.open(data.downloadUrl, '_blank')
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to download PDF', 'error')
-    } finally {
-      setActionLoading(null)
+      showToast(res.message, 'error')
+    } else if (res.data?.downloadUrl) {
+      window.open(res.data.downloadUrl, '_blank')
+    } else {
+      showToast('The PDF could not be opened. Try again.', 'error')
     }
+    setActionLoading(null)
   }
 
   // T-133: Intl formatting for any ISO currency

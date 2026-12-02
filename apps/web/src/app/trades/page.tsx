@@ -7,12 +7,14 @@ import { MAIN_CTA } from '@/lib/marketing/cta'
 import { TRADES, tradeHref } from '@/lib/marketing/trades'
 import { TEMPLATE_CARDS, cardServiceLine, WHO_CLOSING, WHO_FITS, WHO_HERO, WHO_OTHER, WHO_TEMPLATES } from '@/lib/marketing/who-its-for'
 import { pageMetadata } from '@/lib/marketing/site-pages'
+import { signupWithTemplate } from '@/lib/marketing/template-links'
 import { getPack } from '@/lib/vertical-packs'
 
 /**
  * T-195: "Who it's for" (the URL stays /trades). Any business that prices jobs, with the templates as a
  * head start. Every word is data in lib/marketing/who-its-for.ts; a template's services are read from its
  * pack, and its card links to its trade page when it has one, otherwise to sign-up.
+ * T-225: sign-up with that template picked (/signup?template=…), so setup opens with it ticked.
  */
 // T-223: its words are WHO_META's; the canonical address and social tags come with them from the one list of pages
 export const metadata: Metadata = pageMetadata('/trades')
@@ -72,7 +74,7 @@ export default function WhoItsFor() {
                         <span className="sr-only">: {card.label}</span>
                       </Link>
                     ) : (
-                      <Link href="/signup" className={CARD_LINK}>
+                      <Link href={signupWithTemplate(card.packId)} prefetch={false} className={CARD_LINK} data-testid="template-start">
                         {WHO_TEMPLATES.start}
                         <span className="sr-only">: {card.label}</span>
                       </Link>

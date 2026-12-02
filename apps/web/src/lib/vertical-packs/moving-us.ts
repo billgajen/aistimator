@@ -11,6 +11,11 @@
  * STARTING PRICES: every rate below is a typical US starting price for the
  * business to check and change to its own before it goes live. They are
  * round national figures, not a quote for any area (OWNER-TODO.md, T-224).
+ *
+ * T-225: the local move by home size and the hourly crew rates are the owner's
+ * figures, from 2026 US price guides. Packing keeps the share of the move's
+ * price it had for each home size, to the nearest $25. Each minimum charge is
+ * still the price of the service's smallest job.
  */
 
 import type { WorkStepConfig } from '@qolumns/shared'
@@ -18,10 +23,10 @@ import type { VerticalPack } from './types'
 
 /** The home sizes a customer picks from, with each service's starting price for that size */
 const SIZES = [
-  { key: 'one_bed', answer: 'Studio or 1 bedroom', line: 'studio or 1 bedroom', move: 450, packing: 300 },
-  { key: 'two_bed', answer: '2 bedrooms', line: '2 bedrooms', move: 750, packing: 450 },
-  { key: 'three_bed', answer: '3 bedrooms', line: '3 bedrooms', move: 1150, packing: 650 },
-  { key: 'four_bed', answer: '4 bedrooms or more', line: '4 bedrooms or more', move: 1700, packing: 900 },
+  { key: 'one_bed', answer: 'Studio or 1 bedroom', line: 'studio or 1 bedroom', move: 550, packing: 375 },
+  { key: 'two_bed', answer: '2 bedrooms', line: '2 bedrooms', move: 950, packing: 575 },
+  { key: 'three_bed', answer: '3 bedrooms', line: '3 bedrooms', move: 1500, packing: 850 },
+  { key: 'four_bed', answer: '4 bedrooms or more', line: '4 bedrooms or more', move: 2200, packing: 1175 },
 ] as const
 
 const ONE_FLIGHT = 'One flight'
@@ -31,9 +36,9 @@ const FAR_DISTANCE = '30 to 50 miles'
 const BRING_MATERIALS = 'Please bring them'
 
 const CREWS = [
-  { key: 'two', answer: '2 movers', name: 'Two movers', rate: 90 },
-  { key: 'three', answer: '3 movers', name: 'Three movers', rate: 130 },
-  { key: 'four', answer: '4 movers', name: 'Four movers', rate: 170 },
+  { key: 'two', answer: '2 movers', name: 'Two movers', rate: 120 },
+  { key: 'three', answer: '3 movers', name: 'Three movers', rate: 170 },
+  { key: 'four', answer: '4 movers', name: 'Four movers', rate: 220 },
 ] as const
 
 const moveSteps: WorkStepConfig[] = [
@@ -143,7 +148,7 @@ export const movingPackUS: VerticalPack = {
           pricingModel: 'fixed',
           unitType: null,
           baseFee: 0,
-          minimumCharge: 450, // starting price, for the business to change: the smallest move
+          minimumCharge: 550, // starting price, for the business to change: the smallest move
           workSteps: moveSteps,
           addOns: [{ name: 'Piano, safe or pool table', price: 150, description: 'Extra crew time and equipment for one very heavy item' }],
           siteVisit: { alwaysRecommend: false, confidenceBelowPct: 50, estimateAbove: 3000 },
@@ -185,7 +190,7 @@ export const movingPackUS: VerticalPack = {
           pricingModel: 'fixed',
           unitType: null,
           baseFee: 0,
-          minimumCharge: 300, // starting price, for the business to change: the smallest home
+          minimumCharge: 375, // starting price, for the business to change: the smallest home
           workSteps: packingSteps,
           addOns: [{ name: 'TV, mirror and artwork wraps', price: 120, description: 'Padded wraps or cartons for up to 4 TVs, large mirrors or framed artworks' }],
           siteVisit: { alwaysRecommend: false, confidenceBelowPct: 50, estimateAbove: 2000 },
@@ -219,7 +224,7 @@ export const movingPackUS: VerticalPack = {
           pricingModel: 'per_unit',
           unitType: 'hour',
           baseFee: 0,
-          minimumCharge: 180, // starting price, for the business to change: two movers for two hours
+          minimumCharge: 240, // starting price, for the business to change: two movers for two hours
           workSteps: CREWS.map((crew) => ({
             id: `lb_${crew.key}`,
             name: crew.name,

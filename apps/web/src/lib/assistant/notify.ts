@@ -32,6 +32,11 @@ import { keepQuestion } from './questions'
 import { assistantOpen } from '@/lib/assistant-open'
 import { loadAssistant } from './settings'
 
+/** T-225: a step after a call that must not stop the rest is still said when it fails, by its name only (nothing of the caller's) */
+const logFailed = (what: string) => (error: unknown) => {
+  console.error(`[Assistant] ${what}:`, error instanceof Error ? error.name : 'unknown error')
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the admin client is not typed with the schema
 type Db = SupabaseClient<any, any, any>
 
@@ -157,7 +162,7 @@ export async function afterCall(db: Db, call: CallRow): Promise<{ notes: CallNot
     // T-219: a call that passed something on has ONE next step, the handover's own, in the same words everywhere
     // (read once more from the whole call: what she did after passing it on, and an estimate that went after all)
     const before = handoverOf(call.handover_json)
-    const fresh = before ? await refreshHandover(db, call.tenant_id, call.id, events, { currency: tenant?.currency || region.currency, locale: region.locale }).catch(() => null) : null
+    const fresh = before ? await refreshHandover(db, call.tenant_id, call.id, events, { currency: tenant?.currency || region.currency, locale: region.locale }).catch((error: unknown) => (logFailed('a handover could not be read again after the call')(error), null)) : null
     const handover = fresh?.handover ?? before
     const notes = handover ? { ...written, nextStep: `${handover.action}.` } : written
     await db.from('assistant_calls').update({ notes_json: notes, outcome, needs_action: needsAction }).eq('id', call.id).eq('tenant_id', call.tenant_id)
@@ -165,12 +170,12 @@ export async function afterCall(db: Db, call: CallRow): Promise<{ notes: CallNot
     // A question she could not answer, which she did not record herself as the call went, is still kept
     // for the business to answer once (the notes found it in the transcript). Never for the owner's own test.
     if (call.kind === 'customer' && !events.some((e) => e.kind === 'question')) {
-      for (const question of notes.couldNotAnswer.slice(0, 5)) await keepQuestion(db, call.tenant_id, call.id, question).catch(() => undefined)
+      for (const question of notes.couldNotAnswer.slice(0, 5)) await keepQuestion(db, call.tenant_id, call.id, question).catch(logFailed('a question from a call could not be kept'))
     }
 
     const isTest = call.kind === 'owner_test'
     if (isTest) await db.from('assistant_settings').update({ tried_at: new Date().toISOString() }).eq('tenant_id', call.tenant_id).is('tried_at', null)
-    if (isUnfinished({ ...call })) await keepUnfinished(db, call).catch(() => undefined)
+    if (isUnfinished({ ...call })) await keepUnfinished(db, call).catch(logFailed('an unfinished call could not be kept'))
 
     // a call where nobody spoke is kept, and nobody is emailed about it
     let emailed = false
@@ -191,7 +196,7 @@ export async function afterCall(db: Db, call: CallRow): Promise<{ notes: CallNot
       // …and its phones were told as she passed it on: not a second time for the same thing
       if (needsAction && !isTest && handover?.pushed !== true) await notifyPhonesOfCall(call.tenant_id, `${OUTCOME_WORDS[outcome] ?? 'Call'}: ${notes.who} called ${ASSISTANT_NAME}. ${notes.nextStep}`, { callId: call.id, quoteId }, db as never)
     }
-    if (call.kind === 'customer') await warnAboutMinutes(db, call.tenant_id, tenant?.name || '').catch(() => undefined)
+    if (call.kind === 'customer') await warnAboutMinutes(db, call.tenant_id, tenant?.name || '').catch(logFailed('the minutes warning could not be sent'))
     return { notes, emailed }
   } catch (error) {
     console.error('[Assistant] after-call failed:', error instanceof Error ? error.name : 'unknown error')

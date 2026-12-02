@@ -142,6 +142,22 @@ export function promiseOf(input: { kind: HandoverKind; urgency: HandoverUrgency;
   return `Someone from ${input.business.replace(/\s+/g, ' ').trim() || 'the team'} will ${verb} ${when}.`
 }
 
+/**
+ * T-225 (the 30 Nov 2026 review): the promise for a business that has saved NO hours of its own.
+ * Nine to five on weekdays was assumed for it, so a caller was told "today", and sent it in
+ * writing, on a day the business was closed. Such a business is promised nothing about when: "as
+ * soon as they are next available". An urgent problem is unchanged (it never named a time).
+ *
+ * The same sentence as `promiseOf`, and kept apart from it on purpose: `promiseOf` is also used by
+ * the website's sample call, and stays as it was, so no page carries anything new.
+ */
+export const WHEN_NO_HOURS = 'as soon as they are next available'
+export function promiseWithNoHours(input: { kind: HandoverKind; urgency: HandoverUrgency; business: string }): string {
+  const verb = input.kind === 'message' || input.kind === 'question' ? 'get back to you' : 'call you back'
+  const when = input.urgency === 'urgent' ? 'as soon as they can' : WHEN_NO_HOURS
+  return `Someone from ${input.business.replace(/\s+/g, ' ').trim() || 'the team'} will ${verb} ${when}.`
+}
+
 interface EventLike {
   kind: string
   text: string

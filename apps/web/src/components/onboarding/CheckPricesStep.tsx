@@ -1,7 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { formatMoney } from '@qolumns/shared'
+import { formatMoney, isMeasuredLine, setChargedOn } from '@qolumns/shared'
+import { ChargedOnChoice } from '@/components/services/ChargedOnChoice'
 import { toPriceList, applyPriceList, unitWords, type PriceList, type PriceItem } from '@/lib/price-list'
 import { NOT_PRICED_LABEL } from '@qolumns/shared'
 import { applyCompile, isUnpriced, type DraftService } from '@/lib/onboarding-service'
@@ -55,6 +56,9 @@ export function CheckPricesStep({
           const setItem = (group: 'items' | 'addons', key: string, patch: Partial<PriceItem>) =>
             update({ ...list, [group]: list[group].map((i) => (i.key === key ? { ...i, ...patch } : i)) })
 
+          // T-225 (B2): a line measured from the customer's photos also says what it is charged on
+          const measuredStep = (key: string) => svc.draft.pricing.workSteps.find((step) => `step:${step.id}` === key && isMeasuredLine(step))
+
           return (
             <section key={index} className="rounded-xl border border-border bg-surface p-5" aria-label={svc.name}>
               <h2 className="font-display text-lg font-bold text-text-primary">{svc.name}</h2>
@@ -90,6 +94,17 @@ export function CheckPricesStep({
                           <AmountInput small label={`${item.name} low`} value={item.range.low} prefix={currencySymbol} onChange={(low) => setItem('items', item.key, { range: { ...item.range!, low } })} />
                           and
                           <AmountInput small label={`${item.name} high`} value={item.range.high} prefix={currencySymbol} onChange={(high) => setItem('items', item.key, { range: { ...item.range!, high } })} />
+                        </div>
+                      )}
+                      {measuredStep(item.key) && (
+                        <div className="w-full">
+                          <ChargedOnChoice
+                            step={measuredStep(item.key)!}
+                            lineName={item.name}
+                            onChange={(chargedOn) =>
+                              onChange(index, { ...svc, draft: { ...svc.draft, pricing: { ...svc.draft.pricing, workSteps: setChargedOn(svc.draft.pricing.workSteps, measuredStep(item.key)!.id, chargedOn) } } })
+                            }
+                          />
                         </div>
                       )}
                     </li>

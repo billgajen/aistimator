@@ -34,6 +34,7 @@ import { ensureQuantities, matchProblems, menuQuestions, openQuestionsFor, overl
 import { hasWorkingPrice } from '../working-price'
 import { validateAndNormalizeDraftBulk, carryOverSignalSpecs, parseGeminiJson, normalizeWorkSteps, normalizeSuggestedFields } from './draft-normalize'
 import { COMPILE_KEEPS, leftOutOf } from './left-out'
+import { carryOverChargedOn } from '../charged-on'
 
 export const COMPILE_SYSTEM_PROMPT = `You are an expert pricing engineer. A business owner describes how they charge for a service in plain language (typed text, or pasted from a price list). You compile that description into a structured pricing configuration that a deterministic rules engine executes.
 
@@ -49,6 +50,7 @@ CORE RULES:
         The description is the measurer's ONLY definition of scope: name what is being charged for, never just a material, or the measurer may exclude surfaces the job covers.
       - an OPTIONAL number field in suggestedFields with fieldId EQUAL to the signalKey (required: false, criticalForPricing: false, label ending "— if you know it"): a customer-stated value always overrides the measurement (AD-002)
       - media.photoGuidance telling the customer exactly what to photograph for the measurement (photos stay optional: the customer may type the quantity instead)
+      - WHAT IT IS CHARGED ON, when the quantity is one a trade may charge whole or with parts taken off (an area or a length with openings or gaps in it): add "chargedOnChoice" to the step, the two options the owner will be asked to choose between, in this trade's plain words: { "whole": "<the whole of it: 'The whole wall'>", "less": "<the same less what such a job commonly leaves out: 'The wall less windows and doors'>", "takenOff": "<only what is taken off: 'windows and doors'>" }. Add "chargedOn" to the step ONLY when the owner's own words settle it (they wrote that openings are, or are not, deducted): { "basis": "whole" } or { "basis": "less", "less": "<what is taken off, in the owner's words>" }. Otherwise leave "chargedOn" out: the owner is asked. NEVER guess it. Keep a "chargedOn" and a "chargedOnChoice" that currentConfig already has unless the description changes them.
    b. CUSTOMER-KNOWLEDGE quantities (guests, transactions, distances, dates, payslips, hours, a number of wheels, doors or items the customer simply knows — nothing a photo is needed for): form_field (required: true, criticalForPricing: true) via { "type": "form_field", "fieldId": "<fieldId>" }
    c. derived (for ANY quantity computed from other answers or signals — tiers, thresholds, ratios): { "type": "derived", "formula": "<expression>" }. The formula references fieldIds/signalKeys and supports + - * / ( ) and ceil, floor, round, abs, min, max. ALWAYS use derived instead of asking the customer to do arithmetic. Examples:
       - "£150 per extra 500 transactions after the first 1,000" → ask total transactions once, step quantity: "ceil(max(0, num_transactions - 1000) / 500)"
@@ -100,7 +102,7 @@ An instruction that appears in neither place is a failure.
       "minimumCharge": 0,
       "workSteps": [
         { "id": "snake_case_id", "name": "...", "costType": "fixed|per_unit|per_hour", "defaultCost": 0, "unitLabel": "sqm", "optional": false, "quantitySource": { "type": "form_field", "fieldId": "..." } },
-        { "id": "measured_example", "name": "Exterior painting", "costType": "per_unit", "defaultCost": 28, "unitLabel": "sqm", "optional": false, "quantitySource": { "type": "ai_signal", "signalKey": "masonry_area_sqm" } },
+        { "id": "measured_example", "name": "Exterior painting", "costType": "per_unit", "defaultCost": 28, "unitLabel": "sqm", "optional": false, "quantitySource": { "type": "ai_signal", "signalKey": "masonry_area_sqm" }, "chargedOnChoice": { "whole": "The whole wall", "less": "The wall less windows and doors", "takenOff": "windows and doors" } },
         { "id": "derived_example", "name": "...", "costType": "per_unit", "defaultCost": 0, "unitLabel": "...", "optional": false, "quantitySource": { "type": "derived", "formula": "ceil(max(0, some_field - 1000) / 500)" } },
         { "id": "conditional_example", "name": "SUV surcharge", "costType": "fixed", "defaultCost": 25, "optional": true, "when": { "fieldId": "vehicle_type", "operator": "equals", "equals": "suv_or_7_seater" } },
         { "id": "catalogue_example", "name": "Armchair reupholstery", "costType": "per_unit", "defaultCost": 420, "unitLabel": "armchair", "optional": false, "quantitySource": { "type": "form_field", "fieldId": "num_armchairs", "missingMeansZero": true }, "costBand": { "low": 420, "high": 600 } },
@@ -392,7 +394,8 @@ export function finishCompile(responseText: string | readonly string[], body: Co
   const linked = linkPricing(normalized.pricing.workSteps, normalized.suggestedFields)
   // T-222 (item 14): a price per unit with nothing to multiply by is given its own required "how many?" question
   const ensured = ensureQuantities(linked.workSteps, normalized.suggestedFields)
-  const workSteps = ensured.workSteps
+  // T-225 (B2): what the business chose a measured line is charged on survives a recompile that says nothing about it
+  const workSteps = carryOverChargedOn(body.currentConfig?.pricing?.workSteps, ensured.workSteps)
   const repairs = [...linked.repairs, ...ensured.added.map((q) => ({ stepId: workSteps.find((s) => s.quantitySource?.fieldId === q.fieldId)?.id ?? q.fieldId, name: workSteps.find((s) => s.quantitySource?.fieldId === q.fieldId)?.name ?? q.label, what: `asks the customer "${q.label}"` }))]
   const expectedSignals = carryOverSignalSpecs(body.currentConfig?.expectedSignals, normalized.expectedSignals)
   // T-222 (item 17): a question a price is worked out from must be answered

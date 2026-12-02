@@ -1,6 +1,7 @@
 import { calendarOpen } from '@/lib/calendar-open'
 import { assistantOpen } from '@/lib/assistant-open'
-import { photoChoiceProblem, pricedStepsOf } from '@qolumns/shared'
+import { photoChoiceProblem, pricedStepsOf, stepsAsSaved } from '@qolumns/shared'
+import { draftAsSaved } from '@/lib/service-rows'
 import { cleanTypicalJob } from '@/lib/assistant/typical-job'
 import { NOT_PRICED_LABEL, cleanPricingSource, isServiceTimeNeeded, requireDrivingQuestions, serviceReadiness, type MatchField } from '@qolumns/shared'
 import { createClient } from '@/lib/supabase/server'
@@ -332,13 +333,14 @@ async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: s
       updates.media_config = mediaConfig && typeof mediaConfig === 'object' ? { ...mediaConfig, minPhotos: photosRequired((mediaConfig as { minPhotos?: unknown }).minPhotos) } : mediaConfig
     }
     if (workSteps !== undefined) {
-      updates.work_steps = workSteps
+      // T-225 (B1): what a measured line is charged on is stored cleaned, and only on a measured line
+      updates.work_steps = stepsAsSaved(workSteps)
     }
     if (expectedSignals !== undefined) {
       updates.expected_signals = expectedSignals
     }
     if (draftConfig !== undefined) {
-      updates.draft_config = draftConfig
+      updates.draft_config = draftAsSaved(draftConfig)
       if (draftConfig) {
         updates.draft_config_generated_at = new Date().toISOString()
       }
@@ -364,7 +366,7 @@ async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: s
             minimumCharge: pricingRules.minimumCharge ?? 0,
             addons: pricingRules.addons || [],
             multipliers: pricingRules.multipliers || [],
-            workSteps: pricingRules.workSteps || workSteps || [],
+            workSteps: stepsAsSaved(pricingRules.workSteps || workSteps || []),
             ...(pricingRules.flatPriceConfirmed === true && { flatPriceConfirmed: true }),
           },
         }, { onConflict: 'service_id' })

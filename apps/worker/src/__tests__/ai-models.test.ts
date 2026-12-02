@@ -146,7 +146,9 @@ describe('per-task thinking level', () => {
     expect(resolveThinkingLevel('wording', flash)).toBe('low')
     expect(resolveThinkingLevel('wording', flash, { AI_THINKING_WORDING: 'HIGH' })).toBe('high')
     expect(resolveThinkingLevel('wording', flash, { AI_THINKING_WORDING: 'default' })).toBeNull()
-    expect(resolveThinkingLevel('adjudication', resolveModelRoute('adjudication').model)).toBeNull()
+    // T-225 (B3): the senior review runs at "medium", the setting that answers inside its 30-second cap
+    expect(resolveThinkingLevel('adjudication', resolveModelRoute('adjudication').model)).toBe('medium')
+    expect(resolveThinkingLevel('extraction_pass', resolveModelRoute('extraction_pass').model)).toBeNull()
   })
 
   it('is dropped for models that do not accept it (Gemini 2.5 returns 400)', () => {
@@ -161,9 +163,11 @@ describe('per-task thinking level', () => {
       return new Response(JSON.stringify({ candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'ok' }], role: 'model' } }] }))
     })
     await createAiClient('wording', { GEMINI_API_KEY: 'k' })!.generateText('p')
-    await createAiClient('adjudication', { GEMINI_API_KEY: 'k' })!.generateText('p')
+    // a task whose registry level is "default" sends none (T-225: the senior review is "medium" now, so the photo reading stands in here)
+    await createAiClient('extraction_pass', { GEMINI_API_KEY: 'k' })!.generateText('p')
     await createAiClient('wording', { GEMINI_API_KEY: 'k', AI_MODEL_WORDING: 'gemini-2.5-flash' } as object)!.generateText('p')
-    expect(bodies.map((b) => b.generationConfig.thinkingConfig)).toEqual([{ thinkingLevel: 'low' }, undefined, undefined])
+    await createAiClient('adjudication', { GEMINI_API_KEY: 'k' })!.generateText('p')
+    expect(bodies.map((b) => b.generationConfig.thinkingConfig)).toEqual([{ thinkingLevel: 'low' }, undefined, undefined, { thinkingLevel: 'medium' }])
     vi.restoreAllMocks()
   })
 })

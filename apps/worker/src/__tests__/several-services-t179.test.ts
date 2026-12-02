@@ -139,10 +139,12 @@ describe('every answer of the model is checked in code', () => {
     expect(validateDetection(null, MAIN, note, OTHERS)).toEqual({ services: [], notOffered: [] })
   })
 
-  it('a failing model means "nothing else", never an error', async () => {
+  // T-225 (A3): a failing model is no longer answered as "nothing else": it rejects, and the caller
+  // (quote-processor.ts) goes on with the business's keywords and marks the quote's trace
+  it('a failing model rejects (its caller falls back to keywords); a note too short to read asks no model', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const broken = { generateText: async () => { throw new Error('down') } } as unknown as AiClient
-    expect(await detectServicesFromDescription(broken, MAIN, note, OTHERS)).toEqual({ services: [], notOffered: [] })
+    await expect(detectServicesFromDescription(broken, MAIN, note, OTHERS)).rejects.toThrow('down')
     const never = { generateText: vi.fn() } as unknown as AiClient
     expect(await detectServicesFromDescription(never, MAIN, 'short', OTHERS)).toEqual({ services: [], notOffered: [] })
   })

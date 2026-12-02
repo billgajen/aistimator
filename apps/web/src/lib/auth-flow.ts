@@ -16,6 +16,7 @@
  */
 import type { SignupSource } from '@/lib/signup-source'
 import { HEARD_FROM_METADATA_KEY, type HeardFrom } from '@/lib/signup-heard'
+import { TEMPLATE_METADATA_KEY } from '@/lib/signup-template'
 import { createAdminClient } from '@/lib/supabase/server'
 import { sendEmail, isPostmarkConfigured } from '@/lib/postmark'
 import { alreadyRegisteredEmail, confirmEmail, resetPasswordEmail } from '@/lib/auth-emails'
@@ -89,6 +90,8 @@ export async function startSignup(input: {
   password: string
   businessName: string
   selectedPlan: string | null
+  /** T-225: the template picked on the site, already cleaned by the route (an id's shape, or nothing) */
+  selectedTemplate?: string | null
   /** T-189: the first-visit source, already cleaned by the route */
   signupSource?: SignupSource | null
   /** T-223: the answer to "How did you hear about us?", already cleaned by the route (one of the six choices, or nothing) */
@@ -105,6 +108,7 @@ export async function startSignup(input: {
       data: {
         business_name: input.businessName,
         ...(input.selectedPlan && { selected_plan: input.selectedPlan }),
+        ...(input.selectedTemplate && { [TEMPLATE_METADATA_KEY]: input.selectedTemplate }),
         ...(input.signupSource && { signup_source: input.signupSource }),
         ...(input.heardFrom && { [HEARD_FROM_METADATA_KEY]: input.heardFrom }),
       },

@@ -98,13 +98,7 @@ Every email is the same width, and on a small screen it uses the width of the sc
 ## How do I change where my notification emails go?
 <!-- id: followup-notification-email; page: /app/settings/notifications; section: Notifications -->
 
-Set the address under Settings, "Notifications". Every email about requests and quotes goes to that one address.
-
-1. Open "Settings" in the menu and choose the "Notifications" tab.
-2. Type the address in "Send notifications to".
-3. Press "Save Notifications".
-
-Leave the field empty to use the email address you sign in with. The same address is where a customer's reply lands when they answer one of their quote emails. There are no switches to turn single emails on or off.
+Type the address in "Send notifications to" on the "Notifications" tab of "Settings" and press "Save Notifications". Every email about requests and quotes goes to that one address. The guide's entry "Where do notifications go, and how do I change the address?" has the rest.
 
 ## What is an unfinished request?
 <!-- id: followup-unfinished-what; page: /app/quotes?filter=unfinished -->

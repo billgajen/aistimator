@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { apiFetch } from '@/lib/api-fetch'
 
 /**
  * T-152: the logo upload, shared by Settings → Branding and setup's basics
@@ -24,37 +25,22 @@ export function LogoUpload({
     }
     setUploadingLogo(true)
     onError(null)
-    try {
-      const formData = new FormData()
-      formData.append('file', file)
-      const res = await fetch('/api/tenant/logo', { method: 'POST', body: formData })
-      const data = await res.json()
-      if (!res.ok) {
-        throw new Error(data.error?.message || 'Failed to upload logo')
-      }
-      onChange(data.logoAssetId, data.logoUrl)
-    } catch (err) {
-      onError(err instanceof Error ? err.message : 'Failed to upload logo')
-    } finally {
-      setUploadingLogo(false)
-    }
+    const formData = new FormData()
+    formData.append('file', file)
+    // T-225 (E6): read through apiFetch: a failure is a plain sentence, never an error's own text. An upload is given a minute
+    const res = await apiFetch<{ logoAssetId?: string | null; logoUrl?: string | null }>('/api/tenant/logo', { method: 'POST', body: formData, timeoutMs: 60_000, fallback: 'The logo could not be uploaded. Try again.' })
+    if (res.ok && res.data) onChange(res.data.logoAssetId ?? null, res.data.logoUrl ?? null)
+    else onError(res.ok ? 'The logo could not be uploaded. Try again.' : res.message)
+    setUploadingLogo(false)
   }
 
   const handleLogoRemove = async () => {
     setUploadingLogo(true)
     onError(null)
-    try {
-      const res = await fetch('/api/tenant/logo', { method: 'DELETE' })
-      if (!res.ok) {
-        const data = await res.json()
-        throw new Error(data.error?.message || 'Failed to remove logo')
-      }
-      onChange(null, null)
-    } catch (err) {
-      onError(err instanceof Error ? err.message : 'Failed to remove logo')
-    } finally {
-      setUploadingLogo(false)
-    }
+    const res = await apiFetch('/api/tenant/logo', { method: 'DELETE', fallback: 'The logo could not be removed. Try again.' })
+    if (res.ok) onChange(null, null)
+    else onError(res.message)
+    setUploadingLogo(false)
   }
 
   return (

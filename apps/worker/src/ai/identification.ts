@@ -11,6 +11,7 @@
  */
 
 import type { AiClient } from './client'
+import { isAiCallAborted } from './timeouts'
 import {
   resolveIdentification,
   matchPossibleValue,
@@ -103,7 +104,7 @@ export interface IdentificationOutcome {
   /** Raw readings, kept for the trace (transcriptions are clipped downstream) */
   readings: IdentificationReading[]
   /** T-204: the label reading itself failed (not "nothing legible"): the quote is held for the business */
-  failed?: 'timeout' | 'error'
+  failed?: 'timeout' | 'error' | 'no_model'
 }
 
 /**
@@ -121,6 +122,13 @@ export async function identifyFromLabels(opts: {
   const { ai, images, targets } = opts
   if (targets.length === 0 || images.length === 0) return { resolved: [], readings: [] }
   const timeoutMs = opts.timeoutMs ?? DEFAULT_IDENTIFICATION_TIMEOUT_MS
+
+  // T-225 (A3): there are labels to read and photos to read them from, but no client for the task
+  // (its model's key is not set). That is not "nothing legible": it is said, and the quote is held.
+  if (!ai && !opts.run) {
+    console.warn('[Identification] no model is available for the label reading')
+    return { resolved: [], readings: [], failed: 'no_model' }
+  }
 
   const defaultRun = async (signal: AbortSignal) => {
     if (!ai) return { readings: [] }
@@ -154,7 +162,8 @@ export async function identifyFromLabels(opts: {
     readings = Array.isArray(result?.readings) ? result.readings : []
   } catch (error) {
     console.error('[Identification] Label reading failed:', error instanceof Error ? error.message : error)
-    return { resolved: [], readings: [], failed: error instanceof Error && /timed out|timeout/i.test(error.message) ? 'timeout' : 'error' }
+    // T-225: a request stopped at its hard limit (ai/timeouts.ts) is a timeout too
+    return { resolved: [], readings: [], failed: (error instanceof Error && /timed out|timeout/i.test(error.message)) || isAiCallAborted(error) ? 'timeout' : 'error' }
   } finally {
     if (timer) clearTimeout(timer)
   }

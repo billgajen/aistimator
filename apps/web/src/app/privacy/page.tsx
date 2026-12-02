@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { SiteNav } from '@/components/marketing/SiteNav'
 import { SiteFooter } from '@/components/marketing/SiteFooter'
-import { ASK_KEEP_DAYS, ASSISTANT, ASSISTANT_NAME, PRODUCT_NAME, SUPPORT_EMAIL, operatorStatement } from '@qolumns/shared'
+import { ACCOUNT_DATA, ASK_KEEP_DAYS, ASSISTANT, ASSISTANT_NAME, PRODUCT_NAME, SUPPORT_EMAIL, operatorStatement } from '@qolumns/shared'
 import { subProcessorSentence } from '@/lib/legal/sub-processors'
 import { pageMetadata } from '@/lib/marketing/site-pages'
 import { PAGE_VIEWS_BY } from '@/lib/page-views'
@@ -35,7 +35,8 @@ const SECTIONS = [
   },
   {
     title: '6. How long we keep it',
-    body: 'Enquiry and quote data is kept while the business account remains active, so quotes stay accessible to both sides. Businesses can request deletion of individual enquiries. Closed accounts are deleted after the 30-day export window.',
+    // T-225 (E1): what is built: a copy by "Download my data" in Settings, closing with days to undo it, what is deleted and what stays
+    body: `Enquiry and quote data is kept while the business account remains active, so quotes stay accessible to both sides. Businesses can request deletion of individual enquiries. A business can download a copy of its data, and close its account, in its Settings. A closed account is deleted ${ACCOUNT_DATA.closeUndoDays} days after it is closed, with its enquiries, quotes, photos, documents, messages and sign-in; until then the business can sign in, download its data or keep the account. After the deletion we keep a record that it was done (the account’s reference number and the dates), our own log of anything our staff did on the account, and any web address of its own the business had with us, so that the address is not given to someone else at once. None of these holds a customer’s details.`,
   },
   {
     title: '7. Your rights',
@@ -49,7 +50,7 @@ const SECTIONS = [
   {
     title: '9. Contact',
     // T-175: the address is written out (it is also where a deletion request goes; Meta's app settings link here)
-    body: `Privacy questions or requests, including a request to delete your data: email ${SUPPORT_EMAIL}, or contact us through your dashboard. A business that has connected its WhatsApp number can remove our access at any time with Disconnect on its WhatsApp page.`,
+    body: `Privacy questions or requests, including a request to delete your data: email ${SUPPORT_EMAIL}, or contact us through your dashboard. A business can also download a copy of its data and close its account itself, in Settings. A business that has connected its WhatsApp number can remove our access at any time with Disconnect on its WhatsApp page.`,
   },
 ]
 
@@ -61,7 +62,7 @@ export default function PrivacyPage() {
         <h1 className="font-display text-4xl font-extrabold tracking-tight text-text-primary">
           Privacy Policy
         </h1>
-        <p className="mt-3 text-sm text-text-muted">Last updated: 1 December 2026</p>
+        <p className="mt-3 text-sm text-text-muted">Last updated: 2 December 2026</p>
         {/* T-177: who runs the product. The company number comes from NEXT_PUBLIC_COMPANY_NUMBER. */}
         <p className="mt-3 leading-relaxed text-text-secondary" data-testid="operator">
           {operatorStatement(process.env.NEXT_PUBLIC_COMPANY_NUMBER)}

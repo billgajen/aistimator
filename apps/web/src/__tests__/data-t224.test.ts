@@ -937,8 +937,9 @@ describe('T-224 D3: uploads never attached to a request (T-221’s clean-up, rea
 
   it('every day', () => {
     const crons = (JSON.parse(read('apps/web/vercel.json')) as { crons: Array<{ path: string; schedule: string }> }).crons
-    expect(crons).toContainEqual({ path: '/api/cron/lifecycle', schedule: '0 8 * * *' })
-    expect(read('apps/web/src/app/api/cron/lifecycle/route.ts')).toContain('uploads = await cleanUpStaleUploads(supabase, { deleteObjects: isR2Configured() ? deleteFromR2 : null })')
+    // T-225: the daily job is several jobs now; the clean-up has its own
+    expect(crons).toContainEqual({ path: '/api/cron/cleanup', schedule: '20 8 * * *' })
+    expect(read('apps/web/src/app/api/cron/passes.ts')).toContain('await cleanUpStaleUploads(supabase, { deleteObjects: isR2Configured() ? deleteFromR2 : null })')
   })
 
   it('never a photo on a real quote: a file with a request, or named by a request or a held request, is not listed', () => {
@@ -1028,7 +1029,8 @@ describe('T-224 D4: one storage client per server instance', () => {
     const source = code('apps/web/src/lib/r2.ts')
     expect(source.match(/new S3Client\(/g)).toHaveLength(1)
     expect(source).toMatch(/let r2Client: S3Client \| null = null\s+function getR2Client\(\): S3Client \{\s+if \(r2Client\) return r2Client/)
-    expect(source).toMatch(/const R2_BUCKET_NAME = process\.env\.R2_BUCKET_NAME \|\| '[a-z]+-assets'/)
+    // T-225 (D5): the default is the one name the worker is bound to, written once in the shared package
+    expect(source).toMatch(/const R2_BUCKET_NAME = process\.env\.R2_BUCKET_NAME \|\| R2_DEFAULT_BUCKET/)
   })
 })
 

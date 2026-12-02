@@ -6,7 +6,7 @@
  * pricing engine will execute.
  */
 
-import { linkWordsOf } from '@qolumns/shared'
+import { chargedOnOf, chargedOnWords, linkWordsOf } from '@qolumns/shared'
 import type {
   WorkStepConfig,
   AddonConfig,
@@ -84,6 +84,9 @@ function describeWorkStep(
       line += ` — quantity from the customer's answer to ${fieldLabel(qs.fieldId, pricing.suggestedFields)}`
     } else if (qs?.type === 'ai_signal' && qs.signalKey) {
       line += ` — quantity estimated by AI from photos (${signalLabel(qs.signalKey, pricing.expectedSignals)})`
+      // T-225 (B1): what the business said this line is charged on; nothing when it has not said
+      const charged = chargedOnOf(step)
+      if (charged) line += `, charged on ${charged.basis === 'whole' ? '' : 'what is measured, '}${chargedOnWords(charged)}`
     } else if (qs?.type === 'constant') {
       line += ` — fixed quantity of ${qs.value ?? 1}`
     } else if (qs?.type === 'derived' && qs.formula) {

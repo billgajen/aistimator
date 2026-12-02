@@ -42,12 +42,9 @@ For a business in the United Kingdom:
 
 Pick your trade on the first screen of setup. Its services are filled in for you, and you check the prices before anything is created.
 
-1. On "What kind of work do you do?", check "Where is your business?", pick your trade and press "Continue".
-2. "Here's what we found" lists the template's services, all ticked. Untick any you do not offer, then press "Looks right — continue".
-3. On "Check your prices", a note says "These are typical starting prices. Change them to yours." Change any number, then press "These are my prices".
-4. Finish "Last step — the basics". Your services are created.
+The guide's entry "What happens in the first-run setup?" goes through each screen. "Here's what we found" lists the template's services, all ticked. On "Check your prices", a note says "These are typical starting prices. Change them to yours."
 
-Setup takes one trade. "Start over" on the services screen takes you back to choose again. To add services from another trade, use "Add from a template" on "Services" afterwards.
+Setup takes up to four trades. "Start over" on the services screen takes you back to choose again. To add another trade later, use "Add from a template" on "Services".
 
 ## How do I add a service from a template later?
 <!-- id: templates-add; page: /app/services -->
@@ -76,7 +73,7 @@ Pressing "These are my prices" and finishing setup, or saving a service on "Serv
 ## Can I add a second template?
 <!-- id: templates-second; page: /app/services -->
 
-Yes. Setup takes one trade, but "Add from a template" on "Services" lists every template for your country, and you can add services from any of them.
+Yes. "Add from a template" on "Services" lists every template for your country, and you can add services from any of them.
 
 1. Open "Services" and press "Add from a template".
 2. Scroll to the other trade and press "Add" beside each service you want, one at a time.
