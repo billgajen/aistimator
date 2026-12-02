@@ -17,7 +17,27 @@
 
 ### 2026-12-01: T-224 — Cost and speed before the 1 January price rise, with no loss of quality (AD-124 to AD-138)
 
-LEAD-FILL: the deploy record (migration 63 by `scripts/deploy-migration-63.sh`, then the worker's and the web app's ids with the ids to go back to, what was checked on production, and what was left for the owner).
+**Deployed 2 Dec 2026, about 00:30 UTC, in the ticket's order.**
+- **Migration 63** by `scripts/deploy-migration-63.sh` (rehearsed twice on the local database first). Before
+  and After as the script expects: 32 quotes and 30 services, none changed (the fingerprint of every quote's
+  id, status and times is the same); two new quote columns and two triggers; the typical-price column; four
+  indexes; three count functions that no signed-in or signed-out client can call. Production is at 63.
+- **Worker** `597a7c15-22b8-43b9-9c3a-2596d6965f72` (`/health` answers ok). To go back: `46bc6929`.
+- **Web** `estimator-3hnyz9jx5` on qolumns.com, by `bash scripts/deploy-web.sh`, which then told IndexNow of
+  14 addresses (15 before: `/get-app` is no longer among them).
+- **To go back:** web to `estimator-3xes2yucr` (T-223's), worker to `46bc6929`. Migration 63 can stay: the
+  code before T-224 reads and writes none of it. The web app of T-224 NEEDS the migration (the pulse and
+  Analytics answer an error without it), so never the other way round.
+- **Checked on production, signed out, reading only:** Home, Pricing, Features, `/murph`, `/painting`, `/demo`
+  and `/signup` answer 200; `/sitemap.xml` and `/llms.txt` no longer name `/get-app`, which still redirects;
+  `/widget.js` answers `public, max-age=300, stale-while-revalidate=86400`; the demo's form settings are a
+  MISS and then a HIT at the CDN, and with `fresh=1` are not kept; `/embed/<key>` answers 200 with the
+  settings in the page; a made-up quote link answers the "not found" card with `noindex`; `/app` signed out
+  goes to the log-in page; the pulse and Analytics answer 401 and the admin list 403 to a signed-out caller.
+- **Not checked on production (no sign-in of mine, and no request may be made there):** everything signed in,
+  a real request through the new worker, a call with Murph, and the daily job's first fill of typical prices
+  (it runs at its usual hour; until then a call works a price out as before and keeps it). They are the
+  owner's numbered steps in `OWNER-TODO.md`.
 
 **The order matters: migration 63 first, then the worker and the web app.** Without the migration the new web
 app's pulse answers 500 (the dashboard then quietly asks every 30 s and never refreshes itself),

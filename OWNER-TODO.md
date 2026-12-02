@@ -5235,7 +5235,7 @@ read again. `npx vercel deploy --prod --yes` still works; it just sends no ping.
 
 ## T-224 — Cost and speed before the 1 January price rise, with no loss of quality
 
-LEAD-FILL: the deploy line (the date; migration 63; the worker's id and the web app's id, each with the id to go back to; whether the commits were pushed).
+Deployed 2 Dec 2026, about 00:30 UTC: migration 63 (production is at 63), worker `597a7c15` (back: `46bc6929`), web `estimator-3hnyz9jx5` (back: `estimator-3xes2yucr`). The migration can stay if you go back. Commits pushed to `origin/main`.
 
 What it did, in one paragraph: an estimate reads its photos once even when a job is retried, measures with two
 passes before it asks for a third, and stops a request it has given up on. Murph starts a call without working
@@ -5372,4 +5372,4 @@ to overrule" (31 of them). The ones most worth a look:
   in the one spell measured.
 - **An old PDF really being removed** (step 10): it needs the PDF service, which this machine does not have.
 
-LEAD-FILL: anything the deploy and the live checks showed that belongs in this list.
+From the deploy and the signed-out checks: nothing to add. The form settings are cached by the CDN as intended (a first request missed, the second was served from it), so after you save a change to a service or its questions, give the public form up to a minute before judging it; "Try it" in the dashboard always shows the saved state.
