@@ -24,7 +24,7 @@ services; After latest 64, 2 new tables, 5 new tenant columns (50), the closing 
 4 subscriptions, 31 quotes and 30 services exactly as Before; no client can read or write a copy, or close or delete an
 account; the server can. Worker `5b224d24-bca3-4aab-aa5d-76bdb696808c` (back: `597a7c15`), now also the consumer of
 `quote-jobs-dlq` (empty and with no consumer before; 0 quotes waiting on production). Web `estimator-105g36afl` by
-`bash scripts/deploy-web.sh` (back: `estimator-3hnyz9jx5`); IndexNow told of 14 addresses. Commit `377e2f2`.
+`bash scripts/deploy-web.sh` (back: `estimator-3hnyz9jx5`); IndexNow told of 14 addresses. Commit `da034cf`.
 
 **Checked on production, signed out, reading only:** home, pricing, features, `/trades`, sign-up (also with
 `?template=cleaning-us`), privacy, terms and data deletion answer 200; `/trades` links each template-only trade to

@@ -5377,7 +5377,7 @@ From the deploy and the signed-out checks: nothing to add. The form settings are
 ## T-225 — Reliability and SaaS basics, the T-224 follow-ups, and nothing slower or worse
 
 Deployed 2 Dec 2026, about 13:35 UTC: migration 64 (production is at 64), worker `5b224d24` (back: `597a7c15`), web
-`estimator-105g36afl` (back: `estimator-3hnyz9jx5`). The migration can stay if you go back. Commit `377e2f2`.
+`estimator-105g36afl` (back: `estimator-3hnyz9jx5`). The migration can stay if you go back. Commit `da034cf`.
 
 What it did, in one paragraph: the measurement passes start together again and every photo is uploaded once
 (two of T-224's choices undone). A small model call that gets no answer is never counted as a "yes" or a "no":
