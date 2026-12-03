@@ -28,7 +28,7 @@ import { listPacks } from '@/lib/vertical-packs'
 import { templateTrades, tradeHref } from '@/lib/marketing/trades'
 import { appQuoteLines, marketingExample } from '@/lib/marketing/examples'
 import { MAIN_CTA, QUIET_BUTTON, QUIET_LINK } from '@/lib/marketing/cta'
-import { HERO, HERO_DEMO, HERO_DEMO_FRAMES, MESSAGE_LINE, NOTICES, OTHER_TRADES, SETUP, CONTROL, STATISTICS, ADD_IT, PRICING_HEADING, PLANS_SECTION, FAQ, HOME_FAQ_UPCOMING_AFTER, FINAL_CTA, FINAL_QUIET_LINK, WATCH } from '@/lib/marketing/home-copy'
+import { HERO, heroFor, HERO_DEMO, HERO_DEMO_FRAMES, MESSAGE_LINE, NOTICES, OTHER_TRADES, SETUP, CONTROL, STATISTICS, ADD_IT, PRICING_HEADING, PLANS_SECTION, FAQ, HOME_FAQ_UPCOMING_AFTER, FINAL_CTA, FINAL_QUIET_LINK, WATCH } from '@/lib/marketing/home-copy'
 import { pageMetadata } from '@/lib/marketing/site-pages'
 import { organizationLd, websiteLd } from '@/lib/marketing/structured-data'
 import { JsonLd } from '@/components/marketing/JsonLd'
@@ -67,7 +67,9 @@ const WRAP = 'mx-auto max-w-container px-4 sm:px-6'
  * lib/marketing/plan-claims.ts with its "Coming soon" mark; nothing on this page says it is live.
  * Copy: lib/marketing/home-copy.ts. Screens: the product's own parts, at true size.
  */
-export default function HomePage() {
+// `params.h`: only on the prebuilt twins for an ad's key (app/h/[h], app/gb/h/[h]); Home itself has none
+export default function HomePage({ params }: { params?: { h?: string } } = {}) {
+  const hero = heroFor(params?.h)
   // the water-heater example the sections below are built on, and the hero demo's own short example
   // (the default one, interior painting since T-187: one question, the price from the template's rates)
   const example = marketingExample(HERO_DEMO.trade)
@@ -102,8 +104,8 @@ export default function HomePage() {
   const heroBody = (
     <>
       <div className="max-w-3xl">
-        <h1 className="font-display text-display-sm font-extrabold text-text-primary sm:text-display-md lg:text-display-lg">{HERO.headline}</h1>
-        <p className="mt-4 max-w-2xl text-base text-text-secondary sm:text-lg">{HERO.subline}</p>
+        <h1 className="font-display text-display-sm font-extrabold text-text-primary sm:text-display-md lg:text-display-lg">{hero.headline}</h1>
+        <p className="mt-4 max-w-2xl text-base text-text-secondary sm:text-lg">{hero.subline}</p>
         <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center" data-testid="hero-actions">
           <Link href="/signup" className={MAIN_CTA} data-testid="hero-signup" data-cta="main">
             {freeOfferLabel()}

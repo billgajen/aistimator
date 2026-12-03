@@ -7,6 +7,7 @@ import { needsCookieConsent } from '@qolumns/shared/src/countries'
 import { planCurrencyForCountry } from '@qolumns/shared'
 import { VISITOR_COUNTRY_COOKIE, VISITOR_COUNTRY_HEADER, cleanVisitorCountry } from '@/lib/visitor-country'
 import { CONSENT_ASK_COOKIE } from '@/lib/cookie-consent'
+import { isHeroKey } from '@/lib/marketing/home-copy'
 
 // Routes that require authentication
 const PROTECTED_ROUTES = ['/app', '/setup']
@@ -70,6 +71,18 @@ export function planPricesRewrite(request: NextRequest, country: string | null):
 }
 
 /**
+ * Home with the hero matched to a Meta ad: `/?h=<key>` is served from its prebuilt twin (app/h/[h], or app/gb/h/[h]
+ * for a UK visitor); the address bar keeps the ad's address. Any other value: null (Home as it is).
+ */
+export function adHeroRewrite(request: NextRequest, country: string | null): NextResponse | null {
+  const h = request.nextUrl.searchParams.get('h')
+  if (request.nextUrl.pathname !== '/' || !isHeroKey(h) || (request.method !== 'GET' && request.method !== 'HEAD')) return null
+  const url = request.nextUrl.clone()
+  url.pathname = `${planCurrencyForCountry(country) === 'GBP' ? '/gb' : ''}/h/${h}`
+  return NextResponse.rewrite(url)
+}
+
+/**
  * T-226 (A3, G): hand the visitor's country to the page's own code in two small first-party cookies, so a
  * static page can read it without becoming dynamic: `q_cc` (two letters, for the sign-up form) and `q_ask`
  * (1 = from the UK, the EU/EEA or Switzerland: ask before any marketing cookie). Written only when they
@@ -108,7 +121,7 @@ export async function middleware(request: NextRequest) {
 
   // T-224 (C1): a public path is served as it is, with no call to Supabase Auth
   if (!checksSession(pathname)) {
-    return withVisitorCookies(request, planPricesRewrite(request, visitorCountry) ?? NextResponse.next({ request }), visitorCountry)
+    return withVisitorCookies(request, adHeroRewrite(request, visitorCountry) ?? planPricesRewrite(request, visitorCountry) ?? NextResponse.next({ request }), visitorCountry)
   }
 
   // Create Supabase client

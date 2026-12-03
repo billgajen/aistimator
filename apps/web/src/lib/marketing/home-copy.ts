@@ -44,6 +44,46 @@ export const HERO = {
   frames: ['Your customer asks', 'They see your price', 'You confirm it'] as const,
 }
 
+/**
+ * The hero's headline and subline matched to a Meta ad: the ad's link carries `?h=<key>`. The middleware serves
+ * `/?h=<key>` from a prebuilt twin of Home (app/h/[h], and app/gb/h/[h] for a UK visitor), so the right words are
+ * in the first paint and Home stays prebuilt. Any other value, or none: HERO as it is.
+ */
+export const HERO_VARIANTS = {
+  'lost-jobs': {
+    headline: 'Some of your lost jobs never even called you.',
+    subline: 'Show them your price instantly, from your own price list.',
+  },
+  'every-job': {
+    headline: '"Every job is different." Now you can still give a price online.',
+    subline: 'They send a photo. They get your price. You approve first.',
+  },
+  comparing: {
+    headline: 'Be the one whose price is already on their screen.',
+    subline: 'Homeowners ask about 2 contractors. Answer first.',
+  },
+  '10pm': {
+    headline: 'People visit your website at 10pm. Who answers them?',
+    subline: 'Instant estimates, and Murph answers questions and books visits, day and night.',
+  },
+  'no-website': {
+    headline: 'No website? You can still give instant prices.',
+    subline: 'Get your own quote link. Text it, post it, put it on your van.',
+  },
+} as const satisfies Record<string, { headline: string; subline: string }>
+
+export type HeroKey = keyof typeof HERO_VARIANTS
+export const HERO_KEYS = Object.keys(HERO_VARIANTS) as HeroKey[]
+
+export function isHeroKey(value: string | null | undefined): value is HeroKey {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(HERO_VARIANTS, value)
+}
+
+/** The hero's headline and subline for an ad's key; HERO's own for any other value or none */
+export function heroFor(key: string | null | undefined): { headline: string; subline: string } {
+  return isHeroKey(key) ? HERO_VARIANTS[key] : { headline: HERO.headline, subline: HERO.subline }
+}
+
 /** T-167: the last pill of the trade links inside "Choose your trade" (the standalone trades row is gone) */
 export const OTHER_TRADES = 'Any other business: add your own services and prices'
 
