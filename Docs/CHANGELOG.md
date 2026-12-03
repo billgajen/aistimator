@@ -17,7 +17,7 @@
 
 ### 2026-12-03: T-227 — "Get it live" and qolumns-app.js (AD-181 to AD-184)
 
-[[DEPLOY227]]
+**Deployed 3 Dec 2026, about 20:40 UTC: web only** (no migration, no worker change), `bash scripts/deploy-web.sh` -> estimator-7092ja5xz, aliased to qolumns.com, IndexNow sent. Commit 9a9ea36, not pushed. **Roll back:** promote estimator-b7wyedzxy (T-226) in Vercel; nothing else to undo. After the deploy: /, /api/health, /qolumns-app.js, /widget.js (the same file), /iframe-loader.js answer 200; /app/quote-link redirects to /app/get-it-live; /api/public/widget/status answers `{"available":false}` for an unknown key with `Access-Control-Allow-Origin: *`. No real business's key was tried on production and no request was sent. Checks before it: lint 0, typecheck 0, build-worker 0, the web unit tests 139 files / 4200 tests, build-web and verify-t227 42/42 (quick level, ~1 min 15 s); Murph's change: unit tests only (stand-in). The full level and the other quick-level scripts were not run (the ticket's speed rule); their edits for the new page and script are untested until the next quick run.
 
 **What changed.**
 - **Portal:** "Quote link" is now **"Get it live"** at `/app/get-it-live` (the menu label is
