@@ -57,7 +57,7 @@ Yes. On "Pricing Setup", the box "Describe your pricing" turns your own words, o
 1. Press "Edit" beside the service and go to "Pricing Setup".
 2. Under "Describe your pricing", write how you charge, with your amounts and rates.
 3. Press "Compile Pricing".
-4. Wait while it works: it shows "Reading your prices…", "Making questions…" and "Checking…", and usually takes less than half a minute. You can leave the page: it carries on, and the result is there when you come back. If it cannot finish you see one plain sentence and the button reads "Try again"; your words stay in the box.
+4. Wait while it works, usually under half a minute. You can leave the page: the result is there when you come back. If it cannot finish you see one plain sentence and "Try again"; your words stay in the box.
 5. Read "Here's what your pricing will do:". If it shows "A few things weren't clear", add the answers to your description and press "Compile Pricing" again.
 6. Read the two examples, "A small job" and "A typical job". If a question is marked "This question doesn't change the price", decide it (see below). Then press "Apply This Pricing" to use it, or "Discard" to drop it.
 7. Go to "Test & Publish", test it, and press "Save Changes".
@@ -72,7 +72,7 @@ If a line's name says "if", "only", "per", "each additional" or "weekend" but no
 
 To change prices later, open "Your current pricing in plain English" in the same box and describe only the change. Anything you do not mention stays as it is. You can still change every amount by hand in the boxes below, under "Or fine-tune manually".
 
-It keeps up to ten price lines and ten questions for one service. If your description has more, the result shows "Not everything fitted in one service" and names each price line and question that was left out, before you apply anything. Put those in a second service, or describe fewer in this one.
+It keeps up to ten price lines and ten questions for one service. If there are more, the result shows "Not everything fitted in one service" and names what was left out, before you apply anything: put those in a second service.
 
 A service marked "AI Draft" also shows an "AI Refinement" box at the top of these steps. "Chat" takes a change typed in a sentence and applies it at once. "Upload Doc" reads prices from a PDF, a picture or a Word file. Check the result on "Pricing Setup" before you save.
 
@@ -194,8 +194,8 @@ They are on the "Scope & Photos" step. They tell the customer what the job cover
 
 On a service marked "AI Draft" this step also has two links.
 
-- "Regenerate" writes a new draft from the service name and description. It asks first: it lists what it will replace (the scope lists, the photo settings, your questions, your price lines and your add-ons, with how many of each you have) and you press "Replace with a new draft" or "Cancel". "Cancel" leaves everything as it was. Your base fee, minimum charge and adjustments are not replaced.
-- "Clear" empties the setup and writes nothing in its place. It asks first: it lists what it will empty (what's included, what's excluded and your assumptions; the photo settings, which go back to optional photos, up to 8, with no guidance; your questions; and your price lines with what each one measures from the photos, with how many of each you have) and you press "Empty the setup" or "Cancel". "Cancel" leaves everything as it was. Your service name, description, base fee, minimum charge, add-ons and adjustments are not emptied. If an adjustment uses a question that will be removed, the list says so: that adjustment stops applying until you choose a question for it again.
+- "Regenerate" writes a new draft from the service name and description. It first lists what it will replace (the scope lists, the photo settings, your questions, price lines and add-ons) and you press "Replace with a new draft" or "Cancel". Your base fee, minimum charge and adjustments are kept.
+- "Clear" empties the setup and writes nothing in its place. It first lists what it will empty (the scope lists and assumptions; the photo settings, back to optional; your questions; your price lines) and you press "Empty the setup" or "Cancel". Your service name, description, base fee, minimum charge, add-ons and adjustments are kept. If an adjustment uses a question that will be removed, the list says so: that adjustment stops applying until you choose a question for it again.
 - Neither button saves anything. After "Replace with a new draft" or "Empty the setup", the service changes only when you press "Save Changes" (or "Create Service"); closing the window with the X keeps the service as it was.
 
 ## How do I test a service's prices?

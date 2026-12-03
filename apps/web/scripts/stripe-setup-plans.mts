@@ -12,7 +12,10 @@
 // What it makes sure exists (it can be run again and again; it creates only what is missing):
 //   1. A product for each plan on offer: "Qolumns Starter", "Qolumns Pro", "Qolumns Business",
 //      each with the tax code Managed Payments needs for software sold to businesses.
-//   2. A monthly and a yearly USD price for each, at the amounts in plans.ts. No trial (AD-047).
+//   2. A monthly and a yearly price for each, in every currency plans.ts gives it (USD; GBP since T-226), at
+//      the amounts there. No trial (AD-047). T-226: a GBP price is tax-INCLUSIVE while PLAN_TAX.vatRegistered
+//      is false (a UK business pays exactly the figure on the site, with no VAT added by us); USD prices are
+//      created as they always were.
 //      Business gets its prices too, but is not offered in the portal (it is off the site).
 //   3. The customer portal: switch between the plans the site shows, monthly or yearly. An
 //      upgrade takes effect at once and the difference is charged then. A downgrade (a cheaper
@@ -31,7 +34,7 @@ import path from 'node:path'
 import readline from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import Stripe from 'stripe'
-import { offeredPlans, stripePriceEnvKey, type PlanDefinition, type PlanInterval } from '../../../packages/shared/src/plans'
+import { PLAN_CURRENCIES, PLAN_TAX, offeredPlans, stripePriceEnvKey, type PlanDefinition, type PlanInterval } from '../../../packages/shared/src/plans'
 import { PRODUCT_NAME } from '../../../packages/shared/src/brand'
 import { sitePlans } from '../src/lib/marketing/plan-claims'
 import { STRIPE_WEBHOOK_EVENTS, STRIPE_WEBHOOK_PATH } from '../src/lib/stripe-events'
@@ -41,7 +44,6 @@ const ENV_FILE = path.join(HERE, '..', '.env.local')
 const SITE = 'https://qolumns.com'
 /** Software as a service, business use: on Managed Payments' list of eligible tax codes */
 const TAX_CODE = 'txcd_10103001'
-const CURRENCY = 'USD'
 /** The retired sandbox: never set anything up in it */
 const RETIRED_ACCOUNT = /new business/i
 
@@ -114,7 +116,7 @@ for await (const product of stripe.products.list({ limit: 100, active: true })) 
 }
 
 const envLines: string[] = []
-const priceIds = new Map<string, Partial<Record<PlanInterval, string>>>()
+const priceIds = new Map<string, Record<string, string>>()
 const productIds = new Map<string, string>()
 
 for (const plan of offeredPlans()) {
@@ -133,20 +135,22 @@ for (const plan of offeredPlans()) {
   }
   if (product) productIds.set(plan.id, product.id)
 
-  const variants: Array<[PlanInterval, number | undefined]> = [
-    ['monthly', plan.monthlyPrice[CURRENCY]],
-    ['annual', plan.annualPrice?.[CURRENCY]],
-  ]
-  for (const [interval, amount] of variants) {
+  const variants: Array<[PlanInterval, string, number | undefined]> = PLAN_CURRENCIES.flatMap((CURRENCY): Array<[PlanInterval, string, number | undefined]> => [
+    ['monthly', CURRENCY, plan.monthlyPrice[CURRENCY]],
+    ['annual', CURRENCY, plan.annualPrice?.[CURRENCY]],
+  ])
+  for (const [interval, CURRENCY, amount] of variants) {
     if (!amount) continue
     const lookupKey = `${plan.id}_${interval}_${CURRENCY.toLowerCase()}`
     const stripeInterval = interval === 'annual' ? 'year' : 'month'
-    const label = `${name} ${interval} $${(amount / 100).toFixed(0)}`
+    const label = `${name} ${interval} ${CURRENCY} ${(amount / 100).toFixed(0)}`
+    // T-226: GBP is sold with no VAT added while Billiom is not VAT-registered (PLAN_TAX, the one setting)
+    const taxBehavior: Stripe.PriceCreateParams.TaxBehavior | undefined = CURRENCY === 'GBP' ? (PLAN_TAX.vatRegistered ? 'exclusive' : 'inclusive') : undefined
     const found = (await stripe.prices.list({ lookup_keys: [lookupKey], active: true, limit: 1 })).data[0]
     let price = found
     if (found) {
       // A price cannot be edited. One that no longer matches plans.ts is a decision, not a repair.
-      if (found.unit_amount !== amount || found.recurring?.interval !== stripeInterval || found.currency !== CURRENCY.toLowerCase() || found.recurring?.trial_period_days) {
+      if (found.unit_amount !== amount || found.recurring?.interval !== stripeInterval || found.currency !== CURRENCY.toLowerCase() || found.recurring?.trial_period_days || (taxBehavior && found.tax_behavior !== taxBehavior)) {
         throw new Error(`The price ${lookupKey} in Stripe (${found.unit_amount} ${found.currency} per ${found.recurring?.interval}) does not match plans.ts (${amount} ${CURRENCY} per ${stripeInterval}). Stopped: decide which is right.`)
       }
       did(false, `price   ${label}  ${found.id}`)
@@ -160,13 +164,14 @@ for (const plan of offeredPlans()) {
         // no trial on any price (AD-047): a plan is paid from the day it is chosen
         recurring: { interval: stripeInterval },
         lookup_key: lookupKey,
-        nickname: `${plan.name} ${interval}`,
+        ...(taxBehavior && { tax_behavior: taxBehavior }),
+        nickname: `${plan.name} ${interval}${CURRENCY === 'USD' ? '' : ` ${CURRENCY}`}`,
         metadata: { plan_id: plan.id, interval },
       })
       did(true, `price   ${label}  ${price.id}`)
     }
     if (price) {
-      priceIds.set(plan.id, { ...priceIds.get(plan.id), [interval]: price.id })
+      priceIds.set(plan.id, { ...priceIds.get(plan.id), [`${interval}_${CURRENCY}`]: price.id })
       envLines.push(`${stripePriceEnvKey(plan.id, interval, CURRENCY)}=${price.id}`)
     }
   }

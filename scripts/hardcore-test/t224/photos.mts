@@ -25,6 +25,7 @@ import { http } from '../lib.mjs'
 import { resolveModelRoute } from '../../../packages/shared/src/ai-models'
 import { visionPhotoKey } from '../../../packages/shared/src/vision-photo'
 import { PASS_REASON, PHOTO_KINDS, WORDING, photoStore, price, why, type Run, type Seen } from './stand-in.mts'
+import { fenceCustomerText } from '../../../packages/shared/src/customer-text'
 
 type Json = Record<string, unknown>
 
@@ -71,8 +72,9 @@ const isBusy = (error: unknown): error is Error & { task?: string } => error ins
 /** The prompt as the worker wrote it, without the note about the answer's shape that the client adds */
 const asked = (row: Seen | undefined) => (row?.prompt ?? '').split('\n\nRespond with a single JSON object only')[0] ?? ''
 /** One senior review of ONE quantity, as that request has always read (apps/worker/src/ai/measurement.ts, T-119) */
+// T-226 (review 1.17): the customer's answers are inside the fence, the one change to this request
 const singleReview = (key: string, unit: string, about: string, values: number[], note: string) =>
-  `Target: "${key}" (unit: ${unit}) — ${about}\n\nJunior takeoffs to review:\n${values.map((value, i) => `Junior ${i + 1}: ${value} ${unit} (direct estimate) — "${PASS_REASON}"`).join('\n')}\n\nThe customer's answers about this job (they define the scope):\n- Customer's description: "${note}"\n\nRe-examine the photos, resolve the scope, and produce your final measurement.`
+  `Target: "${key}" (unit: ${unit}) — ${about}\n\nJunior takeoffs to review:\n${values.map((value, i) => `Junior ${i + 1}: ${value} ${unit} (direct estimate) — "${PASS_REASON}"`).join('\n')}\n\nThe customer's answers about this job (they define the scope):\n${fenceCustomerText(`- Customer's description: "${note}"`)}\n\nRe-examine the photos, resolve the scope, and produce your final measurement.`
 
 export async function run(h: Harness): Promise<void> {
   const { check, section, rows, app } = h

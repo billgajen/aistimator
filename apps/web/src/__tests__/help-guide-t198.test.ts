@@ -131,7 +131,8 @@ describe('every dashboard page and Settings section has an entry', () => {
   })
 
   it('each section of the Settings page has an entry that names it', () => {
-    const page = readFileSync(join(APP, 'settings', 'page.tsx'), 'utf8')
+    // T-226: the Service Area card is its own component; its heading is still the page's
+    const page = readFileSync(join(APP, 'settings', 'page.tsx'), 'utf8') + readFileSync(join(__dirname, '..', 'components', 'settings', 'ServiceAreaSettings.tsx'), 'utf8')
     const headings = [...page.matchAll(/<h2[^>]*>\s*([^<{]+?)\s*<\/h2>/g)].map((m) => m[1]!.trim())
     expect(headings).toEqual(expect.arrayContaining(['Business Information', 'Tax Settings', 'Service Area', 'Quote Template', 'Account Information']))
     // T-225 (E1): the "Danger Zone" block became the "Your data and your account" section (its own component)

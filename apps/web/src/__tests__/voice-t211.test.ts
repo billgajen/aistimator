@@ -103,8 +103,8 @@ describe('T-211 B5: strikes and blocks', () => {
   })
 
   it('an off-topic or abusive ending is a strike; a finished or a silent one is not', () => {
-    expect(END_REASONS).toEqual(['finished', 'off_topic', 'abusive', 'silent'])
-    expect(END_REASONS.map((r) => isStrike(r))).toEqual([false, true, true, false])
+    expect(END_REASONS).toEqual(['finished', 'off_topic', 'abusive', 'silent', 'emergency'])
+    expect(END_REASONS.map((r) => isStrike(r))).toEqual([false, true, true, false, false])
   })
 
   it('one strike does not block; two within 24 hours block for 2 days', () => {
@@ -337,8 +337,8 @@ describe('T-211 her tools: the business and the caller are the session\'s', () =
       expect(tools({ lookUp: true, visits: true }).map((d) => d.name)).toEqual([...TOOL_NAMES])
     }
     for (const d of gemini) expect(d.behavior, d.name).toBe('BLOCKING')
-    expect(gemini.find((d) => d.name === 'end_call')!.parameters).toEqual({ type: 'OBJECT', properties: { reason: { type: 'STRING', enum: ['finished', 'off_topic', 'abusive', 'silent'], description: expect.any(String) } }, required: ['reason'] })
-    expect(open.find((d) => d.name === 'end_call')).toMatchObject({ type: 'function', parameters: { type: 'object', properties: { reason: { type: 'string', enum: ['finished', 'off_topic', 'abusive', 'silent'] } } } })
+    expect(gemini.find((d) => d.name === 'end_call')!.parameters).toEqual({ type: 'OBJECT', properties: { reason: { type: 'STRING', enum: ['finished', 'off_topic', 'abusive', 'silent', 'emergency'], description: expect.any(String) } }, required: ['reason'] })
+    expect(open.find((d) => d.name === 'end_call')).toMatchObject({ type: 'function', parameters: { type: 'object', properties: { reason: { type: 'string', enum: ['finished', 'off_topic', 'abusive', 'silent', 'emergency'] } } } })
     const props = (name: string) => Object.keys(TOOLS.find((t) => t.name === name)!.parameters.properties)
     expect(TOOL_NAMES.map(props)).toEqual([['serviceId', 'answers'], ['kind', 'fromDate', 'why'], ['slot', 'kind'], [], ['visit', 'action', 'slot', 'confirmed'], [], ['field', 'value'], ['reason', 'urgent', 'about', 'when'], ['message', 'about', 'when'], ['kind', 'text', 'needsAnswer'], ['question'], ['reason']])
   })

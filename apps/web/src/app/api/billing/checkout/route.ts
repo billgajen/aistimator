@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth-tenant'
 import { createAdminClient } from '@/lib/supabase/server'
-import { getPlan, isFreeTestAccount, stripePriceIdFor, stripePriceEnvKey, subscriptionLive, type PlanInterval } from '@qolumns/shared'
+import { getPlan, isFreeTestAccount, planCurrencyOf, stripePriceIdFor, stripePriceEnvKey, subscriptionLive, type PlanInterval } from '@qolumns/shared'
 import { getStripeClient, createCheckoutSession } from '@/lib/stripe'
 import type { CreateCheckoutRequest, CreateCheckoutResponse } from '@qolumns/shared'
 import { jsonRoute } from '@/lib/api-route'
@@ -40,7 +40,9 @@ async function POST(request: Request) {
     const plan = getPlan(body.planId)
     if (!plan || !plan.offered) return refuse(404, 'PLAN_NOT_FOUND', 'Plan not found')
     const interval: PlanInterval = body.interval === 'annual' ? 'annual' : 'monthly'
-    const currency = 'USD'
+    // T-226: the currency the business pays in, set once at sign-up (GBP for a UK business, else USD)
+    const { data: billing } = await createAdminClient().from('tenants').select('billing_currency').eq('id', tenantId).maybeSingle()
+    const currency = planCurrencyOf((billing as { billing_currency?: string | null } | null)?.billing_currency)
     // Stripe price ids are account-specific → env (STRIPE_PRICE_<PLAN>_<INTERVAL>_<CURRENCY>)
     const stripePriceId = stripePriceIdFor(plan.id, interval, currency, process.env)
     if (!stripePriceId) {

@@ -137,7 +137,7 @@ export function callActions({ db, business, session, kind }: CallActionsInput): 
   // T-219: the one way anything is passed to the business. The owner's own test is kept and shown, and nobody is emailed.
   const pass = async (add: Parameters<typeof passOn>[1]['add']) => {
     const passed = await passOn(db, { tenantId, callId, test: kind !== 'customer', add })
-    return passed ? { promise: passed.promise } : undefined
+    return passed ? { promise: passed.promise, first: passed.first } : undefined
   }
 
   return {
@@ -308,7 +308,7 @@ export function callActions({ db, business, session, kind }: CallActionsInput): 
           // kept on the call as before and passed to the business as a message, and she is told which happened.
           await event(db, tenantId, callId, { kind: what, text: said }, { needs_action: true })
           const passed = await pass({ kind: 'message', text: said, about: 'their estimate' })
-          return passed ? { promise: passed.promise, instead: 'passed_on' } : { instead: 'failed' }
+          return passed ? { promise: passed.promise, first: passed.first, instead: 'passed_on' } : { instead: 'failed' }
         }
       }
       await event(db, tenantId, callId, { kind: what, text: said }, { needs_action: true })

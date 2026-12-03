@@ -49,7 +49,6 @@ import {
   mergeServices,
   refinePrompt,
   regionPromptBlock,
-  resolveRegionContext,
   serviceDraftPrompt,
   siteServicesPrompt,
   splitPriceList,
@@ -61,6 +60,7 @@ import {
   type SetupJobStats,
   type SetupQueueJob,
 } from '@qolumns/shared'
+import { resolveCountryContext } from '@qolumns/shared/src/countries'
 import type { AiClient, AiEnv, ImageInput } from './ai/client'
 import { routeFor, thinkingFor } from './ai/client'
 import { createAiClient } from './ai/factory'
@@ -250,9 +250,9 @@ async function fileFor(run: SetupRun, file: { url: string; mimeType: string }): 
 // ───────────────────────────── the kinds of job ─────────────────────────────
 
 async function regionBlockFor(supabase: SupabaseClient, tenantId: string, currency?: string): Promise<string> {
-  const { data } = await supabase.from('tenants').select('region, currency, unit_system, tax_label').eq('id', tenantId).maybeSingle()
-  const row = (data ?? {}) as { region?: string | null; currency?: string | null; unit_system?: string | null; tax_label?: string | null }
-  return regionPromptBlock(resolveRegionContext({ ...row, currency: currency || row.currency }))
+  const { data } = await supabase.from('tenants').select('region, country, currency, unit_system, tax_label').eq('id', tenantId).maybeSingle()
+  const row = (data ?? {}) as { region?: string | null; country?: string | null; currency?: string | null; unit_system?: string | null; tax_label?: string | null }
+  return regionPromptBlock(resolveCountryContext({ ...row, currency: currency || row.currency }))
 }
 
 type Runner<K extends SetupJobKind> = (run: SetupRun, supabase: SupabaseClient, tenantId: string, input: SetupJobInputs[K]) => Promise<SetupJobResults[K]>

@@ -7,10 +7,12 @@ import { DataAndAccount } from '@/components/settings/DataAndAccount'
 import { CustomerReminderSetting } from '@/components/settings/CustomerReminderSetting'
 import { PDF_ONLY_LINE, PdfOnlyTag } from '@/components/dashboard/PdfOnlyTag'
 import { contactRequirementOf } from '@/lib/contact-rules'
-import { areaInputHint, formatAreaInput, parseAreaInput } from '@/lib/service-area-input'
+import { ServiceAreaSettings } from '@/components/settings/ServiceAreaSettings'
 import { useState, useEffect, useCallback } from 'react'
 import type { ServiceAreaMode, RegionCode, UnitSystem } from '@qolumns/shared'
-import { getRegion, listRegions, regionForTimeZone } from '@qolumns/shared'
+import { getRegion, regionForTimeZone } from '@qolumns/shared'
+import { countryCurrency, countryOfMarket, marketOf, regionFor } from '@qolumns/shared/src/countries'
+import { useCountryChoices, useCurrencyChoices } from '@/components/country/use-choice-lists'
 import { apiFetch } from '@/lib/api-fetch'
 
 /** What the page says when the settings could not be read or saved (T-225, E6) */
@@ -18,29 +20,6 @@ const SETTINGS_NOT_LOADED = 'Your settings could not be loaded. Try again.'
 const SETTINGS_NOT_SAVED = 'Your settings could not be saved. Try again.'
 
 export const dynamic = 'force-dynamic'
-
-const CURRENCIES = [
-  { code: 'USD', label: 'USD - US Dollar', symbol: '$' },
-  { code: 'GBP', label: 'GBP - British Pound', symbol: '£' },
-  { code: 'EUR', label: 'EUR - Euro', symbol: '€' },
-  { code: 'CAD', label: 'CAD - Canadian Dollar', symbol: '$' },
-  { code: 'AUD', label: 'AUD - Australian Dollar', symbol: '$' },
-  { code: 'NZD', label: 'NZD - New Zealand Dollar', symbol: '$' },
-]
-
-const SERVICE_AREA_MODES: { value: ServiceAreaMode; label: string; description: string }[] = [
-  { value: 'none', label: 'No restrictions', description: 'Accept quotes from anywhere' },
-  {
-    value: 'postcode_allowlist',
-    label: 'Postcode/ZIP allowlist',
-    description: 'Only accept quotes from specific postcodes or ZIP codes',
-  },
-  {
-    value: 'county_state',
-    label: 'County/State',
-    description: 'Only accept quotes from specific states, or counties with their state',
-  },
-]
 
 interface TenantTemplate {
   showLineItems: boolean
@@ -53,6 +32,7 @@ interface TenantSettings {
   id: string
   name: string
   region: RegionCode
+  country?: string | null
   unitSystem: UnitSystem | null
   currency: string
   taxEnabled: boolean
@@ -81,6 +61,12 @@ export default function SettingsPage() {
   const [name, setName] = useState('')
   const [currency, setCurrency] = useState('USD')
   const [region, setRegion] = useState<RegionCode>('US')
+  // T-226: where the business is; region is its market (GB or US)
+  const [country, setCountry] = useState('US')
+  const regionDef = regionFor(region, country)
+  // T-226: the full lists once the page has loaded (use-choice-lists.ts says why)
+  const countryChoices = useCountryChoices(country)
+  const currencyChoices = useCurrencyChoices(currency)
   const [unitSystem, setUnitSystem] = useState<UnitSystem | null>(null)
   // T-214: shown only for a business the calendar or the assistant is open for (the answer carries them only then)
   const [timeZone, setTimeZone] = useState<string | null>(null)
@@ -92,8 +78,6 @@ export default function SettingsPage() {
   const [taxEnabled, setTaxEnabled] = useState(false)
   const [taxLabel, setTaxLabel] = useState('')
   const [taxRatePercent, setTaxRatePercent] = useState('0')
-  const [serviceAreaMode, setServiceAreaMode] = useState<ServiceAreaMode>('none')
-  const [serviceAreaInput, setServiceAreaInput] = useState('')
 
   // Quote Template state
   const [showLineItems, setShowLineItems] = useState(true)
@@ -123,6 +107,7 @@ export default function SettingsPage() {
       setName(tenant.name)
       setCurrency(tenant.currency)
       setRegion(tenant.region)
+      setCountry(tenant.country ?? countryOfMarket(tenant.region))
       setUnitSystem(tenant.unitSystem)
       const more = tenant as unknown as { timeZone?: string | null; basedIn?: string; businessPhone?: string }
       setBusinessPhone(more.businessPhone ?? '')
@@ -131,8 +116,6 @@ export default function SettingsPage() {
       setTaxEnabled(tenant.taxEnabled)
       setTaxLabel(tenant.taxLabel || '')
       setTaxRatePercent(((tenant.taxRate || 0) * 100).toString())
-      setServiceAreaMode(tenant.serviceAreaMode)
-      setServiceAreaInput(formatAreaInput(tenant.serviceAreaValues, tenant.serviceAreaMode))
 
       // Quote Template fields
       const template = tenant.templateJson || {
@@ -158,7 +141,7 @@ export default function SettingsPage() {
   }, [fetchSettings])
 
   const handleSave = async (
-    section: 'business' | 'tax' | 'serviceArea' | 'quoteTemplate'
+    section: 'business' | 'tax' | 'quoteTemplate'
   ) => {
     setSaving(true)
     setError(null)
@@ -172,19 +155,12 @@ export default function SettingsPage() {
           setError('Currency must be a 3-letter ISO code, e.g. USD')
           return
         }
-        updates = { name, region, unitSystem, currency: currency.trim().toUpperCase(), businessPhone, ...(basedIn !== null && { basedIn }), ...(timeZone !== null && { timeZone }) }
+        updates = { name, country, unitSystem, currency: currency.trim().toUpperCase(), businessPhone, ...(basedIn !== null && { basedIn }), ...(timeZone !== null && { timeZone }) }
       } else if (section === 'tax') {
         updates = {
           taxEnabled,
           taxLabel: taxLabel || null,
           taxRate: parseFloat(taxRatePercent) / 100 || 0,
-        }
-      } else if (section === 'serviceArea') {
-        // T-201: a "County/State" entry may hold a comma ("Harris County, TX"), so those are one to a line
-        const values = parseAreaInput(serviceAreaInput, serviceAreaMode)
-        updates = {
-          serviceAreaMode,
-          serviceAreaValues: values,
         }
       } else if (section === 'quoteTemplate') {
         updates = {
@@ -298,32 +274,33 @@ export default function SettingsPage() {
               <p className="mt-1 text-xs text-text-muted">Email is managed through your account</p>
             </div>
             <div>
-              <label className="block text-sm font-medium text-text-secondary">Region</label>
+              <label htmlFor="settings-country" className="block text-sm font-medium text-text-secondary">Country</label>
               <select
-                value={region}
+                id="settings-country"
+                data-testid="country-select"
+                value={country}
                 onChange={(e) => {
-                  // Choosing a region applies its defaults; each stays overridable
-                  const next = getRegion(e.target.value)
-                  setRegion(next.code)
-                  setCurrency(next.currency)
+                  // T-226: choosing a country applies its currency and units; each stays changeable
+                  setCountry(e.target.value)
+                  setRegion(marketOf(e.target.value))
+                  setCurrency(countryCurrency(e.target.value))
                   setUnitSystem(null)
                 }}
                 className="mt-1 w-full rounded-xl border border-border px-3 py-2 focus:border-primary focus:outline-none focus:ring-2"
               >
-                {listRegions().map((r) => (
-                  <option key={r.code} value={r.code}>
-                    {r.name}
+                {countryChoices.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.name}
                   </option>
                 ))}
               </select>
               <p className="mt-1 text-xs text-text-muted">
-                Sets currency, units, tax wording and {getRegion(region).copy.postalCodeLabel} format on your estimates
+                Sets how money and dates are written, distances, tax wording and the {regionDef.copy.postalCodeNoun} format on your estimates
               </p>
-              {/* T-220: a business whose time zone is another region's than the one saved here: its prices and
-                  dates are written that region's way everywhere (estimates, emails, calls) */}
-              {zoneRegion && zoneRegion !== region ? (
+              {/* T-220: a business whose time zone is another market's than the country saved here */}
+              {zoneRegion && zoneRegion !== marketOf(country) ? (
                 <p className="mt-2 rounded-xl border border-border-strong bg-surface px-3 py-2 text-sm text-text-primary" role="status" data-testid="region-mismatch">
-                  Your time zone is in {getRegion(zoneRegion).name}, and this says {getRegion(region).name}. Your prices are shown in {getRegion(region).currency} and your dates are written the {getRegion(region).name} way, on estimates, in emails and on calls. If your business is in {getRegion(zoneRegion).name}, choose it here and save.
+                  Your time zone is in {getRegion(zoneRegion).name}, and this says {regionDef.name}. Your prices are shown in {currency} and your dates are written the {regionDef.name} way, on estimates, in emails and on calls. If your business is in {getRegion(zoneRegion).name}, choose it here and save.
                 </p>
               ) : null}
             </div>
@@ -333,23 +310,21 @@ export default function SettingsPage() {
               <p className="mt-1 text-xs text-text-muted">When you add one, your customers see it in the emails about their bookings and about anything passed on to you, and your assistant gives it to a caller who asks for a number. Leave it empty and nothing mentions a phone.</p>
             </div>
             <div>
-              <label className="block text-sm font-medium text-text-secondary">Currency</label>
-              <input
-                type="text"
-                list="currency-options"
+              <label htmlFor="settings-currency" className="block text-sm font-medium text-text-secondary">Currency</label>
+              <select
+                id="settings-currency"
+                data-testid="currency-select"
                 value={currency}
-                maxLength={3}
-                onChange={(e) => setCurrency(e.target.value.toUpperCase())}
-                className="mt-1 w-full rounded-xl border border-border px-3 py-2 uppercase focus:border-primary focus:outline-none focus:ring-2"
-              />
-              <datalist id="currency-options">
-                {CURRENCIES.map((c) => (
+                onChange={(e) => setCurrency(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-border px-3 py-2 focus:border-primary focus:outline-none focus:ring-2"
+              >
+                {currencyChoices.map((c) => (
                   <option key={c.code} value={c.code}>
-                    {c.label}
+                    {c.name}
                   </option>
                 ))}
-              </datalist>
-              <p className="mt-1 text-xs text-text-muted">Any 3-letter ISO currency code</p>
+              </select>
+              <p className="mt-1 text-xs text-text-muted">The currency your prices and estimates are in</p>
             </div>
             <div>
               <label className="block text-sm font-medium text-text-secondary">Units</label>
@@ -361,7 +336,7 @@ export default function SettingsPage() {
                 className="mt-1 w-full rounded-xl border border-border px-3 py-2 focus:border-primary focus:outline-none focus:ring-2"
               >
                 <option value="">
-                  Region default ({getRegion(region).unitSystem === 'imperial' ? 'feet, sq ft' : 'metres, sqm'})
+                  Country default ({regionDef.unitSystem === 'imperial' ? 'feet, sq ft' : 'metres, sqm'})
                 </option>
                 <option value="imperial">Imperial (feet, sq ft, gallons)</option>
                 <option value="metric">Metric (metres, sqm, litres)</option>
@@ -428,7 +403,7 @@ export default function SettingsPage() {
                   type="text"
                   value={taxLabel}
                   onChange={(e) => setTaxLabel(e.target.value)}
-                  placeholder={`${getRegion(region).copy.taxLabel} (region default)`}
+                  placeholder={`${regionDef.copy.taxLabel} (country default)`}
                   className="mt-1 w-full rounded-xl border border-border px-3 py-2 focus:border-primary focus:outline-none focus:ring-2"
                 />
                 <p className="mt-1 text-xs text-text-muted">
@@ -462,64 +437,8 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        {/* Service Area */}
-        <div className="rounded-xl bg-surface p-6 shadow-warm">
-          <h2 className="text-lg font-medium text-text-primary">Service Area</h2>
-          <p className="mt-1 text-sm text-text-muted">Define where you provide services</p>
-
-          <div className="mt-6 space-y-4">
-            {SERVICE_AREA_MODES.map((mode) => (
-              <label key={mode.value} className="flex items-start gap-3">
-                <input
-                  type="radio"
-                  name="serviceArea"
-                  value={mode.value}
-                  checked={serviceAreaMode === mode.value}
-                  onChange={(e) => setServiceAreaMode(e.target.value as ServiceAreaMode)}
-                  className="mt-1 h-4 w-4 border-border text-primary"
-                />
-                <div>
-                  <span className="text-sm font-medium text-text-secondary">{mode.label}</span>
-                  <p className="text-xs text-text-muted">{mode.description}</p>
-                </div>
-              </label>
-            ))}
-          </div>
-
-          {serviceAreaMode !== 'none' && (
-            <div className="mt-6">
-              <label className="block text-sm font-medium text-text-secondary">
-                {serviceAreaMode === 'postcode_allowlist'
-                  ? 'Allowed Postcodes/ZIP Codes'
-                  : 'Allowed Counties/States'}
-              </label>
-              <textarea
-                value={serviceAreaInput}
-                onChange={(e) => setServiceAreaInput(e.target.value)}
-                placeholder={
-                  serviceAreaMode === 'postcode_allowlist'
-                    ? 'Enter postcodes separated by commas or one per line\ne.g., SW1A, W1, EC1, 10001, 90210'
-                    : 'One per line\ne.g.\nTexas\nHarris County, TX'
-                }
-                rows={4}
-                className="mt-1 w-full rounded-xl border border-border px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2"
-              />
-              <p className="mt-1 text-xs text-text-muted">
-                {areaInputHint(serviceAreaMode)}
-              </p>
-            </div>
-          )}
-
-          <div className="mt-6 flex justify-end">
-            <button
-              onClick={() => handleSave('serviceArea')}
-              disabled={saving}
-              className="inline-flex items-center rounded-xl bg-primary px-4 py-2 text-sm font-medium text-white hover:bg-primary-hover disabled:opacity-50"
-            >
-              {saving ? 'Saving...' : 'Save Service Area'}
-            </button>
-          </div>
-        </div>
+        {/* Service Area (T-226: its own card, components/settings/ServiceAreaSettings.tsx) */}
+        <ServiceAreaSettings reloadKey={settings?.country ?? settings?.region ?? null} />
 
         {/* Quote Template Settings */}
         <div className="rounded-xl bg-surface p-6 shadow-warm">

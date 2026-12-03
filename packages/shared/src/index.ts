@@ -154,3 +154,7 @@ export * from './account-data'
 export * from './account-emails'
 // T-225 (B1): what a measured price line is charged on (the whole of it, or less what the business takes off)
 export * from './charged-on'
+// T-226 (H4, review 1.17): a customer's own words in a model's prompt, fenced so they never act as an instruction
+export * from './customer-text'
+// T-226 (H4, review 1.15b): an address that bounced or complained is not emailed again; the Postmark webhook's reading
+export * from './email-suppression'

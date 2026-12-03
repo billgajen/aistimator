@@ -469,8 +469,9 @@ describe('T-225 C3: they are links, not pages', () => {
       expect(pages.filter((p) => p.path.startsWith(SIGNUP_PATH))).toHaveLength(1)
       expect(pages.find((p) => p.path === SIGNUP_PATH)!.sitemap).toBe(false)
       const urls = sitemapUrls(env)
-      // Home, Features, Pricing, "Who it's for", a page for each trade that has one, Support, Privacy, Terms; and the assistant's once she is shown
-      expect(urls).toHaveLength(7 + TRADES.length + (env === SHOWN ? 1 : 0))
+      // Home, Features, Pricing, "Who it's for", a page for each trade that has one, Support, Privacy, Terms,
+      // Cookies (T-226); and the assistant's once she is shown
+      expect(urls).toHaveLength(8 + TRADES.length + (env === SHOWN ? 1 : 0))
       for (const url of urls) expect(url).not.toMatch(/\?|template|signup/)
       for (const { id } of SEVEN) expect(urls.some((url) => url.includes(id.replace(/-us$/, ''))), id).toBe(false)
       const text = llmsText(new Date('2026-12-02T12:00:00Z'), env)

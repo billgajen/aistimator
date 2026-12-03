@@ -67,7 +67,7 @@ import type { BusyState } from './queue-consumer'
 import type { AiClient } from './ai/client'
 import type { QuantityProvenance } from '@qolumns/shared'
 import type { QuestionField } from './agents/question-choices'
-import { formatMoney, taxRatePercent, chargedOnOf, computeEnvelope, enforceEnvelope, computeEstimateGrade, capFlatRateGrade, priceDependsOnJobFacts, isQuestionWorthAsking, extractFormulaIdentifiers, resolveRegionContext, resolveReferenceObjects, regionPromptBlock, matchPossibleValue, parseRoomScan, scanAnswers, scanEvidence, summarizeRoomScan, mergeScanAnswers, ROOM_SCAN_FIELD, type ScanMeasure, decideReviewHold, reviewModeOf, customerEstimateRange, isMadeByBusiness, repairCustomerWording, businessPhrasesFrom } from '@qolumns/shared'
+import { formatMoney, taxRatePercent, chargedOnOf, computeEnvelope, enforceEnvelope, computeEstimateGrade, capFlatRateGrade, priceDependsOnJobFacts, isQuestionWorthAsking, extractFormulaIdentifiers, resolveReferenceObjects, regionPromptBlock, matchPossibleValue, parseRoomScan, scanAnswers, scanEvidence, summarizeRoomScan, mergeScanAnswers, ROOM_SCAN_FIELD, type ScanMeasure, decideReviewHold, reviewModeOf, customerEstimateRange, isMadeByBusiness, repairCustomerWording, businessPhrasesFrom } from '@qolumns/shared'
 import { measureQuantities, decideAdjudication, adjudicateMeasurements, seniorReviewFor, computeCalibrationFactor, CONFIRMED_EXAMPLE_SOURCES, DEFAULT_ADJUDICATION_VALUE_THRESHOLD, DEFAULT_ADJUDICATION_TIMEOUT_MS, type CalibrationUsed, type AdjudicationItem, type MeasuredQuantity } from './ai/measurement'
 import { formatScopeAnswers } from './ai/scope-answers'
 import { fieldOptions, snapToOption, answersOutsideOptions, type OptionField } from './answer-options'
@@ -76,6 +76,7 @@ import { buildTakeoff, buildReference, withLineSources } from './takeoff'
 import { calculatePricingWithTrace, getDefaultPricingRules, findLookalikeUnconditionedSteps, creditsOverPriceReason, pricedAtPlaceholder } from './pricing'
 import type { PricingRules, PricingResult } from './pricing'
 import type { CrossServicePricing } from '@qolumns/shared'
+import { resolveCountryContext } from '@qolumns/shared/src/countries'
 import { createSentenceRewriter } from './ai/wording-repair'
 import { sendQuoteEmails, sendReviewRequestEmail, sendEstimateShownEmail, isEmailConfigured } from './email'
 import { customerEmailBrand } from './customer-email-brand'
@@ -90,6 +91,7 @@ import type { Env } from './index'
 import { StageTimer } from './stage-timer'
 import { humanStatedQuantityKeys } from './quantity-sources'
 import { readRepriceInputs, withRepriceSnapshot } from './reprice-snapshot'
+import { changedFigures, withFinalFigures } from './ai/summary-figures'
 import { VISION_CHECKPOINT_VERSION, clearVisionCheckpoint, readVisionCheckpoint, saveVisionCheckpoint, visionFingerprint } from './vision-checkpoint'
 
 /**
@@ -178,6 +180,8 @@ export interface QuoteData {
     name: string
     /** T-133: region code (null only on pre-migration rows → legacy GB) */
     region?: string | null
+    /** T-226: where the business is (ISO alpha-2); money, dates, postcode and tax word follow it */
+    country?: string | null
     /** T-133: unit-system override */
     unit_system?: string | null
     currency: string
@@ -526,7 +530,7 @@ export async function processQuote(
   // checker, pricing) therefore reads the same list (packages/shared/src/priced-steps.ts).
   const service = { ...quoteData.service, work_steps: pricedStepsOf(quoteData.service.work_steps, pricingRules?.workSteps) }
   // T-133 (AD-025): currency, locale, units, tax label and reference sizes for this tenant
-  const regionCtx = resolveRegionContext(tenant)
+  const regionCtx = resolveCountryContext(tenant) // T-226: and its country
 
   // 1.1 T-138 (AD-028): LiDAR room scan taken on site by the business. Code
   // turns the geometry into the quantities the pack maps (scanAnswers); they
@@ -2063,8 +2067,9 @@ export async function processQuote(
 
   if (reprice) {
     // The provisional wording shown with the range stands; prices in it come
-    // from the pricing block, which is rebuilt below
-    content = reprice.content
+    // from the pricing block, which is rebuilt below. T-226 (2.11f): a figure in the words that the
+    // customer's answer changed is written new (the line's own unit after it; no model asked).
+    content = withFinalFigures(reprice.content, changedFigures(reprice.content.takeoff, takeoffEntries))
   } else if (textAi) {
     console.log('[Processor] Generating wording with Gemini')
     try {
@@ -3158,6 +3163,7 @@ async function loadQuoteData(
         id,
         name,
         region,
+        country,
         unit_system,
         currency,
         tax_enabled,

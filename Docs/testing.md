@@ -347,6 +347,57 @@ what `pnpm check:failed` reads. The exit code is 0 only when everything passed.
   wrote in `brand/icons-made.json`; `apps/mobile/src/__tests__/icons-t202.test.ts` fails when the drawing and
   the record disagree. To look at old against new: `python3 scripts/make-icons.py --compare out.png <revision>`.
 
+## T-226: the ticket's script, verify-t180's pounds section, and Murph by hand
+
+`verify-t226` (quick level, the `standard` set, model none, a browser): seven sections, one file each in
+`scripts/hardcore-test/t226/`, named after the ticket's parts:
+
+| Section | What it proves |
+|---|---|
+| `country` | A: sign-up from a UK, a Dutch and a US visitor (country and currency preselected; the database makes the business, its market and what it pays in); setup and Settings by country in a browser; money, dates, postcode and tax words on a Dutch business's quote; "Set your prices" for a country with no templates of its own |
+| `billing` | B: the billing data and page in pounds for a UK sign-up, in dollars for everyone else; a business cannot change what it pays in; no VAT wording |
+| `area` | C: a postcode list per country (UK outward codes, Canada, Europe), a distance from the base, both |
+| `murph` | E: the emergency number by country in what Murph is told; the estimate-page switch (off: no call offered and the start refused); the handover lists every ask |
+| `pages` | F, G, B4, H2, H3: brand green by default, the surcharge named from its question, one money format, the logo; the cookie banner only for UK, EU, EEA and Swiss visitors and the pixel only after "Accept"; GPC; £ on Pricing and Home for a UK visitor; the error screen not on every page; `/trades` even |
+| `reliable` | H4: the Postmark webhook (a bounce and a complaint listed, the address not emailed again, the business sees it); the fenced prompts; H1's registry settings |
+| `uk` | D: the UK templates behind their switch (off: today's lists) |
+
+Run one or more: `T226_SECTIONS=country,area node scripts/checks/run.mjs quick --only t226`, or by hand
+`npx tsx scripts/hardcore-test/verify-t226.mts area`. **It needs migration 65** on the local database.
+
+- **The visitor's country in a check.** Locally there is no Vercel, so no `x-vercel-ip-country`: a check sends the
+  header itself (the middleware reads it the same way), or sets the cookies `q_cc` / `q_ask` in the browser. Without
+  either, a visitor is "unknown": no banner, dollars, and sign-up starts from the time zone.
+- **`verify-t180` section K: the pounds journey** on a Stripe test clock in the sandbox (sign up from the UK, renew,
+  upgrade, downgrade, a failed payment, cancel; the business cannot change what it pays in; changing its country
+  later does not change it). It needs the four sandbox GBP price ids in `apps/web/.env.local`
+  (`STRIPE_PRICE_US_{STARTER,PRO}_{MONTHLY,ANNUAL}_GBP`), made by `apps/web/scripts/stripe-setup-plans.mts`.
+  verify-t180 still runs alone (its own Postmark stand-in, the Stripe sandbox).
+- **The postcode lookup in a check.** The distance asks postcodes.io or Zippopotam.us over the network. A check that
+  must not depend on them runs the web app with `POSTCODE_LOOKUP=off` (no distance is checked), or asserts only
+  what does not need a found postcode.
+- **The UK templates** are off unless the web app was built with `NEXT_PUBLIC_UK_TEMPLATES=on` (a build-time
+  value): a check of the switched-on lists needs its own build.
+
+**New unit test files** (no model is asked in any of them):
+
+| File | What it holds |
+|---|---|
+| `apps/web/src/__tests__/country-t226.test.ts` | the country model: the generated ISO list (names in the visitor's language), currencies from ISO 4217, preselection at sign-up (header, time zone, US), what follows the country (distance unit, postcode names, tax word, money format, emergency numbers, who is asked about cookies), plans in pounds and no VAT wording |
+| `apps/web/src/__tests__/country-wiring-t226.test.ts`, `apps/worker/src/__tests__/country-wiring-t226.test.ts` | GB/GB, US/US and no country give byte for byte today's prompt block, form config and PDF; NL, IE, CA and AU get their own money, dates, postcode words and tax word |
+| `apps/web/src/__tests__/service-area-t226.test.ts` | postcodes by the country's shape (UK outward codes and sectors, ZIP and ZIP+4, Canada, Europe); the old verdicts kept for every GB and US pair except the ones the ticket asks for; county and state as in T-201; the distance, alone and with a list; a lookup that fails, is slow or is not needed never holds a request up; no country, place or code typed in the rule |
+| `apps/web/src/__tests__/murph-t226.test.ts` | the emergency line, number and ending on both engines; the estimate switch; the words of a noted change; every ask on the handover; findings and answers fenced |
+| `apps/web/src/__tests__/pages-t226.test.ts` | default colour, surcharge labels, money format, logo sizes, cookie consent and the middleware's cookies and rewrites, the twins, the error screen's door, `/trades` |
+| `apps/web/src/__tests__/reliable-t226.test.ts`, `apps/worker/src/__tests__/reliable-t226.test.ts` | H1's registry lines and the kept safety net; the webhook; the suppression check in both senders; the fences in the four worker prompts; 2.11f |
+| `apps/web/src/__tests__/uk-templates-t226.test.ts` | the switch (off = today's lists, on = the UK version of every template); every UK template has the US structure, is data in pounds and UK words, and passes the rules a saved service must (T-222, T-223); a third country gets the US templates with every price blank |
+
+**Run by hand, never by the runner.**
+
+| Script | What it answers | Command | Needs | Cost |
+|---|---|---|---|---|
+| `scripts/hardcore-test/murph-t226-live.mts` | Murph with the real model, no server. 1: the live voice model, for a UK, a US and a Dutch business, each kind of danger: she says "hang up" and that country's number and calls `end_call` with reason `emergency`. 2: four changes asked on an estimate call: each recorded, all on the handover, never "update your estimate". 3: a re-price ("what would eight walls come to?"): `get_estimate` with only that answer changed, said as a figure the team will confirm. 4: the referee labels danger `emergency` and past events or questions not. 5: the OpenAI engine's voice instruction read by a text model (the OpenAI engine itself is NOT run: no key) | `npx tsx --tsconfig apps/web/tsconfig.json scripts/hardcore-test/murph-t226-live.mts [parts]` | The tests' own key | about $0.06 to $0.16 a run |
+| `scripts/hardcore-test/text-tasks-t225.mts` | T-225's script, used again for H1: the same 104 requests before and after the model change | as in T-225 below | the tests' own key | about $0.11 a run |
+
 ## T-225: the ticket's script, the scripts run by hand, and the backup scripts
 
 `verify-t225` (quick level, the `standard` set, model none, a browser): eight sections, one file each in

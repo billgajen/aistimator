@@ -12,7 +12,8 @@
  * demo quote emails no one, as everywhere else.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { APP_DOMAIN, PRODUCT_NAME, getRegion, type TenantBranding } from '@qolumns/shared'
+import { APP_DOMAIN, PRODUCT_NAME, type TenantBranding } from '@qolumns/shared'
+import { regionFor } from '@qolumns/shared/src/countries'
 import { businessReplyTo, resolveBusinessEmail } from '@/lib/business-email'
 import { businessPhoneOf } from '@/lib/business-phone'
 import { customerEmailBrand } from '@/lib/customer-email-brand'
@@ -54,7 +55,7 @@ const one = <T>(value: T | T[] | null | undefined): T | null => (Array.isArray(v
 export async function bookingFacts(db: Db, tenantId: string, quoteId: string): Promise<BookingFacts | null> {
   const { data } = await db
     .from('quotes')
-    .select('id, tenant_id, customer_json, acceptance_json, is_demo, tenants!tenant_id ( id, name, region, branding_json, is_demo, business_phone ), services!service_id ( name )')
+    .select('id, tenant_id, customer_json, acceptance_json, is_demo, tenants!tenant_id ( id, name, region, country, branding_json, is_demo, business_phone ), services!service_id ( name )')
     .eq('id', quoteId)
     .eq('tenant_id', tenantId)
     .maybeSingle()
@@ -68,13 +69,13 @@ export async function bookingFacts(db: Db, tenantId: string, quoteId: string): P
     tenants: unknown
     services: unknown
   }
-  const tenant = one(row.tenants as { name?: string; region?: string | null; branding_json?: TenantBranding | null; is_demo?: boolean | null; business_phone?: string | null } | null)
+  const tenant = one(row.tenants as { name?: string; region?: string | null; country?: string | null; branding_json?: TenantBranding | null; is_demo?: boolean | null; business_phone?: string | null } | null)
   return {
     quoteId: row.id,
     tenantId: row.tenant_id,
     businessName: tenant?.name || 'the business',
     branding: tenant?.branding_json ?? null,
-    locale: getRegion(tenant?.region).locale,
+    locale: regionFor(tenant?.region, tenant?.country).locale,
     customerName: row.customer_json?.name || 'there',
     customerEmail: row.customer_json?.email || null,
     serviceName: one(row.services as { name?: string } | null)?.name || 'your job',
@@ -90,15 +91,15 @@ export async function bookingFacts(db: Db, tenantId: string, quoteId: string): P
  * assistant booked): the business from its own row, the customer from the booking's contact fields.
  */
 export async function bookingFactsWithoutQuote(db: Db, booking: BookingRow): Promise<BookingFacts | null> {
-  const { data } = await db.from('tenants').select('id, name, region, branding_json, is_demo, business_phone').eq('id', booking.tenant_id).maybeSingle()
-  const tenant = data as { id: string; name?: string; region?: string | null; branding_json?: TenantBranding | null; is_demo?: boolean | null; business_phone?: string | null } | null
+  const { data } = await db.from('tenants').select('id, name, region, country, branding_json, is_demo, business_phone').eq('id', booking.tenant_id).maybeSingle()
+  const tenant = data as { id: string; name?: string; region?: string | null; country?: string | null; branding_json?: TenantBranding | null; is_demo?: boolean | null; business_phone?: string | null } | null
   if (!tenant) return null
   return {
     quoteId: '',
     tenantId: tenant.id,
     businessName: tenant.name || 'the business',
     branding: tenant.branding_json ?? null,
-    locale: getRegion(tenant.region).locale,
+    locale: regionFor(tenant.region, tenant.country).locale,
     customerName: booking.contact_name || 'there',
     customerEmail: booking.contact_email || null,
     serviceName: booking.kind === 'call_back' ? 'A call back' : 'A visit',

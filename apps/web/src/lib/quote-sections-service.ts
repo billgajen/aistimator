@@ -19,7 +19,6 @@ import {
   alsoAskedWithStates,
   isShownEarly,
   pricingForCustomer,
-  resolveRegionContext,
   reviewAfterAdding,
   reviewModeOf,
   sectionPriceWaits,
@@ -28,6 +27,7 @@ import {
   canCustomerDecide,
 } from '@qolumns/shared'
 import type { AlsoAsked, CombinedPricing, QuoteSection, ReviewHoldKind, ReviewMode, SectionQuestion, SectionTax } from '@qolumns/shared'
+import { resolveCountryContext } from '@qolumns/shared/src/countries'
 import type { createAdminClient } from '@/lib/supabase/server'
 
 type Admin = ReturnType<typeof createAdminClient>
@@ -100,17 +100,17 @@ export function customerCanChangeSections(quote: Pick<SectionQuoteRow, 'status' 
 /** How this business's combined quotes are taxed */
 export async function sectionTaxFor(supabase: Admin, tenantId: string, mainServiceId: string): Promise<{ tax: SectionTax; mainService: { name: string; mode: ReviewMode } }> {
   const [{ data: tenant }, { data: service }] = await Promise.all([
-    supabase.from('tenants').select('region, currency, unit_system, tax_enabled, tax_label, tax_rate').eq('id', tenantId).single(),
+    supabase.from('tenants').select('region, country, currency, unit_system, tax_enabled, tax_label, tax_rate').eq('id', tenantId).single(),
     supabase.from('services').select('name, tax_exempt, auto_send, hold_until_approved').eq('id', mainServiceId).single(),
   ])
-  const t = tenant as { region?: string | null; currency?: string | null; unit_system?: string | null; tax_enabled?: boolean; tax_label?: string | null; tax_rate?: number | null } | null
+  const t = tenant as { region?: string | null; country?: string | null; currency?: string | null; unit_system?: string | null; tax_enabled?: boolean; tax_label?: string | null; tax_rate?: number | null } | null
   const s = service as { name?: string; tax_exempt?: boolean | null; auto_send?: boolean | null; hold_until_approved?: boolean | null } | null
   const charges = Boolean(t?.tax_enabled) && (t?.tax_rate ?? 0) > 0
   return {
     tax: {
       // The database keeps the rate as a decimal (0.20); a quote keeps it as a whole-number percentage (20)
       ratePercent: charges ? Math.round((t!.tax_rate as number) * 100 * 1000) / 1000 : 0,
-      label: t ? resolveRegionContext(t).taxLabel : undefined,
+      label: t ? resolveCountryContext(t).taxLabel : undefined,
       mainTaxable: charges && s?.tax_exempt !== true,
     },
     mainService: { name: s?.name ?? 'Service', mode: reviewModeOf(s ?? {}) },

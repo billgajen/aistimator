@@ -1,3 +1,4 @@
+import { cleanCountryCode, countryOfMarket } from '@qolumns/shared/src/countries'
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 import { headers } from 'next/headers'
@@ -39,7 +40,7 @@ export default async function OnboardingPage() {
 
   const { data: tenant } = await supabase
     .from('tenants')
-    .select('name, region, currency, tax_enabled, tax_rate, slug, selected_plan, trade, trade_other')
+    .select('name, region, country, currency, tax_enabled, tax_rate, slug, selected_plan, trade, trade_other')
     .eq('id', profile.tenant_id)
     .single()
 
@@ -55,6 +56,9 @@ export default async function OnboardingPage() {
         appOrigin={appOrigin}
         quoteLink={tenant?.slug ? quoteLinkUrl(appOrigin, tenant.slug) : null}
         initialRegion={getRegion(tenant?.region).code}
+        // T-226: the business's country, and whether it chose it on the sign-up form (then the time zone never overrides it)
+        initialCountry={cleanCountryCode((tenant as { country?: string | null } | null)?.country) ?? countryOfMarket(tenant?.region)}
+        countryChosen={typeof user.user_metadata?.country === 'string'}
         initialCurrency={tenant?.currency || 'USD'}
         initialTaxEnabled={tenant?.tax_enabled ?? false}
         initialTaxRate={tenant?.tax_rate ?? null}

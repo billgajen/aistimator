@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server'
 import { checkPublicRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
-import { metaCookies, sendMetaEvent } from '@/lib/meta-capi'
+import { metaConsentAllows, metaCookies, sendMetaEvent } from '@/lib/meta-capi'
+import { readConsent } from '@/lib/cookie-consent'
+import { VISITOR_COUNTRY_HEADER, cleanVisitorCountry } from '@/lib/visitor-country'
 import { jsonRoute } from '@/lib/api-route'
 
 /**
@@ -18,7 +20,7 @@ async function POST(request: Request) {
   const rate = await checkPublicRateLimit('marketing', { ip, tenantKey: 'marketing' })
   if (!rate.allowed) return rateLimitedResponse(rate)
 
-  let body: { eventName?: string; eventId?: string; email?: string; pageUrl?: string }
+  let body: { eventName?: string; eventId?: string; email?: string; pageUrl?: string; country?: string }
   try {
     body = await request.json()
   } catch {
@@ -27,7 +29,18 @@ async function POST(request: Request) {
   if (!body.eventName || !ALLOWED.has(body.eventName) || !body.eventId || !EVENT_ID.test(body.eventId)) {
     return NextResponse.json({ error: { code: 'VALIDATION_ERROR', message: 'Unknown event' } }, { status: 400 })
   }
-  const { fbp, fbc } = metaCookies(request.headers.get('cookie'))
+  // T-226 (G): a visitor from the UK, the EU/EEA or Switzerland, or a business signing up in one of those
+  // countries (`country`, from the sign-up form), is sent only after accepting marketing cookies
+  const cookieHeader = request.headers.get('cookie')
+  const consent = readConsent(cookieHeader ?? '')
+  const visitorCountry = cleanVisitorCountry(request.headers.get(VISITOR_COUNTRY_HEADER))
+  const businessCountry = typeof body.country === 'string' ? cleanVisitorCountry(body.country) : null
+  // T-226: Global Privacy Control (the browser's Sec-GPC header) is an opt-out wherever the visitor is: no event either
+  const gpc = request.headers.get('sec-gpc') === '1'
+  if (gpc || !metaConsentAllows(visitorCountry, consent) || !metaConsentAllows(businessCountry, consent)) {
+    return NextResponse.json({ ok: true, sent: false })
+  }
+  const { fbp, fbc } = metaCookies(cookieHeader)
   const result = await sendMetaEvent({
     eventName: 'CompleteRegistration',
     eventId: body.eventId,

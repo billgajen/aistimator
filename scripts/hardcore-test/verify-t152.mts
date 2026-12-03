@@ -169,6 +169,8 @@ check('"Price this lead" is still refused at the limit', !priceLead.ok, priceLea
 
 // legacy GB: 50 a month, last month does not count
 const gb = await business(`T152 GB ${shortId()}`, 'GB')
+// T-226: "legacy" is a UK business made before the new free offer (LEGACY_GB_ALLOWANCE_BEFORE): one made today gets 10 in total
+await patch('tenants', `id=eq.${gb.tenantId}`, { created_at: '2026-11-01T00:00:00Z' })
 await doorService(gb)
 await sb.insert('usage_counters', { tenant_id: gb.tenantId, period_yyyymm: lastMonth, estimates_created: 50, estimates_sent: 50 })
 const gbBilling = expectOk('gb billing', await http('GET', `${cfg.appUrl}/api/billing`, { headers: gb.cookie }))

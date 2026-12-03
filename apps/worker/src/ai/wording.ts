@@ -11,6 +11,7 @@
  */
 
 import type { AlsoAsked } from '@qolumns/shared'
+import { fenceCustomerText } from '@qolumns/shared'
 import { GeminiClient } from './gemini'
 import type { AiClient } from './client'
 import { QUOTE_CONTENT_SCHEMA } from './schemas'
@@ -310,6 +311,13 @@ The business configured what they offer. AI must not expand this.
 Respond with ONLY the JSON object, no other text.`
 
 /**
+ * T-226 (review 1.17): what the customer typed (name, address, description, error code, answers) goes
+ * into the prompt fenced, so it can never act as an instruction; and with no `{{` or `}}`, so it can
+ * never be taken for one of the template's own places either.
+ */
+const customerBlock = (text: string): string => fenceCustomerText(text.replace(/\{\{|\}\}/g, ' '))
+
+/**
  * Generate quote wording using Gemini
  */
 export async function generateWording(
@@ -322,7 +330,7 @@ export async function generateWording(
   let prompt = WORDING_PROMPT
     .replace('{{BUSINESS_NAME}}', context.businessName)
     .replace('{{SERVICE_NAME}}', context.serviceName)
-    .replace('{{CUSTOMER_NAME}}', context.customerName)
+    .replace('{{CUSTOMER_NAME}}', () => customerBlock(context.customerName))
 
   // Service description
   if (context.serviceDescription) {
@@ -335,7 +343,8 @@ export async function generateWording(
   // Job address
   if (context.jobAddress) {
     prompt = prompt.replace(/{{#if JOB_ADDRESS}}(.*?){{\/if}}/gs, '$1')
-    prompt = prompt.replace('{{JOB_ADDRESS}}', context.jobAddress)
+    const fencedAddress = customerBlock(context.jobAddress)
+    prompt = prompt.replace('{{JOB_ADDRESS}}', () => fencedAddress)
   } else {
     prompt = prompt.replace(/{{#if JOB_ADDRESS}}[\s\S]*?{{\/if}}/g, '')
   }
@@ -343,7 +352,9 @@ export async function generateWording(
   // Project description (customer's detailed requirements)
   if (context.projectDescription) {
     prompt = prompt.replace(/{{#if PROJECT_DESCRIPTION}}([\s\S]*?){{\/if}}/g, '$1')
-    prompt = prompt.replace('{{PROJECT_DESCRIPTION}}', context.projectDescription)
+    // T-226 (1.17): the customer's words, fenced (a function, so a `$` in them is never read as a pattern)
+    const fencedDescription = customerBlock(context.projectDescription)
+    prompt = prompt.replace('{{PROJECT_DESCRIPTION}}', () => fencedDescription)
   } else {
     prompt = prompt.replace(/{{#if PROJECT_DESCRIPTION}}[\s\S]*?{{\/if}}/g, '')
   }
@@ -351,7 +362,8 @@ export async function generateWording(
   // FIX-6: Error code from customer (e.g., boiler error codes)
   if (context.errorCode) {
     prompt = prompt.replace(/{{#if ERROR_CODE}}([\s\S]*?){{\/if}}/g, '$1')
-    prompt = prompt.replace('{{ERROR_CODE}}', context.errorCode)
+    const fencedCode = customerBlock(context.errorCode)
+    prompt = prompt.replace('{{ERROR_CODE}}', () => fencedCode)
   } else {
     prompt = prompt.replace(/{{#if ERROR_CODE}}[\s\S]*?{{\/if}}/g, '')
   }
@@ -395,7 +407,8 @@ export async function generateWording(
       .map((a) => `- [${a.fieldId}] ${a.question}: ${a.answer}`)
       .join('\n')
     prompt = prompt.replace(/{{#if FORM_ANSWERS}}([\s\S]*?){{\/if}}/g, '$1')
-    prompt = prompt.replace('{{FORM_ANSWERS}}', formAnswersText)
+    const fencedAnswers = customerBlock(formAnswersText)
+    prompt = prompt.replace('{{FORM_ANSWERS}}', () => fencedAnswers)
   } else {
     prompt = prompt.replace(/{{#if FORM_ANSWERS}}[\s\S]*?{{\/if}}/g, '')
   }

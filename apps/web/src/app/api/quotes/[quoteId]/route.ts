@@ -6,7 +6,6 @@ import { deleteFromR2, isR2Configured } from '@/lib/r2'
 import { TRY_IT_COPY } from '@/lib/try-it-copy'
 import {
   formatMoney,
-  resolveRegionContext,
   roundMoney,
   dropStaleLabelMath,
   editedBreakdown,
@@ -51,6 +50,8 @@ import type {
   QuoteFeedback,
 } from '@qolumns/shared'
 import { jsonRoute } from '@/lib/api-route'
+import { suppressionFor } from '@/lib/email-suppression'
+import { resolveCountryContext } from '@qolumns/shared/src/countries'
 
 /** Auth helper — returns user ID + tenant ID or an error response */
 async function getAuthContext(supabase: Awaited<ReturnType<typeof createClient>>) {
@@ -145,7 +146,7 @@ async function GET(
     // T-169: the customer's photos, and the newest run of the quote checker
     // that found something. Both are read for this tenant only. The checker's
     // log is read only while "Worth checking" is switched on (it is, since T-172).
-    const [amendmentsResult, feedbackResult, smsResult, photos, checkerResult, fieldRows] = await Promise.all([
+    const [amendmentsResult, feedbackResult, smsResult, photos, checkerResult, fieldRows, emailUndelivered] = await Promise.all([
       supabase
         .from('quote_amendments')
         .select('id, version, source, changes_json, created_at, amended_by')
@@ -181,6 +182,8 @@ async function GET(
         : Promise.resolve({ data: null }),
       // T-178: the form's questions, to word the customer's answers as the business asked them
       supabase.from('widget_configs').select('service_id, config_json').eq('tenant_id', auth.tenantId),
+      // T-226 (1.15b): is the customer's address on the suppression list? Beside the reads above; null on any failure
+      suppressionFor((quote.customer_json as { email?: string | null } | null)?.email),
     ])
 
     // T-178: what the customer sent, and the request form's suggestion of another service (if any)
@@ -221,8 +224,8 @@ async function GET(
     const scan = roomScanOfAnswers(requestRow?.job_answers)
     let roomScan: QuoteDetailResponse['roomScan']
     if (scan) {
-      const { data: tenantRow } = await supabase.from('tenants').select('region, unit_system').eq('id', auth.tenantId).single()
-      const region = resolveRegionContext((tenantRow ?? {}) as { region?: string | null; unit_system?: string | null })
+      const { data: tenantRow } = await supabase.from('tenants').select('region, country, unit_system').eq('id', auth.tenantId).single()
+      const region = resolveCountryContext((tenantRow ?? {}) as { region?: string | null; country?: string | null; unit_system?: string | null })
       // T-194: with which of its sizes priced the quote, read from the quote's own lines
       roomScan = roomScanView(scan, region.unitSystem, region.locale, { takeoff: (quote.content_json as { takeoff?: unknown } | null)?.takeoff ?? [] })
     }
@@ -272,6 +275,7 @@ async function GET(
       amendments,
       feedback,
       smsActive: (smsResult.data as { is_active?: boolean } | null)?.is_active === true,
+      emailUndelivered,
       photos,
       understanding,
       request: requestDetails(requestRow, fieldLabels(fieldRows.data as FieldRow[] | null, quote.service_id), formFields(fieldRows.data as FieldRow[] | null, quote.service_id)),
@@ -433,7 +437,7 @@ async function PATCH(
       .select(`
         *,
         tenants!tenant_id (
-          id, name, region, currency, tax_enabled, tax_label, tax_rate, branding_json
+          id, name, region, country, currency, tax_enabled, tax_label, tax_rate, branding_json
         ),
         services!service_id (
           id, name, tax_exempt
@@ -474,7 +478,7 @@ async function PATCH(
 
     // Server-side tax recalculation
     const tenant = quote.tenants as {
-      id: string; name: string; region?: string | null; currency: string
+      id: string; name: string; region?: string | null; country?: string | null; currency: string
       tax_enabled: boolean; tax_label: string | null; tax_rate: number
       branding_json: TenantBranding | null
     }
@@ -520,7 +524,7 @@ async function PATCH(
       taxEnabled: tenant.tax_enabled,
       taxRate: tenant.tax_rate,
       taxExempt: service.tax_exempt,
-      taxLabel: resolveRegionContext(tenant).taxLabel, // T-133: region default label
+      taxLabel: resolveCountryContext(tenant).taxLabel, // T-133: region default label
     })
     if (tax.taxed) {
       pricing.taxLabel = tax.taxLabel
@@ -746,7 +750,7 @@ async function PATCH(
         : undefined
     if (body.sendToCustomer && quoteViewUrl && isPostmarkConfigured() && firstSend && customerEmail) {
       const customer = quote.customer_json as { name: string; email: string }
-      const locale = resolveRegionContext(tenant).locale
+      const locale = resolveCountryContext(tenant).locale
       const emailResult = await sendEmail({
         from: { kind: 'customer', businessName: tenant.name },
         to: customer.email,
@@ -770,15 +774,15 @@ async function PATCH(
       if (!emailResult.success) console.error('Failed to send quote email:', emailResult.error)
     } else if (body.sendToCustomer && quoteViewUrl && isPostmarkConfigured() && customerEmail) {
       const customer = quote.customer_json as { name: string; email: string }
-      const branding = tenant.branding_json || { primaryColor: '#2563eb' }
+      const branding = tenant.branding_json || { primaryColor: undefined }
 
       const htmlBody = generateRevisedQuoteEmailHtml({
         customerName: customer.name,
         businessName: tenant.name,
         serviceName: service.name,
         quoteViewUrl,
-        total: formatTotal(pricing, resolveRegionContext(tenant).locale),
-        sectionsHtml: sectionsEmailHtml(pricing, service.name, resolveRegionContext(tenant).locale),
+        total: formatTotal(pricing, resolveCountryContext(tenant).locale),
+        sectionsHtml: sectionsEmailHtml(pricing, service.name, resolveCountryContext(tenant).locale),
         primaryColor: branding.primaryColor,
         brand: await customerEmailBrand(supabase, auth.tenantId, tenant.branding_json),
         // T-204: "<Business>'s answer to your question", above the price

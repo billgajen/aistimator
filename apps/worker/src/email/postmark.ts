@@ -21,7 +21,7 @@
  * address, not a fault of ours, and it comes back to the caller as `refused`.
  */
 
-import { emailFromHeader, redactEmails } from '@qolumns/shared'
+import { emailFromHeader, redactEmails, suppressedReason, type SuppressionReason } from '@qolumns/shared'
 import type { EmailSender } from '@qolumns/shared'
 
 const POSTMARK_API_URL = 'https://api.postmarkapp.com/email'
@@ -96,6 +96,18 @@ export function onEmailFailure(listener: FailureListener | null): void {
   failureListener = listener
 }
 
+type SuppressionRead = (key: string) => Promise<SuppressionReason | null>
+let suppressionRead: SuppressionRead | null = null
+
+/**
+ * T-226 (1.15b): who answers "is this address on the suppression list?" (email_suppressions). One
+ * reader for the whole worker, set by the entry file at the start of every invocation, as
+ * `onEmailFailure` is. Not set (a test, a script): nothing is read and every email goes as before.
+ */
+export function onSuppressionCheck(read: SuppressionRead | null): void {
+  suppressionRead = read
+}
+
 /** For tests: no real wait, another `fetch` */
 export interface SendDeps {
   fetchImpl?: typeof fetch
@@ -156,6 +168,16 @@ export async function sendEmail(
   message: EmailMessage,
   deps: SendDeps = {}
 ): Promise<PostmarkResponse> {
+  // T-226 (1.15b): an address that bounced for good or complained is not emailed again. One read,
+  // held to 400 ms (SUPPRESSION_CHECK_MS); a failed or slow read lets the email go as before. Answered
+  // as the email service's own refusal of an inactive address, which every caller already handles.
+  if (suppressionRead) {
+    const suppressed = await suppressedReason(message.to, suppressionRead)
+    if (suppressed) {
+      console.warn(`[Postmark] ${message.tag ?? 'email'} not sent: the address is on the suppression list (${suppressed})`)
+      return { success: false, error: 'The address is on the suppression list', refused: 'inactive' }
+    }
+  }
   const body = JSON.stringify({
     From: emailFromHeader(message.from, config.fromEmail),
     To: message.to,

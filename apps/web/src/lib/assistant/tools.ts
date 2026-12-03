@@ -136,7 +136,18 @@ export interface PassOnMore {
  * T-225: `instead` is set when the usual path did NOT work (a change that could not be added to the caller's
  * estimate): 'passed_on' when it reached the team as a message instead, 'failed' when it reached nobody.
  */
-export type Passed = { promise?: string; instead?: 'passed_on' | 'failed' } | void
+export type Passed = { promise?: string; instead?: 'passed_on' | 'failed'; /** T-226: false when this call had already passed something on (she has already said what happens next) */ first?: boolean } | void
+
+/**
+ * T-226 (the 1 Dec call): what she says of a change to the caller's estimate. Never that the estimate will
+ * be updated: the team looks at it and gets back to them. A second thing passed on in the same call is said
+ * in a few words: what happens next was said the first time, and "I've passed that to the team" twice is not.
+ */
+export const CHANGE_NOTED_WORDS = "I've noted that. The team will look at it and get back to you."
+export const ADDED_WORDS = "I've added that for the team too."
+/** …in other words each time after that: she never says the same sentence twice in a call */
+export const ADDED_WORDS_AGAIN: readonly string[] = [ADDED_WORDS, "Got it, that's on the list for them as well.", "That's added too.", 'Noted as well.']
+const addedWords = (before: number) => ADDED_WORDS_AGAIN[Math.max(0, before - 1) % ADDED_WORDS_AGAIN.length]!
 
 /** T-216: what a look-up came back with. `recorded`: the question was kept for the business to answer. */
 export type LookedUp = { found: true; answer: string; source: string } | { found: false; why: 'not_found' | 'price' | 'not_ours'; recorded: boolean }
@@ -677,11 +688,13 @@ async function takeMessage({ session }: ToolCall, args: unknown, deps: ToolDeps)
   if (deps.actions) {
     const passed = await deps.actions.takeMessage(message, more)
     const promise = passed?.promise
+    // T-226: a second thing on the same call: what happens next has already been said
+    const again = passed?.first === false
     return {
       ok: true,
       change: { notes: { ...session.notes, message: true } },
       card: { type: 'done', title: 'Message passed on', text: promise ?? 'Your message has been passed to the team.' },
-      result: { status: 'message passed on', whatToDo: MESSAGE_READ_BACK, tellTheCaller: promise ? `I've passed that on. ${promise}` : "I've passed that on to the team." },
+      result: { status: 'message passed on', whatToDo: MESSAGE_READ_BACK, tellTheCaller: again ? ADDED_WORDS : promise ? `I've passed that on. ${promise}` : "I've passed that on to the team." },
     }
   }
   // Nobody is told: this is the test. The page shows what would have been.
@@ -691,7 +704,7 @@ async function takeMessage({ session }: ToolCall, args: unknown, deps: ToolDeps)
 /** T-225: what she says when something could not be passed on at all: that it was not, and what the caller can do */
 export const NOT_PASSED_ON_WORDS = "I'm sorry, I couldn't pass that on from this call. Please ask the team about it directly."
 
-async function noteForTeam(args: unknown, deps: ToolDeps): Promise<ToolOutcome> {
+async function noteForTeam({ session }: ToolCall, args: unknown, deps: ToolDeps): Promise<ToolOutcome> {
   const given = only(args, ['kind', 'text', 'needsAnswer'])
   const kind = given?.kind
   if (!given || !(TEAM_NOTES as readonly unknown[]).includes(kind)) return refuse('INVALID_ARGUMENT', `note_for_team needs a kind: ${TEAM_NOTES.join(', ')}.`)
@@ -702,16 +715,25 @@ async function noteForTeam(args: unknown, deps: ToolDeps): Promise<ToolOutcome> 
   // T-225: a change that did NOT reach the estimate. She never says "they'll update your estimate" for one that
   // was only passed on as a message, and never says it was passed on when it reached nobody.
   if (passed?.instead === 'failed') return { ok: true, result: { status: 'NOT PASSED ON', tellTheCaller: NOT_PASSED_ON_WORDS, doNot: 'Do not say that it was passed on, noted or recorded, or that the estimate will be updated.' } }
-  if (passed?.instead === 'passed_on') return { ok: true, result: { status: 'passed on', tellTheCaller: passed.promise ? `I've passed that on. ${passed.promise}` : "I've passed that on to the team." } }
+  // T-226: a change is said once; the second and later changes on the call in a few words, never the promise again
+  const change = kind === 'change_request'
+  const before = change ? (session.notes.changes ?? 0) : 0
+  const changedBefore = before > 0
+  const notes = change ? { change: { notes: { ...session.notes, changes: before + 1 } } } : {}
+  const doNot = change ? { doNot: 'Do not say that the estimate will be updated or changed. If you have already told the caller the team will look at it, say only "I\'ve noted that." Never say it twice.' } : {}
+  if (passed?.instead === 'passed_on') {
+    const tell = changedBefore || passed.first === false ? addedWords(Math.max(before, 1)) : passed.promise ? `${CHANGE_NOTED_WORDS} ${passed.promise}` : CHANGE_NOTED_WORDS
+    return { ok: true, ...notes, result: { status: 'passed on', tellTheCaller: tell, ...doNot } }
+  }
   const tell: Record<TeamNote, string> = {
     question: "I'll get the team to confirm that.",
     complaint: "I've passed that on to the team.",
-    change_request: "I've passed that to the team, and they'll update your estimate.",
+    change_request: changedBefore ? addedWords(before) : CHANGE_NOTED_WORDS,
     preferred_time: "I've noted that, and the team will confirm it.",
   }
   // T-219: a complaint, and a question the caller needs answered, are passed on properly: she says what happens next
-  const said2 = passed?.promise ? `${tell[kind as TeamNote]} ${passed.promise}` : tell[kind as TeamNote]
-  return { ok: true, result: { status: 'recorded', tellTheCaller: said2 }, ...(deps.actions ? {} : { wouldDo: `would record for the team (${String(kind)}): ${said}` }) }
+  const said2 = passed?.promise && passed.first !== false ? `${tell[kind as TeamNote]} ${passed.promise}` : tell[kind as TeamNote]
+  return { ok: true, ...notes, result: { status: 'recorded', tellTheCaller: said2, ...doNot }, ...(deps.actions ? {} : { wouldDo: `would record for the team (${String(kind)}): ${said}` }) }
 }
 
 /** T-216: what she is told when our own material does not answer a question */
@@ -785,7 +807,7 @@ export async function runTool(call: ToolCall, name: unknown, args: unknown, deps
     case 'take_message':
       return takeMessage(call, args, deps)
     case 'note_for_team':
-      return noteForTeam(args, deps)
+      return noteForTeam(call, args, deps)
     case 'look_up':
       return lookUpTool(args, deps)
     case 'end_call':

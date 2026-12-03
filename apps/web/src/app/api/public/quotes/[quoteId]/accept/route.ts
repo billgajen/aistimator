@@ -2,7 +2,8 @@ import { sectionsEmailHtml } from '@/lib/sections-email'
 import { createAdminClient } from '@/lib/supabase/server'
 import { limitQuoteAction, limitQuoteAndBusinessActions } from '@/lib/quote-action-limit'
 import { quoteTokenFilter } from '@/lib/tokens'
-import { formatMoney, resolveRegionContext } from '@qolumns/shared'
+import { formatMoney } from '@qolumns/shared'
+import { resolveCountryContext } from '@qolumns/shared/src/countries'
 import { NextResponse } from 'next/server'
 import { createHash } from 'crypto'
 import { sendEmail, isPostmarkConfigured } from '@/lib/postmark'
@@ -55,7 +56,7 @@ async function POST(
       .select(`
         id, tenant_id, service_id, status, quote_token_hash, token_expires_at, accepted_at, is_demo,
         customer_json, pricing_json,
-        tenants!tenant_id ( id, name, region, currency, branding_json ),
+        tenants!tenant_id ( id, name, region, country, currency, branding_json ),
         services!service_id ( id, name )
       `)
       .eq('id', quoteId)
@@ -165,7 +166,7 @@ async function POST(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const tenantRaw = quote.tenants as any
       const tenant = (Array.isArray(tenantRaw) ? tenantRaw[0] : tenantRaw) as {
-        id: string; name: string; region?: string | null; currency?: string | null; branding_json: TenantBranding | null
+        id: string; name: string; region?: string | null; country?: string | null; currency?: string | null; branding_json: TenantBranding | null
       }
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const serviceRaw = quote.services as any
@@ -184,7 +185,7 @@ async function POST(
         const totalFormatted = pricing
           ? (() => {
               // T-133: tenant region decides locale + currency fallback
-              const regionCtx = resolveRegionContext(tenant ?? {})
+              const regionCtx = resolveCountryContext(tenant ?? {})
               return formatMoney(pricing.total, pricing.currency || regionCtx.currency, regionCtx.locale)
             })()
           : ''
@@ -193,7 +194,7 @@ async function POST(
           customerName: customer?.name || 'A customer',
           serviceName: service?.name || 'your service',
           totalFormatted,
-          sectionsHtml: sectionsEmailHtml(pricing, service?.name || 'Service', resolveRegionContext(tenant ?? {}).locale),
+          sectionsHtml: sectionsEmailHtml(pricing, service?.name || 'Service', resolveCountryContext(tenant ?? {}).locale),
           dashboardUrl: `${appUrl}/app/quotes/${quoteId}`,
           primaryColor: tenant.branding_json?.primaryColor,
           ...(acceptance && {

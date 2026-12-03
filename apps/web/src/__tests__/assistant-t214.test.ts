@@ -89,9 +89,9 @@ describe('T-214 the opening rule', () => {
   })
 
   it('she starts off, and a customer sees her only when on with minutes left', () => {
-    expect(DEFAULT_ASSISTANT_SWITCHES).toEqual({ prices: 'full', bookings: true, questions: true, advice: true })
+    expect(DEFAULT_ASSISTANT_SWITCHES).toEqual({ prices: 'full', bookings: true, questions: true, advice: true, estimateCalls: false })
     expect(switchesOf(null)).toEqual(DEFAULT_ASSISTANT_SWITCHES)
-    expect(switchesOf({ prices_mode: 'typical', bookings: false, questions: true, advice: false } as never)).toEqual({ prices: 'typical', bookings: false, questions: true, advice: false })
+    expect(switchesOf({ prices_mode: 'typical', bookings: false, questions: true, advice: false } as never)).toEqual({ prices: 'typical', bookings: false, questions: true, advice: false, estimateCalls: false })
     const state = (enabled: boolean, used: number) => ({ enabled, minutes: minutesState(used, { minutes: 30, per: 'month' }) }) as AssistantState
     expect(customerAvailability(null)).toBe('closed')
     expect(customerAvailability(state(false, 0))).toBe('off')
@@ -186,7 +186,7 @@ describe('T-214 minutes', () => {
   it('a call under way is never cut off for minutes: they are asked about only when a call STARTS', () => {
     for (const route of ['tool', 'progress', 'referee']) expect(code(`apps/web/src/app/api/public/assistant/${route}/route.ts`), route).not.toMatch(/minutes\.left|customerAvailability|no_minutes/)
     const start = code('apps/web/src/app/api/public/assistant/start/route.ts')
-    expect(start).toContain('customerAvailability(state)')
+    expect(start).toContain('customerAvailability(state, ctx.placedOn)')
     // the 80% email goes once: the write that marks the month can be won by one caller
     // (two plain writes, never an `or`: an `or` on a write is also applied to the rows it returns)
     const notify = code('apps/web/src/lib/assistant/notify.ts')

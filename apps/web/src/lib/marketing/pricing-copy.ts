@@ -9,8 +9,8 @@
  * set. A row about what the product reads or works out is written through
  * `says`, like every claim on the site.
  */
-import { ASSISTANT, ASSISTANT_NAME, FREE_ALLOWANCE, freeStartPlan } from '@qolumns/shared'
-import type { PlanDefinition } from '@qolumns/shared'
+import { ASSISTANT, ASSISTANT_NAME, FREE_ALLOWANCE, freeStartPlan, planPriceNote, planTaxNote } from '@qolumns/shared'
+import type { PlanCurrency, PlanDefinition } from '@qolumns/shared'
 import { says } from './ai-claims'
 import { BILLED_IN_ADVANCE, COMING_SOON, PLAN_APP, PLAN_CHANNEL_LINES, PLAN_FEATURE_LINES, PLAN_HOSTED_PAGES, lineMark, sitePlans, type PlanLine } from './plan-claims'
 import { PRICING_AI_FAQ } from './site-copy'
@@ -139,7 +139,8 @@ export function compareGroups(plans: PlanDefinition[] = sitePlans(), env: Record
 /** Under the table: how the money works, one plain line each */
 export const BILLING_NOTES: ReadonlyArray<{ title: string; text: string }> = [
   { title: 'Billed in advance', text: `${BILLED_IN_ADVANCE} Pay yearly and two months are free.` },
-  { title: 'Plus tax', text: 'Prices are in US dollars, before tax. Sales tax or VAT is added at checkout.' },
+  // T-226: no VAT wording anywhere (packages/shared/src/plans.ts PLAN_TAX)
+  { title: 'Plus tax', text: 'Prices are in US dollars, before tax. Any sales tax is added at checkout.' },
   { title: 'Cancel any time', text: 'There is no contract. If you cancel, you keep your plan until the end of the period you paid for.' },
   { title: 'Moving to a smaller plan', text: 'You can, at any time. The change starts at the end of the period you paid for.' },
   {
@@ -147,6 +148,18 @@ export const BILLING_NOTES: ReadonlyArray<{ title: string; text: string }> = [
     text: 'You never lose a customer. New requests are saved as leads, and your customer is told you will send their estimate shortly. Nothing extra is charged; move up a plan to price them.',
   },
 ]
+
+/**
+ * T-226 (B4): the notes for the page's plan currency. Pounds (the UK twin of Pricing): the tax note says
+ * whose prices these are instead, with no tax words while Billiom is not VAT-registered (plans.ts PLAN_TAX).
+ */
+export function billingNotes(currency: PlanCurrency): ReadonlyArray<{ title: string; text: string }> {
+  if (currency !== 'GBP') return BILLING_NOTES
+  const tax = planTaxNote('GBP')
+  return BILLING_NOTES.map((note) =>
+    note.title === 'Plus tax' ? { title: planPriceNote('GBP'), text: `Prices are in pounds, for a business in the United Kingdom${tax ? `, ${tax}` : ''}.` } : note
+  )
+}
 
 export const PRICING_FAQ_HEADING = 'Questions about pricing'
 

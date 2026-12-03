@@ -12,6 +12,8 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, 'src'),
+      // T-226: modules kept out of the package's index (countries: its data must not reach the customer's pages)
+      '@qolumns/shared/src': path.resolve(__dirname, '../../packages/shared/src'),
       '@qolumns/shared': path.resolve(__dirname, '../../packages/shared/src'),
     },
   },

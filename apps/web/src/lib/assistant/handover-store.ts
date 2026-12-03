@@ -18,7 +18,8 @@
  * email. Nothing of what was said is logged.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { HANDOVER, getRegion } from '@qolumns/shared'
+import { HANDOVER } from '@qolumns/shared'
+import { regionFor } from '@qolumns/shared/src/countries'
 import { businessReplyTo, resolveBusinessEmail } from '@/lib/business-email'
 import { businessPhoneOf } from '@/lib/business-phone'
 import { loadCalendar } from '@/lib/calendar/store'
@@ -29,7 +30,7 @@ import { askWorker, isSyncProcessing } from '@/lib/queue'
 import { businessTimeZone } from '@/lib/won'
 import type { CallEvent } from './calls'
 import { generateHandoverCustomerEmailHtml, generateHandoverEmailHtml, handoverCustomerSubject, handoverSubject } from './email-templates'
-import { afterLaterSend, didFromEvents, firstNameOf, handoverOf, promiseOf, promiseWithNoHours, withAddition, type Handover, type HandoverAddition, type HandoverEmail } from './handover'
+import { afterLaterSend, changeAsksOf, didFromEvents, firstNameOf, handoverOf, promiseOf, promiseWithNoHours, withAddition, withItems, type Handover, type HandoverAddition, type HandoverEmail } from './handover'
 import { addWorkingMinutes, workingHoursOf, type WorkingHours } from './working-hours'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the admin client is not typed with the schema
@@ -41,6 +42,8 @@ const callUrl = (callId: string) => `${appUrl()}/app/assistant?call=${encodeURIC
 interface TenantFacts {
   name: string
   region: string | null
+  /** T-226: where the business is (money and dates follow it) */
+  country?: string | null
   currency: string | null
   time_zone: string | null
   is_demo: boolean | null
@@ -102,16 +105,17 @@ export async function passOn(db: Db, input: PassOnInput): Promise<PassedOn | nul
   try {
     const [{ data: callRow }, { data: tenantRow }] = await Promise.all([
       db.from('assistant_calls').select('contact_json, events_json, handover_json').eq('id', input.callId).eq('tenant_id', input.tenantId).maybeSingle(),
-      db.from('tenants').select('name, region, currency, time_zone, is_demo, branding_json, business_phone').eq('id', input.tenantId).maybeSingle(),
+      db.from('tenants').select('name, region, country, currency, time_zone, is_demo, branding_json, business_phone').eq('id', input.tenantId).maybeSingle(),
     ])
     const call = callRow as { contact_json?: { name?: string; email?: string | null; phone?: string | null } | null; events_json?: CallEvent[] | null; handover_json?: unknown } | null
     const tenant = tenantRow as TenantFacts | null
     if (!call || !tenant) return null
-    const region = getRegion(tenant.region)
+    const region = regionFor(tenant.region, tenant.country)
     const who = { name: call.contact_json?.name?.trim() || '', phone: call.contact_json?.phone ?? null, email: call.contact_json?.email ?? null }
     const before = handoverOf(call.handover_json)
     const hours = await businessHours(db, input.tenantId, tenant)
-    const built = withAddition(before, input.add, who, didFromEvents(call.events_json ?? [], { currency: tenant.currency || region.currency, locale: region.locale }), now)
+    // T-226: every change to the estimate asked for on this call so far is listed, not only the one passed on now
+    const built = withAddition(before, input.add, who, didFromEvents(call.events_json ?? [], { currency: tenant.currency || region.currency, locale: region.locale }), now, changeAsksOf(call.events_json ?? []))
     // T-225: with no saved availability nothing is promised about when (the spoken line and both emails read this)
     const own = promisedHours(hours)
     const promise = own ? promiseOf({ kind: built.kind, urgency: built.urgency, business: tenant.name, hours: own, now }) : promiseWithNoHours({ kind: built.kind, urgency: built.urgency, business: tenant.name })
@@ -125,6 +129,7 @@ export async function passOn(db: Db, input: PassOnInput): Promise<PassedOn | nul
       if (to) {
         const sent = await sendEmail({ from: { kind: 'business' }, to, subject: handoverSubject(handover), htmlBody: generateHandoverEmailHtml({ handover, callUrl: callUrl(input.callId) }), tag: 'assistant-handover' })
         handover.businessEmail = emailOutcome(sent, now)
+        handover.emailedItems = handover.items.length
       } else handover.businessEmail = { state: 'none', why: 'not_set_up' }
       const pushed = await notifyPhonesOfCall(input.tenantId, handover.action, { callId: input.callId }, db as never).catch((error: unknown) => {
         logFailed("a handover could not be sent to the business's phones")(error)
@@ -236,14 +241,20 @@ export async function remindDue(db: Db, now: Date = new Date(), open: (tenantId:
   return out
 }
 
-/** After a call: what she did is read once more from the whole call (a visit booked after the handover is then on it) */
-export async function refreshHandover(db: Db, tenantId: string, callId: string, events: readonly CallEvent[], money: { currency: string; locale: string }): Promise<{ handover: Handover; putRight: boolean } | null> {
+/**
+ * After a call: what she did is read once more from the whole call (a visit booked after the handover is then on it).
+ * T-226: every change to the estimate asked for on the call is on it too. `grew`: the handover now lists more than
+ * the business's email did, so the notes (which list everything) are emailed as well.
+ */
+export async function refreshHandover(db: Db, tenantId: string, callId: string, events: readonly CallEvent[], money: { currency: string; locale: string }): Promise<{ handover: Handover; putRight: boolean; grew: boolean } | null> {
   const { data } = await db.from('assistant_calls').select('handover_json').eq('id', callId).eq('tenant_id', tenantId).maybeSingle()
   const kept = handoverOf((data as { handover_json?: unknown } | null)?.handover_json)
   if (!kept) return null
   // an estimate that failed and then went in the same call: the business is not told to send it again
   const right = afterLaterSend(kept, events)
-  const handover = { ...(right ?? kept), did: didFromEvents(events, money) }
+  const base = right ?? kept
+  const handover = { ...base, items: withItems(base.items ?? [], changeAsksOf(events)), did: didFromEvents(events, money) }
   await db.from('assistant_calls').update({ handover_json: handover }).eq('id', callId).eq('tenant_id', tenantId)
-  return { handover, putRight: right !== null }
+  const grew = typeof kept.emailedItems === 'number' && handover.items.length > kept.emailedItems
+  return { handover, putRight: right !== null, grew }
 }

@@ -8,7 +8,8 @@ import { describe, expect, it } from 'vitest'
 import type { QuoteContent, QuotePricing, TenantBranding, TenantTemplate } from '@qolumns/shared'
 import { generateQuotePdfHtml, type QuotePdfData } from '@/lib/pdf-template'
 
-const DEFAULT_COLOUR = '#2563eb'
+// T-226: the default is juniper, and the old blue default reads as none chosen
+const DEFAULT_COLOUR = '#205E56'
 const template: TenantTemplate = { showLineItems: true, includeAssumptions: true, includeExclusions: true, validityDays: 30 }
 const content = { scopeSummary: 'The work, in a sentence.', assumptions: ['One assumption.'], exclusions: ['One exclusion.'], notes: 'A note.' } as QuoteContent
 const pricing = (over: Partial<QuotePricing> = {}): QuotePricing =>
@@ -64,7 +65,7 @@ describe('T-221 the quote PDF: a tax label and a quote id are text', () => {
 
 describe('T-221 the quote PDF: the brand colour is a six-digit hex, or the default', () => {
   it('a six-digit hex is used as it is, in either case', () => {
-    for (const colour of ['#205E56', '#ffc53d', '#000000']) {
+    for (const colour of ['#7A2E8C', '#ffc53d', '#000000']) {
       const out = coloured(colour)
       expect(colourUses(out, colour), colour).toBeGreaterThan(5)
       expect(out, colour).not.toContain(DEFAULT_COLOUR)
@@ -74,7 +75,7 @@ describe('T-221 the quote PDF: the brand colour is a six-digit hex, or the defau
   it('anything else falls back to the default, and none of it reaches the document', () => {
     const breakout = '#205E56; background: url(https://elsewhere.example/x.png)'
     const tag = 'red;"></h2><img src="https://elsewhere.example/x.png"><h2 style="'
-    const others: unknown[] = [breakout, tag, 'red', '#fff', '#12345', '#1234567', '#12345g', ' #205E56', '#205E56\n', 'rgb(0,0,0)', 'url(https://elsewhere.example/x)', '', null, undefined, 205, { toString: () => '#205E56' }]
+    const others: unknown[] = ['#2563eb', '#2563EB', breakout, tag, 'red', '#fff', '#12345', '#1234567', '#12345g', ' #205E56', '#205E56\n', 'rgb(0,0,0)', 'url(https://elsewhere.example/x)', '', null, undefined, 205, { toString: () => '#205E56' }]
     const usual = coloured(DEFAULT_COLOUR)
     for (const colour of others) {
       const out = coloured(colour)
@@ -85,6 +86,6 @@ describe('T-221 the quote PDF: the brand colour is a six-digit hex, or the defau
   })
 
   it('a valid colour changes nothing but the colour: the same document as the default, recoloured', () => {
-    expect(coloured('#205E56').split('#205E56').join(DEFAULT_COLOUR)).toBe(coloured(DEFAULT_COLOUR))
+    expect(coloured('#7A2E8C').split('#7A2E8C').join(DEFAULT_COLOUR)).toBe(coloured(DEFAULT_COLOUR))
   })
 })

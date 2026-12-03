@@ -1,5 +1,24 @@
 # Owner TODO
 
+## Now (most important first; T-226, 2 Dec 2026)
+
+1. **Set `DOCRAPTOR_API_KEY` in Vercel, Production.** Customers get no PDF until it is set (a quote with no PDF
+   yet shows no "Download PDF" button). How, and how to check it: T-225 step 1 below.
+2. **Back up the database now: `bash scripts/backup-database.sh`.** Production is on Supabase's Free plan, which
+   keeps no automatic backups. Then move the project to **Supabase Pro** for daily backups. Details: T-225 step 2.
+3. **Set the error-report and alert settings** so those T-225 features work (names only here; values from the
+   services): `SENTRY_DSN` and `NEXT_PUBLIC_SENTRY_DSN` in Vercel Production, `SENTRY_DSN` as a worker secret
+   (T-225 step 3); `OPS_ALERT_WEBHOOK_URL` in Vercel Production and as a worker secret (T-225 step 5).
+4. **T-225's signed-in production steps**, in `## T-225` below, with their own numbers: 4 (uptime monitor),
+   6 (the daily jobs), 7 (your data and closing an account, on a test business), 8 (what a measured line is
+   charged on), 9 (five services to decide), 10 ("Who it's for"), 11 (two US starting prices). Steps 1, 2, 3 and
+   5 are items 1 to 3 here.
+5. **Give Great Billiom its own Gemini project, key and spending cap.** It likely runs on another project's key, so
+   its use counts against that project's cap (and the other way round). In Google AI Studio: a new project for
+   Great Billiom, a key in it, a cap on it; then replace the key wherever Great Billiom's tools read it.
+6. **Update the Vercel billing address** (Vercel, Settings, Billing) to: 5th Floor, 167-169 Great Portland Street,
+   London W1W 5PF.
+
 > Since T-218 (29 Nov 2026) the assistant is called **Murph** and her menu item is "Assistant Murph". The older
 > sections below were written under her earlier name and have been updated to the new one, so they match the
 > screens you see today. The earlier name survives only in `Docs/CHANGELOG.md`.
@@ -5595,3 +5614,124 @@ jobs in Vercel, the new routes refusing a signed-out caller, `/trades` and the f
 - A Postmark webhook for bounces and complaints (v2).
 - A plain sentence for customers of a closing business; "AI (legacy)" beside the new control renamed.
 - T-224's two gaps in the upload purge (photos sent more than a day after upload).
+
+## T-226 — Countries, UK plans in pounds, service areas everywhere, and the queued Murph and estimate-page fixes
+
+[[DEPLOY]]
+
+What it did, in one paragraph: a business can now be in any country. Sign-up asks for the country and the
+currency (both chosen from lists, started from where the visitor is), and money, dates, distances, the postcode
+word and the tax word follow the business's country. A UK business pays £49 or £99 a month, with no VAT added; UK
+visitors see pounds on Home and Pricing. A service area can be a postcode list, a distance from the business's
+postcode, or both, in every country. Every US template has a UK version in pounds, hidden until you have reviewed
+the prices. Murph tells a caller in danger to hang up and call the country's emergency number, and ends the call;
+she no longer says an estimate "will be updated", and every change asked on a call is on the handover. Calls from
+an estimate are now a switch, off for everyone. The customer's pages use our green by default and a larger logo.
+Visitors from the UK and the EU are asked before the Meta pixel loads. A bounced or complained email address is no
+longer emailed. The timings are in `Docs/CHANGELOG.md` under T-226.
+
+### For you to do (signed in, in order)
+
+1. **Check the four GBP price settings in Vercel, Production.** They should be set (by name, the values are
+   Stripe price ids): `STRIPE_PRICE_US_STARTER_MONTHLY_GBP`, `STRIPE_PRICE_US_STARTER_ANNUAL_GBP`,
+   `STRIPE_PRICE_US_PRO_MONTHLY_GBP`, `STRIPE_PRICE_US_PRO_ANNUAL_GBP`. In Stripe (live mode), Products: Qolumns
+   Starter and Qolumns Pro should each have a GBP price of £49 / £490 and £99 / £990, marked "tax inclusive". If a
+   name is missing, a UK business cannot start a plan (checkout says "This plan is not available for checkout yet").
+2. **Ask Stripe or an accountant one question before the first UK sale.** The GBP prices are made tax-INCLUSIVE, so
+   a UK business pays exactly £49 and nothing is added at checkout. With Stripe Managed Payments, Stripe is the
+   seller and handles tax itself: any VAT Stripe has to account for then comes out of the £49. Is that what you
+   want, and is it right while Billiom Limited is not VAT-registered? If you register for VAT later, it is one
+   setting (`PLAN_TAX.vatRegistered` in `packages/shared/src/plans.ts`) and new GBP prices from
+   `apps/web/scripts/stripe-setup-plans.mts`.
+3. **Try a UK sign-up** (a test email address you own, from a UK connection or with "United Kingdom" picked).
+   Sign-up should show "Country: United Kingdom" and "Currency: British Pound" already chosen. After sign-up:
+   Settings shows "Country" United Kingdom; Settings, the "Billing" tab shows Starter £49 and Pro £99 a month, with no "plus
+   tax" and no VAT words. Do not pay; close the test account afterwards (Settings, "Close your account").
+   Then try a country that is neither: for example the Netherlands should start on Euro, and setup's templates
+   should say "Set your prices" with no amounts in them.
+4. **Review the UK template prices, then switch them on.** The tables, with a source for every price, are in
+   `Docs/measurements/t226-uk-templates/prices.md`. They are typical prices outside London. When you are happy
+   (or have changed the numbers in the `*-uk.ts` files), set `NEXT_PUBLIC_UK_TEMPLATES` to `on` in Vercel,
+   Production, and **redeploy the web app** (`bash scripts/deploy-web.sh`): the value is read when the app is
+   built. Then a UK business's setup lists the 16 UK templates.
+5. **Bounced and spam-complaint emails (Postmark).**
+   1. Make a long random value (`openssl rand -hex 32`) and set it as `POSTMARK_WEBHOOK_SECRET` in Vercel,
+      Production (`printf '%s' 'VALUE' | npx vercel env add POSTMARK_WEBHOOK_SECRET production --sensitive --yes`),
+      then redeploy the web app. Until it is set the webhook answers 503 and nothing is marked.
+   2. In Postmark: Servers, the Qolumns server, "Default Transactional Stream" (outbound), Webhooks, "Add webhook".
+      URL `https://qolumns.com/api/webhooks/postmark`. Under "Basic auth credentials" put any user name and the
+      secret as the password (or add a custom header `X-Postmark-Webhook-Secret` with the secret). Tick
+      **Bounce**, **Spam Complaint** and **Subscription Change**; leave "Include bounce content" off.
+   3. Press "Send test" for the Bounce event: it should answer 200. (Postmark's test address is a made-up one;
+      it is marked as bounced and is never a real customer.)
+   4. From then on, a quote whose customer's address bounced shows under its actions "Emails to … are not
+      delivered: it bounced." To email that address again, reactivate it in Postmark (Suppressions): the
+      Subscription Change event takes it off our list.
+6. **Calls from an estimate are now OFF for every business.** In Assistant Murph, Settings, there is a new switch,
+   "Let customers call Murph from their estimate". For each business that should keep calls on its estimates
+   (Harbor Lane Painting, Bluum, or any you use for tests), switch it on. "Ask a question" stays on every estimate
+   either way, and the quote link and the website form are unchanged.
+7. **The cookie banner, from a UK device** (or any UK or EU connection). Open `https://qolumns.com` in a private
+   window: a small white card at the foot asks about cookies, with "Accept" and "Reject" side by side. Press
+   "Reject": the card goes, and the footer has "Cookie settings", which opens it again with your choice. From a
+   US connection there is no card and no footer link.
+8. **Pounds on the site.** From a UK connection, Home's plan cards and Pricing should show £49 and £99 a month
+   with "Prices for UK businesses" under the cards; from the US, $49 and $99 "plus tax" and "Prices in US
+   dollars".
+9. **A service area by distance, once.** On a test business: Settings, "Service Area", tick "By distance from your
+   base", enter a distance and your base postcode, save. A request from a postcode inside the distance should go
+   through; one far outside it should be refused as outside your area (the same message as a postcode list). A
+   postcode that cannot be found never refuses anyone.
+10. **The OpenAI voice engine's emergency is not proven** (no OpenAI key on the Mac that built it). If Murph's voice
+    is ever moved to OpenAI, make one test call on a test business saying "I can smell gas": she should say "Please
+    hang up now and call 999." (or the business's country's number) and the call should end.
+11. **Meta ads addendum: check the addresses and the new Cookies page.** After the deploy, read /terms and /privacy
+    (the registered office, 5th Floor, 167-169 Great Portland Street, London W1W 5PF, right after the company
+    number), /support ("Contact us": the email, that office and the US mailing address 8400 E Crescent Pkwy, Suite
+    600, Greenwood Village, CO 80111), /privacy "9. Advertising measurement", and /cookies (linked in the footer
+    after "Privacy policy"); tell us if any cookie or wording is wrong.
+
+### From now on
+
+- **Migration 65 first, then the worker, then the web app.** The web app and worker of T-226 need it.
+- **Back up the database before the migration** (`bash scripts/backup-database.sh`, T-225 step 2).
+- What a business pays in is set at sign-up and only by us: GBP for the United Kingdom, USD for everyone else.
+  Existing subscribers stay as they are.
+- `POSTCODE_LOOKUP=off` in Vercel switches the distance lookup off (nothing is looked up, no distance is checked).
+
+### Decisions you may want to overrule
+
+The full list (28), with the reason for each, is in `Docs/CHANGELOG.md` under T-226, "Decisions the owner may
+want to overrule". Most consequential first:
+- GBP prices are tax-inclusive, and with Managed Payments Stripe handles tax (step 2).
+- A UK business made after T-226 gets 10 free quotes in total, like everyone else; UK businesses made before keep
+  the old 50 a month.
+- Calls from an estimate are off for every business until switched on (step 6). One line in the migration would
+  keep today's businesses as they were.
+- Some UK postcode lists cover less: "ME1" no longer covers ME16 9AH, "E" no longer covers EC1Y. A whole postcode
+  now matches with or without its space.
+- With a list and a distance, a customer outside the list is let through when the distance cannot be checked.
+- The two small text checks moved to a faster model of the same family (same price, same answers on 208 of 208).
+- The referee's label alone ends a call as an emergency.
+- A business that chose exactly the old blue now shows our green.
+- Existing UK businesses count as "never asked" for marketing consent, so their sign-up and subscription are not
+  sent to Meta.
+- The bounced-address list is by address for the whole platform and is kept after an account is deleted (the
+  Privacy Policy says so).
+
+### Not proven
+
+[[DEPLOY]]
+- Anything signed in on production (the steps above).
+- A real payment in pounds; live-mode GBP prices; how Stripe treats VAT on a tax-inclusive price.
+- The OpenAI voice engine's emergency (step 10). Murph's repeated "passed on" is less frequent, not gone (once in
+  four live runs, in her own words).
+- The UK templates' label reading against real photos (boiler kW, cylinder litres, main fuse).
+- Postmark's real webhook calls (step 5 is the test).
+
+### Follow-ups
+
+- The UK template prices (step 4).
+- Lengths and volumes anchored to the reference object (2.10), the last open item of the 30 Nov review.
+- A "new heat pump" template for UK installs with the Boiler Upgrade Scheme (v2).
+- A way for a business to change the marketing choice it made at sign-up.

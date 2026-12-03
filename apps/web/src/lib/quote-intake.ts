@@ -19,7 +19,9 @@ import { markQuoteFailed } from '@/lib/failed-quote'
 import { validateServiceMatch } from '@/lib/ai/service-matcher'
 import type { MatchService } from '@/lib/ai/service-matcher'
 import { DESCRIPTION_FIELD, decideServiceMatch, requestHasOwnContent } from '@/lib/service-match'
-import { getRegion, withServiceUnmatched, withinServiceArea } from '@qolumns/shared'
+import { distanceOfTenant, getRegion, withServiceUnmatched, withinServiceArea } from '@qolumns/shared'
+import { cleanCountryCode, countryOfMarket, postalOf } from '@qolumns/shared/src/countries'
+import { customerPointFor } from '@/lib/place-lookup'
 import type { ServiceSuggestion } from '@qolumns/shared'
 import type { createAdminClient } from '@/lib/supabase/server'
 import { checkRequestAssets } from './request-assets'
@@ -102,7 +104,7 @@ export async function createQuoteSubmission(
   const { data: tenant, error: tenantError } = await supabase
     .from('tenants')
     .select(
-      'id, name, region, currency, tax_enabled, tax_label, tax_rate, service_area_mode, service_area_values'
+      'id, name, region, country, currency, tax_enabled, tax_label, tax_rate, service_area_mode, service_area_values, service_area_base_lat, service_area_base_lng, service_area_radius, service_area_radius_unit'
     )
     .eq('id', tenantId)
     .single()
@@ -113,6 +115,13 @@ export async function createQuoteSubmission(
       { status: 500 }
     )
   }
+
+  // T-226: the service area's distance part. Only for a business that set one (and whose base was
+  // found), the customer's place is looked up, started now beside the steps below and read at step 5.
+  // For every other business this is an answered promise: nothing waits.
+  const areaCountry = cleanCountryCode((tenant as { country?: string | null }).country) ?? countryOfMarket((tenant as { region?: string | null }).region)
+  const areaDistance = distanceOfTenant(tenant as Parameters<typeof distanceOfTenant>[0])
+  const areaPoint = customerPointFor(areaDistance, { postcode: input.job?.postcodeOrZip, country: areaCountry })
 
   // 3b. The plan limit (T-101/T-102), read early. This first look only decides
   // which of the cheap steps below to skip for a request that will be held; the
@@ -218,6 +227,10 @@ export async function createQuoteSubmission(
     postcode: input.job?.postcodeOrZip,
     address: input.job?.address,
     areas: getRegion((tenant as { region?: string | null }).region).areas,
+    // T-226: postcodes by the country's shape; inside the distance OR the list is inside
+    postal: postalOf(areaCountry),
+    distance: areaDistance,
+    point: await areaPoint,
   })
   if (outsideArea) {
     return respond(

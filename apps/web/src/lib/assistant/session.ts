@@ -38,6 +38,8 @@ export interface CallNotes {
   callBack?: boolean
   /** T-219: a message has been taken and passed on in this call */
   message?: boolean
+  /** T-226: a change to the caller's estimate has been asked for in this call (a later one is said in a few words) */
+  changes?: number
 }
 
 export const NO_NOTES: CallNotes = { estimates: [], visit: null, estimateSent: false, contactChanged: [] }

@@ -17,6 +17,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { reportError, scrubPath } from '@qolumns/shared'
 import { watchEmailFailures, type OpsAlertEnv } from './ops-alert'
+import { watchSuppressions } from './email/suppression'
 
 export interface GuardEnv extends OpsAlertEnv {
   /** The error tracker's address (a public key only, not a secret). Not set: no reports. */
@@ -57,6 +58,8 @@ export function guarded<E extends GuardEnv, Body>(handlers: WorkerHandlers<E, Bo
   async function run<T>(env: E, ctx: ExecutionContext | undefined, where: () => string, work: () => Promise<T>): Promise<T> {
     try {
       watchEmailFailures(env, () => supabaseOf(env))
+      // T-226 (1.15b): an address on the suppression list is not emailed (one read beside each send)
+      watchSuppressions(() => supabaseOf(env))
       return await work()
     } catch (error) {
       let place = 'worker'

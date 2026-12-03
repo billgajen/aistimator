@@ -1,3 +1,4 @@
+import { allowanceRegion } from '@qolumns/shared'
 import { createAdminClient, createClient } from '@/lib/supabase/server'
 import { NextResponse } from 'next/server'
 import { unstable_noStore as noStore } from 'next/cache'
@@ -68,7 +69,7 @@ async function GET() {
     const [{ data: subscription }, { data: usageRows }, { data: tenant }] = await Promise.all([
       supabase.from('subscriptions').select('plan_id, status').eq('tenant_id', tenantId).single(),
       supabase.from('usage_counters').select('period_yyyymm, estimates_created, plan_estimates_created, estimates_sent').eq('tenant_id', tenantId),
-      supabase.from('tenants').select('region').eq('id', tenantId).single(),
+      supabase.from('tenants').select('region, created_at').eq('id', tenantId).single(),
     ])
 
     const response: AnalyticsResponse = {
@@ -76,7 +77,7 @@ async function GET() {
       usage: analyticsUsage({
         subscription: subscription as { plan_id?: string | null; status?: string | null } | null,
         usageRows: usageRows as Array<UsageRow & { estimates_sent?: number | null }> | null,
-        region: (tenant as { region?: string | null } | null)?.region,
+        region: allowanceRegion((tenant as { region?: string | null } | null)?.region, (tenant as { created_at?: string | null } | null)?.created_at),
         period: currentPeriod,
       }),
     }

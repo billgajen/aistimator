@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { PRODUCT_NAME, SUPPORT_EMAIL, freeOfferLabel, operatorLine } from '@qolumns/shared'
+import { COOKIES_PATH, PRODUCT_NAME, SUPPORT_EMAIL, freeOfferLabel, operatorLine } from '@qolumns/shared'
 import { Wordmark } from '@/components/brand/Wordmark'
 import { DATA_DELETION, FOOTER, SUPPORT_PAGE } from '@/lib/marketing/site-copy'
 import { templateTrades, tradeHref } from '@/lib/marketing/trades'
@@ -8,6 +8,7 @@ import { listPacks } from '@/lib/vertical-packs'
 import { StoreBadges } from '@/components/stores/StoreBadges'
 import { STORE_ATTRIBUTION } from '@/lib/app-stores'
 import { isLive } from '@/lib/marketing/plan-claims'
+import { CookieSettingsLink } from './CookieBanner'
 
 /**
  * Marketing site footer, shared across all public pages.
@@ -92,7 +93,10 @@ export function SiteFooter() {
               <ul className="mt-3 text-sm sm:space-y-2">
                 <li><Link href="/terms" className={FOOT_LINK}>{L.terms}</Link></li>
                 <li><Link href="/privacy" className={FOOT_LINK}>{L.privacy}</Link></li>
+                <li><Link href={COOKIES_PATH} className={FOOT_LINK}>{L.cookies}</Link></li>
                 <li><Link href={DATA_DELETION.href} className={FOOT_LINK}>{DATA_DELETION.label}</Link></li>
+                {/* T-226: only for a visitor who was asked (the UK, the EU/EEA, Switzerland): change the cookie choice */}
+                <li><CookieSettingsLink className={FOOT_LINK} /></li>
               </ul>
             </div>
           </nav>

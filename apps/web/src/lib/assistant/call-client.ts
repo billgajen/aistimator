@@ -45,6 +45,7 @@ import type { GuardStatus } from './guard'
 import type { EndReason, RefereeLabel } from './guard-config'
 import { systemNote } from './instructions'
 import { ALREADY_STEERED, ALREADY_WARNED, CHECK_NOTE, CHECK_SAY, CLOSING_NOTE, CLOSING_SAY, STEER_NOTE, STEER_SAY, WARN_NOTE, WARN_SAY, isFinalGoodbye, wholeSentences, type RefereeAction } from './referee'
+import { emergencyNote, emergencySay, isEmergencyLine, type EmergencyNumbers } from './emergency'
 import { ASKED_AGAIN, hasWords, heardText, repeatedQuestion, sameLanguage, silenceDue, spokenText } from './turn-rules'
 import { CARD_SETTLE_MS, CardHold } from './card-hold'
 import type { CallCard } from './tools'
@@ -68,12 +69,15 @@ export interface CallStart {
     /** T-219: what she is told when time is short, where the call is shorter than the usual one (the website's demo) */
     wrapUpNote?: string
     closingStartSeconds: number; closingLineSeconds: number
+    /** T-226: how long an emergency's line is given, from the moment the ending is set off */
+    emergencyLineSeconds?: number
     refereeTimeoutMs: number; refereeQuietMs: number; refereeEveryMs: number; refereeContextTurns: number
   }
   guard: GuardStatus
   humanCheck: string
   area: string
-  business: { id: string; name: string; currency: string; locale: string; timeZone: string; services: Array<{ id: string; name: string }> }
+  /** T-226: `emergency`, the number of the business's country (and its ambulance's when that differs) */
+  business: { id: string; name: string; currency: string; locale: string; timeZone: string; services: Array<{ id: string; name: string }>; emergency?: EmergencyNumbers }
   /** Each service's typical price, as she was given it */
   typical: Array<{ serviceId: string; service: string; currency: string; total: number; say: string; basis: string; lines: number[] }>
   instruction: string
@@ -253,7 +257,8 @@ export class VoiceCall {
   // silence
   private askedAt: number | null = null
   // the ending
-  private closing: { lineStartedAt: number | null; afterTool: boolean } | null = null
+  /** T-226 `lineMs`: how long her closing line has once it starts (an emergency's is longer) */
+  private closing: { lineStartedAt: number | null; afterTool: boolean; lineMs: number } | null = null
 
   private reportedAt = 0
   private endReported = false
@@ -727,6 +732,8 @@ export class VoiceCall {
     this.newLine = true
     // T-212 (A4): if what she has just said is a final goodbye, the call ends, whether or not a tool or a label arrived
     const last = this.results.transcript[this.results.transcript.length - 1]
+    // T-226: her line telling the caller to hang up and call the emergency number ends the call, on any engine, tool or none
+    if (!this.closing && !this.over && last?.who === 'her' && isEmergencyLine(last.text, this.start?.business.emergency)) this.endCall('her_emergency', 'emergency', false)
     if (!this.closing && !this.over && this.waiting === 0 && last?.who === 'her' && isFinalGoodbye(last.text)) this.endCall('her_goodbye', 'finished', false)
     this.readForRepeats()
   }
@@ -937,8 +944,11 @@ export class VoiceCall {
   private endCall(trigger: Ending['trigger'], reason: EndReason, askLine: boolean) {
     if (this.closing || this.over) return
     const limits = this.start?.limits
-    const startWithin = (limits?.closingStartSeconds ?? 2) * 1000
-    const lineLasts = (limits?.closingLineSeconds ?? 2) * 1000
+    // T-226: an emergency's line must be heard whole: it has longer, counted from now
+    const emergency = reason === 'emergency'
+    const emergencyMs = (limits?.emergencyLineSeconds ?? 9) * 1000
+    const startWithin = emergency ? emergencyMs : (limits?.closingStartSeconds ?? 2) * 1000
+    const lineLasts = emergency ? 0 : (limits?.closingLineSeconds ?? 2) * 1000
     const at = performance.now()
     this.results.endReason = reason
     this.results.ending = { trigger, reason, at: this.now(), disconnectedAt: null, closingLineHeard: false }
@@ -948,16 +958,33 @@ export class VoiceCall {
 
     // 2. Her one closing line. If she is speaking now (her own goodbye, or the tail of an answer), that is the line.
     const speaking = this.herPlaying || (this.turnOpen && at - this.lastTurnAt < 1500)
-    this.closing = { lineStartedAt: null, afterTool: trigger === 'her_end_call' }
-    if (speaking) this.closingLineStarted()
+    const numbers = this.start?.business.emergency
+    // T-226: in an emergency the caller must hear the line. Whatever set the ending off (the referee, or her end_call
+    // before she said it), she is asked for it unless she has already said it since the caller last spoke.
+    const lineSaid = emergency && (trigger === 'her_emergency' || this.saidSinceCaller().some((text) => isEmergencyLine(text, numbers)))
+    const askEmergency = emergency && !lineSaid
+    this.closing = { lineStartedAt: null, afterTool: trigger === 'her_end_call' && !askEmergency, lineMs: emergency ? emergencyMs : lineLasts }
+    if (askEmergency) this.transport?.ask(numbers ? emergencyNote(numbers) : CLOSING_NOTE.emergency, numbers ? emergencySay(numbers) : CLOSING_SAY.emergency)
+    else if (speaking) this.closingLineStarted()
     else if (askLine) this.transport?.ask(CLOSING_NOTE[reason], CLOSING_SAY[reason])
     // (her goodbye or her end_call with nothing sounding now: her line is already over)
     else this.timers.push(setTimeout(() => this.disconnect(), 300))
 
     // 3. The deadlines: she has `startWithin` to begin the line, and the line has `lineLasts`
-    this.timers.push(setTimeout(() => this.closing?.lineStartedAt == null && this.disconnect(), startWithin))
+    this.timers.push(setTimeout(() => (emergency || this.closing?.lineStartedAt == null) && this.disconnect(), startWithin))
     this.timers.push(setTimeout(() => this.disconnect(), startWithin + lineLasts))
     this.onChange()
+  }
+
+  /** T-226: what she has said since the caller last spoke, line by line */
+  private saidSinceCaller(): string[] {
+    const out: string[] = []
+    for (let i = this.results.transcript.length - 1; i >= 0; i--) {
+      const entry = this.results.transcript[i]!
+      if (entry.who === 'caller') break
+      out.push(entry.text)
+    }
+    return out
   }
 
   /** Her closing line has started (or was already being said): the page disconnects two seconds on, or sooner if it finishes */
@@ -965,7 +992,7 @@ export class VoiceCall {
     if (!this.closing || this.closing.lineStartedAt !== null) return
     this.closing.lineStartedAt = performance.now()
     if (this.results.ending) this.results.ending.closingLineHeard = true
-    this.timers.push(setTimeout(() => this.disconnect(), (this.start?.limits.closingLineSeconds ?? 2) * 1000))
+    this.timers.push(setTimeout(() => this.disconnect(), this.closing.lineMs))
   }
 
   /** Stop sending, hearing and counting the caller */

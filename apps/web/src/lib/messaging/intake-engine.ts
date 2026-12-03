@@ -9,6 +9,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getRegion, listRegions, type RegionDefinition } from '@qolumns/shared'
+import { regionFor } from '@qolumns/shared/src/countries'
 import type {
   WhatsAppIntakeState,
   WhatsAppIntakeData,
@@ -37,10 +38,11 @@ const SKIP_KEYWORDS = ['no', 'nope', 'n', 'skip', 'none', 'later']
 /** T-133: the tenant's region; a lookup failure falls back to the legacy region */
 export async function loadTenantRegion(supabase: SupabaseClient, tenantId: string): Promise<RegionDefinition> {
   try {
-    const { data, error } = await supabase.from('tenants').select('region').eq('id', tenantId).single()
+    const { data, error } = await supabase.from('tenants').select('region, country').eq('id', tenantId).single()
     // T-225: a fallback is said, by the failure's code only (the business then gets the legacy region's wording)
     if (error) console.error(`[Intake] the business's region could not be read: ${error.code ?? 'unknown'}; the legacy region's wording is used`)
-    return getRegion((data as { region?: string | null } | null)?.region)
+    // T-226: the business's country (its postcode's format and name) on its market
+    return regionFor((data as { region?: string | null } | null)?.region, (data as { country?: string | null } | null)?.country)
   } catch (error) {
     console.error(`[Intake] the business's region could not be read: ${error instanceof Error ? error.name : 'unknown error'}; the legacy region's wording is used`)
     return getRegion(null)
@@ -51,6 +53,8 @@ export async function loadTenantRegion(supabase: SupabaseClient, tenantId: strin
 export function extractPostalCode(address: string, region: RegionDefinition): string | undefined {
   const regions = [region, ...listRegions().filter((r) => r.code !== region.code)]
   for (const r of regions) {
+    // T-226: a country with no postcode format of its own accepts any text: such a pattern finds nothing in free text
+    if (r.postalCodePattern.startsWith('^.')) continue
     const unanchored = r.postalCodePattern.replace(/^\^/, '').replace(/\$$/, '')
     const match = address.match(new RegExp(`(${unanchored})`, 'i'))
     if (match?.[1]) return match[1].toUpperCase()

@@ -810,7 +810,7 @@ describe('T-177 item 8: a photo sent in a chat gets a small copy, within the upl
 // ---------------------------------------------------------------------------------------
 describe('T-177 item 9: the Privacy and Terms pages', () => {
   it('both say who runs the product, with the company number from a setting, not from the page', () => {
-    expect(OPERATOR).toEqual({ name: 'Billiom Limited', registeredIn: 'England and Wales' })
+    expect(OPERATOR).toEqual({ name: 'Billiom Limited', registeredIn: 'England and Wales', registeredOffice: '5th Floor, 167-169 Great Portland Street, London W1W 5PF' }) // T-226: the registered office
     expect(operatorStatement('12345678')).toBe(`${PRODUCT_NAME} is run by Billiom Limited, a company registered in England and Wales (company number 12345678).`)
     // until the number is set, the sentence is whole without it
     expect(operatorStatement(undefined)).toBe(`${PRODUCT_NAME} is run by Billiom Limited, a company registered in England and Wales.`)

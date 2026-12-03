@@ -1,8 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import type { RegionCode } from '@qolumns/shared'
-import { listRegions } from '@qolumns/shared'
+import { useCountryChoices } from '@/components/country/use-choice-lists'
 import type { VerticalPack } from '@/lib/vertical-packs/types'
 import { MAX_TRADES, OTHER_TRADE, toggleTrade, tradeIds } from '@/lib/trades'
 
@@ -17,8 +16,8 @@ import { MAX_TRADES, OTHER_TRADE, toggleTrade, tradeIds } from '@/lib/trades'
  */
 export function TradeStep({
   businessName,
-  region,
-  onRegionChange,
+  country,
+  onCountryChange,
   packs,
   initialTrade,
   initialOther,
@@ -28,8 +27,9 @@ export function TradeStep({
   onSkip,
 }: {
   businessName: string
-  region: RegionCode
-  onRegionChange: (code: string) => void
+  /** T-226: where the business is (ISO 3166); every country in the world, named in the visitor's language */
+  country: string
+  onCountryChange: (code: string) => void
   packs: VerticalPack[]
   initialTrade: string | null
   initialOther: string
@@ -48,6 +48,8 @@ export function TradeStep({
   useEffect(() => {
     setChoices((now) => (now.every((id) => id === OTHER_TRADE || packs.some((p) => p.id === id)) ? now : now.filter((id) => id === OTHER_TRADE || packs.some((p) => p.id === id))))
   }, [packs])
+  // T-226: the full list once the page has loaded (use-choice-lists.ts says why)
+  const countries = useCountryChoices(country)
   const picked = (id: string) => choices.includes(id)
   const packsPicked = choices.filter((id) => id !== OTHER_TRADE).length
 
@@ -70,16 +72,17 @@ export function TradeStep({
         </label>
         <select
           id="setup-region"
-          value={region}
+          data-testid="country-select"
+          value={country}
           onChange={(e) => {
-            onRegionChange(e.target.value)
+            onCountryChange(e.target.value)
             setChoices([])
           }}
           className="w-full rounded-lg border border-border px-3 py-2.5 text-sm focus:border-primary focus:outline-none focus:ring-2"
         >
-          {listRegions().map((r) => (
-            <option key={r.code} value={r.code}>
-              {r.name}
+          {countries.map((c) => (
+            <option key={c.code} value={c.code} suppressHydrationWarning>
+              {c.name}
             </option>
           ))}
         </select>

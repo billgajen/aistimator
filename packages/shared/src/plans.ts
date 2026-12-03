@@ -20,6 +20,42 @@
 
 export type PlanInterval = 'monthly' | 'annual'
 
+/**
+ * T-226: the currencies a plan is sold in, and the ONE setting for VAT. Billiom Limited is not VAT-registered:
+ * no VAT is charged on a plan and the site writes neither "incl. VAT" nor "plus VAT". When it registers, set
+ * `vatRegistered: true`: the GBP prices are then made tax-exclusive by scripts (stripe-setup-plans.mts) and the
+ * small print says "plus VAT" (planPriceNote). Nothing else reads it.
+ */
+export const PLAN_TAX = { vatRegistered: false } as const
+
+export type PlanCurrency = 'USD' | 'GBP'
+export const PLAN_CURRENCIES: readonly PlanCurrency[] = ['USD', 'GBP']
+
+/** The currency a business pays its plan in: its own (set at sign-up), else USD */
+export function planCurrencyOf(billingCurrency: string | null | undefined): PlanCurrency {
+  return billingCurrency === 'GBP' ? 'GBP' : 'USD'
+}
+
+/** The currency a new business in this country pays in (sign-up; the pricing page by visitor country) */
+export function planCurrencyForCountry(country: string | null | undefined): PlanCurrency {
+  return typeof country === 'string' && country.trim().toUpperCase() === 'GB' ? 'GBP' : 'USD'
+}
+
+/**
+ * The words beside a plan's price about tax. USD: Stripe adds the sales tax at checkout ("plus tax", as since
+ * T-180). GBP: nothing while Billiom is not VAT-registered (the price is the whole price); "plus VAT" once it is.
+ */
+export function planTaxNote(currency: PlanCurrency, usdNote = 'plus tax'): string | null {
+  if (currency === 'GBP') return PLAN_TAX.vatRegistered ? 'plus VAT' : null
+  return usdNote
+}
+
+/** The small print under plan prices */
+export function planPriceNote(currency: PlanCurrency): string {
+  const base = currency === 'GBP' ? 'Prices for UK businesses' : 'Prices in US dollars'
+  return currency === 'GBP' && PLAN_TAX.vatRegistered ? `${base}, plus VAT` : base
+}
+
 export type PlanChannel = 'widget' | 'whatsapp' | 'sms' | 'mobile_app'
 
 export interface PlanFeatureSet {
@@ -80,8 +116,10 @@ function annualFromMonthly(monthly: Record<string, number>): Record<string, numb
   return Object.fromEntries(Object.entries(monthly).map(([cur, cents]) => [cur, cents * 10]))
 }
 
-const US_STARTER_MONTHLY = { USD: 4900 } // confirmed (T-180)
-const US_PRO_MONTHLY = { USD: 9900 } // confirmed (T-180)
+// T-226 (owner's decision): a UK business pays £49 and £99; everyone else $49 and $99. Annual keeps the
+// same ratio (10 x monthly). Which one a business pays is `tenants.billing_currency`, set at sign-up.
+const US_STARTER_MONTHLY = { USD: 4900, GBP: 4900 } // confirmed (T-180, T-226)
+const US_PRO_MONTHLY = { USD: 9900, GBP: 9900 } // confirmed (T-180, T-226)
 const US_BUSINESS_MONTHLY = { USD: 19900 } // TODO-OWNER: confirm $199
 
 export const PLANS: PlanDefinition[] = [
@@ -197,6 +235,22 @@ export interface FreeAllowance {
 export const FREE_ALLOWANCE: Record<string, FreeAllowance> = {
   GB: { quotes: 50, per: 'month' },
   US: { quotes: 10, per: 'total' }, // confirmed (T-180)
+}
+
+/**
+ * T-226: the old GB allowance (50 a month) belongs to the GB businesses that existed before T-226 went live.
+ * Since T-226 a business that signs up in the United Kingdom is in the GB market too (its templates), but it gets
+ * the one free offer every new business gets (10 priced quotes in total, as the site says). Set to the moment
+ * migration 65 was applied on production.
+ */
+export const LEGACY_GB_ALLOWANCE_BEFORE = '2026-12-02T19:00:00Z'
+
+/** The key of the free allowance for a business: its market, except that a GB business made since T-226 has the US (new) offer */
+export function allowanceRegion(region: string | null | undefined, createdAt: string | null | undefined): string | null | undefined {
+  if (region !== 'GB') return region
+  const made = createdAt ? Date.parse(createdAt) : NaN
+  // a row whose date cannot be read keeps what it had (never take an allowance away on a guess)
+  return Number.isFinite(made) && made >= Date.parse(LEGACY_GB_ALLOWANCE_BEFORE) ? 'US' : 'GB'
 }
 
 export function freeAllowance(region: string | null | undefined): FreeAllowance {

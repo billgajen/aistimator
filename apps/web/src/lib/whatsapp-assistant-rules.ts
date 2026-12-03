@@ -25,7 +25,7 @@
  *     twice in a row: it drops the request silently rather than nag.
  */
 import { withinServiceArea } from '@qolumns/shared'
-import type { RegionAreas, WhatsAppIntakeData, WhatsAppIntakeState } from '@qolumns/shared'
+import type { RegionAreas, ServiceAreaInput, WhatsAppIntakeData, WhatsAppIntakeState } from '@qolumns/shared'
 
 /** After the business answers a customer itself, the assistant leaves that chat alone for this long */
 export const OWNER_PAUSE_MS = 24 * 60 * 60 * 1000
@@ -127,9 +127,10 @@ export function inServiceArea(
   postcode: string,
   mode: string | null | undefined,
   values: string[] | null | undefined,
-  place: { address?: string | null; areas?: RegionAreas | null } = {}
+  place: { address?: string | null; areas?: RegionAreas | null } & Pick<ServiceAreaInput, 'postal' | 'distance' | 'point'> = {}
 ): boolean {
-  return withinServiceArea({ mode, values, postcode, address: place.address, areas: place.areas })
+  // T-226: the country's postcode shape, and the distance part (inside either is inside)
+  return withinServiceArea({ mode, values, postcode, address: place.address, areas: place.areas, postal: place.postal, distance: place.distance, point: place.point })
 }
 
 export interface Wording {

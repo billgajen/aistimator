@@ -9,7 +9,8 @@
  * Never throws, and never waits longer than the shared time-out.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { PUSH_TIMEOUT_MS, getRegion, sendBusinessPush, type PushDevice, type PushEvent, type PushQuoteFacts, type PushResult, type PushStore } from '@qolumns/shared'
+import { PUSH_TIMEOUT_MS, sendBusinessPush, type PushDevice, type PushEvent, type PushQuoteFacts, type PushResult, type PushStore } from '@qolumns/shared'
+import { regionFor } from '@qolumns/shared/src/countries'
 
 export interface PushEnv {
   ENVIRONMENT?: string
@@ -35,7 +36,7 @@ export function pushStore(supabase: Pick<SupabaseClient, 'from'>): PushStore {
     async quote(quoteId): Promise<PushQuoteFacts | null> {
       const { data } = await supabase
         .from('quotes')
-        .select('id, tenant_id, customer_json, pricing_json, is_test, is_demo, tenant:tenants!tenant_id (region, currency, is_demo), service:services!service_id (name), request:quote_requests!quote_request_id (source_json)')
+        .select('id, tenant_id, customer_json, pricing_json, is_test, is_demo, tenant:tenants!tenant_id (region, country, currency, is_demo), service:services!service_id (name), request:quote_requests!quote_request_id (source_json)')
         .eq('id', quoteId)
         .maybeSingle()
       if (!data) return null
@@ -50,8 +51,8 @@ export function pushStore(supabase: Pick<SupabaseClient, 'from'>): PushStore {
         service: unknown
         request: unknown
       }
-      const tenant = one(row.tenant as { region?: string | null; currency?: string | null; is_demo?: boolean | null } | null)
-      const region = getRegion(tenant?.region)
+      const tenant = one(row.tenant as { region?: string | null; country?: string | null; currency?: string | null; is_demo?: boolean | null } | null)
+      const region = regionFor(tenant?.region, tenant?.country)
       return {
         quoteId: row.id,
         tenantId: row.tenant_id,

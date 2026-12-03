@@ -244,7 +244,8 @@ describe('a part whose service holds until approved: no price for that part, the
   it('the customer’s page, its add and remove calls and the PDF link never carry the waiting part’s price', () => {
     const view = read('apps/web/src/lib/quote-view.ts')
     expect(view).toContain('pricingForCustomerView(')
-    expect(view).toContain('displaySectionsForCustomer(pricing, awaitingParts')
+    // T-226: the same pricing, with its lines' labels as the page shows them (F2, F3)
+    expect(view).toContain('displaySectionsForCustomer({ ...pricing, breakdown: shownBreakdown }, awaitingParts')
     // T-204: the link no longer needs a PDF the business made; a waiting part still means none
     expect(view).toContain('customerCanDownloadPdf(quote.status) && awaitingParts.length === 0 && (quote.pdf_asset_id || quotePdfCanBeMade())')
     const sections = read('apps/web/src/app/api/public/quotes/[quoteId]/sections/route.ts')

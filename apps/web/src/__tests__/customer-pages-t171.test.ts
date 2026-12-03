@@ -273,7 +273,7 @@ describe('T-171: the billing page, and the small leftovers', () => {
     // T-214: eight, with the assistant's minutes. T-217: seven again: her line is shown only once she is open to every business
     // T-220: four: the app, on-site quotes in it and the room scan are live
     expect(planLines(business).filter((l) => !l.live).length).toBe(4)
-    expect(read('apps/web/src/app/api/billing/route.ts')).toContain('billingPagePlans(currentPlan).map((p) => toPlanInfo(p))')
+    expect(read('apps/web/src/app/api/billing/route.ts')).toContain('billingPagePlans(currentPlan).map((p) => toPlanInfo(p, planCurrency))')
   })
 
   it('login and sign-up fields are 44 px tall, and the link to the other page is a clear link', () => {

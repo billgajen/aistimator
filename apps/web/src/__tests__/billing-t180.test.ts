@@ -146,7 +146,9 @@ describe('T-180: prices are shown before tax, and say so', () => {
     // words sit there once; the billing page has its own cards
     for (const file of ['apps/web/src/components/marketing/PlanCards.tsx', 'apps/web/src/app/(dashboard)/app/settings/billing/page.tsx']) {
       const src = read(file)
-      expect(src, file).toContain('{PLUS_TAX}')
+      // T-226: the plan cards pass it through perPeriod (no tax words beside a price in pounds)
+      // T-226: the billing page writes it through planTaxNote (nothing beside a pound price while not VAT-registered)
+      expect(src, file).toMatch(/\{PLUS_TAX\}|perPeriod\('a month', currency, PLUS_TAX\)|planTaxNote\([^\n]*PLUS_TAX\)/)
       expect(src, file).not.toMatch(/['"`>]\s*plus tax/) // from the constant, never typed
     }
     for (const file of ['apps/web/src/app/pricing/page.tsx', 'apps/web/src/app/page.tsx']) {
@@ -155,8 +157,9 @@ describe('T-180: prices are shown before tax, and say so', () => {
     }
     // the monthly and the yearly price both say it
     const cards = read('apps/web/src/components/marketing/PlanCards.tsx')
-    expect(cards).toContain('a month, {PLUS_TAX}')
-    expect(cards).toContain('a year, {PLUS_TAX} (two months free)')
+    // T-226: through perPeriod, which writes ", plus tax" for dollars and nothing for pounds
+    expect(cards).toContain("{perPeriod('a month', currency, PLUS_TAX)}")
+    expect(cards).toContain("{perPeriod('a year', currency, PLUS_TAX)} (two months free)")
   })
 
   it('the Terms no longer speak of metered overage (no plan has it), and say plans are billed in advance, monthly or yearly', () => {
@@ -167,7 +170,7 @@ describe('T-180: prices are shown before tax, and say so', () => {
 
   it('the Terms say who takes the payment and that tax is added, and carry the new date', () => {
     const terms = read('apps/web/src/app/terms/page.tsx')
-    expect(terms).toContain('Payments are processed by Stripe, which acts as the seller of record through Link. Applicable sales tax or VAT is added at checkout.')
+    expect(terms).toContain('Payments are processed by Stripe, which acts as the seller of record through Link. Plans priced in US dollars are shown before tax: any sales tax that applies is added at checkout. Plans priced in pounds, for businesses in the United Kingdom, are the whole price: nothing is added at checkout.')
     // T-189 added the data-processing section, so the date moved on a day; T-225 (E1) changed the export and closing sentences
     expect(terms).toContain('Last updated: 2 December 2026')
   })
@@ -602,7 +605,8 @@ vi.mock('@/lib/stripe', async (original) => ({
     },
   }),
 }))
-vi.mock('@/lib/meta-capi', () => ({ sendMetaEvent: vi.fn(async () => ({ sent: false })) }))
+// T-226: the webhook also asks whether Meta is set up and whether the business consented
+vi.mock('@/lib/meta-capi', () => ({ sendMetaEvent: vi.fn(async () => ({ sent: false })), isMetaConfigured: () => false, metaConsentAllows: () => true }))
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(),
   createAdminClient: () => ({

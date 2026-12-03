@@ -16,7 +16,7 @@
  */
 
 import type { AiClient } from './client'
-import { normalizeUnit, unitKind, fromCanonical, getRegion, type ReferenceObject, type ChargedOn } from '@qolumns/shared'
+import { normalizeUnit, unitKind, fromCanonical, getRegion, fenceCustomerText, type ReferenceObject, type ChargedOn } from '@qolumns/shared'
 
 export interface MeasurementTarget {
   signalKey: string
@@ -651,7 +651,7 @@ export async function adjudicateMeasurement(opts: {
   const timeoutMs = opts.timeoutMs ?? DEFAULT_ADJUDICATION_TIMEOUT_MS
   const scopeBlock =
     opts.customerScope && opts.customerScope.length > 0
-      ? `\n\nThe customer's answers about this job (they define the scope):\n${opts.customerScope.join('\n')}`
+      ? `\n\nThe customer's answers about this job (they define the scope):\n${fenceCustomerText(opts.customerScope.join('\n'))}`
       : ''
 
   const defaultRun = async (signal: AbortSignal): Promise<AdjudicationResult> => {
@@ -818,7 +818,7 @@ export async function adjudicateMeasurements(opts: {
   const timeoutMs = adjudicationBatchTimeoutMs(baseMs, items.length)
   const scopeBlock =
     opts.customerScope && opts.customerScope.length > 0
-      ? `\n\nThe customer's answers about this job (they define the scope):\n${opts.customerScope.join('\n')}`
+      ? `\n\nThe customer's answers about this job (they define the scope):\n${fenceCustomerText(opts.customerScope.join('\n'))}`
       : ''
   const defaultRun = async (signal: AbortSignal) => {
     if (!adjudicator) throw new Error('No adjudicator model configured')

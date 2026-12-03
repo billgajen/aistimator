@@ -3,7 +3,7 @@
 ## What is {{assistant}}, and do I have her?
 <!-- id: assistant-what-it-is; page: /app/assistant -->
 
-{{assistant}} is an AI assistant who talks to your customers by voice, on the web. A customer presses "Talk to {{assistant}}" on their estimate and speaks to her through their device's microphone. She is being opened for one business at a time.
+{{assistant}} is an AI assistant who talks to your customers by voice, on the web. A customer presses "Talk to {{assistant}}" on your quote link, your website form or, if you allow it, their estimate, and speaks to her through their device's microphone. She is being opened for one business at a time.
 
 You have her when "{{assistant.menu}}" is in your menu, under "Work". If it is not there, she is not open for your business yet and your customers see no change.
 
@@ -139,7 +139,9 @@ The first time, the last step of her setup switches her on. After that, use the 
 
 Once on, she stays on until you switch her off. Switching her off does not undo her setup or what you have taught her.
 
-While she is on and you have minutes left, a customer sees "Talk to {{assistant}}" under the price on their estimate, and as one of the choices on the first screen of your quote link and your website form. Switched off, customers do not see her at all.
+While she is on and you have minutes left, a customer sees "Talk to {{assistant}}" as one of the choices on the first screen of your quote link and your website form. Switched off, customers do not see her at all.
+
+On their estimate she is offered only when "Let customers call {{assistant}} from their estimate" is on ("Settings" tab; it starts off). "Ask a question" always stays.
 
 ## How many minutes do I get, and what happens when they run out?
 <!-- id: assistant-minutes; page: /app/assistant -->
@@ -209,7 +211,7 @@ Type it under "What counts as urgent for you", in "What she does" on the "Settin
 
 When a caller describes something like it, she tells them someone will call back, and you are emailed at once without waiting for the call to end. If you have notifications for new requests switched on, you get one of those too.
 
-If a caller describes danger to a person, she tells them to call the emergency number, whatever you have typed here.
+If a caller describes an emergency (a smell of gas, fire or smoke, someone hurt, water near wiring or sockets), she tells them to hang up and call your country's emergency number (999 UK, 911 US, 112 EU) and ends the call.
 
 ## What are "Questions for you"?
 <!-- id: assistant-questions-for-you; page: /app/assistant#questions -->
@@ -240,7 +242,7 @@ Press "Open the call: notes and transcript" in the email to read the whole call.
 
 On the "Calls" tab the call shows how urgent it is and the same line. What she passed on is listed first, the most urgent at the top. When you have dealt with it, mark the call "Called back" or "Done".
 
-One call makes one of these. If the customer raises a second thing on the same call, it is added to the first and you are not emailed twice, unless it turns urgent.
+One call makes one of these. If the customer raises a second thing on the same call, it is added to the first and you are not emailed twice, unless it turns urgent. Every change asked for on the call is listed; she says you will look at it and get back to them, never that the estimate will be updated. On an estimate call she can give a changed figure as one you will confirm.
 
 ## What is the customer told when she passes something on?
 <!-- id: assistant-handover-promise; page: /app/assistant; section: Calls -->
@@ -343,7 +345,7 @@ Leave it empty and, for a service you price by size, she gives no typical price:
 
 In "Settings", under "Business Information". Both are shown only when you have {{assistant}} or the calendar.
 
-- "Based in": your town or city. She says it when a caller asks whether you cover a place and you have set no service area.
+- "Based in": your town or city. With no service area list, she says where you are based (and your distance, if you set one) and that you will confirm anything further out.
 - "Time zone": your working hours and every booked time are shown in it.
 
 Press "Save Business Info" after a change.

@@ -233,7 +233,8 @@ describe('T-165: login and small fixes', () => {
     // three company links (T-205: "Support" joined "Log in" and "Contact us"), three legal ones. The support
     // address is a link of the same height.
     // T-225: and one more loop, the templates with no page of their own yet
-    expect(footer.match(/className=\{FOOT_LINK\}/g)).toHaveLength(13)
+    // T-226: and "Cookie settings", shown only to a visitor who is asked about cookies; and the Cookies page
+    expect(footer.match(/className=\{FOOT_LINK\}/g)).toHaveLength(15)
     // T-195: the trades with a page, in the template order
     expect(footer).toContain('{templateTrades(listPacks().map((p) => p.id)).map((trade) => (')
     expect(footer).toMatch(/data-testid="footer-support"/)

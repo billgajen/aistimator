@@ -23,6 +23,17 @@ const WRAP = 'mx-auto max-w-container px-4 sm:px-6'
 const CARD_LINK =
   'mt-4 inline-flex min-h-[44px] items-center text-sm font-semibold text-primary underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2'
 
+/**
+ * T-226 (H3): the templates' grid has no short last row at any width (16 cards were 2 and then 3 across,
+ * which left "Tree care" alone). One across on a phone; from 640 px two across when the count is even; from
+ * 1024 px four across when four divide it, else three, else two. Whole class names, so Tailwind sees them.
+ */
+function evenColumns(count: number): string {
+  const sm = count % 2 === 0 ? 'sm:grid-cols-2' : ''
+  const lg = count % 4 === 0 ? 'lg:grid-cols-4' : count % 3 === 0 ? 'lg:grid-cols-3' : count % 2 === 0 ? 'lg:grid-cols-2' : 'lg:grid-cols-3'
+  return `${sm} ${lg}`.trim()
+}
+
 export default function WhoItsFor() {
   return (
     <main className="min-h-screen bg-background">
@@ -52,7 +63,7 @@ export default function WhoItsFor() {
         <div className={WRAP}>
           <h2 className="font-display text-3xl font-bold tracking-tight text-text-primary">{WHO_TEMPLATES.heading}</h2>
           <p className="mt-3 max-w-2xl text-text-secondary">{WHO_TEMPLATES.lede}</p>
-          <ul className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className={`mt-8 grid gap-6 ${evenColumns(TEMPLATE_CARDS.length)}`} data-testid="template-grid">
             {TEMPLATE_CARDS.map((card) => {
               const pack = getPack(card.packId)
               const page = TRADES.find((t) => t.packId === card.packId)

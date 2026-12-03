@@ -216,6 +216,103 @@ T-201 (billing, the service area, customer emails):
   emails) carry the business's logo when it has one, and "Powered by" only when the estimate page would show
   "Prepared with" (`canUse(access, 'no_badge')`).
 
+## T-226: countries, plans in pounds, the service area, Murph's switches, consent, bounces
+
+Migration 65 must be on the database before this web app and worker (their selects name `tenants.country`, the
+service area's distance columns and `assistant_settings.estimate_calls`). Deploy order: migration 65, the worker,
+the web app.
+
+**Country and currency**
+- **`POST /api/auth/signup`** takes three more optional fields: `country` (ISO 3166-1 alpha-2), `currency` (ISO
+  4217) and `marketingConsent` (`"accepted" | "rejected"`, a UK, EU, EEA or Swiss visitor's cookie choice). The
+  server keeps a country only when it is a real code, and a currency only when it is a real code (else the
+  country's own); they go into the user's metadata, and the database's `handle_new_user()` makes the business with
+  `country`, `region` (the market: GB for the United Kingdom, US for every other country), `currency` and
+  `billing_currency` (GBP for GB, else USD). No country, or a bad one: US and USD, as before. `marketingConsent` is
+  kept on the business (`tenants.marketing_consent`, server only). The answer is unchanged.
+- **`GET /api/tenant`**: `tenant.country` (ISO alpha-2; for a row from before migration 65, its market's own).
+  `tenant.region` is still the market.
+- **`PUT /api/tenant`** takes `country`: a real ISO code (else **400** `INVALID_INPUT` "Choose your country from the
+  list"); it also sets `region` to that country's market. `currency` must be an ISO 4217 code (else **400**
+  `INVALID_INPUT` "Choose your currency from the list"); it was any three letters. A body with `region` and no
+  `country` (an older page) sets the market's own country. A business can never set `billing_currency` (a guard
+  trigger refuses it).
+- **`GET /api/tenant/branding`** answers `country` too, and gives juniper (`#205E56`) as the colour of a business
+  whose stored colour is the old default blue.
+- Everything a customer reads is written in the business's country: money and dates, the postcode's name and
+  example (`region.postalCodeLabel` "ZIP code", "Postcode", "Eircode", "PIN code" or "Postal code"), distance
+  unit (miles in the US and the UK, else km), the tax word and the calling code. `region.code` in the form's config
+  (`GET /api/public/widget/config`), the mobile app's bootstrap and Murph's facts stays the market. For a GB or US
+  business in its own market every answer is byte for byte as before.
+
+**Plans in pounds**
+- **`GET /api/billing`**: `availablePlans[].currency` is `"gbp"` and `priceCents` 4900 / 9900 (annual 49000 /
+  99000) for a business whose `billing_currency` is GBP; `"usd"` as before for everyone else.
+- **`POST /api/billing/checkout`** sells in the business's `billing_currency`, with the GBP price ids
+  (`STRIPE_PRICE_US_{STARTER,PRO}_{MONTHLY,ANNUAL}_GBP`); a missing id answers **400** `NO_STRIPE_PRICE` "This plan
+  is not available for checkout yet", as for USD. The portal offers only the plans in the subscription's currency.
+
+**The service area: `GET|PUT /api/tenant/service-area`** (signed in, the business's own row through its session)
+- Answer to both: `{ serviceArea: { mode, values, distance: { base, radius, unit, found } | null }, country: {
+  postalLabel, postalNoun, postalExample, unit }, lookupAvailable }`. `mode` is `none | postcode_allowlist |
+  county_state`. `unit` is `mi | km`. `base` is the business's base postcode; `found` false means it was not found
+  on a map (the distance then turns nobody away). `lookupAvailable`: the postcode lookup is on and covers the
+  business's country.
+- `PUT` body `{ mode, values: string[], distance: { base: string, radius: number } | null }`. `distance: null`
+  clears the five distance columns. The unit is the country's at save. The base is looked up only when it is new or
+  changed (4 s at most). A bad mode, a radius outside 1 to 1000 ("Enter a distance between 1 and 1000"), or an empty
+  base: **400** `INVALID_INPUT` with a sentence. **500** `DB_ERROR` when it cannot be read or saved.
+- `PUT /api/tenant` still takes `serviceAreaMode` and `serviceAreaValues` as before.
+- **The rule** (`serviceAreaVerdict`): inside the list OR within the distance is inside; outside only when every
+  part that is set says outside; anything that cannot be checked is not checked and never refused. Postcodes are
+  matched by the country's own shape (a UK outward code covers its whole district and never a longer one, "ME16"
+  but not "ME1" for ME16 9AH; Canada's first three characters; any leading digits for a number-only code). The
+  customer's distance is from the request's postcode only, looked up beside the request's other work for a
+  business with a distance, at most 1.5 s. Outside still answers **400** `OUTSIDE_SERVICE_AREA` on
+  `POST /api/public/quotes` and WhatsApp's own words.
+
+**Murph**
+- **`GET /api/assistant`** `switches.estimateCalls` (boolean, default false); **`PUT /api/assistant`** takes
+  `estimateCalls`.
+- **`GET /api/public/quotes/:id`** has no `assistant` key when the business's estimate calls are off (so the
+  estimate page offers no call; "Ask a question" stays). **`POST /api/public/assistant/start`** from an estimate
+  (`{ quoteId, token }`) answers **404** `NOT_FOUND` when they are off; from the quote link or the website form it
+  is unchanged.
+- The call's start payload: `business.emergency { number, ambulance? }` (the country's), `limits.emergencyLineSeconds`
+  (9). A new end reason and referee label `emergency`; a new ending trigger `her_emergency` (her own line). On an
+  estimate call her instructions carry the estimate's findings and the answers it was priced from, fenced.
+
+**The customer's pages**
+- **`GET /api/public/quotes/:id`**: `branding.primaryColor` is absent when the business chose no colour (the
+  stored old blue counts as none: the page keeps juniper); the widget config's `branding.primaryColor` is null in
+  that case. Line labels: a stored "<answer> surcharge (+N%)" reads "<question>: <answer> (+N%)", and a rate inside
+  a label is written in the business's money format (also in the PDF). Amounts never change.
+- **`POST /api/marketing/event`** takes an optional `country` (the business's chosen country). For a visitor (by
+  Vercel's country) or a country that needs consent, and no `q_consent=accepted` cookie, it sends nothing and
+  answers `{ ok: true, sent: false }`, as when Meta is off. The Stripe webhook's Subscribe / StartTrial event for a
+  business in those countries is sent only when `tenants.marketing_consent` is `accepted`.
+- **The middleware** writes two first-party cookies, readable by script, `SameSite=Lax`, path `/`, `Secure` on
+  https, only when Vercel gave a country and the value changed: `q_cc` (the visitor's country, two letters, 1 day:
+  sign-up's first choice) and `q_ask` (`1` for a visitor from the UK, the EU, the EEA or Switzerland, 1 day). The
+  banner writes `q_consent` (`accepted | rejected`, 180 days). For a visitor whose country pays in pounds it
+  rewrites `GET|HEAD /` to `/gb` and `/pricing` to `/pricing/gb` (the address bar is unchanged); `/gb` and
+  `/pricing/gb` are statically built twins, canonical to `/` and `/pricing`, not in the sitemap.
+
+**Bounces and spam complaints: `POST /api/webhooks/postmark`**
+- The secret `POSTMARK_WEBHOOK_SECRET`, as the password of basic auth (credentials in the webhook's URL) or in the
+  `X-Postmark-Webhook-Secret` header, compared in constant time. Not set: **503**; none or wrong: **401**, before
+  the body is read; not JSON: **400**; database failure: **500** (Postmark retries). Else **200** `{ ok: true,
+  done: "suppress" | "reactivate" | "ignored" }`.
+- A `Bounce` that Postmark marks `Inactive`, or of a lasting type (HardBounce, BadEmailAddress, ManuallyDeactivated),
+  lists the address as `bounced`; a `SpamComplaint` as `spam_complaint`; a `SubscriptionChange` with
+  `SuppressSending: false` removes it (with `true` and reason HardBounce or SpamComplaint, lists it). Anything else,
+  a soft bounce included: ignored. It logs no address and no message text.
+- Every email (the web app's and the worker's one `sendEmail`) checks the list beside the send, at most 400 ms; a
+  listed address is not sent and answers `{ success: false, refused: "inactive" }`, as Postmark does for a
+  deactivated one. A failed or slow read sends as before.
+- **`GET /api/quotes/:quoteId`** answers `emailUndelivered: { address, reason: "bounced" | "spam_complaint" } |
+  null` (read inside the route's existing parallel reads).
+
 ## T-225: reliability and SaaS basics (data export, closing an account, the daily jobs, health, alerts, error reports, "charged on")
 
 Migration 64 must be on the database before this web app (its Settings page reads `tenants.closing_at`, and

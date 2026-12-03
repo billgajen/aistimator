@@ -7,7 +7,7 @@ import { priceHeldRequestsForPlan } from '@/lib/held-requests'
 import { subscriptionLive } from '@qolumns/shared'
 import { isHandledStripeEvent } from '@/lib/stripe-events'
 import { handleReversal } from '@/lib/billing-reversals'
-import { sendMetaEvent } from '@/lib/meta-capi'
+import { isMetaConfigured, metaConsentAllows, sendMetaEvent } from '@/lib/meta-capi'
 import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
@@ -77,6 +77,18 @@ async function POST(request: Request) {
   return NextResponse.json({ received: true })
 }
 
+/**
+ * T-226 (G): may Meta hear about this business? Its country and its sign-up choice decide
+ * (metaConsentAllows). Asked only when Meta is set up at all; a read that fails sends nothing.
+ */
+async function metaAllowedForTenant(admin: Admin, tenantId: string | null | undefined): Promise<boolean> {
+  if (!isMetaConfigured() || !tenantId) return false
+  const { data, error } = await admin.from('tenants').select('country, marketing_consent').eq('id', tenantId).maybeSingle()
+  if (error || !data) return false
+  const row = data as { country?: string | null; marketing_consent?: string | null }
+  return metaConsentAllows(row.country, row.marketing_consent)
+}
+
 /** Note the event. 'done' = it was already handled to the end; 'new' or 'unfinished' = handle it. */
 async function recordEvent(admin: Admin, event: Stripe.Event): Promise<'new' | 'unfinished' | 'done'> {
   const { error } = await admin.from('stripe_events').insert({ id: event.id, type: event.type })
@@ -104,6 +116,8 @@ async function handle(admin: Admin, stripe: Stripe, event: Stripe.Event): Promis
       // itself, so it runs even when the return from Checkout stored the plan first.
       if (subscriptionLive(result.status)) await priceHeldRequestsForPlan(admin, result.tenantId)
       // T-144: server-side Subscribe for the ad funnel (no-op unless Meta is configured)
+      // T-226 (G): a business in the UK, the EU/EEA or Switzerland only if it accepted marketing cookies
+      if (!(await metaAllowedForTenant(admin, result.tenantId))) return
       await sendMetaEvent({
         eventName: session.amount_total === 0 ? 'StartTrial' : 'Subscribe',
         eventId: session.id,

@@ -1,7 +1,9 @@
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { SiteNav } from '@/components/marketing/SiteNav'
 import { SiteFooter } from '@/components/marketing/SiteFooter'
-import { ACCOUNT_DATA, ASK_KEEP_DAYS, ASSISTANT, ASSISTANT_NAME, PRODUCT_NAME, SUPPORT_EMAIL, operatorStatement } from '@qolumns/shared'
+import { ACCOUNT_DATA, ASK_KEEP_DAYS, ASSISTANT, ASSISTANT_NAME, PRODUCT_NAME, SUPPORT_EMAIL, operatorStatement, registeredOfficeLine, COOKIES_PATH } from '@qolumns/shared'
+import { AD_OPT_OUTS } from '@/lib/legal/cookies'
 import { subProcessorSentence } from '@/lib/legal/sub-processors'
 import { pageMetadata } from '@/lib/marketing/site-pages'
 import { PAGE_VIEWS_BY } from '@/lib/page-views'
@@ -9,7 +11,19 @@ import { PAGE_VIEWS_BY } from '@/lib/page-views'
 // T-223: the title, description, canonical address and social tags come from the one list of pages
 export const metadata: Metadata = pageMetadata('/privacy')
 
-const SECTIONS = [
+interface Section {
+  title: string
+  id?: string
+  body: string
+  /** T-226: a link after the body: "{before} {label} {after}" */
+  link?: { href: string; before: string; label: string; after: string }
+  /** T-226: the list of ways to opt out of ad tracking, after the body */
+  optOut?: boolean
+}
+
+const LINK = 'font-semibold text-primary underline underline-offset-2 hover:text-primary-hover'
+
+const SECTIONS: Section[] = [
   {
     title: '1. Who this covers',
     body: `This policy covers two groups: businesses with a ${PRODUCT_NAME} account, and their customers who submit enquiries through a widget, quote page or WhatsApp. The business you request a quote from is the controller of your enquiry; we process it on their behalf to produce and deliver the quote.`,
@@ -36,7 +50,8 @@ const SECTIONS = [
   {
     title: '6. How long we keep it',
     // T-225 (E1): what is built: a copy by "Download my data" in Settings, closing with days to undo it, what is deleted and what stays
-    body: `Enquiry and quote data is kept while the business account remains active, so quotes stay accessible to both sides. Businesses can request deletion of individual enquiries. A business can download a copy of its data, and close its account, in its Settings. A closed account is deleted ${ACCOUNT_DATA.closeUndoDays} days after it is closed, with its enquiries, quotes, photos, documents, messages and sign-in; until then the business can sign in, download its data or keep the account. After the deletion we keep a record that it was done (the account’s reference number and the dates), our own log of anything our staff did on the account, and any web address of its own the business had with us, so that the address is not given to someone else at once. None of these holds a customer’s details.`,
+    // T-226 (1.15b): the bounced and complained addresses (email_suppressions) are by address, not by business, and stay after a deletion
+    body: `Enquiry and quote data is kept while the business account remains active, so quotes stay accessible to both sides. Businesses can request deletion of individual enquiries. A business can download a copy of its data, and close its account, in its Settings. A closed account is deleted ${ACCOUNT_DATA.closeUndoDays} days after it is closed, with its enquiries, quotes, photos, documents, messages and sign-in; until then the business can sign in, download its data or keep the account. After the deletion we keep a record that it was done (the account’s reference number and the dates), our own log of anything our staff did on the account, and any web address of its own the business had with us, so that the address is not given to someone else at once. None of these holds a customer’s details. One list is kept apart from any account: an email address our emails to it bounced from for good, or whose owner marked one of our emails as spam, so that we never email it again. It holds the address, the reason and the date, and an address leaves it when the email service reports it active again.`,
   },
   {
     title: '7. Your rights',
@@ -44,11 +59,24 @@ const SECTIONS = [
   },
   {
     title: '8. Cookies',
-    // T-223: page views on the public pages, counted without a cookie; the counter is named in lib/page-views.ts
-    body: `On our own marketing pages (not the dashboard, and never on the quote pages and widgets our customers send to their customers) we may use the Meta Pixel and Meta Conversions API to measure our advertising; this sets Meta cookies, and the email you sign up with is sent to Meta only as a one-way hash. If your browser sends a Global Privacy Control signal, the Pixel is not loaded. To know how a new business found us, your browser tab remembers the site you came from, any campaign tags on the link and the first page you opened, until you close the tab. This is not a cookie, holds nothing that identifies you, and reaches us only if you sign up. We count visits to our public pages (the marketing pages and the sign-up page) with ${PAGE_VIEWS_BY}. It sets no cookie and stores nothing in your browser. For each page view it records the address of the page (with any campaign tags, and nothing else from the link), the page you came from, the kind of browser and device, and roughly where in the world the request came from. Visitors are told apart only by an anonymous code worked out from the request, which is discarded after a day; nothing follows you from site to site, and we send no other events. Page views are never counted in the dashboard, or on the quote pages and widgets our customers send to their customers. The dashboard uses strictly necessary cookies for login sessions. Anti-bot verification on quote submission may set a cookie from Cloudflare Turnstile solely to distinguish humans from bots.`,
+    id: 'cookies',
+    // T-223: page views on the public pages, counted without a cookie (lib/page-views.ts)
+    // T-226 (G): visitors from the UK, the EU/EEA and Switzerland are asked first
+    // T-226 (Meta ads addendum): a summary here; every cookie and browser-storage item is on /cookies
+    body: `We use a few cookies and similar browser storage. Most are needed for the site to work: signing in to the dashboard, the check that tells people from bots, and remembering your cookie choice and the country your connection comes from. On our marketing pages and the sign-up page we also use Meta’s advertising cookies (see Advertising measurement); if you visit from the United Kingdom, the European Union, Iceland, Liechtenstein, Norway or Switzerland, they are set only if you choose Accept. We count page views on our public pages with ${PAGE_VIEWS_BY}, which sets no cookie and stores nothing in your browser.`,
+    link: { href: COOKIES_PATH, before: 'Our', label: 'Cookies page', after: 'lists each one: who sets it, what it is for, how long it lasts, and whether we ask first.' },
   },
   {
-    title: '9. Contact',
+    title: '9. Advertising measurement',
+    id: 'advertising',
+    // T-226 (Meta ads addendum): what the code sends (lib/meta-capi.ts, components/marketing/MetaPixel.tsx, the
+    // sign-up event route and the Stripe webhook's Subscribe event). Meta is a recipient in its own right, not
+    // our processor, so it is here and not in the providers' list of section 5 (which the Terms also print).
+    body: `To see whether our ads work, we use the Meta Pixel and the Meta Conversions API on our own marketing pages and the sign-up page. Never in the dashboard, and never on the quote pages and forms our customers send to their customers. Meta receives: the pages of ours you visit, with your network address, the kind of browser and Meta’s own cookies; when you sign up, the sign-up event, with the email you sign up with only as a one-way hash, which cannot be turned back into the address; and when a business buys a plan, that event and its amount, with the billing email hashed in the same way. Meta receives this as a company in its own right, under its own privacy policy, not as a provider working for us: Meta Platforms Ireland Limited for people in the United Kingdom and the European Economic Area, and Meta Platforms, Inc. everywhere else. If you visit from the United Kingdom, the European Union, Iceland, Liechtenstein, Norway or Switzerland, we ask first: the Pixel is not loaded, and no Meta cookie is set, unless you choose Accept. "Accept" and "Reject" are offered side by side and your choice is kept for 180 days. For a business in those countries, its sign-up and its subscription are sent to Meta only if it accepted. Visitors from elsewhere are not asked.`,
+    optOut: true,
+  },
+  {
+    title: '10. Contact',
     // T-175: the address is written out (it is also where a deletion request goes; Meta's app settings link here)
     body: `Privacy questions or requests, including a request to delete your data: email ${SUPPORT_EMAIL}, or contact us through your dashboard. A business can also download a copy of its data and close its account itself, in Settings. A business that has connected its WhatsApp number can remove our access at any time with Disconnect on its WhatsApp page.`,
   },
@@ -65,14 +93,47 @@ export default function PrivacyPage() {
         <p className="mt-3 text-sm text-text-muted">Last updated: 2 December 2026</p>
         {/* T-177: who runs the product. The company number comes from NEXT_PUBLIC_COMPANY_NUMBER. */}
         <p className="mt-3 leading-relaxed text-text-secondary" data-testid="operator">
-          {operatorStatement(process.env.NEXT_PUBLIC_COMPANY_NUMBER)}
+          {operatorStatement(process.env.NEXT_PUBLIC_COMPANY_NUMBER)}{' '}
+          {/* T-226: the registered office, next to the company number (the footer's line stays as it is) */}
+          <span data-testid="registered-office">{registeredOfficeLine()}</span>
         </p>
         <div className="tape-rule mt-8" />
         <div className="mt-10 space-y-8">
           {SECTIONS.map((section) => (
-            <section key={section.title}>
+            <section key={section.title} id={section.id}>
               <h2 className="font-display text-lg font-bold text-text-primary">{section.title}</h2>
               <p className="mt-2 leading-relaxed text-text-secondary">{section.body}</p>
+              {section.link ? (
+                <p className="mt-3 leading-relaxed text-text-secondary">
+                  {section.link.before}{' '}
+                  <Link href={section.link.href} className={LINK} data-testid="privacy-cookies-link">
+                    {section.link.label}
+                  </Link>{' '}
+                  {section.link.after}
+                </p>
+              ) : null}
+              {section.optOut ? (
+                <div className="mt-4" data-testid="ad-opt-out">
+                  <h3 className="font-semibold text-text-primary">How to opt out of ad tracking</h3>
+                  <ul className="mt-2 list-disc space-y-2 pl-5 leading-relaxed text-text-secondary">
+                    {AD_OPT_OUTS.map((way) => (
+                      <li key={way.key} data-testid={`opt-out-${way.key}`}>
+                        <span className="font-semibold text-text-primary">{way.label}.</span> {way.text}
+                        {way.links
+                          ? way.links.map((link) => (
+                              <span key={link.href}>
+                                {' '}
+                                <a href={link.href} className={LINK} target="_blank" rel="noopener noreferrer">
+                                  {link.label}
+                                </a>
+                              </span>
+                            ))
+                          : null}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
             </section>
           ))}
         </div>

@@ -1,7 +1,7 @@
 import { whatsappMark } from '@/lib/marketing/plan-claims'
 import { createClient } from '@/lib/supabase/server'
 import { toPlanInfo } from '@/lib/plans-view'
-import { billingPagePlans, getPlan, freeAllowance, freeQuotesLeftLine, isFreeTestAccount, subscriptionLive, usageLevel } from '@qolumns/shared'
+import { billingPagePlans, getPlan, freeAllowance, freeQuotesLeftLine, isFreeTestAccount, subscriptionLive, usageLevel, planCurrencyOf, allowanceRegion } from '@qolumns/shared'
 import { usedForAllowance } from '@/lib/plan-limits'
 import { NextResponse } from 'next/server'
 import type { BillingResponse, PlanInfo, SubscriptionInfo, BillingUsage } from '@qolumns/shared'
@@ -66,8 +66,11 @@ async function GET() {
     const usageCounter = (usageRows ?? []).find((r) => r.period_yyyymm === currentPeriod) ?? null
 
     // T-134: plans come from the shared definitions, not the plans table
-    const { data: tenantRow } = await supabase.from('tenants').select('region, currency, selected_plan, suspended_at').eq('id', tenantId).single()
-    const tenantRegion = (tenantRow as { region?: string } | null)?.region ?? null
+    const { data: tenantRow } = await supabase.from('tenants').select('region, created_at, currency, billing_currency, selected_plan, suspended_at').eq('id', tenantId).single()
+    // T-226: a GB business made since T-226 has the new free offer (allowanceRegion)
+    const tenantRegion = allowanceRegion((tenantRow as { region?: string } | null)?.region ?? null, (tenantRow as { created_at?: string | null } | null)?.created_at) ?? null
+    // T-226: the currency this business pays its plan in (GBP for a UK sign-up, else USD)
+    const planCurrency = planCurrencyOf((tenantRow as { billing_currency?: string | null } | null)?.billing_currency)
 
     let subscriptionInfo: SubscriptionInfo = {
       status: 'none',
@@ -88,7 +91,7 @@ async function GET() {
       const cancelAt = live ? ((subscription.cancel_at as string | null) ?? null) : null
       subscriptionInfo = {
         status: subscription.status as SubscriptionInfo['status'],
-        plan: currentPlan ? toPlanInfo(currentPlan) : null,
+        plan: currentPlan ? toPlanInfo(currentPlan, planCurrency) : null,
         currentPeriodEnd: live ? subscription.current_period_end : null,
         cancelAtPeriodEnd: Boolean(cancelAt),
         cancelAt,
@@ -137,7 +140,7 @@ async function GET() {
 
     // T-200: the plans on offer, and after them the business's own plan when it is one that is no longer
     // offered (Business): it keeps the plan and sees it here as its current one; nobody else is shown it.
-    const availablePlans: PlanInfo[] = billingPagePlans(currentPlan).map((p) => toPlanInfo(p))
+    const availablePlans: PlanInfo[] = billingPagePlans(currentPlan).map((p) => toPlanInfo(p, planCurrency))
 
     const response: BillingResponse = {
       subscription: subscriptionInfo,

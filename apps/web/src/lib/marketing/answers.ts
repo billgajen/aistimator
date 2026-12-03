@@ -23,7 +23,8 @@
  * (lib/marketing/structured-data.ts) and the questions in /llms.txt, so the
  * page, the structured data and the text file cannot say different things.
  */
-import { ASSISTANT, ASSISTANT_NAME, PRODUCT_NAME, formatMoney, type PlanDefinition } from '@qolumns/shared'
+import { ASSISTANT, ASSISTANT_NAME, PRODUCT_NAME, formatMoney, planTaxNote, type PlanCurrency, type PlanDefinition } from '@qolumns/shared'
+import { pagePlanCurrency } from './plan-currency'
 import type { FaqItem } from '@/components/marketing/Faq'
 import { says } from './ai-claims'
 import { FAQ as HOME_FAQ } from './home-copy'
@@ -48,9 +49,13 @@ export function planPriceWords(plan: PlanDefinition, currency = 'USD'): string {
   return `${planDollars(plan.monthlyPrice[currency] ?? 0, currency)} a month${typeof yearly === 'number' ? ` or ${planDollars(yearly, currency)} a year` : ''}`
 }
 
-/** What it costs, in three sentences, from the plans the site shows */
-export function costAnswer(plans: PlanDefinition[] = sitePlans()): string {
-  const prices = `${list(plans.map((plan) => `${plan.name} is ${planPriceWords(plan)}`))}, ${PLUS_TAX}.`
+/**
+ * What it costs, in three sentences, from the plans the site shows. T-226 (B4): in the page's plan currency
+ * (pounds on the UK twin of Pricing, with no tax words: plans.ts PLAN_TAX).
+ */
+export function costAnswer(plans: PlanDefinition[] = sitePlans(), currency: PlanCurrency = pagePlanCurrency()): string {
+  const tax = planTaxNote(currency, PLUS_TAX)
+  const prices = `${list(plans.map((plan) => `${plan.name} is ${planPriceWords(plan, currency)}`))}${tax ? `, ${tax}` : ''}.`
   const quotes = `That covers ${list(plans.map((plan) => `${quotesLine(plan).replace(/^No limit/, 'no limit')} on ${plan.name}`))}.`
   return `${prices} ${quotes} Subscription only: no commission, no per-lead fees.`
 }
@@ -63,8 +68,8 @@ export const HOME_QUESTIONS = { website: 'Do I need a website?', approve: 'Can I
  * Pricing: what it costs, then the page's own five questions, then WhatsApp (Home's own question
  * about it, which carries the release date until the day).
  */
-export function pricingAnswers(today: Date = new Date(), plans: PlanDefinition[] = sitePlans()): FaqItem[] {
-  return [{ q: `How much does ${PRODUCT_NAME} cost?`, a: costAnswer(plans) }, ...PRICING_FAQ, ...upcomingFaq(today).slice(0, 1)]
+export function pricingAnswers(today: Date = new Date(), plans: PlanDefinition[] = sitePlans(), currency: PlanCurrency = pagePlanCurrency()): FaqItem[] {
+  return [{ q: `How much does ${PRODUCT_NAME} cost?`, a: costAnswer(plans, currency) }, ...PRICING_FAQ, ...upcomingFaq(today).slice(0, 1)]
 }
 
 /** Features: what it does, who sets the price, how photos are used, then Home's questions on approving, a website, WhatsApp and the app */

@@ -15,7 +15,8 @@
  */
 import { randomBytes } from 'crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { ASSISTANT, ASSISTANT_NAME, getRegion, minutesLine } from '@qolumns/shared'
+import { ASSISTANT, ASSISTANT_NAME, minutesLine } from '@qolumns/shared'
+import { regionFor } from '@qolumns/shared/src/countries'
 import { resolveBusinessEmail } from '@/lib/business-email'
 import { emailOutcome, isPostmarkConfigured, retryDue, sendEmail, type EmailOutcome, type PostmarkResponse } from '@/lib/postmark'
 import { askWorker, isSyncProcessing } from '@/lib/queue'
@@ -100,7 +101,7 @@ async function warnAboutMinutes(db: Db, tenantId: string, businessName: string):
 }
 
 interface NotesContext {
-  tenant: { name?: string; region?: string | null; time_zone?: string | null } | null
+  tenant: { name?: string; region?: string | null; country?: string | null; time_zone?: string | null } | null
   outcome: string
   needsAction: boolean
 }
@@ -113,7 +114,7 @@ interface NotesContext {
 async function sendNotesEmail(db: Db, call: CallRow, notes: CallNotesDoc, ctx: NotesContext): Promise<PostmarkResponse | null> {
   const to = isPostmarkConfigured() ? await resolveBusinessEmail(db, call.tenant_id) : null
   if (!to) return null
-  const region = getRegion(ctx.tenant?.region)
+  const region = regionFor(ctx.tenant?.region, ctx.tenant?.country)
   const events = call.events_json ?? []
   const quoteId = call.made_quote_id ?? call.quote_id
   const isTest = call.kind === 'owner_test'
@@ -152,9 +153,9 @@ export async function afterCall(db: Db, call: CallRow): Promise<{ notes: CallNot
     const { data: mine } = await db.from('assistant_calls').update({ notes_sent_at: new Date().toISOString() }).eq('id', call.id).eq('tenant_id', call.tenant_id).is('notes_sent_at', null).select('id')
     if (!mine || mine.length === 0) return { notes: null, emailed: false }
 
-    const { data: tenantRow } = await db.from('tenants').select('name, region, currency, time_zone, is_demo').eq('id', call.tenant_id).maybeSingle()
-    const tenant = tenantRow as { name?: string; region?: string | null; currency?: string | null; time_zone?: string | null; is_demo?: boolean | null } | null
-    const region = getRegion(tenant?.region)
+    const { data: tenantRow } = await db.from('tenants').select('name, region, country, currency, time_zone, is_demo').eq('id', call.tenant_id).maybeSingle()
+    const tenant = tenantRow as { name?: string; region?: string | null; country?: string | null; currency?: string | null; time_zone?: string | null; is_demo?: boolean | null } | null
+    const region = regionFor(tenant?.region, tenant?.country)
     const transcript = call.transcript_json ?? []
     const events = call.events_json ?? []
     const { outcome, needsAction } = outcomeOf(events, transcript)
@@ -184,7 +185,8 @@ export async function afterCall(db: Db, call: CallRow): Promise<{ notes: CallNot
     // these notes and the transcript), the notes are not emailed as well; when that email did not go, they are.
     // The one exception: what it was emailed has since been put right (an estimate that could not be sent went
     // later in the same call). Then the notes go too, so its inbox does not end on "send them the estimate".
-    const toldAlready = handover?.businessEmail?.state === 'sent' && fresh?.putRight !== true
+    // T-226: and when the call passed on more after that email (every ask is in the notes)
+    const toldAlready = handover?.businessEmail?.state === 'sent' && fresh?.putRight !== true && fresh?.grew !== true
     if ((outcome !== 'no_answer' || handover) && tenant?.is_demo !== true) {
       const sent = toldAlready ? null : await sendNotesEmail(db, call, notes, { tenant, outcome, needsAction })
       if (sent) {
@@ -309,7 +311,7 @@ export async function retryRefusedEmails(db: Db, now: Date = new Date()): Promis
     const { data: calls } = await db.from('assistant_calls').select('*').filter('notes_email_json->>state', 'eq', 'refused').gte('started_at', since).order('started_at', { ascending: true }).limit(25)
     for (const call of (calls ?? []) as Array<CallRow & { notes_email_json?: unknown }>) {
       if (!retryDue(call.notes_email_json) || !call.notes_json || !assistantOpen(call.tenant_id)) continue
-      const { data: tenantRow } = await db.from('tenants').select('name, region, time_zone').eq('id', call.tenant_id).maybeSingle()
+      const { data: tenantRow } = await db.from('tenants').select('name, region, country, time_zone').eq('id', call.tenant_id).maybeSingle()
       const sent = await sendNotesEmail(db, call, call.notes_json as CallNotesDoc, { tenant: tenantRow as NotesContext['tenant'], outcome: call.outcome ?? 'talked', needsAction: call.needs_action === true })
       if (!sent) continue
       out.tried++

@@ -385,8 +385,8 @@ describe('T-201 item 9: amount boxes show the business’s currency symbol', () 
     expect(page.match(/<AmountSymbol symbol=\{currencySymbol\} \/>/g)?.length).toBe(3)
     expect(page).toContain('currencySymbol={currencySymbol}')
     expect(page).not.toContain("quotes will be $0'")
-    // the symbol is the shared helper's, from the business's currency and region
-    expect(page).toContain('setCurrencySymbol(sharedCurrencySymbol(currency, getRegion(data?.tenant?.region).locale))')
+    // the symbol is the shared helper's, from the business's currency and region (T-226: and country)
+    expect(page).toContain('setCurrencySymbol(sharedCurrencySymbol(currency, regionFor(data?.tenant?.region, data?.tenant?.country).locale))')
   })
 
   it('the example in "Describe your pricing" is in that currency too', () => {

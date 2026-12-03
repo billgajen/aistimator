@@ -5,6 +5,7 @@
  */
 import { brandColourForEmail, businessAnswerHtml, businessLogoBlock, customerPricePanel, emailFromHeader, emailShell, poweredByRow, redactEmails, textColourOnCardForEmail, textOnColourForEmail } from '@qolumns/shared'
 import type { CustomerEmailBrand, CustomerQuoteState, EmailSender } from '@qolumns/shared'
+import { isSuppressed } from './email-suppression' // relative: scripts load this file without the @ alias
 
 const POSTMARK_API_URL = 'https://api.postmarkapp.com/email'
 
@@ -192,6 +193,15 @@ export async function sendEmail(message: EmailMessage, options: { alertOnFailure
       success: false,
       error: 'Postmark not configured',
     }
+  }
+
+  // T-226 (1.15b): an address that bounced for good or complained is not emailed again. One read,
+  // held to 400 ms; a failed or slow read lets the email go as before. Answered as the email service's
+  // own refusal of an inactive address, so every caller already says it (T-217).
+  const suppressed = await isSuppressed(message.to)
+  if (suppressed) {
+    console.warn(`[Email] ${(message.tag ?? 'untagged').slice(0, 60)} not sent: the address is on the suppression list (${suppressed})`)
+    return { success: false, error: 'The address is on the suppression list', refused: 'inactive' }
   }
 
   let last: SendTry

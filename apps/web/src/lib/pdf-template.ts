@@ -5,7 +5,7 @@
  * Uses inline styles for consistent rendering across PDF generators.
  */
 
-import { formatMoney, lineLabelNow, splitMinimum, minimumChargeNote, displaySections, roomsCoveredWords } from '@qolumns/shared'
+import { brandColorOrDefault, formatMoney, lineLabelNow, localMoneyInLabel, splitMinimum, minimumChargeNote, displaySections, roomsCoveredWords } from '@qolumns/shared'
 // a relative path: verify-t179 loads this file outside Next, where "@/" does not resolve
 import { TERMS_HEADING, termsParagraphs } from './quote-terms'
 import type {
@@ -41,15 +41,13 @@ export interface QuotePdfData {
   terms?: string | null
 }
 
-/** The colour used when a business has set none, or one that is not a plain colour */
-const DEFAULT_PRIMARY_COLOR = '#2563eb'
-
 /**
  * T-221: the brand colour is written into `style` attributes, so it is checked again here, where
  * the HTML is built, whatever checked it when it was saved: a six-digit hex, or the default.
+ * T-226: the default is juniper, and the old blue default counts as none chosen (brandColorOrDefault).
  */
 function safePrimaryColor(value: unknown): string {
-  return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value) ? value : DEFAULT_PRIMARY_COLOR
+  return brandColorOrDefault(value)
 }
 
 function formatCurrency(amount: number, currency: string, locale: string): string {
@@ -121,7 +119,7 @@ export function generateQuotePdfHtml(data: QuotePdfData): string {
           <h3 style="font-size: 14px; font-weight: 600; color: #111827; margin: 0 0 6px 0;">${escapeHtml(section.serviceName)}</h3>
           <table style="width: 100%; border-collapse: collapse;">
             <tbody>
-              ${template.showLineItems ? section.lines.map((item) => row(escapeHtml(lineLabelNow(item.label)), formatCurrency(item.amount, pricing.currency, locale))).join('') : ''}
+              ${template.showLineItems ? section.lines.map((item) => row(escapeHtml(localMoneyInLabel(lineLabelNow(item.label), pricing.currency, locale)), formatCurrency(item.amount, pricing.currency, locale))).join('') : ''}
               ${row(`${escapeHtml(section.serviceName)} subtotal`, formatCurrency(section.subtotal, pricing.currency, locale), true)}
             </tbody>
           </table>
@@ -143,7 +141,7 @@ export function generateQuotePdfHtml(data: QuotePdfData): string {
         (item) => `
           <tr>
             <td style="padding: 12px 0; border-bottom: 1px solid #e5e7eb; color: #374151;">
-              ${escapeHtml(lineLabelNow(item.label))}
+              ${escapeHtml(localMoneyInLabel(lineLabelNow(item.label), pricing.currency, locale))}
             </td>
             <td style="padding: 12px 0; border-bottom: 1px solid #e5e7eb; text-align: right; color: #111827; font-weight: 500;">
               ${formatCurrency(item.amount, pricing.currency, locale)}

@@ -52,7 +52,7 @@ import { WHEN_NO_HOURS, promiseOf, promiseWithNoHours, type Handover } from '@/l
 import { passOn, promisedHours } from '@/lib/assistant/handover-store'
 import { instructionLike, looksLikePrice } from '@/lib/assistant/knowledge-rules'
 import { TOOL_NAMES } from '@/lib/assistant/tool-names'
-import { NOT_PASSED_ON_WORDS, runTool, type ToolActions } from '@/lib/assistant/tools'
+import { CHANGE_NOTED_WORDS, NOT_PASSED_ON_WORDS, runTool, type ToolActions } from '@/lib/assistant/tools'
 import { NO_NOTES } from '@/lib/assistant/session'
 import { defaultWorkingHours, workingHoursOf } from '@/lib/assistant/working-hours'
 import type { VoiceBusiness } from '@/lib/assistant/business'
@@ -213,7 +213,8 @@ describe('2. a change to an estimate asked for on a call', () => {
     world.feedback = async () => ({ status: 400, json: { error: { code: 'INVALID_STATUS', message: 'Cannot submit feedback for quote with status: accepted' } } })
     const w = callWorld()
     const passed = await actionsFor(w.db).note('change_request', 'Megan wants the garage ceiling added.')
-    expect(passed).toEqual({ promise: 'Someone from Harlow Works will get back to you as soon as they are next available.', instead: 'passed_on' })
+    // T-226: and whether it was the call's first thing passed on (a later one is said in a few words)
+    expect(passed).toEqual({ promise: 'Someone from Harlow Works will get back to you as soon as they are next available.', first: true, instead: 'passed_on' })
     const handover = w.call.handover_json as Handover
     expect(handover.kind).toBe('message')
     expect(handover.wants).toBe('Megan wants the garage ceiling added.')
@@ -266,12 +267,13 @@ describe('2. a change to an estimate asked for on a call', () => {
     }
 
     it('saved on the estimate: the words she always said', async () => {
-      expect(await said(async () => undefined)).toEqual({ status: 'recorded', tellTheCaller: "I've passed that to the team, and they'll update your estimate." })
+      // T-226 (the 1 Dec call): never "they'll update your estimate": the team looks at it and gets back to them
+      expect(await said(async () => undefined)).toEqual({ status: 'recorded', tellTheCaller: CHANGE_NOTED_WORDS, doNot: expect.stringMatching(/Do not say that the estimate will be updated/) })
     })
 
     it('passed on as a message instead: that it was passed on and what happens next, never "they\'ll update your estimate"', async () => {
       const result = await said(async () => ({ promise: 'Someone from Harlow Works will get back to you today.', instead: 'passed_on' }))
-      expect(result).toEqual({ status: 'passed on', tellTheCaller: "I've passed that on. Someone from Harlow Works will get back to you today." })
+      expect(result).toEqual({ status: 'passed on', tellTheCaller: `${CHANGE_NOTED_WORDS} Someone from Harlow Works will get back to you today.`, doNot: expect.stringMatching(/Do not say that the estimate will be updated/) })
       expect(result.tellTheCaller).not.toMatch(/update your estimate/)
     })
 
@@ -284,7 +286,7 @@ describe('2. a change to an estimate asked for on a call', () => {
     })
 
     it('saved on the estimate, with a promise from a handover beside it: both, as before', async () => {
-      expect(await said(async () => ({ promise: 'P.' }))).toEqual({ status: 'recorded', tellTheCaller: "I've passed that to the team, and they'll update your estimate. P." })
+      expect(await said(async () => ({ promise: 'P.' }))).toEqual({ status: 'recorded', tellTheCaller: `${CHANGE_NOTED_WORDS} P.`, doNot: expect.stringMatching(/Do not say that the estimate will be updated/) })
     })
   })
 })

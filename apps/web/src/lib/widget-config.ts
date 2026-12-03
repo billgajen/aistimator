@@ -19,7 +19,8 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { pricedStepsOf } from '@qolumns/shared'
-import { getRegion, DEMO_LOGO_PATH } from '@qolumns/shared'
+import { DEMO_LOGO_PATH, chosenBrandColor } from '@qolumns/shared'
+import { regionFor } from '@qolumns/shared/src/countries'
 import { menuQuestions, type MatchField, type MatchStep } from '@qolumns/shared'
 import type { TenantBranding } from '@qolumns/shared'
 import { hasCustomBranding } from '@/lib/plan-features'
@@ -73,7 +74,7 @@ export async function readWidgetConfig(supabase: Db, tenantKey: string): Promise
     // Fetch tenant info
     supabase
       .from('tenants')
-      .select('name, region, branding_json, contact_requirement, is_demo')
+      .select('name, region, country, branding_json, contact_requirement, is_demo')
       .eq('id', tenantId)
       .single(),
     // Fetch active services with their media config and expected signals
@@ -228,8 +229,8 @@ export async function readWidgetConfig(supabase: Db, tenantKey: string): Promise
   // It used to be a freshly signed storage address, different on every request, which no browser could keep.
   const logoUrl: string | null = isDemo ? DEMO_LOGO_PATH : ownLogo ? logoAddress(brandingJson.logoAssetId) : null
 
-  // T-133: customer-facing regional copy (ZIP code vs Postcode) and locale
-  const region = getRegion(tenant.region)
+  // T-133: customer-facing regional copy (ZIP code vs Postcode) and locale; T-226: by the business's country
+  const region = regionFor(tenant.region, (tenant as { country?: string | null }).country)
   return {
     status: 200,
     body: {
@@ -246,7 +247,8 @@ export async function readWidgetConfig(supabase: Db, tenantKey: string): Promise
       // T-151: which contact details this business requires
       contactRequirement: (tenant as { contact_requirement?: string }).contact_requirement ?? 'email',
       branding: {
-        primaryColor: brandingJson.primaryColor || null,
+        // T-226: only a colour the business chose; none (or the old blue default) leaves the form juniper
+        primaryColor: chosenBrandColor(brandingJson.primaryColor),
         logoUrl,
         tagline: brandingJson.tagline || null,
         showPoweredBy: !whiteLabel,

@@ -9,6 +9,7 @@
 import { BUSINESS_REQUEST_SOURCES, getRegion, isTimeZone, monthStart, wonLines, wonSummary, type WonInput, type WonLines, type WonRow, type WonSummary } from '@qolumns/shared'
 import type { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/server'
+import { regionFor } from '@qolumns/shared/src/countries'
 
 type Client = Awaited<ReturnType<typeof createClient>>
 
@@ -57,7 +58,7 @@ export function wonReadsFrom(now: Date, timeZone: string): Date {
 export async function loadWonLines(
   supabase: Client,
   tenantId: string,
-  tenant: { time_zone?: string | null; region?: string | null; currency?: string | null }
+  tenant: { time_zone?: string | null; region?: string | null; country?: string | null; currency?: string | null }
 ): Promise<{ summary: WonSummary; lines: WonLines } | null> {
   try {
     const ever = await everAccepted(supabase, tenantId)
@@ -78,7 +79,7 @@ export async function loadWonLines(
     }))
     const summary = wonSummary(rows, { now, timeZone, everAccepted: ever })
     if (!summary) return null
-    const region = getRegion(tenant.region)
+    const region = regionFor(tenant.region, tenant.country)
     return { summary, lines: wonLines(summary, tenant.currency || region.currency, region.locale) }
   } catch (error) {
     console.error('[Won] could not be worked out:', error instanceof Error ? error.name : 'unknown error')

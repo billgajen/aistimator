@@ -284,7 +284,7 @@ describe('T-189 item 4: data processing in the Terms', () => {
     expect(section).toMatch(/we will tell you without undue delay, by email to your account’s address/)
     expect(section).toContain('If your business needs a data-processing agreement, ask for one at ${SUPPORT_EMAIL}.')
     expect(section).toContain('governed by ${GOVERNING_LAW}')
-    expect(OPERATOR).toEqual({ name: 'Billiom Limited', registeredIn: 'England and Wales' })
+    expect(OPERATOR).toEqual({ name: 'Billiom Limited', registeredIn: 'England and Wales', registeredOffice: '5th Floor, 167-169 Great Portland Street, London W1W 5PF' }) // T-226: the registered office
     expect(SUPPORT_EMAIL).toMatch(/@qolumns\.com$/)
     // the company and the product are named from the constants, never typed
     expect(section).not.toMatch(/Billiom|Qolumns/)
@@ -310,7 +310,8 @@ describe('T-189 item 4: data processing in the Terms', () => {
     const workerSettings = [...wrangler.matchAll(/^#(?: -| {2}) ?([A-Z][A-Z0-9_]*(?:, [A-Z][A-Z0-9_]*)*)/gm)].flatMap((m) => m[1]!.split(', '))
     expect(workerSettings).toContain('GEMINI_API_KEY')
     for (const p of SUB_PROCESSORS) expect(p.in === 'worker' ? workerSettings : [...settings, ...optional], `${p.name}: ${p.setting}`).toContain(p.setting)
-    expect(SUB_PROCESSORS.map((p) => p.name)).toEqual(['Supabase', 'Cloudflare', 'Vercel', 'Google', 'Anthropic', 'Postmark', 'DocRaptor', 'Upstash', 'Stripe', 'Sentry', 'OpenAI', 'Expo', 'Meta'])
+    // T-226: the free postcode lookup for the service-area distance (postcodes.io, Zippopotam.us)
+    expect(SUB_PROCESSORS.map((p) => p.name)).toEqual(['Supabase', 'Cloudflare', 'Vercel', 'Google', 'Anthropic', 'Postmark', 'DocRaptor', 'Upstash', 'Stripe', 'Sentry', 'OpenAI', 'Expo', 'postcodes.io', 'Zippopotam.us', 'Meta'])
     // the other way round: every outside service with keys in that file is listed, or is named with the reason it is not
     const owner: Record<string, string> = {
       SUPABASE: 'Supabase', UPSTASH: 'Upstash', R2: 'Cloudflare', CLOUDFLARE: 'Cloudflare', GEMINI: 'Google', DOCRAPTOR: 'DocRaptor',
@@ -470,7 +471,8 @@ describe('T-189 item 6: where a new business came from', () => {
     expect(migration).not.toMatch(/DROP TABLE|DROP COLUMN|DELETE FROM|TRUNCATE/i)
     const privacy = src('app/privacy/page.tsx')
     expect(privacy).toMatch(/When a business signs up we also keep how it found us: the site it came from, any campaign tags on the link it followed, and the first page of ours it opened\./)
-    expect(privacy).toMatch(/This is not a cookie, holds nothing that identifies you, and reaches us only if you sign up\./)
+    // T-226 (Meta ads addendum): the details of the tab's own memory moved to the Cookies page's list
+    expect(src('lib/legal/cookies.ts')).toMatch(/It holds nothing that identifies you and reaches us only if you sign up\./)
     // T-198 added what is sent to Help and to the help assistant; T-223 added page views and the sign-up question
     expect(privacy).toContain('Last updated: 2 December 2026')
   })

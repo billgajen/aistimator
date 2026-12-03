@@ -9,7 +9,8 @@
  * worker is sent for an estimate (the same three things "Test your pricing" sends); they are
  * never given to the model.
  */
-import { getRegion, readAreaEntry } from '@qolumns/shared'
+import { distanceOfTenant, readAreaEntry, type ServiceAreaDistanceRow } from '@qolumns/shared'
+import { emergencyNumberOf, regionFor } from '@qolumns/shared/src/countries'
 import { formFieldsOfService, pricedStepsOf } from '@qolumns/shared'
 import type { ExpectedSignalConfig, RegionCode, WidgetField, WorkStepConfig } from '@qolumns/shared'
 import type { createAdminClient } from '@/lib/supabase/server'
@@ -68,6 +69,8 @@ export interface VoiceBusiness {
   locale: string
   languageVariant: string
   emergencyNumber: string
+  /** T-226: the ambulance's own number, where the business's country has a different one (else absent) */
+  emergencyAmbulance?: string | null
   /** The language a call is held in, as a BCP 47 tag ("en-US") */
   speechLanguage: string
   /** The country the business works in ("United States"): a job in another country is never covered */
@@ -76,7 +79,8 @@ export interface VoiceBusiness {
   contactRequirement: ContactRequirement
   timeZone: string
   currency: string
-  serviceArea: { everywhere: boolean; areas: string[]; postalCodeLabel: string }
+  /** T-226 (C): `distance`, the distance from the business's base it set (null: none); `everywhere` is the LIST only */
+  serviceArea: { everywhere: boolean; areas: string[]; postalCodeLabel: string; distance?: { radius: number; unit: 'mi' | 'km' } | null }
   /** The business's standard terms, as it wrote them. Null when it wrote none. */
   terms: string | null
   /** T-214: the town or city the business is based in (Settings); empty when it has not said */
@@ -167,16 +171,19 @@ export async function loadVoiceBusiness(admin: Admin, tenantId: string, { servic
     return { data: (await admin.from('services').select(SERVICE_COLUMNS).eq('tenant_id', tenantId).eq('active', true).order('name')).data as unknown[] | null }
   }
   const [{ data: tenant }, { data: services }, { data: rules }, { data: configs }] = await Promise.all([
-    admin.from('tenants').select(`id, name, region, currency, time_zone, service_area_mode, service_area_values, default_terms_text, contact_requirement, based_in, business_phone, ${TENANT_PRICING_COLUMNS.filter((c) => c !== 'region' && c !== 'currency').join(', ')}`).eq('id', tenantId).maybeSingle(),
+    admin.from('tenants').select(`id, name, region, country, currency, time_zone, service_area_mode, service_area_values, service_area_base_lat, service_area_base_lng, service_area_radius, service_area_radius_unit, default_terms_text, contact_requirement, based_in, business_phone, ${TENANT_PRICING_COLUMNS.filter((c) => c !== 'region' && c !== 'currency').join(', ')}`).eq('id', tenantId).maybeSingle(),
     withServices ? readServices() : none,
     withServices ? admin.from('service_pricing_rules').select('service_id, rules_json').eq('tenant_id', tenantId) : none,
     withServices ? admin.from('widget_configs').select('service_id, config_json').eq('tenant_id', tenantId) : none,
   ])
-  const t = tenant as { id: string; name: string; region?: string | null; currency?: string | null; time_zone?: string | null; service_area_mode?: string | null; service_area_values?: unknown[] | null; default_terms_text?: string | null; contact_requirement?: string | null; based_in?: string | null } | null
+  const t = tenant as { id: string; name: string; region?: string | null; country?: string | null; currency?: string | null; time_zone?: string | null; service_area_mode?: string | null; service_area_values?: unknown[] | null; default_terms_text?: string | null; contact_requirement?: string | null; based_in?: string | null } | null
   if (!t) return null
-  const region = getRegion(t.region)
+  // T-226: the business's country (its emergency number, money, dates, postcode word and name), on its market
+  const region = regionFor(t.region, t.country)
   const fieldsFor = (serviceId: string): WidgetField[] => fieldsOfService((configs ?? []) as Array<{ service_id: string | null; config_json: { fields?: WidgetField[] } | null }>, serviceId)
   const everywhere = !t.service_area_mode || t.service_area_mode === 'none'
+  // T-226 (C): the distance part of the area, from the same row (no new read)
+  const distance = distanceOfTenant(t as ServiceAreaDistanceRow)
   return {
     id: t.id,
     name: t.name,
@@ -184,6 +191,7 @@ export async function loadVoiceBusiness(admin: Admin, tenantId: string, { servic
     locale: region.locale,
     languageVariant: region.copy.languageVariant,
     emergencyNumber: region.emergencyNumber,
+    emergencyAmbulance: emergencyNumberOf(t.country || region.code).ambulance ?? null,
     speechLanguage: region.speechLanguage,
     country: region.name,
     contactRequirement: contactRequirementOf(t.contact_requirement),
@@ -191,6 +199,7 @@ export async function loadVoiceBusiness(admin: Admin, tenantId: string, { servic
     currency: t.currency || region.currency,
     serviceArea: {
       everywhere,
+      distance: distance ? { radius: distance.radius, unit: distance.unit } : null,
       areas: everywhere ? [] : (t.service_area_values ?? []).map((entry) => readAreaEntry(entry, region.areas)?.text).filter((text): text is string => !!text),
       postalCodeLabel: region.copy.postalCodeLabel,
     },

@@ -63,7 +63,7 @@ export type PreviewResult =
     }
   | { ok: false; reason: 'no_business' | 'failed' }
 
-const TENANT_COLUMNS = 'id, name, region, unit_system, currency, tax_enabled, tax_label, tax_rate, branding_json, notification_email, is_demo'
+const TENANT_COLUMNS = 'id, name, region, country, unit_system, currency, tax_enabled, tax_label, tax_rate, branding_json, notification_email, is_demo'
 
 export async function previewPrice(supabase: SupabaseClient, env: Env, input: PreviewInput): Promise<PreviewResult> {
   try {

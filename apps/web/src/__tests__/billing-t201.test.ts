@@ -156,9 +156,11 @@ describe('T-201 (29): one rule for where a business works', () => {
     const intake = read('apps/web/src/lib/quote-intake.ts')
     expect(intake).toContain('withinServiceArea({')
     expect(intake).toMatch(/areas: getRegion\(\(tenant as \{ region\?: string \| null \}\)\.region\)\.areas/)
-    expect(intake).toContain("'id, name, region, currency, tax_enabled, tax_label, tax_rate, service_area_mode, service_area_values'")
+    // T-226: the tenant row also gives the country and the distance part of the area
+    expect(intake).toMatch(/'id, name, region, [^']*service_area_mode, service_area_values[^']*'/)
     expect(intake).not.toContain('skip for now')
-    expect(read('apps/web/src/lib/whatsapp-assistant.ts')).toContain('{ address: text, areas: getRegion(business.region).areas }')
+    // T-226: the business's country's region, postcode shape and distance
+    expect(read('apps/web/src/lib/whatsapp-assistant.ts')).toContain('{ address: text, areas: regionFor(business.region, business.country).areas, ...area }')
     expect(inServiceArea('90210', 'county_state', ['Texas'], { areas: US })).toBe(false)
     expect(inServiceArea('77002', 'county_state', ['Texas'], { areas: US })).toBe(true)
     expect(inServiceArea('90210', 'county_state', ['Texas'], { address: 'Job is in Austin, TX', areas: US })).toBe(true)
@@ -174,9 +176,10 @@ describe('T-201 (29): one rule for where a business works', () => {
     expect(formatAreaInput(['630', '631'], 'postcode_allowlist')).toBe('630, 631')
     expect(formatAreaInput(null, 'county_state')).toBe('')
     expect(areaInputHint('county_state')).toContain('"Harris County, TX"')
-    const page = read('apps/web/src/app/(dashboard)/app/settings/page.tsx')
-    expect(page).toContain('parseAreaInput(serviceAreaInput, serviceAreaMode)')
-    expect(page).toContain('formatAreaInput(tenant.serviceAreaValues, tenant.serviceAreaMode)')
+    // T-226: the card moved to its own component
+    const page = read('apps/web/src/components/settings/ServiceAreaSettings.tsx')
+    expect(page).toContain('parseAreaInput(listText, mode)')
+    expect(page).toContain('formatAreaInput(data.serviceArea.values, data.serviceArea.mode)')
     // the server keeps a state or county as written; postal codes stay in capitals
     expect(read('apps/web/src/app/api/tenant/route.ts')).toContain("const asWritten = serviceAreaMode === 'county_state'")
   })
@@ -548,10 +551,10 @@ describe('T-201 (34): customer emails carry the logo, and "Powered by" follows t
     expect(businessLogoUrl(undefined, 'ast_0123456789abcdef')).toBeNull()
   })
 
-  it('the logo block: 56 px tall (T-217), the business\'s name when pictures are blocked, nothing when there is no logo', () => {
+  it('the logo block: 80 px tall (T-226; 56 in T-217), the business\'s name when pictures are blocked, nothing when there is no logo', () => {
     const block = businessLogoBlock(LOGO, 'Harlow & Sons <Painting>')
     expect(block).toContain(`src="${LOGO}"`)
-    expect(block).toContain('height="56"')
+    expect(block).toContain('height="80"')
     expect(block).toContain('alt="Harlow &amp; Sons &lt;Painting&gt;"')
     expect(block).toContain('data-role="business-logo"')
     expect(businessLogoBlock(null, 'Harlow')).toBe('')

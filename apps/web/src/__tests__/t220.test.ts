@@ -214,7 +214,8 @@ describe('T-220 B6: money and dates the business’s own way', () => {
     expect(flow).toContain('const fromZone = regionForTimeZone(zone)')
     // Settings tells a business whose time zone and region disagree, and changes nothing by itself
     const settings = read(`${WEB}/app/(dashboard)/app/settings/page.tsx`)
-    expect(settings).toContain('{zoneRegion && zoneRegion !== region ? (')
+    // T-226: compared with the market of the saved country
+    expect(settings).toContain('{zoneRegion && zoneRegion !== marketOf(country) ? (')
     expect(settings).toContain('data-testid="region-mismatch"')
   })
 

@@ -18,7 +18,7 @@
  * Branding is not a step any more; `hasCustomBranding` drives the tick on the
  * Settings → Branding tab.
  */
-import { DEFAULT_PRIMARY_COLOR } from '@qolumns/shared'
+import { DEFAULT_PRIMARY_COLOR, chosenBrandColor } from '@qolumns/shared'
 
 export interface ChecklistInput {
   hasService: boolean
@@ -103,8 +103,9 @@ export function hasCustomBranding(branding: unknown): boolean {
   if (!branding || typeof branding !== 'object') return false
   const b = branding as { logoAssetId?: unknown; primaryColor?: unknown }
   const hasLogo = typeof b.logoAssetId === 'string' && b.logoAssetId.trim().length > 0
-  const colour = typeof b.primaryColor === 'string' ? b.primaryColor.trim().toLowerCase() : ''
-  const hasColour = colour.length > 0 && colour !== DEFAULT_PRIMARY_COLOR.toLowerCase()
+  // T-226: neither the old blue default nor today's juniper default is a colour the business set
+  const colour = chosenBrandColor(typeof b.primaryColor === 'string' ? b.primaryColor.trim() : null)
+  const hasColour = colour !== null && colour.toLowerCase() !== DEFAULT_PRIMARY_COLOR.toLowerCase()
   return hasLogo || hasColour
 }
 

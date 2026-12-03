@@ -245,8 +245,9 @@ describe('T-187: the plan cards, from the plan definitions and plan-claims', () 
 
   it('one component draws them on Home and on Pricing: the price with "plus tax", monthly and yearly, one button', () => {
     const cards = code(`${WEB}/components/marketing/PlanCards.tsx`)
-    expect(cards).toContain('a month, {PLUS_TAX}')
-    expect(cards).toContain('a year, {PLUS_TAX} (two months free)')
+    // T-226: through perPeriod (", plus tax" for dollars, nothing for pounds)
+    expect(cards).toContain("{perPeriod('a month', currency, PLUS_TAX)}")
+    expect(cards).toContain("{perPeriod('a year', currency, PLUS_TAX)} (two months free)")
     expect(cards).toContain('{card.buildsOn}')
     expect(cards.match(/<Link\s+href=\{`\/signup\?plan=\$\{card\.id\}`\}/g)).toHaveLength(1)
     // two cards sit as a centred pair

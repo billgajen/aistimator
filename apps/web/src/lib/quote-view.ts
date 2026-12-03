@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { quoteTokenFilter } from '@/lib/tokens'
-import { answerToCustomerOf, type AnswerToCustomer } from '@qolumns/shared'
-import { businessIsAsked, isMadeByBusiness, isQuoteProcessing, resolveRegionContext, isShownEarly, customerEstimateRange, customerRangeAllowed, customerSeesNoFigure, reviewModeOf, canCustomerDecide, displaySectionsForCustomer, alsoAskedOf, alsoAskedWithStates, addedSections, roomScanOfAnswers, customerRoomScanView, customerCanDownloadPdf } from '@qolumns/shared'
+import { answerNamedLineLabel, answerToCustomerOf, localMoneyInLabel, chosenBrandColor, type AnswerToCustomer } from '@qolumns/shared'
+import { businessIsAsked, isMadeByBusiness, isQuoteProcessing, isShownEarly, customerEstimateRange, customerRangeAllowed, customerSeesNoFigure, reviewModeOf, canCustomerDecide, displaySectionsForCustomer, alsoAskedOf, alsoAskedWithStates, addedSections, roomScanOfAnswers, customerRoomScanView, customerCanDownloadPdf } from '@qolumns/shared'
+import { resolveCountryContext } from '@qolumns/shared/src/countries'
 import { createHash } from 'crypto'
 import { isR2Configured } from '@/lib/r2'
 import { hasCustomBranding } from '@/lib/plan-features'
@@ -77,6 +78,7 @@ export async function readQuoteView(supabase: Db, options: QuoteViewRead): Promi
         id,
         name,
         region,
+        country,
         currency,
         unit_system,
         template_json,
@@ -161,6 +163,7 @@ export async function readQuoteView(supabase: Db, options: QuoteViewRead): Promi
     id: string
     name: string
     region?: string | null
+    country?: string | null
     currency?: string | null
     unit_system?: string | null
     template_json: Record<string, unknown> | null
@@ -344,9 +347,18 @@ export async function readQuoteView(supabase: Db, options: QuoteViewRead): Promi
     }
   }
 
-  // T-133: locale + currency fallback come from the tenant's region
-  const regionCtx = resolveRegionContext(tenant)
+  // T-133: locale + currency fallback come from the tenant's region; T-226: and its country
+  const regionCtx = resolveCountryContext(tenant)
   const scanOfRequest = roomScanOfAnswers((requestOfQuote as { job_answers?: unknown } | null | undefined)?.job_answers)
+  // T-226 (F2): a percentage line stored before T-183 ("<answer> <word> (+15%)") reads from its question
+  const answersOfRequest = (requestOfQuote as { job_answers?: unknown } | null | undefined)?.job_answers
+  const shownBreakdown = (pricing.breakdown || []).map((line) => {
+    // T-226 (F3): and its rate is written by the page's one money format (the business's currency and locale)
+    const label = typeof line.label === 'string'
+      ? localMoneyInLabel(answerNamedLineLabel(line.label, Array.isArray(answersOfRequest) ? answersOfRequest : null), pricing.currency || regionCtx.currency, regionCtx.locale)
+      : line.label
+    return label === line.label ? line : { ...line, label }
+  })
   // T-194: only the sizes that priced the quote (not known while the price is still a range)
   const customerScan = scanOfRequest ? customerRoomScanView(scanOfRequest, regionCtx.unitSystem, regionCtx.locale, { takeoff: isProvisional ? [] : content.takeoff }) : null
   // T-171: what was read or measured, in the customer's terms (no amounts, no label text).
@@ -363,7 +375,7 @@ export async function readQuoteView(supabase: Db, options: QuoteViewRead): Promi
 
   // T-179: a combined quote's sections, and what else the customer asked for
   const mainServiceName = (quote.services as { name?: string } | null)?.name ?? ''
-  const combinedSections = displaySectionsForCustomer(pricing, awaitingParts, { serviceId: quote.service_id as string, serviceName: mainServiceName })
+  const combinedSections = displaySectionsForCustomer({ ...pricing, breakdown: shownBreakdown }, awaitingParts, { serviceId: quote.service_id as string, serviceName: mainServiceName })
   // (from the full quote: a part waiting for approval is still on it, so it is no longer a card)
   const alsoAsked = alsoAskedWithStates(alsoAskedOf(content), addedSections(fullPricing))
 
@@ -375,7 +387,8 @@ export async function readQuoteView(supabase: Db, options: QuoteViewRead): Promi
     version: quote.version ?? 1,
     business,
     branding: {
-      primaryColor: brandingJson.primaryColor,
+      // T-226: only a colour the business chose; none (or the old blue default) leaves the page juniper
+      primaryColor: chosenBrandColor(brandingJson.primaryColor) ?? undefined,
       footerNotes: brandingJson.footerNotes ?? null,
       showPoweredBy: !whiteLabel,
     },
@@ -412,14 +425,14 @@ export async function readQuoteView(supabase: Db, options: QuoteViewRead): Promi
           taxRate: pricing.taxRate,
           taxAmount: pricing.taxAmount || 0,
           total: pricing.total || 0,
-          breakdown: pricing.breakdown || [],
+          breakdown: shownBreakdown,
           notes: pricing.notes || [],
           ...(pricing.availableAddons && pricing.availableAddons.length > 0 && {
             availableAddons: pricing.availableAddons,
           }),
           // T-146: no `estimate` (grade/label/description) — business-only
         },
-    breakdown: isProvisional ? [] : pricing.breakdown || [],
+    breakdown: isProvisional ? [] : shownBreakdown,
     // T-201: nothing the pipeline wrote is sent while the customer may see no figure (a sentence can name one)
     notes: noFigures
       ? { validityDays: content.validityDays }
@@ -474,7 +487,7 @@ export async function readQuoteView(supabase: Db, options: QuoteViewRead): Promi
   // T-214: the assistant. Asked for only when she is open for this business (nothing is read otherwise),
   // and the key is left out unless the business has switched her on.
   if (assistantOpen(quote.tenant_id) && !isQuoteProcessing(quote.status)) {
-    const assistant = await assistantForCustomer(supabase, quote.tenant_id)
+    const assistant = await assistantForCustomer(supabase, quote.tenant_id, 'estimate')
     if (assistant) response.assistant = assistant
   }
 

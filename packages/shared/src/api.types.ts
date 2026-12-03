@@ -724,6 +724,8 @@ export interface QuoteDetailResponse {
   feedback: QuoteFeedback[]
   /** T-157: the tenant has an active SMS number, so "Text link" can work */
   smsActive?: boolean
+  /** T-226 (1.15b): the customer's address is on the suppression list (it bounced for good, or they marked our email as spam): emails to it are not sent */
+  emailUndelivered?: { address: string; reason: 'bounced' | 'spam_complaint' } | null
   /** T-169: the photos the customer sent, in the order they sent them */
   photos?: QuotePhoto[]
   /** T-169: what the AI produced for this quote, worded for the business (web: lib/quote-understanding.ts) */

@@ -66,8 +66,35 @@ export const DATA_DELETION_PATH = '/data-deletion'
  */
 export const SUPPORT_PATH = '/support'
 
-/** The brand colour a new business starts with (migration 3 default). */
-export const DEFAULT_PRIMARY_COLOR = '#2563eb'
+/** T-226: the Cookies page: every cookie and browser-storage item the site uses. The footer links it next to Privacy. */
+export const COOKIES_PATH = '/cookies'
+
+/**
+ * The colour a business that chose none is shown in: Qolumns' juniper (Docs/design/system.md `primary`).
+ * T-226: it was a blue until T-226.
+ */
+export const DEFAULT_PRIMARY_COLOR = '#205E56'
+
+/**
+ * T-226: the blue every business was given until T-226 (migration 3's column default). Most businesses still
+ * have it stored because they never chose a colour, so it is read as "no colour chosen" (shown as juniper).
+ */
+export const LEGACY_DEFAULT_PRIMARY_COLOR = '#2563eb'
+
+/**
+ * T-226: the business's own chosen colour (a six-digit hex), or null when it chose none: nothing stored,
+ * something that is not a colour, or the old blue default. A business's own colour always wins.
+ */
+export function chosenBrandColor(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  if (!/^#[0-9a-fA-F]{6}$/.test(value)) return null
+  return value.toLowerCase() === LEGACY_DEFAULT_PRIMARY_COLOR ? null : value
+}
+
+/** T-226: the colour to show: the business's own, else juniper */
+export function brandColorOrDefault(value: unknown): string {
+  return chosenBrandColor(value) ?? DEFAULT_PRIMARY_COLOR
+}
 
 /**
  * T-154: the support address shown on the marketing site (the founder
@@ -86,7 +113,17 @@ export const SUPPORT_EMAIL = 'hello@qolumns.com'
 export const OPERATOR = {
   name: 'Billiom Limited',
   registeredIn: 'England and Wales',
+  /** T-226: shown on the Terms, the Privacy Policy and the Support page (never in the footer's line) */
+  registeredOffice: '5th Floor, 167-169 Great Portland Street, London W1W 5PF',
 } as const
+
+/** T-226: the company's mailing address in the United States, shown on the Support page */
+export const US_MAILING_ADDRESS = '8400 E Crescent Pkwy, Suite 600, Greenwood Village, CO 80111'
+
+/** T-226: "Its registered office is at …", the line after `operatorStatement` on the Terms and the Privacy Policy */
+export function registeredOfficeLine(): string {
+  return `Its registered office is at ${OPERATOR.registeredOffice}.`
+}
 
 /** "Qolumns is run by Billiom Limited, a company registered in England and Wales (company number …)." */
 export function operatorStatement(companyNumber?: string | null): string {

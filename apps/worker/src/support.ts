@@ -20,6 +20,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { pricedStepsOfService } from '@qolumns/shared'
+import { regionFor } from '@qolumns/shared/src/countries'
 import {
   FEATURE_OPEN_STATUSES,
   MATCH_RESPONSE_SCHEMA,
@@ -47,7 +48,6 @@ import {
   estimateChoicesOf,
   estimateDigest,
   formatFixTicket,
-  getRegion,
   parseMatchAnswer,
   parseSortAnswer,
   parseTitleAnswer,
@@ -142,12 +142,13 @@ interface Loaded {
 export async function loadSortInput(supabase: Db, reportId: string): Promise<Loaded | null> {
   const { data: reportData } = await supabase
     .from('support_reports')
-    .select('id, tenant_id, kind, body, choices, expected_total, quote_id, context_json, from_assistant, tenant:tenants!tenant_id (region)')
+    .select('id, tenant_id, kind, body, choices, expected_total, quote_id, context_json, from_assistant, tenant:tenants!tenant_id (region, country)')
     .eq('id', reportId)
     .maybeSingle()
   if (!reportData) return null
   const report = reportData as unknown as ReportRow & { tenant: unknown }
-  const region = getRegion(one(report.tenant as { region?: string | null } | null)?.region)
+  const reportTenant = one(report.tenant as { region?: string | null; country?: string | null } | null)
+  const region = regionFor(reportTenant?.region, reportTenant?.country)
 
   const { data: internalData } = await supabase.from('support_report_internal').select('severity, sort_attempts').eq('report_id', reportId).maybeSingle()
   const internal = internalData as { severity?: SupportSeverity | null; sort_attempts?: number | null } | null

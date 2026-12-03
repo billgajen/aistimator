@@ -96,9 +96,11 @@ try {
     const ended = await endCall(call)
     await sleep(2500)
     const finished = await row(call.id)
-    check('the call ends: no notes email as well (the business has its one email, which links to the notes), and no second push', ended.status === 200 && tagged('assistant-notes').length === 0 && ownerMail('assistant-handover').length === 1 && pushes.length === 1, { tags: mails.map((m) => m.Tag), pushes: pushes.length })
+    // T-226 (E, "the handover lists every ask"): the complaint came AFTER the handover email, so the business's one
+    // email does not have it: the notes (which list every ask) are emailed as well, once. Still no second push.
+    check('the call ends: the notes are emailed as well, once, because the complaint came after the handover email; no second push', ended.status === 200 && tagged('assistant-notes').length === 1 && ownerMail('assistant-handover').length === 1 && pushes.length === 1, { tags: mails.map((m) => m.Tag), pushes: pushes.length })
     check("the call's notes carry the handover's own line as the next step", String((finished.notes_json as Json | null)?.nextStep).startsWith('Call Megan back about a complaint, today'), (finished.notes_json as Json | null)?.nextStep)
-    check('exactly: one handover, one business email, one push, one customer confirmation', mails.length === 2 && pushes.length === 1 && !!finished.handover_json, { mails: mails.map((m) => m.Tag), pushes: pushes.length })
+    check('exactly: one handover, one handover email and the notes to the business, one push, one customer confirmation', mails.length === 3 && pushes.length === 1 && !!finished.handover_json, { mails: mails.map((m) => m.Tag), pushes: pushes.length })
   }
 
   // -------------------------------------------------------------------------

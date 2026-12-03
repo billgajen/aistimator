@@ -80,8 +80,9 @@ describe('T-181: plan cards say what the business gets', () => {
     // first, then what is still to come, marked (T-181's Home cards listed the live lines only).
     const cards = read('apps/web/src/components/marketing/PlanCards.tsx')
     for (const page of ['apps/web/src/app/page.tsx', 'apps/web/src/app/pricing/page.tsx']) expect(read(page), page).toContain('<PlanCards')
-    expect(cards).toContain('const cards = planCards()')
-    expect(cards).toContain('a month, {PLUS_TAX}')
+    // T-226: in the page's plan currency (pounds on the UK twin), the tax words through perPeriod
+    expect(cards).toContain('const cards = planCards(currency)')
+    expect(cards).toContain("{perPeriod('a month', currency, PLUS_TAX)}")
     for (const card of planCards()) {
       const firstLater = card.lines.findIndex((l) => !l.live)
       if (firstLater >= 0) expect(card.lines.slice(firstLater).every((l) => !l.live), card.id).toBe(true)

@@ -34,7 +34,7 @@ import type {
   CrossServicePricing,
   ExtractedSignal,
 } from '@qolumns/shared'
-import { formatMoney } from '@qolumns/shared'
+import { fenceCustomerText, formatMoney } from '@qolumns/shared'
 import type { PricingResult } from '../pricing/rules-engine'
 import type { QuoteContent } from './wording'
 
@@ -183,8 +183,8 @@ export function buildValidationPrompt(
 
 ### CUSTOMER REQUEST
 - Form Answers:
-${formAnswersText || '  (none)'}
-- Description: "${customerRequest.customerDescription || ''}"
+${formAnswersText ? fenceCustomerText(formAnswersText) : '  (none)'}
+- Description: ${customerRequest.customerDescription ? `\n${fenceCustomerText(customerRequest.customerDescription)}` : '""'}
 - Photos Analyzed: ${customerRequest.photoCount}
 
 ### SERVICE CONFIGURATION (Business's Rules)

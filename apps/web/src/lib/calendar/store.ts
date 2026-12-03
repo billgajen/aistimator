@@ -15,7 +15,8 @@
  */
 import { unstable_noStore as noStore } from 'next/cache'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { addedSections, getRegion, parseTimeNeeded, quoteTimeNeeded, timeNeededKey, type TimeNeeded } from '@qolumns/shared'
+import { addedSections, parseTimeNeeded, quoteTimeNeeded, timeNeededKey, type TimeNeeded } from '@qolumns/shared'
+import { regionFor } from '@qolumns/shared/src/countries'
 import { calendarOpen } from '@/lib/calendar-open'
 import { businessTimeZone } from '@/lib/won'
 import { availabilityFromRow, type Availability, type CalendarSettingsRow } from './availability'
@@ -76,17 +77,17 @@ export async function loadCalendar(db: Db, tenantId: string | null | undefined):
   noStore()
   const [settings, tenant] = await Promise.all([
     db.from('calendar_settings').select('*').eq('tenant_id', tenantId).maybeSingle(),
-    db.from('tenants').select('time_zone, region').eq('id', tenantId).maybeSingle(),
+    db.from('tenants').select('time_zone, region, country').eq('id', tenantId).maybeSingle(),
   ])
   if (settings.error) throw new Error(`calendar settings: ${settings.error.message}`)
   const row = (settings.data as CalendarSettingsRow | null) ?? null
-  const tenantRow = tenant.data as { time_zone?: string | null; region?: string | null } | null
+  const tenantRow = tenant.data as { time_zone?: string | null; region?: string | null; country?: string | null } | null
   return {
     tenantId,
     saved: Boolean(row?.saved_at),
     availability: availabilityFromRow(row),
     timeZone: businessTimeZone(tenantRow),
-    locale: getRegion(tenantRow?.region).locale,
+    locale: regionFor(tenantRow?.region, tenantRow?.country).locale,
     row,
     storedTimeZone: tenantRow?.time_zone ?? null,
   }

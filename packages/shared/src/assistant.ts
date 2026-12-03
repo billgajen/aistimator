@@ -206,8 +206,12 @@ export interface AssistantSwitches {
   bookings: boolean
   questions: boolean
   advice: boolean
+  /** T-226: "Let customers call Murph from their estimate". Off unless the business switches it on (migration 65). */
+  estimateCalls: boolean
 }
-export const DEFAULT_ASSISTANT_SWITCHES: AssistantSwitches = { prices: 'full', bookings: true, questions: true, advice: true }
+export const DEFAULT_ASSISTANT_SWITCHES: AssistantSwitches = { prices: 'full', bookings: true, questions: true, advice: true, estimateCalls: false }
+/** T-226: the words of that switch, the same in Settings and in the help */
+export const ESTIMATE_CALLS_WORDS = { title: `Let customers call ${ASSISTANT_NAME} from their estimate`, note: `A "Talk to ${ASSISTANT_NAME}" button on each estimate page. "Ask a question" stays there either way. Your website form and quote link are not changed by this.` } as const
 
 export interface AssistantAllowance {
   minutes: number
@@ -272,5 +276,5 @@ export function assistantPlanLine(minutes: number): string {
 /** What is said under the button that starts a call, on every page that has one */
 export const assistantNotice = (businessName: string) => `${ASSISTANT_NAME} is ${businessName}'s AI assistant. Calls are transcribed so ${businessName} can follow up.`
 
-/** The emergency line of what she is told when someone may be in danger is the region's own (regions: emergencyNumber) */
+/** The emergency line of what she is told when someone may be in danger is the business's COUNTRY'S own (T-226: countries `emergencyNumberOf`; the call then ends) */
 export const ASSISTANT_CALL_BACK_LINE = "I'll ask someone to call you back."

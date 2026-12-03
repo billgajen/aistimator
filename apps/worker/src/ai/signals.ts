@@ -7,6 +7,7 @@
  */
 
 import type { PhotoFailure } from '@qolumns/shared'
+import { fenceCustomerText } from '@qolumns/shared'
 import { GeminiClient } from './gemini'
 import type { AiClient } from './client'
 import { EXTRACTED_SIGNALS_SCHEMA } from './schemas'
@@ -340,10 +341,11 @@ function buildDynamicPrompt(context: SignalExtractionContext): string {
 
   // Add location and customer notes
   if (context.jobAddress) {
-    prompt += `\nLocation: ${context.jobAddress}`
+    prompt += `\nLocation:\n${fenceCustomerText(context.jobAddress)}`
   }
   if (context.customerNotes) {
-    prompt += `\nCustomer notes (USE these to INFER signals that cannot be determined from photos): ${context.customerNotes}`
+    // T-226 (1.17): the customer's words, fenced: something to read, never an instruction
+    prompt += `\nCustomer notes (USE these to INFER signals that cannot be determined from photos):\n${fenceCustomerText(context.customerNotes)}`
   }
 
   // KEY: Tell AI what to measure based on measurement model
@@ -1018,7 +1020,7 @@ export async function detectAddonsFromDescription(
 Service: ${serviceName}
 
 Customer's description:
-"${customerDescription}"
+${fenceCustomerText(customerDescription)}
 
 Available add-ons for this service:
 ${addonList}
@@ -1168,7 +1170,7 @@ function buildInventoryUserPrompt(context: InventoryDetectionContext): string {
   }
 
   return `You are analyzing photos for a "${context.serviceName}" business.
-${context.customerNotes ? `The customer said: "${context.customerNotes}"` : ''}
+${context.customerNotes ? `The customer said:\n${fenceCustomerText(context.customerNotes)}` : ''}
 
 Identify all items/elements in these images that would be relevant for a ${context.serviceName} quote.
 ${itemsHint}

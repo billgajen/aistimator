@@ -28,7 +28,8 @@
 import { timeNeededToStore } from '@/lib/calendar/time-needed'
 import { pricedStepsOf } from '@qolumns/shared'
 import { sectionsEmailHtml } from '@/lib/sections-email'
-import { formatMoney, getRegion, repairCustomerWording, businessPhrasesFrom } from '@qolumns/shared'
+import { formatMoney, repairCustomerWording, businessPhrasesFrom } from '@qolumns/shared'
+import { regionFor } from '@qolumns/shared/src/countries'
 import type { QuotePricing, TenantBranding, CustomerWording, WordingRepairRecord, PricingRules, WorkStepConfig } from '@qolumns/shared'
 import { createAdminClient, type createClient } from '@/lib/supabase/server'
 import { notifyEstimateReady } from '@/lib/whatsapp-notify'
@@ -129,7 +130,7 @@ export async function approveQuote(opts: {
     .from('quotes')
     .select(
       `id, status, version, quote_token_hash, pricing_json, content_json, customer_json, pricing_trace_json,
-       tenants!tenant_id ( id, name, region, branding_json ),
+       tenants!tenant_id ( id, name, region, country, branding_json ),
        services!service_id ( id, name, description, scope_includes, scope_excludes, default_assumptions, work_steps, service_pricing_rules ( rules_json ) )`
     )
     .eq('id', quoteId)
@@ -194,7 +195,7 @@ export async function approveQuote(opts: {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
   const quoteViewUrl = `${appUrl}/q/${quoteId}?token=${token}`
 
-  const tenant = quote.tenants as unknown as { name: string; region?: string | null; branding_json: TenantBranding | null }
+  const tenant = quote.tenants as unknown as { name: string; region?: string | null; country?: string | null; branding_json: TenantBranding | null }
   const service = quote.services as unknown as { name: string }
   const customer = quote.customer_json as { name: string; email?: string | null }
   const pricing = quote.pricing_json as QuotePricing
@@ -207,7 +208,7 @@ export async function approveQuote(opts: {
   if (!customer?.email || !isPostmarkConfigured()) {
     return { ok: true, status: 'sent', quoteViewUrl, emailed: false, whatsapp: await whatsappNotice }
   }
-  const locale = getRegion(tenant.region).locale
+  const locale = regionFor(tenant.region, tenant.country).locale
   const htmlBody = generateCustomerEmailHtml({
     customerName: customer.name,
     businessName: tenant.name,

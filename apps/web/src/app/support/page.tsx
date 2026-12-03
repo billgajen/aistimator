@@ -4,7 +4,7 @@ import { SiteNav } from '@/components/marketing/SiteNav'
 import { SiteFooter } from '@/components/marketing/SiteFooter'
 import { GuideList } from '@/components/guide/GuideList'
 import { GUIDE_COPY } from '@/lib/guides'
-import { DATA_DELETION_PATH, PRODUCT_NAME, SUPPORT_EMAIL, SUPPORT_PATH } from '@qolumns/shared'
+import { COOKIES_PATH, DATA_DELETION_PATH, OPERATOR, PRODUCT_NAME, SUPPORT_EMAIL, SUPPORT_PATH, US_MAILING_ADDRESS } from '@qolumns/shared'
 import { pageMetadata } from '@/lib/marketing/site-pages'
 
 /**
@@ -75,6 +75,33 @@ export default function SupportPage() {
             </p>
           </section>
 
+          {/* T-226 (Meta ads addendum): the site has no contact page of its own, so the addresses are here */}
+          <section data-testid="support-contact" id="contact">
+            <h2 className="font-display text-lg font-bold text-text-primary">Contact us</h2>
+            <dl className="mt-2 space-y-3 leading-relaxed text-text-secondary">
+              <div>
+                <dt className="font-semibold text-text-primary">Email</dt>
+                <dd>
+                  <a href={`mailto:${SUPPORT_EMAIL}`} className={LINK}>
+                    {SUPPORT_EMAIL}
+                  </a>
+                </dd>
+              </div>
+              <div>
+                <dt className="font-semibold text-text-primary">Registered office</dt>
+                <dd data-testid="support-registered-office">
+                  {OPERATOR.name}, {OPERATOR.registeredOffice}
+                </dd>
+              </div>
+              <div>
+                <dt className="font-semibold text-text-primary">Mailing address in the United States</dt>
+                <dd data-testid="support-us-address">
+                  {OPERATOR.name}, {US_MAILING_ADDRESS}
+                </dd>
+              </div>
+            </dl>
+          </section>
+
           <section data-testid="support-links">
             <h2 className="font-display text-lg font-bold text-text-primary">Policies and your account</h2>
             <ul className="mt-2 space-y-2 leading-relaxed text-text-secondary">
@@ -89,6 +116,12 @@ export default function SupportPage() {
                   Terms of Service
                 </Link>
                 : the agreement for using {PRODUCT_NAME}.
+              </li>
+              <li>
+                <Link href={COOKIES_PATH} className={LINK}>
+                  Cookies
+                </Link>
+                : the cookies we use, and how to change your choice.
               </li>
               <li>
                 <Link href={DATA_DELETION_PATH} className={LINK}>

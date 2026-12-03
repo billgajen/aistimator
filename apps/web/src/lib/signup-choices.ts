@@ -9,6 +9,7 @@ import { getPlan } from '@qolumns/shared'
 import { createAdminClient, type createClient } from '@/lib/supabase/server'
 import { cleanSignupSource } from '@/lib/signup-source'
 import { HEARD_FROM_METADATA_KEY, cleanHeardFrom } from '@/lib/signup-heard'
+import { MARKETING_CONSENT_METADATA_KEY, cleanMarketingConsent } from '@/lib/cookie-consent'
 
 type UserClient = Awaited<ReturnType<typeof createClient>>
 
@@ -49,7 +50,9 @@ export async function syncSelectedPlan(
 export async function saveSignupSource(userId: string, userMetadata: Record<string, unknown> | undefined): Promise<'saved' | 'none' | 'failed'> {
   const source = cleanSignupSource(userMetadata?.signup_source)
   const heardFrom = cleanHeardFrom(userMetadata?.[HEARD_FROM_METADATA_KEY])
-  if (!source && !heardFrom) return 'none'
+  // T-226 (G): a UK/EU visitor's cookie choice at sign-up, recorded on the business with when
+  const consent = cleanMarketingConsent(userMetadata?.[MARKETING_CONSENT_METADATA_KEY])
+  if (!source && !heardFrom && !consent) return 'none'
   try {
     const admin = createAdminClient()
     const { data: profile } = await admin.from('user_profiles').select('tenant_id').eq('id', userId).maybeSingle()
@@ -67,6 +70,13 @@ export async function saveSignupSource(userId: string, userMetadata: Record<stri
       const { error } = await admin.from('tenants').update({ signup_heard_from: heardFrom }).eq('id', tenantId).is('signup_heard_from', null)
       if (error) {
         console.error(`[Auth] Sign-up answer not saved (${error.code ?? 'unknown'})`)
+        failed = true
+      }
+    }
+    if (consent) {
+      const { error } = await admin.from('tenants').update({ marketing_consent: consent, marketing_consent_at: new Date().toISOString() }).eq('id', tenantId).is('marketing_consent', null)
+      if (error) {
+        console.error(`[Auth] Cookie choice not saved (${error.code ?? 'unknown'})`)
         failed = true
       }
     }

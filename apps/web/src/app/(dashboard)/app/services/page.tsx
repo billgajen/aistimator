@@ -5,6 +5,7 @@ import { pricedStepsOf, photoChoiceProblem, photoNeed, questionForMeasured } fro
 import { PhotoChoice } from '@/components/services/PhotoChoice'
 import { currencySymbol as sharedCurrencySymbol, getRegion, reviewModeOf, pricingChecks, DEFAULT_TIME_NEEDED, TIME_NEEDED_CHOICES } from '@qolumns/shared'
 import type { ReviewMode } from '@qolumns/shared'
+import { regionFor } from '@qolumns/shared/src/countries'
 import { PageHeader } from '@/components/dashboard/EmptyState'
 import { GuideLink } from '@/components/guide/GuideLink'
 import { AIDraftBadge } from '@/components/AIDraftBadge'
@@ -232,21 +233,27 @@ export default function ServicesPage() {
   const [currencySymbol, setCurrencySymbol] = useState('$')
   // T-189: the business's region decides which trade templates "Add from a template" lists (as in setup)
   const [region, setRegion] = useState<RegionCode>(getRegion(undefined).code)
+  // T-226: where the business is (its units and money follow it; the market's own country until known)
+  const [country, setCountry] = useState<string | null>(null)
+  // T-226: the business's own currency (a template for another country than its own comes without prices in it)
+  const [tenantCurrency, setTenantCurrency] = useState<string | null>(null)
   const [showTemplates, setShowTemplates] = useState(false)
   // T-213: "Time to allow" is shown only for a business the calendar is open for
   const [calendarIsOpen, setCalendarIsOpen] = useState(false)
   // T-214: "Typical job" is shown only for a business the assistant is open for
   const [assistantIsOpen, setAssistantIsOpen] = useState(false)
   useEffect(() => {
-    void apiFetch<{ calendarOpen?: boolean; assistantOpen?: boolean; tenant?: { currency?: string; region?: string } }>('/api/tenant')
+    void apiFetch<{ calendarOpen?: boolean; assistantOpen?: boolean; tenant?: { currency?: string; region?: string; country?: string | null } }>('/api/tenant')
       .then((res) => (res.ok ? res.data : null))
       .then((data) => {
         setCalendarIsOpen(data?.calendarOpen === true)
         setAssistantIsOpen(data?.assistantOpen === true)
         const currency = data?.tenant?.currency
         // T-133: Intl symbol for any ISO currency
-        if (currency) setCurrencySymbol(sharedCurrencySymbol(currency, getRegion(data?.tenant?.region).locale))
+        if (currency) setCurrencySymbol(sharedCurrencySymbol(currency, regionFor(data?.tenant?.region, data?.tenant?.country).locale))
         if (data?.tenant) setRegion(getRegion(data.tenant.region).code)
+        if (data?.tenant) setCountry(data.tenant.country ?? null)
+        if (currency) setTenantCurrency(currency)
       })
   }, [])
 
@@ -1452,7 +1459,7 @@ export default function ServicesPage() {
                         expectedSignals={formData.expectedSignals}
                         suggestedFields={formData.suggestedFields}
                         onExpectedSignalsChange={(signals) => setFormData({ ...formData, expectedSignals: signals })}
-                        unitSystem={getRegion(region).unitSystem}
+                        unitSystem={regionFor(region, country).unitSystem}
                         currencySymbol={currencySymbol}
                       />
                     </div>
@@ -1950,6 +1957,8 @@ export default function ServicesPage() {
       <TemplatePicker
         open={showTemplates}
         region={region}
+        country={country ?? undefined}
+        currency={tenantCurrency ?? undefined}
         ownedNames={services.map((s) => s.name)}
         money={(n) => `${currencySymbol}${n % 1 === 0 ? n.toFixed(0) : n.toFixed(2)}`}
         onClose={() => setShowTemplates(false)}

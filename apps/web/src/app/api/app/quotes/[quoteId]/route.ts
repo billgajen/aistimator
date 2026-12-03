@@ -6,7 +6,8 @@ import { fieldLabels, formFields, requestDetails, type FieldRow } from '@/lib/re
 import { generateDownloadUrl, isR2Configured } from '@/lib/r2'
 import { photoKeyToServe } from '@/lib/small-photo-server'
 import { signedRoomModelUrl } from '@/lib/room-models'
-import { canScanAgain, resolveRegionContext, roomScanOfAnswers, roomScanView, type AppQuoteView } from '@qolumns/shared'
+import { canScanAgain, roomScanOfAnswers, roomScanView, type AppQuoteView } from '@qolumns/shared'
+import { resolveCountryContext } from '@qolumns/shared/src/countries'
 import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
@@ -45,7 +46,7 @@ async function GET(_request: Request, { params }: { params: { quoteId: string } 
   }
   const [{ data: service }, { data: tenant }, { data: fieldRows }] = await Promise.all([
     supabase.from('services').select('name').eq('id', quote.service_id).single(),
-    supabase.from('tenants').select('name, region, unit_system').eq('id', tenantId).single(),
+    supabase.from('tenants').select('name, region, country, unit_system').eq('id', tenantId).single(),
     supabase.from('widget_configs').select('service_id, config_json').eq('tenant_id', tenantId),
   ])
 
@@ -75,7 +76,7 @@ async function GET(_request: Request, { params }: { params: { quoteId: string } 
   // T-194: which sizes priced it (from the quote's own lines), and whether it can still be scanned again.
   const scan = roomScanOfAnswers(requestRow?.job_answers)
   if (scan) {
-    const region = resolveRegionContext((tenant ?? {}) as { region?: string | null; unit_system?: string | null })
+    const region = resolveCountryContext((tenant ?? {}) as { region?: string | null; country?: string | null; unit_system?: string | null })
     const takeoff = (quote.content_json as { takeoff?: unknown } | null)?.takeoff
     const view: NonNullable<AppQuoteView['roomScan']> = {
       ...roomScanView(scan, region.unitSystem, region.locale, { takeoff: takeoff ?? [] }),

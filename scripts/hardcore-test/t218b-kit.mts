@@ -123,7 +123,7 @@ export async function openBusiness(OPEN: string = DEFAULT_OPEN) {
   const key = await h.siteKey(biz as never)
   const slug = String((await rows('tenants', `id=eq.${OPEN}&select=slug`))[0]?.slug)
   h.expectOk('availability', await http('PUT', `${app}/api/calendar/availability`, { headers: cookie, body: { availability: { ...defaultAvailability(), notice: '2d' }, timeZone: 'America/New_York' } }))
-  h.expectOk('her setup', await http('PUT', `${app}/api/assistant`, { headers: cookie, body: { setupDone: true } }))
+  h.expectOk('her setup', await http('PUT', `${app}/api/assistant`, { headers: cookie, body: { setupDone: true, estimateCalls: true } })) // T-226: calls from an estimate are the business's own switch
   return { cookie, tenantId: OPEN, userId: user.id as string, email, name, service, key, slug }
 }
 export const callsOf = (tenantId: string = DEFAULT_OPEN) => rows('assistant_calls', `tenant_id=eq.${tenantId}&select=id,status,placed_on&order=created_at.asc`)

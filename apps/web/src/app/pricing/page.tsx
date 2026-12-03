@@ -8,8 +8,9 @@ import { MAIN_CTA } from '@/lib/marketing/cta'
 import { PRICING_DEMO_LINKS } from '@/lib/marketing/site-copy'
 import { PRICING_LEAD, appPlanSentence, isLive, isSoonMark, sitePlans } from '@/lib/marketing/plan-claims'
 import { StoreBadges } from '@/components/stores/StoreBadges'
-import { BILLING_NOTES, COMPARE, PRICING_CLOSING, PRICING_FAQ_HEADING, PRICING_HERO, compareGroups, type CompareCell } from '@/lib/marketing/pricing-copy'
+import { billingNotes, COMPARE, PRICING_CLOSING, PRICING_FAQ_HEADING, PRICING_HERO, compareGroups, type CompareCell } from '@/lib/marketing/pricing-copy'
 import { pricingAnswers } from '@/lib/marketing/answers'
+import { pagePlanCurrency } from '@/lib/marketing/plan-currency'
 import { pageMetadata } from '@/lib/marketing/site-pages'
 import { faqLd, softwareLd } from '@/lib/marketing/structured-data'
 import { JsonLd } from '@/components/marketing/JsonLd'
@@ -141,7 +142,7 @@ export default function PricingPage() {
       {/* 4. How the money works */}
       <section className={`${WRAP} py-16 sm:py-20`} data-testid="billing-notes">
         <dl className="mx-auto grid max-w-4xl gap-x-12 gap-y-8 sm:grid-cols-2">
-          {BILLING_NOTES.map((note) => (
+          {billingNotes(pagePlanCurrency()).map((note) => (
             <div key={note.title} data-testid="billing-note">
               <dt className="font-display text-lg font-bold text-text-primary">{note.title}</dt>
               <dd className="mt-1.5 text-text-secondary">{note.text}</dd>

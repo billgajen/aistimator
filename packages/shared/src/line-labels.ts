@@ -17,6 +17,7 @@
  */
 
 import { normalizeUnit, unitDisplayLabel } from './units'
+import { currencySymbol, formatMoney } from './format'
 
 /** A question of the request form, as far as naming needs it */
 export interface LabelField {
@@ -107,6 +108,39 @@ export function adjustmentLineLabel(rule: AdjustmentRuleLike, fields: readonly L
   return `${question}: ${optionName(field, tested)}${suffix}`
 }
 
+/** Words compared loosely: case, underscores, hyphens and spaces do not count */
+const looseWords = (text: string) => text.toLowerCase().replace(/[\s_-]+/g, ' ').trim()
+
+/**
+ * T-226 (F2): a percentage line stored before T-183 was named from the customer's answer with one word
+ * added ("<answer> <word> (+15%)"). Shown now, it is named from its question like a line priced today:
+ * "<question>: <answer> (+15%)". Only a line whose start is exactly one of this request's answers is
+ * renamed; every other label comes back as it is. Nothing here knows any business's words: the one added
+ * word is recognised by its place, not by what it says, and the question is the form's own label (or its
+ * id made readable when the form is not known).
+ */
+export function answerNamedLineLabel(
+  label: string,
+  answers: ReadonlyArray<{ fieldId?: unknown; value?: unknown }> | null | undefined,
+  fields: readonly LabelField[] = []
+): string {
+  const match = /^(.+?) \S+( \([+-]\d+%\))$/.exec(label)
+  if (!match || !Array.isArray(answers)) return label
+  const start = looseWords(match[1] ?? '')
+  for (const answer of answers) {
+    const fieldId = typeof answer?.fieldId === 'string' ? answer.fieldId : ''
+    if (!fieldId || fieldId.startsWith('_')) continue
+    const value = answer.value
+    if (typeof value !== 'string' && typeof value !== 'number') continue
+    const field = fields.find((f) => f.fieldId === fieldId)
+    const shown = answerText(field, value)
+    if (looseWords(String(value)) !== start && looseWords(shown) !== start) continue
+    const question = questionName(field?.label?.trim() || '') || readableId(fieldId)
+    return `${question}: ${shown}${match[2]}`
+  }
+  return label
+}
+
 /**
  * T-184: an answer as a person reads it. A choice is stored as the option's
  * value ("standard_(8_ft)"); what is shown is the option's label ("Standard
@@ -180,7 +214,8 @@ export function quantityLineLabel(name: string, rate: string, quantity: number, 
  * back whole.
  */
 export function lineLabelParts(label: string): { name: string; detail: string | null } {
-  const now = /^(.*?)\s{2,}(\S+ × .+)$/.exec(label)
+  // T-226: a rate written for a locale may hold a no-break space ("US$\u00a0250", "250\u00a0€")
+  const now = /^(.*?)\s{2,}((?:[^\s]|[\u00a0\u202f])+ × .+)$/.exec(label)
   if (now) return { name: now[1] ?? label, detail: now[2] ?? null }
   const before = /^(.*?)\s{2,}(\S+)\s+x\s+(\d[\d.,]*)\((.*)\)$/.exec(label)
   if (before) {
@@ -204,4 +239,26 @@ export function lineLabelParts(label: string): { name: string; detail: string | 
 export function lineLabelNow(label: string): string {
   const { name, detail } = lineLabelParts(label)
   return detail ? `${name}  ${detail}` : label
+}
+
+/**
+ * T-226 (F3): one money format on a page. The engine writes a line's rate in its detail with the plain
+ * symbol ("Rooms  $250 × 2 rooms"), while the page writes every amount with the business's locale ("US$2,903.75"
+ * for dollars in a non-US locale). Shown, the rate is written by the same formatter as every other amount:
+ * "Rooms  US$250 × 2 rooms". Only a rate the engine wrote (its symbol, the currency's code, or the locale's own
+ * symbol, then a number) is rewritten; a label with no detail, or any other text, comes back as it is.
+ */
+export function localMoneyInLabel(label: string, currency: string | null | undefined, locale: string): string {
+  if (!currency) return label
+  const { name, detail } = lineLabelParts(label)
+  if (!detail) return label
+  const rate = /^(\D*?)(\d[\d,]*(?:\.\d+)?)( × .+)$/.exec(detail)
+  if (!rate) return label
+  const prefix = (rate[1] ?? '').trim()
+  const known = [currencySymbol(currency, 'en-US'), currency, currencySymbol(currency, locale)].map((s) => s.trim())
+  if (!prefix || !known.includes(prefix)) return label
+  const amount = Number((rate[2] ?? '').replace(/,/g, ''))
+  if (!Number.isFinite(amount)) return label
+  const written = formatMoney(amount, currency, locale, { decimals: Number.isInteger(amount) ? 0 : 2 })
+  return `${name}  ${written}${rate[3]}`
 }

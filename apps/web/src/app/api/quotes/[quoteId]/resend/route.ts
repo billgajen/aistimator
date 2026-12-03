@@ -1,6 +1,7 @@
 import { sectionsEmailHtml } from '@/lib/sections-email'
 import { createClient, createAdminClient } from '@/lib/supabase/server'
-import { formatMoney, getRegion, statusAfterResend, QUOTE_SEND_AGAIN_STATUSES } from '@qolumns/shared'
+import { formatMoney, statusAfterResend, QUOTE_SEND_AGAIN_STATUSES } from '@qolumns/shared'
+import { regionFor } from '@qolumns/shared/src/countries'
 import { NextResponse } from 'next/server'
 import { generateQuoteToken, getTokenExpiry } from '@/lib/tokens'
 import {
@@ -69,6 +70,7 @@ async function POST(
           id,
           name,
           region,
+          country,
           branding_json,
           template_json
         ),
@@ -101,6 +103,7 @@ async function POST(
       id: string
       name: string
       region?: string | null
+      country?: string | null
       branding_json: TenantBranding | null
     }
     const service = quote.services as { id: string; name: string }
@@ -159,11 +162,11 @@ async function POST(
     }
 
     const pricing = quote.pricing_json as QuotePricing
-    const branding = tenant.branding_json || { primaryColor: '#2563eb' }
+    const branding = tenant.branding_json || { primaryColor: undefined }
 
     // Format total
     // T-133: tenant locale for the customer email
-    const locale = getRegion(tenant.region).locale
+    const locale = regionFor(tenant.region, tenant.country).locale
     const totalFormatted = formatMoney(pricing.total, pricing.currency, locale)
 
     // Calculate validity date

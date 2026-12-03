@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { ASSISTANT_NAME, ASSISTANT_PACE_WORDS, ASSISTANT_PRICE_WORDS, minutesLine, type AssistantPace, type AssistantPriceMode } from '@qolumns/shared'
+import { ASSISTANT_NAME, ASSISTANT_PACE_WORDS, ASSISTANT_PRICE_WORDS, ESTIMATE_CALLS_WORDS, minutesLine, type AssistantPace, type AssistantPriceMode } from '@qolumns/shared'
 import { WorkingHours } from '@/components/calendar/WorkingHours'
 import { checkAvailability, type Availability } from '@/lib/calendar/availability'
 import { playVoicePreview } from '@/lib/assistant/preview-client'
@@ -45,7 +45,8 @@ export function StatusPart({ state }: { state: PageState }) {
           <p className="mt-1 text-sm text-text-secondary">
             {page.enabled
               ? page.minutes.left
-                ? `Customers see "Talk to ${ASSISTANT_NAME}" on their estimates. She stays on until you switch her off.`
+                ? // T-226: estimate pages have her only when the business switches that on (below)
+                  `Customers can call her from your website form and quote link${page.switches.estimateCalls ? ', and from their estimates' : ''}. She stays on until you switch her off.`
                 : `Your minutes are used, so customers see "Request a call-back" in her place.`
               : 'Customers do not see her. Switch her on when you are ready.'}
           </p>
@@ -155,6 +156,8 @@ export function DoesPart({ state }: { state: PageState }) {
         </div>
         <Toggle id="as-questions" checked={page.switches.questions} onChange={(on) => save({ questions: on })} title="Answering questions" note="She answers from your services, your terms, what you have taught her and your own answers. Off, she offers a call back for anything that is not a price or a booking." />
         <Toggle id="as-advice" checked={page.switches.advice} onChange={(on) => save({ advice: on })} title="General advice" note="A sentence or two of basic advice about the kind of work you do, always ending that you will confirm." />
+        {/* T-226: off until the business switches it on */}
+        <Toggle id="as-estimate-calls" checked={page.switches.estimateCalls === true} onChange={(on) => save({ estimateCalls: on })} title={ESTIMATE_CALLS_WORDS.title} note={ESTIMATE_CALLS_WORDS.note} />
       </div>
       <div className="mt-3 border-t border-border pt-4">
         <label htmlFor="as-urgent" className="block text-sm font-semibold text-text-primary">What counts as urgent for you <span className="font-normal text-text-muted">(optional)</span></label>

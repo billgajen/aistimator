@@ -233,8 +233,11 @@ describe('T-223 E3: "How did you hear about us?" is optional, and one of six fix
   it('the Privacy Policy says the answer is kept, and that page views are counted without cookies', () => {
     const privacy = read('app/privacy/page.tsx')
     expect(privacy).toMatch(/The sign-up page also asks “How did you hear about us\?”\. Answering is optional; if you do, we keep which of the six answers you picked\./)
-    expect(privacy).toContain('We count visits to our public pages (the marketing pages and the sign-up page) with ${PAGE_VIEWS_BY}. It sets no cookie and stores nothing in your browser.')
-    expect(privacy).toMatch(/Page views are never counted in the dashboard, or on the quote pages and widgets our customers send to their customers\./)
+    // T-226 (Meta ads addendum): the Privacy Policy keeps a summary; the details are the Cookies page's list
+    expect(privacy).toContain('We count page views on our public pages with ${PAGE_VIEWS_BY}, which sets no cookie and stores nothing in your browser.')
+    const cookies = read('lib/legal/cookies.ts')
+    expect(cookies).toContain('We count visits to our public pages (the marketing pages and the sign-up page) with ${PAGE_VIEWS_BY}. It sets no cookie and stores nothing in your browser.')
+    expect(cookies).toMatch(/Page views are never counted in the dashboard, or on the quote pages and widgets our customers send to their customers\./)
     expect(PAGE_VIEWS_BY).toBe('Vercel Web Analytics')
     expect(privacy).toContain('Last updated: 2 December 2026')
   })

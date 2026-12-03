@@ -9,6 +9,7 @@ import { OTHER_TRADE, tradeIds, tradeValue, tradesProblem } from '@/lib/trades'
 import { mergeTemplate } from '@/lib/tenant-template'
 import { createClient } from '@/lib/supabase/server'
 import { customerReminderOn, getRegion, isRegionCode, isUnitSystem } from '@qolumns/shared'
+import { cleanCountryCode, countryOfMarket, isCurrencyCode, marketOf } from '@qolumns/shared/src/countries'
 import { type NextRequest, NextResponse } from 'next/server'
 import type { ServiceAreaMode, TenantTemplate } from '@qolumns/shared'
 import { jsonRoute } from '@/lib/api-route'
@@ -79,6 +80,8 @@ async function GET() {
         businessPhone: (tenant as { business_phone?: string | null }).business_phone ?? '',
         // T-133: region + unit-system override (null = region default)
         region: getRegion(tenant.region).code,
+        // T-226: where the business is (ISO 3166); region is its market
+        country: cleanCountryCode((tenant as { country?: string | null }).country) ?? countryOfMarket(tenant.region),
         unitSystem: tenant.unit_system ?? null,
         currency: tenant.currency,
         taxEnabled: tenant.tax_enabled,
@@ -155,6 +158,7 @@ async function PUT(request: NextRequest) {
     const {
       name,
       region,
+      country,
       unitSystem,
       currency,
       taxEnabled,
@@ -188,6 +192,8 @@ async function PUT(request: NextRequest) {
       tradeOther?: string | null
       name?: string
       region?: string
+      /** T-226: ISO 3166-1 alpha-2; sets the market (region) too */
+      country?: string
       unitSystem?: string | null
       currency?: string
       taxEnabled?: boolean
@@ -223,6 +229,18 @@ async function PUT(request: NextRequest) {
         )
       }
       updates.region = region
+      // a caller that only knows the two markets (an older page): the market's own country
+      if (country === undefined) updates.country = countryOfMarket(region)
+    }
+
+    // T-226: the country decides the market (GB for the United Kingdom, US for everyone else)
+    if (country !== undefined) {
+      const code = cleanCountryCode(country)
+      if (!code) {
+        return NextResponse.json({ error: { code: 'INVALID_INPUT', message: 'Choose your country from the list' } }, { status: 400 })
+      }
+      updates.country = code
+      updates.region = marketOf(code)
     }
 
     if (unitSystem !== undefined) {
@@ -236,9 +254,10 @@ async function PUT(request: NextRequest) {
     }
 
     if (currency !== undefined) {
-      if (typeof currency !== 'string' || currency.length !== 3) {
+      // T-226: a currency from the list (ISO 4217), never one typed
+      if (typeof currency !== 'string' || !isCurrencyCode(currency.toUpperCase())) {
         return NextResponse.json(
-          { error: { code: 'INVALID_INPUT', message: 'Currency must be a 3-letter ISO code' } },
+          { error: { code: 'INVALID_INPUT', message: 'Choose your currency from the list' } },
           { status: 400 }
         )
       }
@@ -431,6 +450,8 @@ async function PUT(request: NextRequest) {
         businessPhone: (tenant as { business_phone?: string | null }).business_phone ?? '',
         // T-133: region + unit-system override (null = region default)
         region: getRegion(tenant.region).code,
+        // T-226: where the business is (ISO 3166); region is its market
+        country: cleanCountryCode((tenant as { country?: string | null }).country) ?? countryOfMarket(tenant.region),
         unitSystem: tenant.unit_system ?? null,
         currency: tenant.currency,
         taxEnabled: tenant.tax_enabled,

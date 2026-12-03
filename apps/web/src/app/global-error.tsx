@@ -1,50 +1,36 @@
 'use client'
 
 /**
- * T-225 (E3): the last screen of all. It stands in for the whole page when the root layout itself
- * fails, so it brings its own <html> and <body>, and its own few styles (the site's stylesheet may
- * not have arrived): paper, ink and juniper, by their values.
+ * T-226 (H2): the framework hands this file to EVERY page (its chunk was in every page's first load, about
+ * 3.6 KB). So it is only a door: the screen itself (components/errors/GlobalErrorScreen.tsx: the sentence,
+ * "Try again", and the fault report) is fetched when an error is actually shown, never before.
  *
- * It says one plain sentence and offers "Try again". It never shows the error's own text.
- *
- * The framework hands this file to EVERY page, so it is kept as small as it can be: it imports
- * nothing of ours. The sender of the fault (packages/shared/src/error-report.ts) is fetched only
- * at the moment a fault is shown, and only when NEXT_PUBLIC_SENTRY_DSN is set. What is sent: the
- * error's name, its scrubbed message and stack, and the page's path with no query.
+ * If that fetch itself fails (the network is what broke), a bare screen with the same sentence and
+ * "Try again" stands in, so there is always something to press.
  */
-import { useEffect } from 'react'
+import { lazy, Suspense } from 'react'
 
-export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
-  useEffect(() => {
-    const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN
-    if (!dsn) return
-    void import('@qolumns/shared/src/error-report')
-      .then(({ reportError, scrubPath }) =>
-        reportError(dsn, error, {
-          where: `page ${scrubPath(window.location.pathname)}`,
-          release: process.env.NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA,
-          environment: process.env.NEXT_PUBLIC_VERCEL_ENV,
-          tags: { boundary: 'root', from: error.digest ? 'server' : 'browser' },
-        })
-      )
-      .catch(() => undefined)
-  }, [error])
+type Props = { error: Error & { digest?: string }; reset: () => void }
 
+function Bare({ reset }: Props) {
   return (
     <html lang="en">
-      <body style={{ margin: 0, background: '#FAF9F6', color: '#1B2823', fontFamily: 'system-ui, sans-serif' }}>
-        <main role="alert" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 24, textAlign: 'center' }}>
-          <h1 style={{ margin: 0, fontSize: 24, lineHeight: 1.25, fontWeight: 700 }}>Something went wrong.</h1>
-          <p style={{ margin: '8px 0 24px', fontSize: 16, lineHeight: 1.5, color: '#4F5D57' }}>The page could not be shown. Try again.</p>
-          <button
-            type="button"
-            onClick={() => reset()}
-            style={{ minHeight: 44, padding: '10px 20px', border: 0, borderRadius: 8, background: '#205E56', color: '#FFFFFF', fontSize: 16, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer' }}
-          >
-            Try again
-          </button>
+      <body>
+        <main role="alert">
+          <h1>Something went wrong.</h1>
+          <button type="button" onClick={() => reset()}>Try again</button>
         </main>
       </body>
     </html>
+  )
+}
+
+const Screen = lazy(() => import('@/components/errors/GlobalErrorScreen').catch(() => ({ default: Bare })))
+
+export default function GlobalError(props: Props) {
+  return (
+    <Suspense fallback={<html lang="en"><body /></html>}>
+      <Screen {...props} />
+    </Suspense>
   )
 }

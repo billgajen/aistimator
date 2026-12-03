@@ -105,6 +105,10 @@ export interface Tenant {
   prices_checked_at?: string | null
   created_at: string
   updated_at: string
+  /** T-226: where the business is (ISO 3166-1 alpha-2); money, dates, postcode and tax word follow it. Null on rows before migration 65 */
+  country: string | null
+  /** T-226: the currency the business pays its plan in ('USD' | 'GBP'); server-only */
+  billing_currency: string | null
 }
 
 export interface UserProfile {

@@ -24,14 +24,16 @@
  *     created and which ones are "Not priced".
  */
 
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { CompileResult, PricingSource, RegionCode, ServiceReadiness } from '@qolumns/shared'
+import { countryCurrency, marketOf, regionFor, taxLabelOf } from '@qolumns/shared/src/countries'
+import { useCurrencyChoices } from '@/components/country/use-choice-lists'
 import { DEFAULT_REGION, NOT_PRICED_LABEL, SETUP_JOB_STEPS, SKIP_PRICING_EXPLAINED, getRegion, readinessLabel, regionForTimeZone, reviewBlocker, currencySymbol as symbolFor } from '@qolumns/shared'
 import { apiFetch } from '@/lib/api-fetch'
 import { newRequestKey, useSetupJob } from '@/lib/use-setup-job'
 import { CompileReview } from '@/components/services/CompileReview'
-import { listPacks, getPack } from '@/lib/vertical-packs'
+import { packForBusiness, packsForBusiness, pricedForCountry } from '@/lib/vertical-packs'
 import { applyCompile, isUnpriced, packServices, servicePayload, type DraftService } from '@/lib/onboarding-service'
 import { OTHER_TRADE } from '@/lib/trades'
 import type { VerticalPack } from '@/lib/vertical-packs/types'
@@ -48,6 +50,9 @@ interface OnboardingFlowProps {
   quoteLink: string | null
   /** T-133: tenant region (US for new signups, GB for legacy tenants) */
   initialRegion: RegionCode
+  /** T-226: where the business is (ISO 3166), and whether it chose it on the sign-up form */
+  initialCountry: string
+  countryChosen?: boolean
   initialCurrency: string
   initialTaxEnabled: boolean
   /** DB decimal rate (0.2 = 20%) or null */
@@ -83,6 +88,8 @@ interface KeptSetup {
   createKeys: Record<string, string>
   /** The basics: the region the business was shown (it follows its time zone before anything is saved), and what it changed */
   region: RegionCode
+  /** T-226 */
+  country?: string
   currency: string
   taxEnabled: boolean
   taxLabel: string
@@ -98,6 +105,8 @@ export function OnboardingFlow({
   tenantKey,
   quoteLink,
   initialRegion,
+  initialCountry,
+  countryChosen = false,
   initialCurrency,
   initialTaxEnabled,
   initialTaxRate,
@@ -118,10 +127,9 @@ export function OnboardingFlow({
   const [businessDescription, setBusinessDescription] = useState('')
   // T-133: region first — it decides currency, units and which packs fit
   const [region, setRegion] = useState<RegionCode>(initialRegion)
-  const regionDef = getRegion(region)
-  // T-113: vertical pack templates for this region
-  const availablePacks = listPacks(region).filter((p) => p.region === region)
-
+  // T-226: the country (money, dates, postcode, tax word); region is its market (which templates)
+  const [country, setCountry] = useState(initialCountry)
+  const regionDef = regionFor(region, country)
   // Extracted services
   const [services, setServices] = useState<DraftService[]>([])
 
@@ -136,8 +144,10 @@ export function OnboardingFlow({
 
   // Basics
   const [currency, setCurrency] = useState(initialCurrency || 'USD')
+  // T-226: the market's templates; for a country other than the template's own, without its prices ("Set your prices")
+  const availablePacks = useMemo(() => packsForBusiness(region, country, currency), [region, country, currency])
   const [taxEnabled, setTaxEnabled] = useState(initialTaxEnabled)
-  const [taxLabel, setTaxLabel] = useState(getRegion(initialRegion).copy.taxLabel)
+  const [taxLabel, setTaxLabel] = useState(regionFor(initialRegion, initialCountry).copy.taxLabel)
   const [taxRatePct, setTaxRatePct] = useState(
     initialTaxRate !== null ? Math.round(initialTaxRate * 100) : 20
   )
@@ -210,6 +220,7 @@ export function OnboardingFlow({
       createKeys.current = kept.createKeys && typeof kept.createKeys === 'object' ? kept.createKeys : {}
       // the currency a price was typed and shown in must be the one it comes back in
       if (typeof kept.region === 'string') setRegion(getRegion(kept.region).code)
+      if (typeof kept.country === 'string' && kept.country) setCountry(kept.country)
       if (typeof kept.currency === 'string' && kept.currency) setCurrency(kept.currency)
       if (typeof kept.taxEnabled === 'boolean') setTaxEnabled(kept.taxEnabled)
       if (typeof kept.taxLabel === 'string') setTaxLabel(kept.taxLabel)
@@ -227,22 +238,25 @@ export function OnboardingFlow({
     try {
       if (step === 'test') window.sessionStorage.removeItem(keptKey)
       else if (step !== 'trade' || services.length > 0) {
-        const kept: KeptSetup = { step, sourceMode, websiteUrl, businessDescription, fromTemplate, services, pricingQueue, pricingIndex, pricingText, createKeys: createKeys.current, region, currency, taxEnabled, taxLabel, taxRatePct, serviceArea }
+        const kept: KeptSetup = { step, sourceMode, websiteUrl, businessDescription, fromTemplate, services, pricingQueue, pricingIndex, pricingText, createKeys: createKeys.current, region, country, currency, taxEnabled, taxLabel, taxRatePct, serviceArea }
         window.sessionStorage.setItem(keptKey, JSON.stringify(kept))
       }
     } catch {
       // a full or switched-off store: setup works, it is only not kept over a reload
     }
-  }, [keptKey, step, sourceMode, websiteUrl, businessDescription, fromTemplate, services, pricingQueue, pricingIndex, pricingText, region, currency, taxEnabled, taxLabel, taxRatePct, serviceArea])
+  }, [keptKey, step, sourceMode, websiteUrl, businessDescription, fromTemplate, services, pricingQueue, pricingIndex, pricingText, region, country, currency, taxEnabled, taxLabel, taxRatePct, serviceArea])
 
   const currencySymbol = symbolFor(currency, regionDef.locale)
+  // T-226: every ISO 4217 currency, named in the visitor's language (a currency is chosen, never typed)
+  // T-226: the full list once the page has loaded (use-choice-lists.ts says why)
+  const currencyChoices = useCurrencyChoices(currency)
 
-  /** T-133: choosing a region applies its defaults (all still editable) */
-  const handleRegionChange = (code: string) => {
-    const next = getRegion(code)
-    setRegion(next.code)
-    setCurrency(next.currency)
-    setTaxLabel(next.copy.taxLabel)
+  /** T-226: choosing a country applies its market, currency and tax word (all still editable) */
+  const handleCountryChange = (code: string) => {
+    setCountry(code)
+    setRegion(marketOf(code))
+    setCurrency(countryCurrency(code))
+    setTaxLabel(taxLabelOf(code))
   }
 
   // T-220: a business that has not started setup begins on the region its own time zone says (a business
@@ -252,6 +266,8 @@ export function OnboardingFlow({
     // T-222: a setup that came back from what was kept in this tab already has its region
     if (keptBasics.current) return
     if (initialTrade !== null || initialRegion !== DEFAULT_REGION) return
+    // T-226: a country chosen on the sign-up form is the business's own choice: the time zone never overrides it
+    if (countryChosen) return
     let zone: string | null = null
     try {
       zone = Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -262,10 +278,11 @@ export function OnboardingFlow({
     if (fromZone && fromZone !== initialRegion) {
       const next = getRegion(fromZone)
       setRegion(next.code)
+      setCountry(next.code)
       setCurrency(next.currency)
       setTaxLabel(next.copy.taxLabel)
     }
-  }, [initialTrade, initialRegion])
+  }, [initialTrade, initialRegion, countryChosen])
 
   /** T-150: save the trade answer, then go to its template or to "tell us about it" */
   const handleChooseTrade = async (trades: string[], otherText: string) => {
@@ -298,7 +315,7 @@ export function OnboardingFlow({
    * T-204: every picked trade's services are offered, trade by trade (`packServices`).
    */
   const handleApplyPacks = (packIds: string[]) => {
-    const offered = packServices(packIds.map((id) => getPack(id)).filter((pack): pack is VerticalPack => Boolean(pack)))
+    const offered = packServices(packIds.map((id) => packForBusiness(id, region, country, currency)).filter((pack): pack is VerticalPack => Boolean(pack)))
     if (offered.length === 0) return
     setFromTemplate(true)
     setServices(offered)
@@ -323,9 +340,12 @@ export function OnboardingFlow({
 
   /** Step 2 → 3: confirm service selection, queue unpriced ones for interview */
   const handleConfirmServices = () => {
+    // T-226: a template without prices for this country (structure only) goes straight to "Set your prices",
+    // where every line is filled in; asking "How do you charge…?" for each of its services first was a detour
+    const blankTemplate = fromTemplate && !pricedForCountry({ region }, country)
     const queue = services
       .map((svc, i) => ({ svc, i }))
-      .filter(({ svc }) => svc.selected && isUnpriced(svc))
+      .filter(({ svc }) => svc.selected && isUnpriced(svc) && !blankTemplate)
       .map(({ i }) => i)
     setPricingQueue(queue)
     setPricingIndex(0)
@@ -412,7 +432,7 @@ export function OnboardingFlow({
     const tenantRes = await apiFetch('/api/tenant', {
       method: 'PUT', // the tenant route exports PUT (verified: PATCH 405s)
       json: {
-        region,
+        country,
         currency,
         taxEnabled,
         ...(taxEnabled && { taxLabel, taxRate: Math.min(100, Math.max(0, taxRatePct)) / 100 }),
@@ -503,8 +523,8 @@ export function OnboardingFlow({
       {step === 'trade' && (
         <TradeStep
           businessName={businessName}
-          region={region}
-          onRegionChange={handleRegionChange}
+          country={country}
+          onCountryChange={handleCountryChange}
           packs={availablePacks}
           initialTrade={initialTrade ?? pickedTemplate}
           initialOther={initialTradeOther}
@@ -796,6 +816,7 @@ export function OnboardingFlow({
         <CheckPricesStep
           services={services.map((svc, index) => ({ index, svc })).filter(({ svc }) => svc.selected)}
           fromTemplate={fromTemplate}
+          blankPrices={fromTemplate && !pricedForCountry({ region }, country)}
           currency={currency}
           locale={regionDef.locale}
           currencySymbol={currencySymbol}
@@ -821,14 +842,14 @@ export function OnboardingFlow({
               <select
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value)}
+                data-testid="currency-select"
                 className="w-full rounded-lg border border-border px-3 py-2.5 text-sm focus:border-primary focus:outline-none focus:ring-2"
               >
-                <option value="USD">USD — US Dollar</option>
-                <option value="GBP">GBP — British Pound</option>
-                <option value="EUR">EUR — Euro</option>
-                <option value="CAD">CAD — Canadian Dollar</option>
-                <option value="AUD">AUD — Australian Dollar</option>
-                <option value="NZD">NZD — New Zealand Dollar</option>
+                {currencyChoices.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.name}
+                  </option>
+                ))}
               </select>
             </div>
 

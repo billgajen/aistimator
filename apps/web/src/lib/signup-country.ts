@@ -1,0 +1,26 @@
+/**
+ * T-226 (A3): the country and currency the sign-up form starts on. In order: the visitor's country (Vercel's
+ * header, through the middleware's cookie), else the time-zone guess T-220 already made (GB or US only), else
+ * the United States. Nothing is forced: the person can choose another in the form, and the business can
+ * change it later in Settings.
+ */
+import { regionForTimeZone } from '@qolumns/shared'
+import { cleanCountryCode, countryCurrency, isCurrencyCode } from '@qolumns/shared/src/countries'
+
+export const DEFAULT_SIGNUP_COUNTRY = 'US'
+
+export function startingCountry(input: { visitorCountry?: string | null; timeZone?: string | null }): { country: string; currency: string; from: 'visitor' | 'time-zone' | 'default' } {
+  const visitor = cleanCountryCode(input.visitorCountry)
+  if (visitor) return { country: visitor, currency: countryCurrency(visitor), from: 'visitor' }
+  const zone = regionForTimeZone(input.timeZone)
+  if (zone) return { country: zone, currency: countryCurrency(zone), from: 'time-zone' }
+  return { country: DEFAULT_SIGNUP_COUNTRY, currency: countryCurrency(DEFAULT_SIGNUP_COUNTRY), from: 'default' }
+}
+
+/** The server's reading of what the form sent: a real country and a real ISO 4217 currency, or nothing */
+export function cleanSignupCountry(country: unknown, currency: unknown): { country: string; currency: string } | null {
+  const c = cleanCountryCode(country)
+  if (!c) return null
+  const cur = typeof currency === 'string' ? currency.trim().toUpperCase() : ''
+  return { country: c, currency: isCurrencyCode(cur) ? cur : countryCurrency(c) }
+}

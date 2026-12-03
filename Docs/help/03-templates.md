@@ -12,9 +12,9 @@ You meet templates in two places: the first screen of setup ("What kind of work 
 ## Which templates are there?
 <!-- id: templates-list; page: /app/services -->
 
-There are seventeen today. You only see the ones for the country your business is set to.
+There are seventeen today. Which you see depends on your business's country.
 
-For a business in the United States:
+For a business in the United States, and, with no prices, in any country other than the US and the UK:
 
 - "Water heaters (US)": Water Heater Replacement.
 - "HVAC (US)": Central AC Replacement, Heat Pump Replacement, Gas Furnace Replacement, Ductless Mini-Split Installation.
@@ -36,6 +36,14 @@ For a business in the United States:
 For a business in the United Kingdom:
 
 - "Painting & Decorating (UK)": Interior Painting, Exterior Painting, Wallpapering.
+
+## Why does my template have no prices?
+<!-- id: templates-set-prices; page: /app/services -->
+
+Your business is outside the US and the UK, so the templates have no prices for your country. Setup and "Add from a template" say "Set your prices".
+
+1. Type what you charge on each line under "Check your prices" in setup, or later press "Set prices" on the service's row on "Services".
+2. A service left without prices is saved as "Not priced": switched off, and not shown to customers until it has prices.
 
 ## How do I start from a template when I first set up?
 <!-- id: templates-setup; page: /app/onboarding -->

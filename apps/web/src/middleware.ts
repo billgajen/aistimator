@@ -3,6 +3,10 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { PLATFORM_ADMIN_ROLE } from '@/lib/roles'
 import { addressProxyCaller } from '@qolumns/shared'
 import { quotePageLimit, tooManyPageResponse } from '@/lib/rate-limit-edge'
+import { needsCookieConsent } from '@qolumns/shared/src/countries'
+import { planCurrencyForCountry } from '@qolumns/shared'
+import { VISITOR_COUNTRY_COOKIE, VISITOR_COUNTRY_HEADER, cleanVisitorCountry } from '@/lib/visitor-country'
+import { CONSENT_ASK_COOKIE } from '@/lib/cookie-consent'
 
 // Routes that require authentication
 const PROTECTED_ROUTES = ['/app', '/setup']
@@ -49,8 +53,43 @@ export function checksSession(pathname: string): boolean {
   return false
 }
 
+/**
+ * T-226 (B4): the pages that show plan prices, and their twin for UK visitors. The twin is the same page,
+ * statically built, with the prices in pounds (`data-plan-currency="GBP"`), so a UK visitor sees £ in the
+ * first paint, with no script and no flash of $. Everyone else gets the page as it is.
+ */
+export const PLAN_PRICE_PAGES: Readonly<Record<string, string>> = { '/': '/gb', '/pricing': '/pricing/gb' }
+
+/** T-226 (B4): the rewrite to the pounds twin of a price page, for a UK visitor (null: serve as it is) */
+export function planPricesRewrite(request: NextRequest, country: string | null): NextResponse | null {
+  const twin = PLAN_PRICE_PAGES[request.nextUrl.pathname]
+  if (!twin || planCurrencyForCountry(country) !== 'GBP' || (request.method !== 'GET' && request.method !== 'HEAD')) return null
+  const url = request.nextUrl.clone()
+  url.pathname = twin
+  return NextResponse.rewrite(url)
+}
+
+/**
+ * T-226 (A3, G): hand the visitor's country to the page's own code in two small first-party cookies, so a
+ * static page can read it without becoming dynamic: `q_cc` (two letters, for the sign-up form) and `q_ask`
+ * (1 = from the UK, the EU/EEA or Switzerland: ask before any marketing cookie). Written only when they
+ * change, and only when Vercel told us the country (never locally): no personal data, readable by script.
+ */
+export function withVisitorCookies(request: NextRequest, response: NextResponse, country: string | null): NextResponse {
+  if (!country) return response
+  const options = { path: '/', sameSite: 'lax' as const, httpOnly: false, maxAge: 24 * 60 * 60, secure: request.nextUrl.protocol === 'https:' }
+  if (request.cookies.get(VISITOR_COUNTRY_COOKIE)?.value !== country) response.cookies.set(VISITOR_COUNTRY_COOKIE, country, options)
+  const ask = needsCookieConsent(country)
+  const askNow = request.cookies.get(CONSENT_ASK_COOKIE)?.value === '1'
+  if (ask && !askNow) response.cookies.set(CONSENT_ASK_COOKIE, '1', options)
+  if (!ask && askNow) response.cookies.set(CONSENT_ASK_COOKIE, '', { ...options, maxAge: 0 })
+  return response
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl
+  // T-226: Vercel's header (absent locally): only ever preselects or picks a page's twin
+  const visitorCountry = cleanVisitorCountry(request.headers.get(VISITOR_COUNTRY_HEADER))
 
   // T-178: the quote link page's rate limit is checked here, before anything
   // renders, so a blocked visitor gets a real 429 (the page could only answer
@@ -68,7 +107,9 @@ export async function middleware(request: NextRequest) {
   }
 
   // T-224 (C1): a public path is served as it is, with no call to Supabase Auth
-  if (!checksSession(pathname)) return NextResponse.next({ request })
+  if (!checksSession(pathname)) {
+    return withVisitorCookies(request, planPricesRewrite(request, visitorCountry) ?? NextResponse.next({ request }), visitorCountry)
+  }
 
   // Create Supabase client
   let response = NextResponse.next({ request })
@@ -138,7 +179,7 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL('/app', request.url))
   }
 
-  return response
+  return withVisitorCookies(request, response, visitorCountry)
 }
 
 export const config = {

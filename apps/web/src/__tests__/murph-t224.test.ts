@@ -452,7 +452,7 @@ describe('T-224 B5: the business a call\'s tools are run for', () => {
     const { loads, load } = loader()
     const light = await businessForTool(null as never, 'tnt_one', 'book_time', { store: null, load: load as never })
     expect(light!.business.services).toEqual([])
-    expect(light!.switches).toEqual({ prices: 'typical', bookings: false, questions: true, advice: true })
+    expect(light!.switches).toEqual({ prices: 'typical', bookings: false, questions: true, advice: true, estimateCalls: false })
     const full = await businessForTool(null as never, 'tnt_one', 'get_estimate', { store: null, load: load as never })
     expect(full!.business.services).toHaveLength(2)
     expect(loads).toEqual([false, true])

@@ -12,7 +12,7 @@
  *   (`brandColourForEmail`, juniper when none is set, as on the quote page), with text that reads on it.
  *   An email to a business is the product's: juniper.
  */
-import { APP_DOMAIN } from './brand'
+import { APP_DOMAIN, chosenBrandColor } from './brand'
 import { contrastRatio, isValidHexColor, readableTextOn } from './colour-contrast'
 
 export const EMAIL_COLOR = {
@@ -79,7 +79,9 @@ export function emailHeadStyle(): string {
 
 /** The business's colour for its email to a customer: its own when it set a valid one, else juniper */
 export function brandColourForEmail(primaryColor: string | null | undefined): string {
-  return isValidHexColor(primaryColor) ? primaryColor : EMAIL_COLOR.juniper
+  // T-226: the old blue default is "none chosen" (chosenBrandColor), so it is juniper too
+  const chosen = chosenBrandColor(primaryColor)
+  return chosen && isValidHexColor(chosen) ? chosen : EMAIL_COLOR.juniper
 }
 
 /** The colour as text on the white card: itself when it reads at 4.5:1, else ink (a light brand colour is never text) */

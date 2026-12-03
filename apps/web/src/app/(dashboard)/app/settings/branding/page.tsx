@@ -5,7 +5,8 @@ import { readableTextOn } from '@/lib/color'
 import { LogoUpload } from '@/components/settings/LogoUpload'
 import { PDF_ONLY_LINE, PdfOnlyTag } from '@/components/dashboard/PdfOnlyTag'
 import type { TenantBranding, TenantTemplate } from '@qolumns/shared'
-import { DEFAULT_PRIMARY_COLOR, formatMoney, getRegion, noBadgeLine, PRODUCT_NAME } from '@qolumns/shared'
+import { DEFAULT_PRIMARY_COLOR, formatMoney, noBadgeLine, PRODUCT_NAME } from '@qolumns/shared'
+import { regionFor } from '@qolumns/shared/src/countries'
 import { NEUTRAL_SAMPLE, previewTotals, ratePercentText, type BrandingSample, type PreviewTax } from '@/lib/branding-preview'
 import { apiFetch } from '@/lib/api-fetch'
 
@@ -70,7 +71,10 @@ export default function BrandingPage() {
   const [tenantName, setTenantName] = useState('')
   // T-152: placeholders follow the business's region (no hardcoded number)
   const [region, setRegion] = useState<string | null>(null)
-  const regionCopy = getRegion(region).copy
+  // T-226: and its country (the market's own country when not known)
+  const [country, setCountry] = useState<string | null>(null)
+  const regionDef = regionFor(region, country)
+  const regionCopy = regionDef.copy
   const [preview, setPreview] = useState<PreviewData | null>(null)
 
   // Branding state
@@ -84,11 +88,12 @@ export default function BrandingPage() {
     setLoading(true)
     setError(null)
     // T-225 (E6): every answer on this page is read through apiFetch: a failure is a plain sentence, never an error's own text
-    const res = await apiFetch<{ tenantName?: string; region?: string | null; branding?: TenantBranding; template?: TenantTemplate; logoUrl?: string | null; preview?: PreviewData }>('/api/tenant/branding', { fallback: BRANDING_NOT_LOADED })
+    const res = await apiFetch<{ tenantName?: string; region?: string | null; country?: string | null; branding?: TenantBranding; template?: TenantTemplate; logoUrl?: string | null; preview?: PreviewData }>('/api/tenant/branding', { fallback: BRANDING_NOT_LOADED })
     if (res.ok && res.data) {
       const data = res.data
       setTenantName(data.tenantName || '')
       setRegion(data.region ?? null)
+      setCountry(data.country ?? null)
       setBranding(data.branding || DEFAULT_BRANDING)
       setTemplate(data.template || DEFAULT_TEMPLATE)
       setLogoUrl(data.logoUrl || null)
@@ -122,8 +127,8 @@ export default function BrandingPage() {
 
   // T-204: the business's own currency, tax and sample (they were dollars, "VAT (20%)" and a kitchen)
   const sample = preview?.sample ?? NEUTRAL_SAMPLE
-  const currency = preview?.currency || getRegion(region).currency
-  const formatCurrency = (amount: number) => formatMoney(amount, currency, getRegion(region).locale)
+  const currency = preview?.currency || regionDef.currency
+  const formatCurrency = (amount: number) => formatMoney(amount, currency, regionDef.locale)
   const totals = previewTotals(sample, preview?.tax ?? { enabled: false, label: '', ratePercent: 0 })
   // Shown while loading only if nothing says otherwise: a business that hides the badge never sees it flash
   const badgeShown = preview ? preview.badgeShown : false

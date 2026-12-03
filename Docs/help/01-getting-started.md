@@ -10,9 +10,9 @@ Every request shows in your dashboard, where you can check the estimate and appr
 ## How do I sign up?
 <!-- id: start-sign-up; page: /app/onboarding -->
 
-You sign up with your business name, an email address and a password. No card is asked for.
+You sign up with your business name, your country, an email address and a password. No card is asked for.
 
-1. On the sign-up page, fill in "Business name", "Email" and "Password" (at least 8 characters).
+1. On the sign-up page, fill in "Business name", "Email" and "Password" (at least 8 characters). "Country" and "Currency" start on where you are; change them if needed.
 2. Press "Create account". The page changes to "Check your email".
 3. Open the email we sent and press "Confirm my email". The link works once, for one hour.
 4. On the page that opens, "Confirm your email", press "Confirm my email" again.
@@ -23,9 +23,9 @@ You sign up with your business name, an email address and a password. No card is
 
 Setup takes you from your trade to your first services in a few short screens. Until your business has a service, opening "Home" brings you back to setup. Once you have one, "Home" stays "Home", even if you switch every service off.
 
-1. "What kind of work do you do?" Check "Where is your business?", pick the closest trade, and press "Continue". Each trade is a template: a ready-made set of services, questions and prices. If you do several kinds of work, tick more than one, up to four.
+1. "What kind of work do you do?" Check "Where is your business?" (your country), pick the closest trade, and press "Continue". Each trade is a template: a ready-made set of services, questions and prices. If you do several kinds of work, tick more than one, up to four.
 2. "Here's what we found" lists the services. With more than one trade picked, each trade's services sit under its name. Untick any you do not offer, then press "Looks right — continue".
-3. "Check your prices" shows every number your estimates will charge. Change any number to match what you charge, then press "These are my prices".
+3. "Check your prices" shows every number your estimates will charge. Change any number to match what you charge, then press "These are my prices". Outside the US and the UK it says "Set your prices": the templates have none for your country.
 4. "Last step — the basics": choose your "Currency", tick the box to add tax to estimates if you charge it (then fill in "Tax name" and "Rate (%)"), and fill in "Service area" and "Your logo" if you want to. Both are optional. Leave "Service area" blank to take requests from anywhere.
 5. Press the button that starts "Create" and ends "& finish". Your services are created.
 6. "Try it yourself" lets you see what your customers see with a test request, copy your quote link, and press "Go to dashboard".
@@ -91,14 +91,14 @@ If every one of your services is switched off, a notice comes first: "All your s
 
 Then, from top to bottom:
 
-1. "Waiting for you": quotes to approve, customer questions and requests that could not be priced. A quote to approve has an "Approve & send" button right there. This part is hidden when nothing is waiting.
-2. A line saying how many new people started a request but did not finish, with "See who". It only counts ones you have not seen yet.
+1. "Waiting for you": quotes to approve (with "Approve & send" right there), customer questions and requests that could not be priced. Hidden when nothing is waiting.
+2. How many new people started a request but did not finish, with "See who".
 3. A notice about your plan or your free quotes, when you are close to the limit or have reached it.
 4. "Won through {{product}}": what you won this calendar month. It appears once a customer has accepted an estimate.
 5. "Get set up": four steps, shown until all four are done.
 6. "Getting started": six short videos, one for each step of using {{product}}. It is shown until you have sent three quotes, or until you press "Hide".
 7. "Where your quotes stand": three counts by whose turn it is.
-8. "Latest activity": the newest things that happened to your quotes. Each line opens its quote.
+8. "Latest activity": the newest things that happened to your quotes.
 9. "Your quote link": the link you give customers, with "Copy", "Open" and "QR code and website form".
 10. "Last 30 days": "Requests", "Estimates sent", "Accepted" and "Value accepted", each compared with the 30 days before. "See all numbers" opens "Analytics". These four numbers are hidden once "Won through {{product}}" shows.
 

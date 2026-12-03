@@ -65,7 +65,7 @@ async function makeBusiness(label: string) {
   await patch('services', `id=eq.${service}`, { auto_send: true })
   const key = await h.siteKey(biz)
   h.expectOk('availability', await http('PUT', `${app}/api/calendar/availability`, { headers: biz.cookie, body: { availability: { ...defaultAvailability(), notice: '2d' }, timeZone: 'America/New_York' } }))
-  h.expectOk('her setup', await http('PUT', `${app}/api/assistant`, { headers: biz.cookie, body: { setupDone: true } }))
+  h.expectOk('her setup', await http('PUT', `${app}/api/assistant`, { headers: biz.cookie, body: { setupDone: true, estimateCalls: true } })) // T-226: calls from an estimate are the business's own switch
   const session = await sb.signIn(biz.email, biz.password)
   const jwt = { apikey: cfg.anonKey as string, Authorization: `Bearer ${session.access_token as string}` }
   return { ...biz, service, key, jwt, cookie: { Cookie: sessionCookieHeader(cfg, session) } }

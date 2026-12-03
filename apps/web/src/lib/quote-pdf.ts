@@ -19,7 +19,8 @@
  * (`canDownloadQuotePdf`, `customerCanDownloadPdf`) before they call this.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { getRegion, customerRoomScanView, resolveRegionContext, roomScanOfAnswers } from '@qolumns/shared'
+import { DEFAULT_PRIMARY_COLOR, customerRoomScanView, roomScanOfAnswers } from '@qolumns/shared'
+import { regionFor, resolveCountryContext } from '@qolumns/shared/src/countries'
 import type { QuotePricing, QuoteContent, TenantBranding, TenantTemplate } from '@qolumns/shared'
 import { generatePdf, isDocRaptorConfigured } from '@/lib/docraptor'
 import { generateQuotePdfHtml, type QuotePdfData } from '@/lib/pdf-template'
@@ -37,11 +38,11 @@ export type MadeQuotePdf =
   | { ok: false; status: number; code: 'QUOTE_NOT_FOUND' | 'PDF_NOT_CONFIGURED' | 'PDF_GENERATION_FAILED'; message: string }
 
 /** T-193: the scan stored with the quote's request, as the customer sees it */
-function pdfRoomScan(quote: { quote_requests?: unknown; content_json?: unknown }, tenant: { region?: string | null; unit_system?: string | null }): Pick<QuotePdfData, 'roomScan'> {
+function pdfRoomScan(quote: { quote_requests?: unknown; content_json?: unknown }, tenant: { region?: string | null; country?: string | null; unit_system?: string | null }): Pick<QuotePdfData, 'roomScan'> {
   const request = ((r: unknown) => (Array.isArray(r) ? r[0] : r))(quote.quote_requests) as { job_answers?: unknown } | null
   const scan = roomScanOfAnswers(request?.job_answers)
   if (!scan) return {}
-  const region = resolveRegionContext(tenant)
+  const region = resolveCountryContext(tenant)
   return { roomScan: customerRoomScanView(scan, region.unitSystem, region.locale, { takeoff: (quote.content_json as { takeoff?: unknown } | null)?.takeoff ?? [] }) }
 }
 
@@ -159,6 +160,7 @@ export async function makeQuotePdf(supabase: SupabaseClient, quoteId: string, te
         id,
         name,
         region,
+        country,
         unit_system,
         branding_json,
         template_json,
@@ -178,6 +180,7 @@ export async function makeQuotePdf(supabase: SupabaseClient, quoteId: string, te
     id: string
     name: string
     region?: string | null
+    country?: string | null
     unit_system?: string | null
     branding_json: TenantBranding | null
     template_json: TenantTemplate | null
@@ -186,7 +189,7 @@ export async function makeQuotePdf(supabase: SupabaseClient, quoteId: string, te
 
   const branding: TenantBranding = {
     logoAssetId: null,
-    primaryColor: '#2563eb',
+    primaryColor: DEFAULT_PRIMARY_COLOR,
     footerNotes: null,
     ...(tenant.branding_json || {}),
   }
@@ -228,7 +231,7 @@ export async function makeQuotePdf(supabase: SupabaseClient, quoteId: string, te
     content,
     createdAt: quote.created_at,
     validUntil,
-    locale: getRegion(tenant.region).locale, // T-133
+    locale: regionFor(tenant.region, tenant.country).locale, // T-133; T-226: by country
     // T-179: the first section's heading on a combined quote
     serviceName: (quote.services as { name?: string } | null)?.name,
     // T-193: the room scan's sizes and floor plans, in the business's units

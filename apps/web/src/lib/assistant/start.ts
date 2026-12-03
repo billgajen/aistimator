@@ -64,6 +64,7 @@ export const CALL_LIMITS = {
   silenceEndSeconds: VOICE_GUARD.silenceEndSeconds,
   closingStartSeconds: VOICE_GUARD.closingStartSeconds,
   closingLineSeconds: VOICE_GUARD.closingLineSeconds,
+  emergencyLineSeconds: VOICE_GUARD.emergencyLineSeconds,
   refereeTimeoutMs: VOICE_GUARD.refereeTimeoutMs,
   refereeQuietMs: VOICE_GUARD.refereeQuietMs,
   refereeEveryMs: VOICE_GUARD.refereeEveryMs,
@@ -160,7 +161,8 @@ export async function openCall(input: OpenCall): Promise<OpenCallResult> {
       guard: input.guard,
       humanCheck: input.humanCheck,
       area: areaRule(business, input.setup.basedIn).kind,
-      business: { id: business.id, name: business.name, currency: business.currency, locale: business.locale, timeZone: business.timeZone, services: business.services.map((s) => ({ id: s.id, name: s.name })) },
+      // T-226: the emergency number of the business's country: the page ends the call once she has told the caller to call it
+      business: { id: business.id, name: business.name, currency: business.currency, locale: business.locale, timeZone: business.timeZone, services: business.services.map((s) => ({ id: s.id, name: s.name })), emergency: { number: business.emergencyNumber, ...(business.emergencyAmbulance && { ambulance: business.emergencyAmbulance }) } },
       // Shown on the test page so a report can quote what she was told; never sent to a customer's page
       instruction: test ? instruction : '',
     },

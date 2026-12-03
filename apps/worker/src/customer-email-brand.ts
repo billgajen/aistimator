@@ -14,7 +14,7 @@
  * app's emails.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { NO_ACCESS, businessAccess, businessLogoUrl, canUse, freeQuotesUsed, logoSizeOf } from '@qolumns/shared'
+import { NO_ACCESS, allowanceRegion, businessAccess, businessLogoUrl, canUse, freeQuotesUsed, logoSizeOf } from '@qolumns/shared'
 import type { BusinessAccess, CustomerEmailBrand, UsageRow } from '@qolumns/shared'
 
 type Db = Pick<SupabaseClient, 'from'>
@@ -24,12 +24,12 @@ export async function loadAccess(db: Db, tenantId: string): Promise<BusinessAcce
     const [subscription, usage, tenant] = await Promise.all([
       db.from('subscriptions').select('plan_id, status').eq('tenant_id', tenantId).maybeSingle(),
       db.from('usage_counters').select('estimates_created, plan_estimates_created').eq('tenant_id', tenantId),
-      db.from('tenants').select('region').eq('id', tenantId).maybeSingle(),
+      db.from('tenants').select('region, created_at').eq('id', tenantId).maybeSingle(),
     ])
     if (subscription.error || usage.error || tenant.error || !tenant.data) return NO_ACCESS
     return businessAccess({
       subscription: subscription.data as { plan_id?: string | null; status?: string | null } | null,
-      region: (tenant.data as { region?: string | null }).region,
+      region: allowanceRegion((tenant.data as { region?: string | null }).region, (tenant.data as { created_at?: string | null }).created_at),
       quotesUsed: freeQuotesUsed((usage.data ?? []) as UsageRow[]),
     })
   } catch {

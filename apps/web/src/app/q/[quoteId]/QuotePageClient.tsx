@@ -1238,8 +1238,9 @@ function Letterhead({
           {/* T-183: a logo never stands in for the name. With a logo, the name is beside it; with none, the name alone. */}
           <div className="flex min-w-0 items-center gap-3" data-testid="business-identity">
             {business.logoUrl && (
-              // the name is beside it, so the picture needs no words of its own
-              <img src={business.logoUrl} alt="" className="h-11 w-auto max-w-[9rem] shrink-0 object-contain" data-testid="business-logo" />
+              // the name is beside it, so the picture needs no words of its own.
+              // T-226: larger, shape kept: 56 px tall on a phone, 64 px from 640 px (44 px and 9 rem wide before)
+              <img src={business.logoUrl} alt="" className="h-14 w-auto max-w-[10rem] shrink-0 object-contain sm:h-16 sm:max-w-[13rem]" data-testid="business-logo" />
             )}
             <h1 className="min-w-0 break-words font-display text-2xl font-bold tracking-tight text-text-primary" data-testid="business-name">
               {business.name}

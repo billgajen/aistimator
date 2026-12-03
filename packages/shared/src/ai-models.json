@@ -36,7 +36,7 @@
     },
     "service_match": {
       "provider": "gemini",
-      "model": "gemini-3.8-flash",
+      "model": "gemini-3.6-flash",
       "thinkingLevel": "low",
       "overflow": "none"
     },
@@ -51,7 +51,7 @@
     },
     "whatsapp_intent": {
       "provider": "gemini",
-      "model": "gemini-3.8-flash",
+      "model": "gemini-3.6-flash",
       "thinkingLevel": "low",
       "overflow": "none"
     },

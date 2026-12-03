@@ -20,7 +20,7 @@
  * every link of the web app already comes from.
  */
 import type { Metadata } from 'next'
-import { PRODUCT_NAME, SUPPORT_PATH, freeOfferLabel } from '@qolumns/shared'
+import { COOKIES_PATH, PRODUCT_NAME, SUPPORT_PATH, freeOfferLabel } from '@qolumns/shared'
 import { FEATURES_META } from './features-copy'
 import { PAGE_META } from './home-copy'
 import { launched } from './launch'
@@ -73,6 +73,8 @@ export const PAGE_WORDS = {
   },
   privacy: { title: `Privacy Policy — ${PRODUCT_NAME}`, description: `How ${PRODUCT_NAME} collects, uses and protects personal data.` },
   terms: { title: `Terms of Service — ${PRODUCT_NAME}`, description: `The terms that govern your use of ${PRODUCT_NAME}.` },
+  // T-226 (Meta ads addendum): every cookie and browser-storage item the site uses
+  cookies: { title: `Cookies — ${PRODUCT_NAME}`, description: `Every cookie and browser-storage item ${PRODUCT_NAME} uses, what each does, how long it lasts, and how to change your choice.` },
   getApp: { title: `Get the app — ${PRODUCT_NAME}`, description: `Opens the ${PRODUCT_NAME} app in the App Store or on Google Play.` },
   // the free offer in the site's own words, from the plan definitions: no number is typed here
   signup: { title: `Create your account — ${PRODUCT_NAME}`, description: `Create your ${PRODUCT_NAME} account. ${freeOfferLabel()}.` },
@@ -83,8 +85,8 @@ export const SIGNUP_PATH = '/signup'
 
 /**
  * THE list. In the order the sitemap gives them: Home, what it does, what it costs, the assistant
- * (once she is open to every business), who it is for and each trade's page, then support and the two
- * legal pages. Two entries are not in the sitemap: /get-app, which is a redirect (T-224), and sign-up,
+ * (once she is open to every business), who it is for and each trade's page, then support and the three
+ * legal pages (T-226 added Cookies). Two entries are not in the sitemap: /get-app, which is a redirect (T-224), and sign-up,
  * which is last and is here so that its canonical address and its tags come from the same helper.
  */
 export function sitePages(env: Env = process.env): SitePage[] {
@@ -99,6 +101,7 @@ export function sitePages(env: Env = process.env): SitePage[] {
     page(SUPPORT_PATH, 'support/page.tsx', PAGE_WORDS.support.title, PAGE_WORDS.support.description),
     page('/privacy', 'privacy/page.tsx', PAGE_WORDS.privacy.title, PAGE_WORDS.privacy.description),
     page('/terms', 'terms/page.tsx', PAGE_WORDS.terms.title, PAGE_WORDS.terms.description),
+    page(COOKIES_PATH, 'cookies/page.tsx', PAGE_WORDS.cookies.title, PAGE_WORDS.cookies.description),
     { ...page(SIGNUP_PATH, '(auth)/signup/layout.tsx', PAGE_WORDS.signup.title, PAGE_WORDS.signup.description), sitemap: false },
   ]
 }

@@ -1,30 +1,31 @@
 # Your account, branding and notifications
 
-## How do I change my business name, region, currency or units?
+## How do I change my business name, country, currency or units?
 <!-- id: account-business-info; page: /app/settings; section: Business Information -->
 
 They are under "Business Information" on the "Business" tab of "Settings".
 
 1. Open "Settings". The "Business" tab opens first.
-2. Change "Business Name", "Region", "Currency" or "Units".
+2. Change "Business Name", "Country", "Currency" or "Units".
 3. Press "Save Business Info".
 
-- "Region" is "United States" or "United Kingdom". It sets the currency, the units, the usual name of the tax, and whether customers are asked for a ZIP code or a postcode. Choosing a region puts "Currency" and "Units" back to that region's own. You can change them again before you save.
-- "Currency" takes any three-letter currency code. It changes the currency your prices are shown in. It does not convert the numbers in your price list.
-- "Units" is "Imperial (feet, sq ft, gallons)", "Metric (metres, sqm, litres)" or the region's own.
+- "Country" lists every country. It sets how money and dates are written, miles or kilometres, the usual name of the tax, and what customers are asked for: a "ZIP code" in the US, a "Postcode" in the UK, the local name elsewhere. Choosing a country also picks its currency and units; you can change them before you save.
+- "Currency" is chosen from the list. It changes the currency your prices are shown in. It does not convert the numbers in your price list.
+- "Units" is "Imperial (feet, sq ft, gallons)", "Metric (metres, sqm, litres)" or the country's own.
+- Changing your country never changes the currency you pay your plan in.
 - "Contact Email" is the email you sign in with. It cannot be changed here.
 - "Business phone" is optional. When you add one, your customers see it in the emails about their bookings and about anything {{assistant}} passed on to you, and she gives it to a caller who asks for a number. Leave it empty and nothing mentions a phone.
 
 ## Why are my prices in dollars, or my dates written the American way?
 <!-- id: account-region-wrong; page: /app/settings; section: Business Information -->
 
-Because "Region" under "Settings" says "United States". The region decides how your money and dates are written everywhere: on estimates, in emails, on the "Calls" tab, and in what {{assistant}} says on a call ("dollars", "Tuesday, December 1").
+Because "Country" under "Settings" says "United States". Your country decides how money and dates are written everywhere: on estimates, in emails, on the "Calls" tab, and in what {{assistant}} says on a call.
 
 1. Open "Settings". The "Business" tab opens first.
-2. Under "Region", choose "United Kingdom".
-3. Check "Currency" (it changes to GBP) and press "Save Business Info".
+2. Under "Country", choose yours.
+3. Check "Currency" (it changes to your country's) and press "Save Business Info".
 
-From then on it is "£" and "Tuesday 1 December". The numbers in your price list are not converted: check them. When your time zone is in one region and "Region" says the other, a note under "Region" tells you so. A new business starts on the region its own time zone belongs to.
+The numbers in your price list are not converted: check them. When your time zone and your country do not match, a note under "Country" tells you so. A new business starts on the country chosen at sign-up.
 
 ## How do I add tax to my quotes?
 <!-- id: account-tax; page: /app/settings; section: Tax Settings -->
@@ -43,27 +44,23 @@ A new rate applies to estimates priced after you save. An estimate already made 
 ## How do I limit where I take jobs?
 <!-- id: account-service-area; page: /app/settings; section: Service Area -->
 
-Under "Service Area" you can list the ZIP codes or postcodes you cover, or the states. A customer outside them cannot send a request.
+Under "Service Area" set a list, a distance from your base, or both. A customer inside either counts as inside; a customer outside cannot send a request.
 
-1. Open "Settings". Under "Service Area", choose "Postcode/ZIP allowlist".
-2. In "Allowed Postcodes/ZIP Codes", type your codes, separated by commas or one on each line.
+1. Open "Settings". Under "Service Area", "By list", choose your country's code list ("Postcode list", "ZIP code list" or "Postal code list") and type your codes, separated by commas or one on each line.
+2. To add a distance, tick "By distance from your base", type the "Distance" and "Your base postcode" (or ZIP code).
 3. Press "Save Service Area".
 
-- A customer's code passes when it starts with one of yours. So the first part of a code covers every code that starts with it.
-- A customer outside your list is told so when they send the form. They are taken back to the ZIP code or postcode box, with a line under it saying your business doesn't cover that code. Everything else they entered is kept, so a customer who mistyped the code can correct it and send again. No request is sent and no estimate is made for a code you don't cover.
-- The check uses the code the customer types. A customer who leaves the code empty is not checked.
-- "No restrictions" takes requests from anywhere.
-To limit by state instead, choose "County/State":
+- The first part of a code covers every code that starts with it. In the UK an outward code covers its own district: "ME16" covers ME16 9AH, but "ME1" is another district, so list it too. "ME16 9" covers one sector.
+- The distance is a straight line between the centres of your code and the customer's, in miles in the US and UK, km elsewhere. A code that cannot be found turns nobody away.
+- A customer outside is taken back to the code box and told you don't cover it; nothing else they entered is lost. An empty code is not checked.
+- "No list" with no distance takes requests from anywhere.
 
-1. In "Allowed Counties/States", put each state on its own line. You can write the name or its two letters: "Texas" or "TX".
-2. To name a county, write it with its state after a comma, like "Harris County, TX".
-3. Press "Save Service Area".
+To limit by state instead, choose "Counties or states":
 
-- The customer's ZIP code says which state the job is in. A customer in a state that is not on your list is taken back to the ZIP code box and told your business doesn't cover that code, and their request is not sent.
-- A ZIP code tells us the state, not the county. So "Harris County, TX" lets in every customer in Texas and turns away customers in other states.
-- A county written with no state cannot be checked from a ZIP code, so nobody is turned away because of it. Write the state after it.
-- A customer who gives no ZIP code is not checked. A customer is turned away only when it is certain they are outside your list.
-- The states are checked for a business set to the United States.
+1. Put each state on its own line, as "Texas" or "TX". A county is written with its state: "Harris County, TX".
+2. Press "Save Service Area".
+
+- A ZIP code tells us the state, not the county, so "Harris County, TX" lets in all of Texas. A county with no state cannot be checked, so nobody is turned away because of it. A customer is turned away only when it is certain they are outside.
 
 ## What does the "Quote Template" section change?
 <!-- id: account-quote-template; page: /app/settings; section: Quote Template -->
@@ -156,7 +153,7 @@ Upload it on the "Branding" tab. It is saved as soon as it has uploaded.
 2. Under "Logo", press "Click to upload your logo" and choose the file. It must be a PNG, JPG or WebP of 2MB or less.
 3. Look at "Preview" on the right to see it on a quote.
 
-Your logo shows on your request form, on the quote page and on the PDF, beside your business name. Emails to your customers carry it too, above your business name, with your colour. In an email it is shown 56 pixels tall in its own shape, and never larger than the file you uploaded, so a small logo is not stretched.
+Your logo shows on your request form, on the quote page and on the PDF, beside your business name. Emails to your customers carry it too, above your business name, with your colour. In an email it is shown up to 80 pixels tall in its own shape, and never larger than the file you uploaded, so a small logo is not stretched.
 
 To change it press "Replace". To take it off press "Remove".
 
@@ -166,7 +163,7 @@ To change it press "Replace". To take it off press "Remove".
 They are on the "Branding" tab. Press "Save Changes" at the bottom when you are done.
 
 1. Open "Settings", then the "Branding" tab.
-2. Under "Brand Colors", pick a colour for "Primary Color", or type its code (a # and six characters). It is used for buttons, links and accents on your request form and your quotes. The text on top of it is chosen for you so it stays readable.
+2. Under "Brand Colors", pick a colour for "Primary Color", or type its code (a # and six characters). It is used for buttons, links and accents on your request form, your quotes and emails; with none chosen they use {{product}}'s green. The text on top of it is chosen for you so it stays readable.
 3. Under "Business Details", fill in "Tagline", "Phone", "Email" and "Website". They show under your name on the quote page and the PDF. The tagline also shows on your request form.
 4. Under "Footer Notes", type any text for the bottom of your quotes.
 5. Under "Quote Template", tick "Allow customers to accept quotes directly" to put an accept button on the quote page. Untick it to leave the button off.

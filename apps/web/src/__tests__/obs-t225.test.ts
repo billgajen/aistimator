@@ -437,7 +437,8 @@ describe('E3: a route’s fault is reported with its pattern, after the answer',
 
 // ===========================================================================
 describe('E3: the two error screens', () => {
-  const ROOT_SCREEN = 'app/global-error.tsx'
+  // T-226 (H2): app/global-error.tsx is now a door that lazy-loads this screen (pages-t226.test.ts holds the door)
+  const ROOT_SCREEN = 'components/errors/GlobalErrorScreen.tsx'
   const DASHBOARD_SCREEN = 'app/(dashboard)/app/error.tsx'
   const screen = (path: string) => readFileSync(join(SRC, path), 'utf8')
 

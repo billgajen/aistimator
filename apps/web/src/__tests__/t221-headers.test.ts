@@ -108,9 +108,15 @@ describe('T-221 headers', () => {
     for (const path of [...Object.values(GUIDES).map((guide) => guide.src), '/support', '/']) expect(headersFor(all, path)['content-security-policy'], path).toBeUndefined()
   })
 
-  it('nothing rewrites a path on the way in, so the rule for the path asked is the rule that applies', () => {
+  it('nothing rewrites a path on the way in, so the rule for the path asked is the rule that applies', async () => {
     const middleware = readFileSync(join(WEB, 'src/middleware.ts'), 'utf8')
-    expect(middleware).not.toContain('NextResponse.rewrite')
+    // T-226 (B4): one rewrite only, a UK visitor's Home and Pricing to their pounds twins, and each twin
+    // carries exactly the headers of the page that was asked for
+    expect(middleware.match(/NextResponse\.rewrite/g)).toHaveLength(1)
+    expect(middleware).toContain("PLAN_PRICE_PAGES: Readonly<Record<string, string>> = { '/': '/gb', '/pricing': '/pricing/gb' }")
+    const all = await rules()
+    const applied = (path: string) => JSON.stringify(all.filter((rule) => matcher(rule.source).test(path)).map((rule) => rule.headers))
+    for (const [from, to] of [['/', '/gb'], ['/pricing', '/pricing/gb']] as const) expect(applied(to), to).toBe(applied(from))
     expect(middleware).not.toContain('x-middleware-rewrite')
     const config = readFileSync(join(WEB, 'next.config.js'), 'utf8')
     expect(config).not.toMatch(/rewrites\s*\(/)

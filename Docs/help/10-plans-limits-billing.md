@@ -5,7 +5,7 @@
 
 {{plans}}
 
-Every price is before tax. You pay for the plan only: there is no commission and no fee for each estimate.
+These are US dollars, before tax. A business that signed up in the United Kingdom pays in pounds, shown on its "Billing" tab, with nothing added. You pay for the plan only: there is no commission and no fee for each estimate.
 
 1. Open "Settings", then the "Billing" tab.
 2. Your plan is at the top, under "Current Plan". The plans you can choose are under "Available Plans".
@@ -125,7 +125,7 @@ If the plan you want is not offered on Stripe's billing page, email {{support.em
 ## Why is tax added to the price of my plan?
 <!-- id: billing-tax; page: /app/settings/billing -->
 
-Stripe sells the plan and takes the payment. Stripe adds any sales tax or VAT that applies at checkout. That is why every plan price says "plus tax", and why your own cost on the "Billing" tab says "Before tax. Tax is added by Stripe, who sells the plan."
+Stripe sells the plan and takes the payment. On a plan in US dollars, Stripe adds any sales tax that applies at checkout: that is why those prices say "plus tax". A plan in pounds, for a business in the United Kingdom, is the whole price: nothing is added.
 
 This is the tax on your subscription. The tax on the estimates you send to your customers is set separately, under "Tax Settings" on the "Business" tab.
 

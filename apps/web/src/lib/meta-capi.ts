@@ -11,6 +11,7 @@
  */
 
 import { createHash } from 'node:crypto'
+import { needsCookieConsent } from '@qolumns/shared/src/countries'
 
 export type MetaEventName = 'CompleteRegistration' | 'Subscribe' | 'StartTrial' | 'Lead'
 
@@ -62,6 +63,16 @@ export function buildCapiPayload(input: MetaEventInput, opts: { testEventCode?: 
     ],
     ...(opts.testEventCode && { test_event_code: opts.testEventCode }),
   }
+}
+
+/**
+ * T-226 (G): may a server-side event be sent for this business or visitor? Where marketing cookies need
+ * consent (the UK, the EU/EEA, Switzerland: `needsCookieConsent`), only when it was given; elsewhere, as
+ * before. A country that is not known needs nothing (it is checked again by the caller's other country,
+ * where it has one).
+ */
+export function metaConsentAllows(country: string | null | undefined, consent: unknown): boolean {
+  return !needsCookieConsent(country) || consent === 'accepted'
 }
 
 export function isMetaConfigured(): boolean {

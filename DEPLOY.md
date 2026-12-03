@@ -171,6 +171,55 @@ from quotes order by created_at desc limit 2;
 
 ---
 
+# What T-226 added (2 December 2026)
+
+The order for T-226: **migration 65, then the worker, then the web app.** Back up the database first
+(`bash scripts/backup-database.sh`, "Backups and restoring" below). Migration 65 is applied the way 64 was (its
+script follows `scripts/deploy-migration-64.sh`). [[DEPLOY]]
+
+```bash
+bash scripts/backup-database.sh
+# migration 65 (supabase/migrations/00000000000065_t226.sql), by its deploy script
+(cd apps/worker && npx wrangler deploy --env production)
+bash scripts/deploy-web.sh
+```
+
+The migration is additive: nine nullable columns on `tenants` (`country`, `billing_currency`, five for the
+service area's distance, `marketing_consent`, `marketing_consent_at`), `assistant_settings.estimate_calls`
+(default false), the table `email_suppressions`, two guard triggers, and `handle_new_user()` replaced by the same
+function reading the sign-up form's country and currency. It backfills `country` (GB market → GB, US market → US)
+and `billing_currency` (a business with a Stripe customer → USD; the rest by market). The web app and worker of
+T-225 run unchanged against it. **The web app and worker of T-226 NEED it:** their selects name
+`tenants.country` and the distance columns, and PostgREST refuses an unknown column, so a web app ahead of the
+migration fails the form, the quote link, the quote page and Murph at once. Without `email_suppressions` every
+email still goes (the read fails open) but logs a warning on each send. To go back: web and worker to T-225's; the
+migration can stay (each part's "to go back" lines are in the file).
+
+After the migration every business's calls from its estimate are OFF (`estimate_calls` false): switch them on in
+Assistant Murph, Settings, for any business that should keep them (OWNER-TODO, T-226 step 6).
+
+## Settings added by T-226 (names only)
+
+| Name | Where | Needed? | What it is |
+|---|---|---|---|
+| `STRIPE_PRICE_US_STARTER_MONTHLY_GBP`, `STRIPE_PRICE_US_STARTER_ANNUAL_GBP`, `STRIPE_PRICE_US_PRO_MONTHLY_GBP`, `STRIPE_PRICE_US_PRO_ANNUAL_GBP` | Vercel, Production (and the sandbox values locally) | **REQUIRED for a UK business to start a plan** | The Stripe price ids of Starter and Pro in pounds, made by `apps/web/scripts/stripe-setup-plans.mts` (tax-inclusive while `PLAN_TAX.vatRegistered` is false). Missing: checkout answers `400 NO_STRIPE_PRICE` for a business that pays in pounds |
+| `POSTMARK_WEBHOOK_SECRET` | Vercel, Production | for the bounce webhook | The secret of `POST /api/webhooks/postmark` (basic auth's password, or the `X-Postmark-Webhook-Secret` header). Unset: the webhook answers 503 and nothing is marked; emails go as before |
+| `NEXT_PUBLIC_UK_TEMPLATES` | Vercel, Production | off until the owner says | `on` shows the UK templates to UK businesses. Read at build time: redeploy after changing it |
+| `POSTCODE_LOOKUP` | Vercel | optional | `off` switches the free postcode lookup off (postcodes.io, Zippopotam.us; keyless): no distance is checked. Unset = on |
+
+The worker needs no new setting. `NEXT_PUBLIC_META_PIXEL_ID` is unchanged; since T-226 the pixel waits for consent
+from UK, EU, EEA and Swiss visitors.
+
+## After the T-226 deploy, signed out
+
+- From a UK connection `/` and `/pricing` show £49 and £99 and "Prices for UK businesses"; from elsewhere $49 and
+  $99 and "Prices in US dollars" (the country is the one Vercel gives the request).
+- `POST https://qolumns.com/api/webhooks/postmark` with no secret answers 401 once `POSTMARK_WEBHOOK_SECRET` is set
+  (503 before).
+- `/gb` and `/pricing/gb` answer 200 (the pound twins; canonical to `/` and `/pricing`).
+
+---
+
 # Since launch: what T-225 added (2 December 2026)
 
 The steps above are the one-time launch. This part is what every later deploy and the day-to-day running need

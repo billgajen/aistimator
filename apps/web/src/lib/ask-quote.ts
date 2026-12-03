@@ -14,7 +14,8 @@
  * Nothing here logs an address.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { EMAIL_COLOR, brandColourForEmail, businessLogoBlock, emailShell, formatMoney, getRegion, poweredByRow, textOnColourForEmail, type CustomerEmailBrand, type TenantBranding } from '@qolumns/shared'
+import { EMAIL_COLOR, brandColourForEmail, businessLogoBlock, emailShell, formatMoney, poweredByRow, textOnColourForEmail, type CustomerEmailBrand, type TenantBranding } from '@qolumns/shared'
+import { regionFor } from '@qolumns/shared/src/countries'
 import { businessReplyTo } from '@/lib/business-email'
 import { customerEmailBrand } from '@/lib/customer-email-brand'
 import { isPostmarkConfigured, sendEmail } from '@/lib/postmark'
@@ -83,11 +84,11 @@ export async function sendQuoteLinks(db: Db, tenantId: string, email: string): P
       .limit(ASK_MOST_QUOTES)
     const quotes = (data ?? []) as unknown as Array<{ id: string; created_at: string; sent_at: string | null; pricing_json: { total?: number; currency?: string } | null; services: { name?: string } | Array<{ name?: string }> | null }>
     if (quotes.length === 0 || !isPostmarkConfigured()) return { found: quotes.length, sent: false }
-    const { data: tenantRow } = await db.from('tenants').select('name, region, currency, branding_json, is_demo').eq('id', tenantId).maybeSingle()
-    const tenant = tenantRow as { name: string; region?: string | null; currency?: string | null; branding_json?: TenantBranding | null; is_demo?: boolean | null } | null
+    const { data: tenantRow } = await db.from('tenants').select('name, region, country, currency, branding_json, is_demo').eq('id', tenantId).maybeSingle()
+    const tenant = tenantRow as { name: string; region?: string | null; country?: string | null; currency?: string | null; branding_json?: TenantBranding | null; is_demo?: boolean | null } | null
     // the sender's name is the tenant record's own name
     if (!tenant || tenant.is_demo || !tenant.name) return { found: quotes.length, sent: false }
-    const region = getRegion(tenant.region)
+    const region = regionFor(tenant.region, tenant.country)
     const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000').replace(/\/+$/, '')
     const listed: AskedQuote[] = []
     for (const quote of quotes) {

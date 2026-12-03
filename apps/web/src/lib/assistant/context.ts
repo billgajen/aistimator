@@ -11,7 +11,8 @@
  * Server only.
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { canCustomerDecide, formatMoney, getRegion } from '@qolumns/shared'
+import { canCustomerDecide, formatMoney } from '@qolumns/shared'
+import { regionFor } from '@qolumns/shared/src/countries'
 import { calendarOpen } from '@/lib/calendar-open'
 import { bookingOfQuote, customersCanPick, loadCalendar } from '@/lib/calendar/store'
 import { quoteByLink } from '@/lib/calendar/public-quote'
@@ -21,6 +22,7 @@ import { currentTenant } from '@/lib/current-tenant'
 import type { PlacedOn } from './calls'
 import type { CallQuote } from './instructions'
 import { moneyWords } from './money-words'
+import { quoteFindingsOf } from './quote-findings'
 import type { CallContact, SessionKind } from './session'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the admin client is not typed with the schema
@@ -47,16 +49,20 @@ const PRICE_SHOWN = ['sent', 'viewed', 'revised', 'feedback_received', 'accepted
 
 /** The caller's own estimate, as she is told of it. Figures only when the page itself shows them. */
 export async function callQuote(db: Db, quoteId: string, tenantId: string): Promise<CallQuote | null> {
-  const { data } = await db.from('quotes').select('id, status, approved_at, pricing_json, content_json, tenants!tenant_id ( region, currency, template_json ), services!service_id ( name )').eq('id', quoteId).eq('tenant_id', tenantId).maybeSingle()
+  // T-226 (E3): the same one read, with what the estimate found and was priced from (no read of its own)
+  const { data } = await db.from('quotes').select('id, status, approved_at, service_id, pricing_json, content_json, signals_json, clarification_questions_json, clarification_answers_json, tenants!tenant_id ( region, country, currency, template_json ), services!service_id ( name ), quote_requests!quote_request_id ( job_answers )').eq('id', quoteId).eq('tenant_id', tenantId).maybeSingle()
   if (!data) return null
-  const row = data as unknown as { status: string; approved_at: string | null; pricing_json: { total?: number; currency?: string; breakdown?: Array<{ label?: string; amount?: number }> } | null; content_json: { assumptions?: string[]; exclusions?: string[] } | null; tenants: unknown; services: unknown }
-  const tenant = (Array.isArray(row.tenants) ? row.tenants[0] : row.tenants) as { region?: string | null; currency?: string | null; template_json?: { acceptQuoteEnabled?: boolean } | null } | null
+  const row = data as unknown as { status: string; approved_at: string | null; service_id?: string | null; pricing_json: { total?: number; currency?: string; breakdown?: Array<{ label?: string; amount?: number }> } | null; content_json: { assumptions?: string[]; exclusions?: string[]; takeoff?: unknown } | null; signals_json?: unknown; clarification_questions_json?: unknown; clarification_answers_json?: unknown; tenants: unknown; services: unknown; quote_requests?: unknown }
+  const tenant = (Array.isArray(row.tenants) ? row.tenants[0] : row.tenants) as { region?: string | null; country?: string | null; currency?: string | null; template_json?: { acceptQuoteEnabled?: boolean } | null } | null
   const service = (Array.isArray(row.services) ? row.services[0] : row.services) as { name?: string } | null
-  const region = getRegion(tenant?.region)
+  const region = regionFor(tenant?.region, tenant?.country)
   const currency = row.pricing_json?.currency || tenant?.currency || region.currency
   const say = (amount: number) => moneyWords(amount, currency) ?? formatMoney(amount, currency, region.locale)
   const shown = PRICE_SHOWN.includes(row.status) && typeof row.pricing_json?.total === 'number' && row.pricing_json.total > 0
   const accepted = row.status === 'accepted' || row.status === 'paid'
+  const request = (Array.isArray(row.quote_requests) ? row.quote_requests[0] : row.quote_requests) as { job_answers?: unknown } | null | undefined
+  // only once the page shows the price: before that the page shows none of it either
+  const found = shown ? quoteFindingsOf({ signals: row.signals_json, takeoff: row.content_json?.takeoff, questions: row.clarification_questions_json, answers: row.clarification_answers_json, jobAnswers: request?.job_answers, locale: region.locale }) : { findings: [], answers: [] }
   let picksTime = false
   let booked: string | null = null
   if (calendarOpen(tenantId)) {
@@ -74,6 +80,9 @@ export async function callQuote(db: Db, quoteId: string, tenantId: string): Prom
     canAccept: shown && !accepted && canCustomerDecide(row.status) && tenant?.template_json?.acceptQuoteEnabled !== false,
     picksTime,
     booked,
+    serviceId: typeof row.service_id === 'string' ? row.service_id : null,
+    findings: found.findings,
+    answers: found.answers,
   }
 }
 

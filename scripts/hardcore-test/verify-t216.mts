@@ -462,7 +462,7 @@ try {
   {
     const hours = await http('PUT', `${app}/api/calendar/availability`, { headers: a.cookie, body: { availability: defaultAvailability(), timeZone: 'America/New_York' } })
     check('her working hours are saved to the CALENDAR (the one place for hours)', hours.status === 200 && (await rows('calendar_settings', `tenant_id=eq.${a.tenantId}&select=saved_at`))[0]?.saved_at != null && JSON.stringify((await settings(a)).json?.calendar) === JSON.stringify({ open: true, saved: true }))
-    const on = await save(a, { setupDone: true })
+    const on = await save(a, { setupDone: true, estimateCalls: true }) // T-226: calls from an estimate are the business's own switch
     check('the last step switches her on, and the setup is finished', on.status === 200 && on.json?.enabled === true && (on.json?.setup as Json).done === true && (await rows('assistant_settings', `tenant_id=eq.${a.tenantId}&select=setup_done_at,enabled`))[0]?.setup_done_at != null)
     check('now the customer\'s estimate page is told she is there', JSON.stringify((await view(qA)).assistant) === JSON.stringify({ available: true, engine: 'gemini' }))
     const off = await save(a, { enabled: false })
@@ -520,7 +520,7 @@ try {
     await readWebsite(b, 'marlow-t216.example')
     await learn(b)
     await facts(b, 'PATCH', { confirmAll: true })
-    await save(b, { setupDone: true })
+    await save(b, { setupDone: true, estimateCalls: true })
     const theirs = await viewOf(b)
     check('B sees its own website and facts, and nothing of A\'s', theirs.sources.length === 1 && theirs.sources[0]!.name === 'marlow-t216.example' && !theirs.facts.some((f) => f.body.includes('guaranteed')) && theirs.facts.some((f) => f.body === OTHERS_SECRET), theirs.sources.map((s) => s.name))
     const reach = await Promise.all([
@@ -756,7 +756,7 @@ try {
         await s.p.locator('[data-testid=setup-switch-on]').click()
         await s.p.locator('[data-testid=setup-done]').waitFor({ timeout: 20_000 }).catch(() => undefined)
         const doneText = await s.p.locator('[data-testid=setup-done]').innerText().catch(() => '')
-        check(`${width} setup: she is on, and the done screen says where customers will see her`, (await rows('assistant_settings', `tenant_id=eq.${biz.tenantId}&select=enabled,setup_done_at`))[0]?.enabled === true && new RegExp(`${ASSISTANT_NAME} is on`).test(doneText) && /On every estimate you send/.test(doneText) && /On your quote link/.test(doneText) && /On the form on your own website/.test(doneText) && (await fits(s.p)), doneText.slice(0, 200))
+        check(`${width} setup: she is on, and the done screen says where customers will see her (T-226: not on estimates until that switch is on)`, (await rows('assistant_settings', `tenant_id=eq.${biz.tenantId}&select=enabled,setup_done_at`))[0]?.enabled === true && new RegExp(`${ASSISTANT_NAME} is on`).test(doneText) && !/On every estimate you send/.test(doneText) && /Not on your estimates/.test(doneText) && /On your quote link/.test(doneText) && /On the form on your own website/.test(doneText) && (await fits(s.p)), doneText.slice(0, 200))
         await shot(s.p, `setup-done-${width}`)
         await s.p.locator('[data-testid=setup-done-go]').click()
         await s.p.locator('[data-testid=assistant-panel]').waitFor({ timeout: 20_000 }).catch(() => undefined)

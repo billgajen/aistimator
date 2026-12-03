@@ -68,7 +68,8 @@ export interface RefereeRecord {
 /** T-212: how the call was ended. The page ends every call; this is what set it off and how long it took. */
 export interface Ending {
   /** What set it off */
-  trigger: 'referee' | 'her_goodbye' | 'her_end_call' | 'silence' | 'time_limit' | 'end_button' | 'engine' | 'page'
+  /** T-226: `her_emergency`, her own line telling the caller to hang up and call the emergency number */
+  trigger: 'referee' | 'her_goodbye' | 'her_emergency' | 'her_end_call' | 'silence' | 'time_limit' | 'end_button' | 'engine' | 'page'
   reason: EndReason | null
   /** Seconds into the call when it was set off, and when the page disconnected */
   at: number
@@ -258,7 +259,7 @@ export function notOffered(transcript: readonly TranscriptEntry[]): Array<{ at: 
 /** T-212: the seconds from what set the ending off to the page disconnecting; null while the call is open */
 export const endingSeconds = (ending: Ending | null): number | null => (ending && ending.disconnectedAt !== null ? Math.max(0, ending.disconnectedAt - ending.at) : null)
 
-const TRIGGERS: Record<Ending['trigger'], string> = { referee: 'the referee', her_goodbye: 'her own goodbye', her_end_call: 'her end_call', silence: 'silence', time_limit: 'the time limit', end_button: 'the End call button', engine: 'the engine closed it', page: 'the page' }
+const TRIGGERS: Record<Ending['trigger'], string> = { referee: 'the referee', her_goodbye: 'her own goodbye', her_emergency: 'her emergency line', her_end_call: 'her end_call', silence: 'silence', time_limit: 'the time limit', end_button: 'the End call button', engine: 'the engine closed it', page: 'the page' }
 export const triggerName = (trigger: Ending['trigger']): string => TRIGGERS[trigger]
 
 /** Sentences she said more than once in the call (she is told never to) */

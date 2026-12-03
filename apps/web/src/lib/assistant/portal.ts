@@ -155,6 +155,8 @@ export interface SettingsInput {
   bookings?: unknown
   questions?: unknown
   advice?: unknown
+  /** T-226: customers may call her from their estimate */
+  estimateCalls?: unknown
   voice?: unknown
   greeting?: unknown
   urgent?: unknown
@@ -191,7 +193,7 @@ export function checkSettings(input: SettingsInput): { ok: true; row: Record<str
     row[column] = input[key]
     return null
   }
-  for (const [key, column] of [['enabled', 'enabled'], ['bookings', 'bookings'], ['questions', 'questions'], ['advice', 'advice']] as const) {
+  for (const [key, column] of [['enabled', 'enabled'], ['bookings', 'bookings'], ['questions', 'questions'], ['advice', 'advice'], ['estimateCalls', 'estimate_calls']] as const) {
     const problem = flag(key, column)
     if (problem) return { ok: false, message: problem }
   }

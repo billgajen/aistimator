@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
-import { ID_PREFIXES, canUse, getRegion, onsiteNotInPlan, resolveRegionContext, type AppBootstrapResponse } from '@qolumns/shared'
+import { ID_PREFIXES, canUse, onsiteNotInPlan, type AppBootstrapResponse } from '@qolumns/shared'
+import { resolveCountryContext } from '@qolumns/shared/src/countries'
 import { requireTenant } from '@/lib/auth-tenant'
 import { loadAccess } from '@/lib/access'
 import { loadWonLines, rememberTimeZone } from '@/lib/won'
@@ -33,7 +34,7 @@ async function GET(request: Request) {
   const { supabase, tenantId } = auth
 
   const [{ data: tenant }, { data: site }, access] = await Promise.all([
-    supabase.from('tenants').select('name, currency, region, unit_system, time_zone').eq('id', tenantId).single(),
+    supabase.from('tenants').select('name, currency, region, country, unit_system, time_zone').eq('id', tenantId).single(),
     supabase
       .from('tenant_sites')
       .select('tenant_key')
@@ -53,11 +54,13 @@ async function GET(request: Request) {
     // The helper answers a word that is not a key when the row could not be made (the database did not answer)
     return NextResponse.json({ error: { code: 'TRY_AGAIN', message: 'Your account could not be loaded. Try again in a moment.' } }, { status: 503 })
   }
-  const region = getRegion(tenant.region as string | null)
+  // T-226: the business's country decides locale, postcode word and units (its market's own country: as before)
+  const context = resolveCountryContext({ region: tenant.region as string | null, country: (tenant as { country?: string | null }).country, unit_system: (tenant as { unit_system?: string | null }).unit_system })
+  const region = context.region
   const zone = (tenant as { time_zone?: string | null }).time_zone ?? null
   const reported = new URL(request.url).searchParams.get('tz')
   const kept = await rememberTimeZone(tenantId, zone, reported)
-  const won = await loadWonLines(supabase, tenantId, { time_zone: kept ? reported : zone, region: tenant.region as string | null, currency: tenant.currency as string | null })
+  const won = await loadWonLines(supabase, tenantId, { time_zone: kept ? reported : zone, region: tenant.region as string | null, country: (tenant as { country?: string | null }).country, currency: tenant.currency as string | null })
   const body: AppBootstrapResponse = {
     tenantName: tenant.name as string,
     tenantKey,
@@ -67,7 +70,7 @@ async function GET(request: Request) {
       locale: region.locale,
       postalCodeLabel: region.copy.postalCodeLabel,
       // T-193: the units a room scan is shown in
-      unitSystem: resolveRegionContext({ region: tenant.region as string | null, unit_system: (tenant as { unit_system?: string | null }).unit_system }).unitSystem,
+      unitSystem: context.unitSystem,
     },
     roomScan: canUse(access, 'room_scan'),
     onsiteQuotes: canUse(access, 'onsite_quotes'),

@@ -257,7 +257,8 @@ describe('T-224 G3: the first setup screen, "Add from a template" and the help g
   it('both screens list templates from the registry, so the seven appear by themselves, in order', () => {
     // setup's first screen: the region's packs, as the registry orders them
     const flow = read('apps/web/src/components/onboarding/OnboardingFlow.tsx')
-    expect(flow).toContain('const availablePacks = listPacks(region).filter((p) => p.region === region)')
+    // T-226: the market's templates through packsForBusiness (= listPacks(region) filtered to the region, priced for the country)
+    expect(flow).toContain('const availablePacks = useMemo(() => packsForBusiness(region, country, currency), [region, country, currency])')
     expect(flow).toContain('packs={availablePacks}')
     const step = read('apps/web/src/components/onboarding/TradeStep.tsx')
     expect(step).toContain('{packs.map((pack) => (')

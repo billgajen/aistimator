@@ -51,6 +51,8 @@ export interface Handover {
   promise: string
   /** Everything that was passed on in this call, oldest first */
   items: HandoverItem[]
+  /** T-226: how many of `items` the business's email listed (a call that passed on more after it has its notes emailed too) */
+  emailedItems?: number
   at: string
   /** The owner's own test call: shown, never emailed and never reminded about */
   test?: boolean
@@ -161,6 +163,7 @@ export function promiseWithNoHours(input: { kind: HandoverKind; urgency: Handove
 interface EventLike {
   kind: string
   text: string
+  at?: string
   data?: Record<string, unknown>
 }
 
@@ -208,10 +211,34 @@ export interface HandoverAddition {
   urgency?: unknown
 }
 
-/** Build a call's handover, or add one more thing to the one it has. The promise is made by the caller of this (it needs the hours). */
-export function withAddition(existing: Handover | null, add: HandoverAddition, who: HandoverWho, did: string[], at: Date): Omit<Handover, 'promise'> & { promise?: string } {
+/**
+ * T-226 (the 1 Dec call): every change to the estimate the caller asked for on this call, from the call's own
+ * record. A change reaches the estimate's own "ask a question" when it can; when it cannot, it is passed on.
+ * Either way the handover lists them ALL, not only the one that made it.
+ */
+export function changeAsksOf(events: readonly EventLike[]): HandoverItem[] {
+  const out: HandoverItem[] = []
+  for (const e of events) {
+    const text = oneLine(e.text, HANDOVER.wantsLimit)
+    if (e.kind === 'change_request' && text && !out.some((i) => i.text === text)) out.push({ kind: 'message', text, at: e.at ?? '' })
+  }
+  return out
+}
+
+/** `items` with each of `more` that is not already among them (by its words), in order; at most twelve, the newest kept */
+export function withItems(items: readonly HandoverItem[], more: readonly HandoverItem[]): HandoverItem[] {
+  const out = [...items]
+  for (const item of more) if (!out.some((i) => i.text === item.text)) out.push(item)
+  return out.slice(-12)
+}
+
+/**
+ * Build a call's handover, or add one more thing to the one it has. The promise is made by the caller of this (it needs the hours).
+ * T-226 `earlier`: what the call asked for before this and that is not on the handover yet (`changeAsksOf`): listed before it.
+ */
+export function withAddition(existing: Handover | null, add: HandoverAddition, who: HandoverWho, did: string[], at: Date, earlier: readonly HandoverItem[] = []): Omit<Handover, 'promise'> & { promise?: string } {
   const item: HandoverItem = { kind: add.kind, text: oneLine(add.text, HANDOVER.wantsLimit) || 'They did not say what it is about.', at: at.toISOString() }
-  const items = [...(existing?.items ?? []), item].slice(-12)
+  const items = withItems(withItems(existing?.items ?? [], earlier.filter((e) => e.text !== item.text)), [item])
   const urgency = existing ? morePressing(existing.urgency, urgencyOf(add.kind, add.urgency)) : urgencyOf(add.kind, add.urgency)
   // the most pressing thing leads: its line is what they want, and its subject is the handover's
   const leads = !existing || RANK[add.kind] < RANK[existing.kind]

@@ -9,7 +9,8 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { regionPromptBlock, resolveRegionContext } from '@qolumns/shared'
+import { regionPromptBlock } from '@qolumns/shared'
+import { resolveCountryContext } from '@qolumns/shared/src/countries'
 
 export {
   validateAndNormalizeDraft,
@@ -35,20 +36,21 @@ export async function loadTenantRegionBlock(
   try {
     const { data, error } = await supabase
       .from('tenants')
-      .select('region, currency, unit_system, tax_label')
+      .select('region, country, currency, unit_system, tax_label')
       .eq('id', tenantId)
       .single()
     // T-225: a fallback is said, by the failure's code only (the draft is then written in the legacy region's conventions)
     if (error) console.error(`[AI draft] the business's region could not be read: ${error.code ?? 'unknown'}; the legacy region's conventions are used`)
     const row = (data ?? {}) as {
       region?: string | null
+      country?: string | null
       currency?: string | null
       unit_system?: string | null
       tax_label?: string | null
     }
-    return regionPromptBlock(resolveRegionContext(row))
+    return regionPromptBlock(resolveCountryContext(row))
   } catch (error) {
     console.error(`[AI draft] the business's region could not be read: ${error instanceof Error ? error.name : 'unknown error'}; the legacy region's conventions are used`)
-    return regionPromptBlock(resolveRegionContext({}))
+    return regionPromptBlock(resolveCountryContext({}))
   }
 }

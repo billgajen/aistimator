@@ -8,7 +8,8 @@
  * approval link (a change to a quote ends the links in earlier emails).
  * Never throws: a customer's change must not depend on an email.
  */
-import { approvalLinkExpiry, approvalLinkUrl, generateApprovalToken, getRegion } from '@qolumns/shared'
+import { approvalLinkExpiry, approvalLinkUrl, generateApprovalToken } from '@qolumns/shared'
+import { regionFor } from '@qolumns/shared/src/countries'
 import type { CombinedPricing } from '@qolumns/shared'
 import { requestUpdatedEmail } from './request-updated-email'
 import type { createAdminClient } from '@/lib/supabase/server'
@@ -50,7 +51,7 @@ export async function notifyRequestUpdated(
     const to = await resolveBusinessEmail(supabase, opts.tenantId)
     if (!to) return false
     const [{ data: tenant }, { data: service }] = await Promise.all([
-      supabase.from('tenants').select('region').eq('id', opts.tenantId).single(),
+      supabase.from('tenants').select('region, country').eq('id', opts.tenantId).single(),
       supabase.from('services').select('name').eq('id', opts.mainServiceId).single(),
     ])
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
@@ -62,7 +63,7 @@ export async function notifyRequestUpdated(
       changedServiceName: opts.changedServiceName,
       change: opts.change,
       pricing: opts.pricing,
-      locale: getRegion((tenant as { region?: string | null } | null)?.region).locale,
+      locale: regionFor((tenant as { region?: string | null } | null)?.region, (tenant as { country?: string | null } | null)?.country).locale,
       awaitingApproval,
       dashboardUrl: `${appUrl}/app/quotes/${opts.quoteId}`,
       approveUrl,

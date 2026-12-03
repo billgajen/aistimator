@@ -5,6 +5,7 @@ import { apiFetch } from '@/lib/api-fetch'
 import { useState } from 'react'
 import type { RegionCode, Service } from '@qolumns/shared'
 import { templateGroups, templatePayload } from '@/lib/service-templates'
+import { pricedForCountry, SET_YOUR_PRICES_TITLE, SET_YOUR_PRICES_EXPLAINED } from '@/lib/vertical-packs/country-packs'
 
 /**
  * T-189: "Add from a template" on the services page. The same trade templates
@@ -16,6 +17,8 @@ import { templateGroups, templatePayload } from '@/lib/service-templates'
 export function TemplatePicker({
   open,
   region,
+  country,
+  currency,
   ownedNames,
   money,
   onClose,
@@ -23,6 +26,9 @@ export function TemplatePicker({
 }: {
   open: boolean
   region: RegionCode
+  /** T-226: the business's country and currency; outside the templates' own country their prices are blank */
+  country?: string | null
+  currency?: string | null
   ownedNames: string[]
   money: (n: number) => string
   onClose: () => void
@@ -32,10 +38,11 @@ export function TemplatePicker({
   const [error, setError] = useState<string | null>(null)
   if (!open) return null
 
-  const groups = templateGroups(region, ownedNames, money)
+  const groups = templateGroups(region, ownedNames, money, country, currency)
+  const blank = !pricedForCountry({ region }, country)
 
   async function add(key: string) {
-    const payload = templatePayload(region, key, ownedNames)
+    const payload = templatePayload(region, key, ownedNames, country, currency)
     if (!payload || adding) return
     setAdding(key)
     setError(null)
@@ -73,6 +80,11 @@ export function TemplatePicker({
           <p className="text-sm text-text-secondary">
             Each template comes with its questions, photos to ask for and example prices. A service you add starts switched off. It opens for you to check its prices; when they are yours, press &quot;Enable&quot; on &quot;Services&quot;.
           </p>
+          {blank && (
+            <p className="mt-4 rounded-xl border border-border bg-surface px-4 py-3 text-sm text-text-primary" role="note" data-testid="template-set-prices">
+              <span className="font-semibold">{SET_YOUR_PRICES_TITLE}.</span> {SET_YOUR_PRICES_EXPLAINED}
+            </p>
+          )}
           {error && <p className="mt-4 rounded-lg border border-danger-line bg-danger-light p-3 text-sm text-danger" role="alert">{error}</p>}
           {groups.length === 0 && <p className="mt-6 text-sm text-text-secondary">There are no templates for your region yet.</p>}
 

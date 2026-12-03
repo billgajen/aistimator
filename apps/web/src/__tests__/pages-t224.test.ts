@@ -305,9 +305,12 @@ describe('T-224 C1: the middleware itself', () => {
   it('the quote link page is still counted before anything else, and nothing here rewrites a path or looks at the host', () => {
     const source = code('middleware.ts')
     expect(source.indexOf('quotePageLimit(')).toBeGreaterThan(0)
-    expect(source.indexOf('quotePageLimit(')).toBeLessThan(source.indexOf('if (!checksSession(pathname)) return NextResponse.next({ request })'))
-    expect(source.indexOf('if (!checksSession(pathname)) return NextResponse.next({ request })')).toBeLessThan(source.indexOf('createServerClient('))
-    expect(source).not.toMatch(/NextResponse\.rewrite|headers\.get\('host'\)|nextUrl\.host/)
+    // T-226: a public path is served with the visitor's country cookies, and a UK visitor's Home or Pricing
+    // is rewritten to its pounds twin (the only rewrite; pages-t226.test.ts holds it)
+    expect(source.indexOf('quotePageLimit(')).toBeLessThan(source.indexOf('if (!checksSession(pathname)) {'))
+    expect(source.indexOf('if (!checksSession(pathname)) {')).toBeLessThan(source.indexOf('createServerClient('))
+    expect(source.match(/NextResponse\.rewrite/g)).toHaveLength(1)
+    expect(source).not.toMatch(/headers\.get\('host'\)|nextUrl\.host/)
   })
 })
 
@@ -636,7 +639,7 @@ describe('T-224 C3: the form’s settings are read in parallel and answered as b
     await readWidgetConfig(db, 'tk_1')
     const of = (table: string) => reads.find((r) => r.table === table)!.steps
     expect(of('tenant_sites')).toEqual([['select', 'tenant_id, is_active'], ['eq', 'tenant_key', 'tk_1'], ['single']])
-    expect(of('tenants')).toEqual([['select', 'name, region, branding_json, contact_requirement, is_demo'], ['eq', 'id', 'tnt_a'], ['single']])
+    expect(of('tenants')).toEqual([['select', 'name, region, country, branding_json, contact_requirement, is_demo'], ['eq', 'id', 'tnt_a'], ['single']])
     expect(of('services')).toEqual([['select', 'id, name, media_config, expected_signals, work_steps'], ['eq', 'tenant_id', 'tnt_a'], ['eq', 'active', true], ['order', 'name']])
     expect(of('service_pricing_rules')).toEqual([['select', 'service_id, rules_json'], ['in', 'service_id', ['svc_a', 'svc_b']]])
     expect(of('widget_configs')).toEqual([['select', 'service_id, config_json'], ['eq', 'tenant_id', 'tnt_a']])
@@ -1112,7 +1115,8 @@ describe('T-224 C4: the pixel, the marketing pages and the fonts', () => {
     const pixel = code('components/marketing/MetaPixel.tsx')
     expect(pixel).toContain('<Script id="meta-pixel" strategy="lazyOnload">')
     expect(pixel).not.toContain('afterInteractive')
-    expect(pixel).toContain('return Boolean(PIXEL_ID) && typeof navigator')
+    // T-226: and, for a visitor from the UK, the EU/EEA or Switzerland, only after "Accept"
+    expect(pixel).toContain("if (!PIXEL_ID || typeof navigator === 'undefined' || navigator.globalPrivacyControl === true) return false")
     expect(renderToStaticMarkup(createElement(MetaPixel))).toBe('')
     // an event fired before the script is there is dropped, as before
     expect(pixel).toContain("if (!trackingAllowed() || typeof window === 'undefined' || !window.fbq) return")

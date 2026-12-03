@@ -42,6 +42,9 @@ export const SUB_PROCESSORS: readonly SubProcessor[] = [
   { name: 'Sentry', does: 'technical reports of faults in our own software, with no photo or message in them and with email addresses and phone numbers removed', setting: 'SENTRY_DSN' },
   { name: 'OpenAI', does: 'hearing and answering the caller', setting: 'OPENAI_API_KEY', onlyFor: 'on a call with the AI assistant, if we move its voice to this provider' },
   { name: 'Expo', does: 'notifications to that phone, which can name a customer and an accepted price, delivered by Apple’s or Google’s notification service', setting: 'EXPO_ACCESS_TOKEN', onlyFor: 'for a business that turns on notifications in the mobile app' },
+  // T-226: the free postcode lookup for the service-area distance. Keyless; POSTCODE_LOOKUP=off switches both off
+  { name: 'postcodes.io', does: 'a postcode, and nothing else, to work out distance for the service area', setting: 'POSTCODE_LOOKUP', onlyFor: 'for a UK business that sets a distance for its service area' },
+  { name: 'Zippopotam.us', does: 'a postcode, and nothing else, to work out distance for the service area', setting: 'POSTCODE_LOOKUP', onlyFor: 'for a business outside the UK that sets a distance for its service area' },
   { name: 'Meta', does: 'WhatsApp messages to and from that number', setting: 'WHATSAPP_APP_SECRET', onlyFor: 'for a business that connects its WhatsApp number' },
 ]
 
@@ -53,7 +56,8 @@ const NOT_TWILIO = 'Text messages are not offered. A business that used them wou
  */
 export const NOT_SUB_PROCESSORS: Readonly<Record<string, string>> = {
   TWILIO: NOT_TWILIO,
-  META_PIXEL: 'Measures our own advertising on our marketing pages. It never sees a business’s customers (Privacy Policy, Cookies).',
+  // T-226 (Meta ads addendum): Meta receives this as a company in its own right, not as our processor
+  META_PIXEL: 'Measures our own advertising on our marketing pages. Meta receives it as a company in its own right, not as our processor, and it never sees a business’s customers (Privacy Policy, Advertising measurement).',
   META_CAPI: 'The same: our own advertising only.',
   INDEXNOW: 'Tells search engines which of our own public pages changed: a page’s address and our key, nothing about anyone.',
   OPS_ALERT: 'The owner’s own alert address and chat webhook: an alert carries ids, counts and an error’s name, never a customer’s details.',
@@ -75,13 +79,15 @@ export const OUTBOUND_HOSTS: Readonly<Record<string, { provider: string } | { no
   'api.postmarkapp.com': { provider: 'Postmark' },
   'postmarkapp.com': { not: 'A link to Postmark’s documentation in a comment.' },
   'docraptor.com': { provider: 'DocRaptor' },
+  'postcodes.io': { provider: 'postcodes.io' },
+  'zippopotam.us': { provider: 'Zippopotam.us' },
   'upstash.io': { provider: 'Upstash' },
   'stripe.com': { provider: 'Stripe' },
   'exp.host': { provider: 'Expo' },
   'sentry.io': { provider: 'Sentry' },
   'graph.facebook.com': { provider: 'Meta' },
   'connect.facebook.net': { provider: 'Meta' },
-  'facebook.com': { not: 'Links a business follows to Meta’s own pages when it connects WhatsApp.' },
+  'facebook.com': { not: 'Links a person follows to Meta’s own pages: a business connecting WhatsApp, and Meta’s ad settings, which the Privacy Policy and the Cookies page point to (T-226).' },
   'wa.me': { not: 'A link a person taps to open WhatsApp; we send nothing to it.' },
   'api.twilio.com': { not: NOT_TWILIO },
   'twilio.com': { not: NOT_TWILIO },

@@ -8,7 +8,8 @@
  * alerts it; it answers null when its part of the product is not switched on here, having asked
  * nothing of the database.
  */
-import { formatMoney, resolveRegionContext } from '@qolumns/shared'
+import { formatMoney } from '@qolumns/shared'
+import { resolveCountryContext } from '@qolumns/shared/src/countries'
 import { CUSTOMER_REMINDER_DAYS, DEMO_RETENTION_HOURS, SETUP_JOB_LIMITS } from '@qolumns/shared'
 import type { QuotePricing, TenantBranding } from '@qolumns/shared'
 import { emptyExpiredCounters } from '@/lib/abuse-db-store'
@@ -113,7 +114,7 @@ export const quoteReminders: CronPass = {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const tenantRaw = row.tenants as any
         const tenant = (Array.isArray(tenantRaw) ? tenantRaw[0] : tenantRaw) as {
-          id: string; name: string; region?: string | null; currency?: string | null; branding_json: TenantBranding | null
+          id: string; name: string; region?: string | null; country?: string | null; currency?: string | null; branding_json: TenantBranding | null
         }
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const serviceRaw = row.services as any
@@ -143,7 +144,7 @@ export const quoteReminders: CronPass = {
         const totalFormatted = pricing
           ? (() => {
               // T-133: tenant region decides locale + currency fallback
-              const regionCtx = resolveRegionContext(tenant ?? {})
+              const regionCtx = resolveCountryContext(tenant ?? {})
               return formatMoney(pricing.total, pricing.currency || regionCtx.currency, regionCtx.locale)
             })()
           : ''

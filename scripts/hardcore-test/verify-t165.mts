@@ -455,8 +455,8 @@ if (!process.env.PLAYWRIGHT_DIR) {
     // T-187: four columns (four product links, six trades and "All trades", two company links, three legal
     // ones) and the support address: seventeen links
     // T-205: 18 with the "Support" link. T-220: 20 with the two stores' badges (each 40 px of artwork in 60 px of room)
-    // T-225: 27 with the seven new trades in "Who it's for"
-    if (width < 500) check(`${width}: every footer link is 44 px tall`, footLinks.length === 27 && Math.min(...footLinks) >= 44, { count: footLinks.length, min: Math.min(...footLinks) })
+    // T-225: 27 with the seven new trades in "Who it's for". T-226: 28 with "Cookies" beside "Privacy"
+    if (width < 500) check(`${width}: every footer link is 44 px tall`, footLinks.length === 28 && Math.min(...footLinks) >= 44, { count: footLinks.length, min: Math.min(...footLinks) })
     // a fresh load, so Tab starts from the top of the page
     await p.goto(HOME, { waitUntil: 'domcontentloaded' })
     await p.locator('[data-testid=skip-link]').waitFor({ state: 'attached' })

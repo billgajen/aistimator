@@ -129,18 +129,21 @@ const period = (() => {
   return `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`
 })()
 
-async function business(label: string): Promise<Business> {
+async function business(label: string, place?: { country: string; currency: string }): Promise<Business> {
   const id = shortId()
   const name = `${label} ${id}`
   const email = `owner+t180-${id}@hardcore.test`
   const password = `Hardcore-${id}-Aa1!`
-  const user = await sb.createUser(email, password, name)
+  // T-226: a business from another country signs up with its country and currency in the metadata, as the form sends them
+  const user = place
+    ? (expectOk('admin createUser', await call('POST', `${cfg.supabaseUrl}/auth/v1/admin/users`, { headers: { apikey: cfg.serviceKey, Authorization: `Bearer ${cfg.serviceKey}` }, body: { email, password, email_confirm: true, user_metadata: { business_name: name, country: place.country, currency: place.currency } } })) as { id: string })
+    : await sb.createUser(email, password, name)
   const session = await sb.signIn(email, password)
   const cookieHeader = sessionCookieHeader(cfg, session)
   const cookie = { Cookie: cookieHeader }
   const setup = await call('POST', `${app}/api/auth/setup-tenant`, { headers: cookie, body: { businessName: name } })
   const tenantId = (setup.ok ? setup.json.tenantId : (await sb.select('user_profiles', `id=eq.${user.id}&select=tenant_id`))[0].tenant_id) as string
-  expectOk('tenant', await call('PUT', `${app}/api/tenant`, { headers: cookie, body: { region: 'US', currency: 'USD', taxEnabled: false, serviceAreaMode: 'none', serviceAreaValues: [] } }))
+  expectOk('tenant', await call('PUT', `${app}/api/tenant`, { headers: cookie, body: { ...(place ? { country: place.country, currency: place.currency } : { region: 'US', currency: 'USD' }), taxEnabled: false, serviceAreaMode: 'none', serviceAreaValues: [] } }))
   const site = await sb.insert('tenant_sites', { tenant_id: tenantId, domain: 'localhost', tenant_key: `tkey_${shortId()}${shortId()}${shortId()}`, is_active: true })
   const steps = [{ id: 'visit', name: 'Standard visit', description: 'One standard visit', costType: 'fixed', defaultCost: 120, optional: false }]
   const created = expectOk('service', await call('POST', `${app}/api/services`, {
@@ -265,8 +268,10 @@ for await (const c of stripe.billingPortal.configurations.list({ limit: 100 })) 
 if (portalConfiguration) portalConfiguration = await stripe.billingPortal.configurations.retrieve(portalConfiguration.id, { expand: ['features.subscription_update.products'] })
 const portalUpdate = portalConfiguration?.features.subscription_update
 const portalPrices = new Set((portalUpdate?.products ?? []).flatMap((p) => p.prices))
-check('the portal lets a customer switch between Starter and Pro, monthly and yearly, and not to Business',
-  portalUpdate?.enabled === true && ['plan_us_starter', 'plan_us_pro'].every((id) => portalPrices.has(priceOf(id, 'monthly')!) && portalPrices.has(priceOf(id, 'annual')!)) && !portalPrices.has(priceOf('plan_us_business', 'monthly')!) && portalPrices.size === 4, [...portalPrices])
+// T-226: and the same four in pounds (Stripe shows a subscriber only the prices in its own currency)
+const gbpPriceOf = (planId: string, interval: 'monthly' | 'annual') => stripePriceIdFor(planId, interval, 'GBP', priceEnv)
+check('the portal lets a customer switch between Starter and Pro, monthly and yearly, in dollars and in pounds, and not to Business',
+  portalUpdate?.enabled === true && ['plan_us_starter', 'plan_us_pro'].every((id) => [priceOf, gbpPriceOf].every((of) => portalPrices.has(of(id, 'monthly')!) && portalPrices.has(of(id, 'annual')!))) && !portalPrices.has(priceOf('plan_us_business', 'monthly')!) && portalPrices.size === 8, [...portalPrices])
 const downgradeRules = (portalUpdate?.schedule_at_period_end?.conditions ?? []).map((c) => c.type).sort()
 check('the portal: an upgrade is charged at once (proration on); a cheaper plan or a shorter interval waits for the end of the paid period',
   portalUpdate?.proration_behavior === 'always_invoice' && JSON.stringify(downgradeRules) === JSON.stringify(['decreasing_item_amount', 'shortening_interval']), { proration: portalUpdate?.proration_behavior, downgradeRules })
@@ -433,29 +438,31 @@ async function signedInPage(b: Business): Promise<Page> {
 const lines = async (page: Page) => (await page.locator('body').innerText()).split('\n').map((l) => l.trim()).filter(Boolean)
 
 /** Start Checkout the way the billing page does, and pay on Stripe's page with a test card */
-async function checkout(b: Business, planId: string, interval: 'monthly' | 'annual', card: string): Promise<{ outcome: 'paid' | 'declined' | 'timeout'; message: string; page: Page; tax: string | null; soldThrough: boolean }> {
+async function checkout(b: Business, planId: string, interval: 'monthly' | 'annual', card: string, where: 'US' | 'GB' = 'US'): Promise<{ outcome: 'paid' | 'declined' | 'timeout'; message: string; page: Page; tax: string | null; soldThrough: boolean }> {
   const started = await call('POST', `${app}/api/billing/checkout`, { headers: b.cookie, body: { planId, interval } })
   const url = expectOk('checkout', started).checkoutUrl as string
   const page = await signedInPage(b)
   // T-225 (D8): Stripe's page keeps a connection open: wait for it to load and for the card choice to appear
   await page.goto(url, { waitUntil: 'load', timeout: 60_000 })
-  await page.locator('[data-testid="card-accordion-item-button"]').waitFor({ state: 'attached', timeout: 45_000 })
+  // T-226: a page with only the card to pay by shows the card's fields at once (no choice to open)
+  await page.locator('[data-testid="card-accordion-item-button"], #cardNumber').first().waitFor({ state: 'attached', timeout: 45_000 })
   await page.waitForTimeout(1200)
   const soldThrough = /Sold through/i.test(await page.locator('body').innerText())
-  await page.locator('[data-testid="card-accordion-item-button"]').dispatchEvent('click')
+  if (await page.locator('[data-testid="card-accordion-item-button"]').count()) await page.locator('[data-testid="card-accordion-item-button"]').dispatchEvent('click')
   await page.locator('#cardNumber').waitFor({ timeout: 20_000 })
   await page.fill('#cardNumber', card)
   await page.fill('#cardExpiry', '12 / 34')
   await page.fill('#cardCvc', '123')
   await page.fill('#billingName', 'Megan Grant')
-  await page.selectOption('#billingCountry', 'US')
+  await page.selectOption('#billingCountry', where)
   await page.waitForTimeout(600)
-  for (const [selector, value] of [['#billingAddressLine1', '1 Main Street'], ['#billingLocality', 'New York'], ['#billingPostalCode', '10001']] as const) {
+  const address = where === 'GB' ? [['#billingAddressLine1', '1 High Street'], ['#billingLocality', 'London'], ['#billingPostalCode', 'SW1A 1AA']] as const : [['#billingAddressLine1', '1 Main Street'], ['#billingLocality', 'New York'], ['#billingPostalCode', '10001']] as const
+  for (const [selector, value] of address) {
     if (await page.locator(selector).count()) await page.fill(selector, value)
   }
-  if (await page.locator('#billingAdministrativeArea').count()) await page.selectOption('#billingAdministrativeArea', 'NY').catch(() => undefined)
+  if (where === 'US' && (await page.locator('#billingAdministrativeArea').count())) await page.selectOption('#billingAdministrativeArea', 'NY').catch(() => undefined)
   await page.waitForTimeout(2500) // Stripe works the tax out from the address
-  const tax = (await page.locator('body').innerText()).match(/Tax[\s\S]{0,40}?(\$[\d.,]+)/)?.[1] ?? null
+  const tax = (await page.locator('body').innerText()).match(/(?:Tax|VAT)[\s\S]{0,40}?([$£][\d.,]+)/)?.[1] ?? null
   await page.locator('button[type="submit"]').click()
   const declinedText = page.getByText(/declined|was not accepted|could not be|try a different/i).first()
   const outcome = await Promise.race([
@@ -586,14 +593,15 @@ async function pendingChange(subscriptionId: string): Promise<{ price: string | 
 }
 
 /** A business whose Stripe customer lives on a test clock, so its renewals can be made to happen */
-async function clockBusiness(label: string): Promise<{ b: Business; clock: string; customer: string }> {
-  const b = await business(label)
+async function clockBusiness(label: string, place?: { country: string; currency: string }): Promise<{ b: Business; clock: string; customer: string }> {
+  const b = await business(label, place)
   ourTenants.add(b.tenantId)
   const clock = await stripe.testHelpers.testClocks.create({ frozen_time: Math.floor(Date.now() / 1000), name: `verify-t180 ${label}` })
   clocks.push(clock.id)
-  const customer = await stripe.customers.create({ email: b.email, name: b.name, test_clock: clock.id, metadata: { tenant_id: b.tenantId } })
+  const customer = await stripe.customers.create({ email: b.email, name: b.name, test_clock: clock.id, metadata: { tenant_id: b.tenantId }, ...(place?.country === 'GB' && { address: { country: 'GB', postal_code: 'SW1A 1AA', city: 'London', line1: '1 High Street' } }) })
   stripeCustomers.add(customer.id)
   // A business that has bought before keeps its Stripe customer: the row a returning business has
+  // (a GB business: its returning row is in pounds from the start — the database set billing_currency at sign-up)
   await sb.insert('subscriptions', { tenant_id: b.tenantId, plan_id: 'plan_us_starter', status: 'canceled', stripe_customer_id: customer.id })
   // it has priced more than the free allowance in its time, so "no plan" means its requests are held
   await setUsage(b.tenantId, '202601', FREE_ALLOWANCE.US!.quotes + 5)
@@ -862,6 +870,96 @@ try {
   check('…and through every failed attempt the business got one email, not one per attempt', mailTo(lapse.b.email, 'payment-failed').length === 1, mailTo(lapse.b.email, 'payment-failed').length)
   const lapsedBilling = await billing(lapse.b)
   check('…the billing data says no plan and offers Checkout, so the business can start again', lapsedBilling.subscription.plan === null && lapsedBilling.canCheckout === true && lapsedBilling.subscription.endedPlanName === 'Pro')
+
+  // ===================================================================================
+  section('K. T-226: a UK business pays in pounds: sign up, renew, upgrade, downgrade, a failed payment, cancel')
+  // ===================================================================================
+  const gbpPrice = (planId: string, i: 'monthly' | 'annual') => stripePriceIdFor(planId, i, 'GBP', priceEnv)
+  check('the sandbox has the four GBP prices (Starter and Pro, monthly and yearly): £49, £490, £99, £990, no VAT added on top (tax-inclusive)', await (async () => {
+    const wanted: Array<[string, 'monthly' | 'annual', number]> = [['plan_us_starter', 'monthly', 4900], ['plan_us_starter', 'annual', 49000], ['plan_us_pro', 'monthly', 9900], ['plan_us_pro', 'annual', 99000]]
+    for (const [planId, i, amount] of wanted) {
+      const id = gbpPrice(planId, i)
+      if (!id) return false
+      const price = await stripe.prices.retrieve(id)
+      if (!(price.active && price.currency === 'gbp' && price.unit_amount === amount && price.tax_behavior === 'inclusive' && !price.recurring?.trial_period_days)) return false
+    }
+    return true
+  })())
+  const uk = await clockBusiness('Pounds Painting Co', { country: 'GB', currency: 'GBP' })
+  const ukTenant = ((await sb.select('tenants', `id=eq.${uk.b.tenantId}&select=country,region,currency,billing_currency`)) as Row[])[0]
+  check('sign-up from the UK: the database made the business GB, in pounds, paying its plan in pounds', ukTenant?.country === 'GB' && ukTenant.region === 'GB' && ukTenant.currency === 'GBP' && ukTenant.billing_currency === 'GBP', ukTenant)
+  const ukOffer = await billing(uk.b)
+  const ukPlans = (ukOffer as unknown as { availablePlans?: Row[] }).availablePlans ?? []
+  check('…the billing page offers Starter £49 and Pro £99 a month (in pounds, not dollars)', ukPlans.length === 2 && ukPlans.every((p) => p.currency === 'gbp') && ukPlans.map((p) => p.priceCents).join(',') === '4900,9900', ukPlans.map((p) => `${p.name} ${p.priceCents} ${p.currency}`))
+  const ukPage = await signedInPage(uk.b)
+  await ukPage.goto(`${app}/app/settings/billing`, { waitUntil: 'load' })
+  await ukPage.getByText('£49').first().waitFor({ timeout: 30_000 }).catch(() => undefined)
+  const ukText = (await ukPage.locator('main').innerText()).replace(/\s+/g, ' ')
+  check('…the page shows £49 and £99, no "$", and no tax wording beside a pound price (not VAT-registered)', ukText.includes('£49') && ukText.includes('£99') && !/\$\d/.test(ukText) && (await ukPage.getByTestId('plus-tax').count()) === 0 && !/VAT/.test(ukText), ukText.slice(0, 300))
+  await ukPage.screenshot({ path: path.join(outDir, 'billing-gbp.png'), fullPage: true })
+  await ukPage.context().close()
+  const tryToEscape = await call('PATCH', `${cfg.supabaseUrl}/rest/v1/tenants?id=eq.${uk.b.tenantId}`, { headers: { apikey: cfg.anonKey, Authorization: `Bearer ${uk.b.accessToken}`, Prefer: 'return=minimal' }, body: { billing_currency: 'USD' } })
+  const stillGbp = ((await sb.select('tenants', `id=eq.${uk.b.tenantId}&select=billing_currency`)) as Row[])[0]?.billing_currency
+  check('…the business cannot change what it pays in itself (the database refuses it)', stillGbp === 'GBP', { status: tryToEscape.status, now: stillGbp })
+  const movedAway = await call('PUT', `${app}/api/tenant`, { headers: uk.b.cookie, body: { country: 'US', currency: 'USD' } })
+  const afterMove = ((await sb.select('tenants', `id=eq.${uk.b.tenantId}&select=country,billing_currency`)) as Row[])[0]
+  check('…and changing its country to the US later changes its country, not what it pays in', movedAway.ok && afterMove?.country === 'US' && afterMove.billing_currency === 'GBP', afterMove)
+  await call('PUT', `${app}/api/tenant`, { headers: uk.b.cookie, body: { country: 'GB', currency: 'GBP' } })
+
+  // sign up (buy Starter)
+  const ukPaid = await checkout(uk.b, 'plan_us_starter', 'monthly', TEST_CARD.good, 'GB')
+  check('Checkout in pounds: the card is accepted and Stripe sends the business back to the billing page', ukPaid.outcome === 'paid', { outcome: ukPaid.outcome, message: ukPaid.message, tax: ukPaid.tax })
+  await ukPaid.page.getByTestId('current-plan').waitFor({ timeout: 60_000 }).catch(() => undefined)
+  await ukPaid.page.context().close()
+  const ukStart = await deliverUntil(uk.b.tenantId, (row) => row?.status === 'active' && row.plan_id === 'plan_us_starter')
+  const ukSub = await stripe.subscriptions.retrieve(String(ukStart.row?.stripe_subscription_id))
+  const firstInvoice = (await stripe.invoices.list({ customer: uk.customer, limit: 1 })).data[0]
+  check('…the subscription is in pounds at the GBP Starter price, and the invoice is £49.00 in total (no VAT added)', ukStart.row?.plan_id === 'plan_us_starter' && ukSub.currency === 'gbp' && ukSub.items.data[0]?.price.id === gbpPrice('plan_us_starter', 'monthly') && firstInvoice?.currency === 'gbp' && firstInvoice.total === 4900 && firstInvoice.status === 'paid', { currency: ukSub.currency, total: firstInvoice?.total, status: firstInvoice?.status })
+
+  // renew
+  await advancePastRenewal(uk.clock, uk.customer)
+  const ukRenewed = await deliverUntil(uk.b.tenantId, (row) => row?.status === 'active' && new Date(String(row.current_period_end)).getTime() / 1000 > (ukSub.items.data[0]?.current_period_end ?? 0))
+  const renewalInvoice = (await stripe.invoices.list({ customer: uk.customer, limit: 1 })).data[0]
+  check('it renews a month later: a second £49.00 invoice, paid, and the plan carries on', renewalInvoice?.id !== firstInvoice?.id && renewalInvoice?.currency === 'gbp' && renewalInvoice.total === 4900 && renewalInvoice.status === 'paid' && ukRenewed.row?.status === 'active', { total: renewalInvoice?.total, status: renewalInvoice?.status, events: ukRenewed.events })
+
+  // upgrade
+  const ukUp = await switchPlan(uk.b, `${PRODUCT_NAME} Pro`, 'month')
+  const ukUpgraded = await deliverUntil(uk.b.tenantId, (row) => row?.plan_id === 'plan_us_pro')
+  const ukAfterUp = await stripe.subscriptions.retrieve(String(ukStart.row?.stripe_subscription_id))
+  check('upgrade to Pro in the portal: Pro in pounds (the GBP Pro price), the difference charged at once', ukUpgraded.row?.plan_id === 'plan_us_pro' && ukAfterUp.items.data[0]?.price.id === gbpPrice('plan_us_pro', 'monthly') && /Amount due today/i.test(ukUp.review) && /£/.test(ukUp.review), { review: ukUp.review.slice(0, 200), price: ukAfterUp.items.data[0]?.price.id })
+  check('…the portal offered the two plans in pounds only', ukUp.offered.join(',') === `${PRODUCT_NAME} Starter,${PRODUCT_NAME} Pro` && !/\$\d/.test(ukUp.review), ukUp.offered)
+
+  // downgrade (lands at the period end)
+  const ukDownAsk = await switchPlan(uk.b, `${PRODUCT_NAME} Starter`, 'month')
+  const ukHeld = await pendingChange(String(ukStart.row?.stripe_subscription_id))
+  await deliverUntil(uk.b.tenantId, () => false, 8_000)
+  check('downgrade to Starter: held for the end of the paid period, at the GBP Starter price', /updated at the end of your current billing period/i.test(ukDownAsk.review) && ukHeld.price === gbpPrice('plan_us_starter', 'monthly') && (await subscriptionRow(uk.b.tenantId))?.plan_id === 'plan_us_pro', { review: ukDownAsk.review.slice(0, 160), held: ukHeld })
+  await advance(uk.clock, Math.ceil(((ukHeld.periodEnd ?? 0) - (await stripe.testHelpers.testClocks.retrieve(uk.clock)).frozen_time) / 86_400) + 1)
+  const ukLanded = await deliverUntil(uk.b.tenantId, (row) => row?.plan_id === 'plan_us_starter')
+  const ukStarterRenewal = (await stripe.invoices.list({ customer: uk.customer, limit: 1 })).data[0]
+  check('…the paid period ends: Starter, renewed at £49.00', ukLanded.row?.plan_id === 'plan_us_starter' && ukStarterRenewal?.currency === 'gbp' && ukStarterRenewal.total === 4900 && ukStarterRenewal.status === 'paid', { plan: ukLanded.row?.plan_id, total: ukStarterRenewal?.total })
+
+  // a failed payment
+  await changeCard(uk.b, TEST_CARD.failsLater)
+  await advancePastRenewal(uk.clock, uk.customer)
+  const ukFailed = await deliverUntil(uk.b.tenantId, (row) => row?.status === 'past_due')
+  check('a renewal in pounds fails: past due, stored by the webhook, one "payment didn\'t go through" email', ukFailed.row?.status === 'past_due' && ukFailed.events.includes('invoice.payment_failed') && (await waitForMail(uk.b.email, 'payment-failed')).length === 1, { status: ukFailed.row?.status, events: ukFailed.events })
+  await changeCard(uk.b, TEST_CARD.good)
+  let ukRecovered = await deliverUntil(uk.b.tenantId, (row) => row?.status === 'active', 20_000)
+  if (ukRecovered.row?.status !== 'active') {
+    await advance(uk.clock, 7)
+    ukRecovered = await deliverUntil(uk.b.tenantId, (row) => row?.status === 'active')
+  }
+  check('…the card is fixed and the £49.00 goes through: active again', ukRecovered.row?.status === 'active' && ukRecovered.row.payment_failed_at === null, ukRecovered.row?.status)
+
+  // cancel
+  await cancelInPortal(uk.b)
+  const ukCancelled = await deliverUntil(uk.b.tenantId, (row) => Boolean(row?.cancel_at))
+  check('cancel: the plan works to the end of the paid period', ukCancelled.row?.status === 'active' && Boolean(ukCancelled.row?.cancel_at))
+  await advance(uk.clock, Math.ceil((new Date(String(ukCancelled.row?.cancel_at)).getTime() / 1000 - (await stripe.testHelpers.testClocks.retrieve(uk.clock)).frozen_time) / 86_400) + 1)
+  const ukEnded = await deliverUntil(uk.b.tenantId, (row) => row?.status === 'canceled')
+  check('…then it ends: "no plan", the customer kept; never a charge in dollars on this customer', ukEnded.row?.status === 'canceled' && ukEnded.row.stripe_customer_id === uk.customer && (await stripe.invoices.list({ customer: uk.customer, limit: 20 })).data.every((inv) => inv.currency === 'gbp'), ukEnded.row?.status)
+  check('every webhook event of the pounds journey was accepted', [ukStart, ukRenewed, ukUpgraded, ukLanded, ukFailed, ukRecovered, ukCancelled, ukEnded].every((d) => d.refused === 0))
 } catch (error) {
   check('the browser journey ran to the end', false, error instanceof Error ? error.message.slice(0, 400) : String(error))
 } finally {

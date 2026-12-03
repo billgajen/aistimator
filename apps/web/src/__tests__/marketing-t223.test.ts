@@ -513,6 +513,10 @@ const NOT_MARKETING: Record<string, string> = {
   '/forgot-password': 'an account page',
   '/reset-password': 'an account page, reached from an emailed link',
   '/data-deletion': 'how to have data deleted: a page for Meta’s and the stores’ forms and the footer, not named among the marketing pages',
+  // T-226 (B4): the pounds twins of Home and Pricing. The middleware rewrites a UK visitor to them; their
+  // canonical address is Home's and Pricing's (pageMetadata('/'), pageMetadata('/pricing')), so they are not pages of their own
+  '/gb': 'Home in pounds for a UK visitor, reached only by the middleware’s rewrite of /',
+  '/pricing/gb': 'Pricing in pounds for a UK visitor, reached only by the middleware’s rewrite of /pricing',
 }
 
 describe('T-223 D3: every marketing page has a unique title, a description, a canonical address and social tags', () => {

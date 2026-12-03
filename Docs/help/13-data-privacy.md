@@ -102,7 +102,7 @@ You are the one responsible for your customers' data, so the request comes to yo
 ## Do my customers get tracking cookies from my quote pages?
 <!-- id: privacy-cookies; page: /app/settings -->
 
-No advertising tracking runs on your quote pages, your request form or the dashboard. The Privacy Policy says the advertising measurement is used only on {{product}}'s own public pages.
+No advertising tracking runs on your quote pages, your request form or the dashboard. The Privacy Policy and the Cookies page say the advertising measurement is used only on {{product}}'s own public pages.
 
 - The dashboard uses only the cookies needed to keep you signed in.
 - When a customer sends a request, the check that tells people from bots may set one cookie from Cloudflare. It is used only for that.

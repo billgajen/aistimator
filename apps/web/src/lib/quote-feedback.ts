@@ -159,7 +159,7 @@ export async function submitQuoteFeedback<T = never>(
   if (businessEmail) {
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
     const dashboardUrl = `${appUrl}/app/quotes/${quoteId}`
-    const branding = tenant.branding_json || { primaryColor: '#2563eb' }
+    const branding = tenant.branding_json || { primaryColor: undefined }
 
     // T-204: the subject says who asked and what ("Derek asked a question about their quote"),
     // and the customer's words are in the email. A request made from the business's own test

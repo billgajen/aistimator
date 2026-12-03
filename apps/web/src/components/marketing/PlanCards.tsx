@@ -1,10 +1,8 @@
 import Link from 'next/link'
-import { formatMoney } from '@qolumns/shared'
 import { PLUS_TAX, planCards } from '@/lib/marketing/plan-claims'
 import { PRICING_DEMO_LINKS } from '@/lib/marketing/site-copy'
+import { pagePlanCurrency, perPeriod, planMoney, planSmallPrint } from '@/lib/marketing/plan-currency'
 import { Soon } from './Soon'
-
-const dollars = (cents: number) => formatMoney(cents / 100, 'USD', 'en-US', { decimals: cents % 100 === 0 ? 0 : 2 })
 
 /**
  * T-187: the plan cards, the same on Home and on Pricing.
@@ -19,9 +17,13 @@ const dollars = (cents: number) => formatMoney(cents / 100, 'USD', 'en-US', { de
  * (packages/shared/src/plans.ts) and a line from plan-claims.
  */
 export function PlanCards({ className = '' }: { className?: string }) {
-  const cards = planCards()
+  // T-226 (B4): dollars, or pounds on the UK twin of the page (lib/marketing/plan-currency.ts)
+  const currency = pagePlanCurrency()
+  const cards = planCards(currency)
+  const money = (cents: number) => planMoney(cents, currency)
   return (
-    <div className={`mx-auto grid gap-6 ${cards.length === 2 ? 'max-w-4xl md:grid-cols-2' : 'lg:grid-cols-3'} ${className}`} data-testid="plan-cards">
+    <>
+    <div className={`mx-auto grid gap-6 ${cards.length === 2 ? 'max-w-4xl md:grid-cols-2' : 'lg:grid-cols-3'} ${className}`} data-testid="plan-cards" data-plan-currency={currency}>
       {cards.map((card) => {
         const dark = card.recommended
         const quiet = dark ? 'text-on-primary' : 'text-text-secondary'
@@ -43,12 +45,12 @@ export function PlanCards({ className = '' }: { className?: string }) {
             </div>
 
             <p className="mt-4 flex flex-wrap items-baseline gap-x-2" data-testid="plan-price">
-              <span className="figure text-5xl font-medium">{dollars(card.monthly)}</span>
-              <span className={`text-sm ${quiet}`}>a month, {PLUS_TAX}</span>
+              <span className="figure text-5xl font-medium">{money(card.monthly)}</span>
+              <span className={`text-sm ${quiet}`}>{perPeriod('a month', currency, PLUS_TAX)}</span>
             </p>
             {card.yearly !== null ? (
               <p className={`mt-1 text-sm ${quiet}`} data-testid="plan-yearly">
-                or <span className="figure">{dollars(card.yearly)}</span> a year, {PLUS_TAX} (two months free)
+                or <span className="figure">{money(card.yearly)}</span> {perPeriod('a year', currency, PLUS_TAX)} (two months free)
               </p>
             ) : null}
 
@@ -93,6 +95,9 @@ export function PlanCards({ className = '' }: { className?: string }) {
         )
       })}
     </div>
+    {/* T-226 (B4): which prices these are, in the small print: "Prices in US dollars" / "Prices for UK businesses" */}
+    <p className="mt-4 text-center text-xs text-text-muted" data-testid="plan-price-note">{planSmallPrint(currency)}</p>
+    </>
   )
 }
 

@@ -264,6 +264,23 @@ is judged on its median and its range.
 **Rule for the next change:** a model, a thinking level or a picture size of a measuring stage is changed only
 after this script shows the same medians and ranges on the same photos, several readings a setting.
 
+## The country, the customer's words, and a figure an answer changed (T-226)
+
+- **Reference sizes follow the market, not the country.** A business now has a country (`tenants.country`) and a
+  market (`tenants.region`, GB or US). The reference objects of M1 and M2 and the plausible ranges stay the
+  market's; the unit a quantity is shown in follows the business's units, and its country's when it chose none
+  (metric everywhere but the US). No measuring prompt, pass or level was changed.
+- **The customer's words are fenced in every worker prompt** (AD-174): the wording prompt, the signals prompts, the
+  checker and the senior review take what a customer typed inside a `CUSTOMER_TEXT` block that says it is
+  something to read, never an instruction, after any `<<<` or `>>>` has been taken out of it. Ordinary text gives
+  the same prompt as before apart from the block's two lines.
+- **A summary never states a figure a later answer changed** (AD-175). When a customer's answer to a confirm
+  question changes a measured quantity, the quote is priced again with no model, so the first wording kept the old
+  figure. `apps/worker/src/ai/summary-figures.ts` now writes the new figure into the summary, the notes and the
+  assumptions wherever a number is followed by that line's own unit and is within 10% of the old figure, at the
+  precision the words used. Any other number is left alone. With the real wording model: the old figure stayed in
+  8 of 8 summaries before, in 0 of 8 after.
+
 ## The document (Goldman-grade delivery)
 Reference number (EST-YYYY-NNNN) · client & validity block · **grade badge** · the number (or graded
 range) + one action on top · **quantity takeoff table** ("Wall area: 60 sqm — measured against

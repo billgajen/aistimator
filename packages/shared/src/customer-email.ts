@@ -34,13 +34,13 @@ export const BUSINESS_LOGO_PATH = '/api/public/logo'
  * T-217: the logo is shown this tall at most, and this wide at most. Its shape is always kept,
  * and it is never drawn larger than the picture itself (a small logo stays small and sharp).
  */
-export const BUSINESS_LOGO_EMAIL_HEIGHT = 56
-export const BUSINESS_LOGO_EMAIL_MAX_WIDTH = 240
+export const BUSINESS_LOGO_EMAIL_HEIGHT = 80 // T-226: was 56
+export const BUSINESS_LOGO_EMAIL_MAX_WIDTH = 320 // T-226: was 240
 
 /**
  * The size a logo is drawn at in an email. Pure.
- *   - its own size known: scaled DOWN to fit 56 px tall and 240 px wide, shape kept, never up;
- *   - not known (a logo set before sizes were kept): 56 px tall, the width left to the picture.
+ *   - its own size known: scaled DOWN to fit 80 px tall and 320 px wide (T-226; 56 and 240 before), shape kept, never up;
+ *   - not known (a logo set before sizes were kept): 80 px tall, the width left to the picture.
  */
 export function logoEmailSize(natural: { width?: unknown; height?: unknown } | null | undefined): { height: number; width: number | null } {
   const width = typeof natural?.width === 'number' && natural.width > 0 ? natural.width : null
@@ -65,14 +65,14 @@ export function businessLogoUrl(appUrl: string | null | undefined, logoAssetId: 
  * starts with the business's name as it always has. With pictures blocked the
  * alt text is the business's name.
  *
- * T-217: 56 px tall (it was 48), never larger than the picture itself, and on
+ * T-217: 56 px tall (it was 48; T-226: 80), never larger than the picture itself, and on
  * its own white plate. Our emails are light (email-shell.ts), but some programs
  * darken an email anyway: they change background COLOURS and leave pictures
  * alone, so a dark logo with a clear background would vanish into a darkened
  * card. The plate is white twice over, as a colour and as a picture (a
  * gradient of one colour), and the second is left alone. On a light card the
  * plate cannot be seen. Give it the brand (`CustomerEmailBrand`) so it knows
- * the logo's own size; an address alone still works, at 56 px tall.
+ * the logo's own size; an address alone still works, at 80 px tall (T-226; 56 before).
  */
 export function businessLogoBlock(logo: string | Pick<CustomerEmailBrand, 'logoUrl' | 'logoSize'> | null | undefined, businessName: string): string {
   const logoUrl = typeof logo === 'string' ? logo : logo?.logoUrl

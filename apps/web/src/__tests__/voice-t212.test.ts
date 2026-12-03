@@ -62,7 +62,7 @@ const setup = (over: Partial<CallSetup> = {}): CallSetup => ({ hasEmail: true, h
 
 describe('T-212 A2: the referee\'s rules', () => {
   it('the rules\' numbers are in the one config object', () => {
-    expect(VOICE_GUARD).toMatchObject({ labels: ['on_topic', 'small_talk', 'off_topic', 'abusive', 'goodbye'], abusiveWarnings: 1, offTopicTurnsAfterSteer: 2, onTopicClearsOffTopic: true, refereeTimeoutMs: 2000, closingStartSeconds: 2, closingLineSeconds: 2, silenceAskSeconds: 10, silenceEndSeconds: 10 })
+    expect(VOICE_GUARD).toMatchObject({ labels: ['on_topic', 'small_talk', 'off_topic', 'abusive', 'goodbye', 'emergency'], abusiveWarnings: 1, offTopicTurnsAfterSteer: 2, onTopicClearsOffTopic: true, refereeTimeoutMs: 2000, closingStartSeconds: 2, closingLineSeconds: 2, silenceAskSeconds: 10, silenceEndSeconds: 10 })
     // a call is over within four seconds of what set its ending off
     expect(VOICE_GUARD.closingStartSeconds + VOICE_GUARD.closingLineSeconds).toBeLessThanOrEqual(4)
     for (const file of VOICE_FILES.filter((f) => !f.endsWith('guard-config.ts'))) expect(code(file), file).not.toMatch(/abusiveWarnings\s*[:=]\s*\d|offTopicTurnsAfterSteer\s*[:=]\s*\d|closing(Start|Line)Seconds\s*[:=]\s*\d|silence(Ask|End)Seconds\s*[:=]\s*\d/)
@@ -242,12 +242,14 @@ describe('T-212 A3: the page ends the call, in this order', () => {
 
   it('the page disconnects by the deadline, whatever either side is doing', () => {
     // she has `closingStartSeconds` to begin the line; the line has `closingLineSeconds`; neither waits on anything
-    expect(ending).toContain('this.timers.push(setTimeout(() => this.closing?.lineStartedAt == null && this.disconnect(), startWithin))')
+    // T-226: an emergency's line has one longer deadline, counted from the trigger (emergency.ts)
+    expect(ending).toContain('this.timers.push(setTimeout(() => (emergency || this.closing?.lineStartedAt == null) && this.disconnect(), startWithin))')
     expect(ending).toContain('this.timers.push(setTimeout(() => this.disconnect(), startWithin + lineLasts))')
-    expect(ending).toContain('const startWithin = (limits?.closingStartSeconds ?? 2) * 1000')
-    expect(ending).toContain('const lineLasts = (limits?.closingLineSeconds ?? 2) * 1000')
+    expect(ending).toContain('const startWithin = emergency ? emergencyMs : (limits?.closingStartSeconds ?? 2) * 1000')
+    expect(ending).toContain('const lineLasts = emergency ? 0 : (limits?.closingLineSeconds ?? 2) * 1000')
     const started = client.slice(client.indexOf('private closingLineStarted()'), client.indexOf('private closeMicrophone()'))
-    expect(started).toContain('this.timers.push(setTimeout(() => this.disconnect(), (this.start?.limits.closingLineSeconds ?? 2) * 1000))')
+    // T-226: `lineMs` is closingLineSeconds, or an emergency's longer allowance
+    expect(started).toContain('this.timers.push(setTimeout(() => this.disconnect(), this.closing.lineMs))')
     // …and sooner when her line finishes first
     expect(client).toContain('if (this.closing?.lineStartedAt != null) this.timers.push(setTimeout(() => !this.herPlaying && this.disconnect(), 250))')
     // no deadline is conditional on the caller, the referee or a tool
@@ -259,14 +261,16 @@ describe('T-212 A3: the page ends the call, in this order', () => {
     expect(client).toContain("isFinalGoodbye(last.text)) this.endCall('her_goodbye', 'finished', false)")
     expect(client).toContain("if (end) this.endCall('her_end_call', end, false)")
     expect(client).toContain("this.endCall('silence', 'silent', true)")
-    expect(client.match(/this\.endCall\(/g)).toHaveLength(4)
+    // T-226: and her emergency line (emergency.ts)
+    expect(client).toContain("isEmergencyLine(last.text, this.start?.business.emergency)) this.endCall('her_emergency', 'emergency', false)")
+    expect(client.match(/this\.endCall\(/g)).toHaveLength(5)
     // once an ending has begun, nothing starts another and nothing more goes to the referee
     expect(ending).toContain('if (this.closing || this.over) return')
     expect(client).toContain('if (!turn || this.closing || this.over) return')
   })
 
   it('her one closing line: that she is ending the call for abuse, a goodbye otherwise; never read out, never a second sentence', () => {
-    expect(Object.keys(CLOSING_NOTE)).toEqual(['finished', 'off_topic', 'abusive', 'silent'])
+    expect(Object.keys(CLOSING_NOTE)).toEqual(['finished', 'off_topic', 'abusive', 'silent', 'emergency'])
     expect(CLOSING_NOTE.abusive).toContain('that you are ending the call')
     for (const reason of ['finished', 'off_topic', 'silent'] as const) expect(CLOSING_NOTE[reason], reason).toMatch(/goodbye/)
     for (const note of Object.values(CLOSING_NOTE)) expect(note).toMatch(/Nothing else\.$/)
@@ -394,12 +398,13 @@ describe('T-212 C: how she talks', () => {
     const based = areaRule(open, 'Springfield')
     const unknown = areaRule(open, '')
     expect([based.kind, unknown.kind]).toEqual(['based_in', 'not_set'])
+    // T-226 (C4): with no area set she names no country at all (the abroad line is gone); the shared sentence instead
     for (const rule of [based, unknown]) {
-      expect(rule.lines.at(-1)).toBe(abroad)
+      expect(rule.lines.join('\n')).not.toContain('Only a job outside')
       expect(rule.lines.join('\n')).toContain("Never say that we do cover a place, and never say that we don't.")
     }
-    expect(based.lines.join('\n')).toContain("say we're based in Springfield, that nearby is normally fine and the team will confirm anything further out, and ask where the job is.")
-    expect(unknown.lines.join('\n')).toContain('ask where the job is, and say the team will confirm we cover it.')
+    expect(based.lines.join('\n')).toContain('- Where we work: "We\'re based in Springfield. The team will confirm anything further out."')
+    expect(unknown.lines.join('\n')).toContain('- Where we work: "The team will confirm whether we cover the place."')
     // an area that IS set still decides inside the country
     const set = areaRule(business(), 'Springfield')
     expect(set.kind).toBe('set')
@@ -407,7 +412,8 @@ describe('T-212 C: how she talks', () => {
     expect(set.lines.at(-1)).toBe(abroad)
     // the country is the business's region's own
     expect(areaRule(business({ country: getRegion('GB').name }), '').lines.at(-1)).toContain('Only a job outside United Kingdom gets')
-    expect(buildInstruction(open, setup({ basedIn: 'Springfield' }))).toContain(abroad)
+    expect(buildInstruction(business(), setup({ basedIn: 'Springfield' }))).toContain(abroad)
+    expect(buildInstruction(open, setup({ basedIn: 'Springfield' }))).not.toContain(abroad)
   })
 
   it('C6, C7, C8: she offers once to email an estimate; someone will call back, never "connect"; one line before tools, even two of them', () => {

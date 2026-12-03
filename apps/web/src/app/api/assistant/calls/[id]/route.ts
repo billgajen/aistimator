@@ -5,7 +5,7 @@ import { emailProblem } from '@/lib/postmark'
 import { isCallStatus } from '@/lib/assistant/call-status'
 import { assistantFor, assistantNotFound, portalCall, setupWords } from '@/lib/assistant/portal'
 import { businessTimeZone } from '@/lib/won'
-import { getRegion } from '@qolumns/shared'
+import { regionFor } from '@qolumns/shared/src/countries'
 import { jsonRoute } from '@/lib/api-route'
 
 export const dynamic = 'force-dynamic'
@@ -25,8 +25,8 @@ async function GET(_request: Request, { params }: { params: { id: string } }) {
   if (!row) return assistantNotFound()
   const { data: kept } = await mine.db.from('assistant_calls').select('cost_json, notes_email_json').eq('id', params.id).eq('tenant_id', mine.tenantId).maybeSingle()
   const setup = setupWords((kept as { cost_json?: { setup?: Record<string, unknown> } | null } | null)?.cost_json?.setup)
-  const { data: tenant } = await mine.db.from('tenants').select('region, time_zone').eq('id', mine.tenantId).maybeSingle()
-  const region = getRegion((tenant as { region?: string } | null)?.region)
+  const { data: tenant } = await mine.db.from('tenants').select('region, country, time_zone').eq('id', mine.tenantId).maybeSingle()
+  const region = regionFor((tenant as { region?: string } | null)?.region, (tenant as { country?: string | null } | null)?.country)
   return NextResponse.json({
     ...portalCall(row),
     when: whenLine(row.started_at, row.seconds, businessTimeZone(tenant as { time_zone?: string | null; region?: string | null } | null), region.locale),

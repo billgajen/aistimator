@@ -189,7 +189,10 @@ describe('T-195: one order, and the templates need no extra code to be offered',
 
   it('setup and "Add from a template" list them from the registry', () => {
     for (const id of ['fencing-us', 'junk-removal-us', 'pressure-washing-us']) expect(getPack(id)?.region).toBe('US')
-    expect(readFileSync(join(__dirname, '../components/onboarding/OnboardingFlow.tsx'), 'utf8')).toContain('listPacks(region)')
-    expect(readFileSync(join(__dirname, '../lib/service-templates.ts'), 'utf8')).toContain('listPacks(')
+    // T-226: setup lists them through `packsForBusiness(region, …)`, which is `listPacks(region)` filtered to the region
+    expect(readFileSync(join(__dirname, '../components/onboarding/OnboardingFlow.tsx'), 'utf8')).toContain('packsForBusiness(region')
+    // T-226: through `packsForBusiness`, which is `listPacks(region)` filtered to the region (and blank prices in another country)
+    expect(readFileSync(join(__dirname, '../lib/service-templates.ts'), 'utf8')).toContain('packsForBusiness(')
+    expect(readFileSync(join(__dirname, '../lib/vertical-packs/index.ts'), 'utf8')).toContain('return listPacks(region)\n    .filter((p) => p.region === region)')
   })
 })

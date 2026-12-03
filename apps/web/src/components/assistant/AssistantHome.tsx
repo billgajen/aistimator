@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
-import { ASSISTANT_MENU_LABEL, ASSISTANT_NAME } from '@qolumns/shared'
+import { ASSISTANT_MENU_LABEL, ASSISTANT_NAME, ESTIMATE_CALLS_WORDS } from '@qolumns/shared'
 import { defaultTab, type AssistantTab } from '@/lib/assistant/call-status'
 import { hasKnowledge } from '@/lib/assistant/knowledge-rules'
 import { AssistantCalls } from './AssistantCalls'
@@ -32,16 +32,19 @@ function asked(): { tab: string | null; call: string | null } {
 }
 
 /** After the setup's last step: she is on, and where customers will see her */
-function SwitchedOn({ businessName, onGo }: { businessName: string; onGo: () => void }) {
+function SwitchedOn({ businessName, estimateCalls, onGo }: { businessName: string; estimateCalls: boolean; onGo: () => void }) {
   return (
     <div className="mx-auto max-w-2xl" data-testid="setup-done">
       <h2 className="font-display text-2xl font-extrabold tracking-tight text-text-primary sm:text-3xl">{ASSISTANT_NAME} is on</h2>
       <p className="mt-2 text-text-secondary">{businessName}&apos;s customers can talk to her now. This is where they will see her:</p>
       <ul className="mt-5 divide-y divide-border rounded-2xl bg-white shadow-warm-md">
-        <li className="p-4 sm:p-5">
-          <p className="text-sm font-semibold text-text-primary">On every estimate you send</p>
-          <p className="text-sm text-text-secondary">&ldquo;Talk to {ASSISTANT_NAME}&rdquo; sits under the price. She knows that customer&apos;s estimate and can explain it line by line.</p>
-        </li>
+        {/* T-226: on estimates only when the business switched estimate calls on (off unless it did) */}
+        {estimateCalls && (
+          <li className="p-4 sm:p-5">
+            <p className="text-sm font-semibold text-text-primary">On every estimate you send</p>
+            <p className="text-sm text-text-secondary">&ldquo;Talk to {ASSISTANT_NAME}&rdquo; sits under the price. She knows that customer&apos;s estimate and can explain it line by line.</p>
+          </li>
+        )}
         <li className="p-4 sm:p-5">
           <p className="text-sm font-semibold text-text-primary">On your quote link</p>
           <p className="text-sm text-text-secondary">It now opens with a choice: get an instant estimate, or &ldquo;Talk to {ASSISTANT_NAME}&rdquo;.</p>
@@ -51,6 +54,11 @@ function SwitchedOn({ businessName, onGo }: { businessName: string; onGo: () => 
           <p className="text-sm text-text-secondary">The same choice, wherever you have added your form.</p>
         </li>
       </ul>
+      {!estimateCalls && (
+        <p className="mt-4 text-sm text-text-secondary" data-testid="setup-done-estimate-calls">
+          Not on your estimates: to add &ldquo;Talk to {ASSISTANT_NAME}&rdquo; there, switch on &ldquo;{ESTIMATE_CALLS_WORDS.title}&rdquo; in &ldquo;Settings&rdquo;.
+        </p>
+      )}
       <p className="mt-4 text-sm text-text-secondary">After each call her notes arrive by email, and the call is listed under &ldquo;Calls&rdquo;. She stays on until you switch her off in &ldquo;Settings&rdquo;.</p>
       <div className="mt-6 flex flex-wrap gap-3">
         <button type="button" className={main} onClick={onGo} data-testid="setup-done-go">Go to her page</button>
@@ -136,7 +144,7 @@ export function AssistantHome({ businessName }: { businessName: string }) {
   if (!page) return <p className="text-sm text-text-secondary" role="status">Loading {ASSISTANT_NAME}…</p>
 
   if (!page.setup.done) return <AssistantSetup state={state} businessName={businessName} onSwitchedOn={() => setJustOn(true)} />
-  if (justOn) return <SwitchedOn businessName={businessName} onGo={() => { setJustOn(false); state.say(null) }} />
+  if (justOn) return <SwitchedOn businessName={businessName} estimateCalls={page.switches.estimateCalls === true} onGo={() => { setJustOn(false); state.say(null) }} />
   if (teaching) return <Teach state={state} onDone={() => { setTeaching(false); choose('settings') }} />
 
   const k = page.knowledge

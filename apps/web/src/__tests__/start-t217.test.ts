@@ -349,33 +349,33 @@ describe('T-217 the website says nothing of a thing a new business cannot use', 
 })
 
 describe('T-217 the logo in a customer email', () => {
-  it('56 px tall, its shape kept, never larger than the picture itself', () => {
-    expect(BUSINESS_LOGO_EMAIL_HEIGHT).toBe(56)
-    // a large logo is scaled down to 56 tall
-    expect(logoEmailSize({ width: 800, height: 400 })).toEqual({ height: 56, width: 112 })
+  it('80 px tall (T-226; 56 before), its shape kept, never larger than the picture itself', () => {
+    expect(BUSINESS_LOGO_EMAIL_HEIGHT).toBe(80)
+    // a large logo is scaled down to 80 tall
+    expect(logoEmailSize({ width: 800, height: 400 })).toEqual({ height: 80, width: 160 })
     // a very wide one is held to the width, shape kept
-    expect(logoEmailSize({ width: 1200, height: 100 })).toEqual({ height: 20, width: BUSINESS_LOGO_EMAIL_MAX_WIDTH })
+    expect(logoEmailSize({ width: 1200, height: 100 })).toEqual({ height: 27, width: BUSINESS_LOGO_EMAIL_MAX_WIDTH })
     // a small one is NOT made larger
     expect(logoEmailSize({ width: 60, height: 30 })).toEqual({ height: 30, width: 60 })
     expect(logoEmailSize({ width: 56, height: 56 })).toEqual({ height: 56, width: 56 })
     // its size not known: the fixed height, the width left to the picture
-    expect(logoEmailSize(null)).toEqual({ height: 56, width: null })
-    expect(logoEmailSize({ width: 0, height: 10 })).toEqual({ height: 56, width: null })
+    expect(logoEmailSize(null)).toEqual({ height: 80, width: null })
+    expect(logoEmailSize({ width: 0, height: 10 })).toEqual({ height: 80, width: null })
     expect(logoSizeOf({ logoSize: { width: 300, height: 150 } })).toEqual({ width: 300, height: 150 })
     for (const bad of [null, {}, { logoSize: null }, { logoSize: { width: '300', height: 150 } }, { logoSize: { width: -1, height: 5 } }]) expect(logoSizeOf(bad)).toBeNull()
   })
 
   it('the block: both sizes written out when known, its own white plate for a darkened email, nothing without a logo', () => {
     const sized = businessLogoBlock({ logoUrl: 'https://app.example/api/public/logo/ast_1', logoSize: { width: 800, height: 400 } }, 'Harlow & Sons')
-    expect(sized).toContain('height="56" width="112"')
-    expect(sized).toContain('height: 56px; width: 112px;')
+    expect(sized).toContain('height="80" width="160"')
+    expect(sized).toContain('height: 80px; width: 160px;')
     expect(sized).toContain('alt="Harlow &amp; Sons"')
     // white twice over: as a colour, and as a picture a darkening program leaves alone
     expect(sized).toContain('background-color: #FFFFFF; background-image: linear-gradient(#FFFFFF, #FFFFFF);')
     const small = businessLogoBlock({ logoUrl: 'https://app.example/l', logoSize: { width: 60, height: 30 } }, 'Harlow')
     expect(small).toContain('height="30" width="60"')
     const unknown = businessLogoBlock('https://app.example/l', 'Harlow')
-    expect(unknown).toContain('height="56"')
+    expect(unknown).toContain('height="80"')
     expect(unknown).not.toContain('width="')
     expect(unknown).toContain('width: auto;')
     expect(businessLogoBlock(null, 'Harlow')).toBe('')

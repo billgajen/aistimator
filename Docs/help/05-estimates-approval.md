@@ -139,6 +139,8 @@ A quote's page reads from top to bottom: what to do, what was understood, the pr
 
 If the customer asked for something else in their own words, a box "Customer also asked for" shows it and where it stands. Beside one of your own services that is not on the quote yet there is a button, "Add to this quote". The guide's entry "How do I add another service the customer asked for?" has the steps.
 
+If an email to the customer bounced or was marked as spam, a line says "Emails to … are not delivered" and that address gets no more emails.
+
 If {{product}} could not read the customer's photos, a note at the top says "Photos could not be read". The guide's entry "What does 'Photos could not be read' mean?" explains it.
 
 At the very bottom, "Report a problem with this estimate" sends {{product}} a report about an estimate that looks wrong. It changes nothing on the estimate. The guide's page on reporting problems has the detail.
@@ -240,11 +242,11 @@ Such an estimate is never sent by itself, whatever the service's setting. It wai
 ## What does my customer see on their estimate page?
 <!-- id: estimates-customer-page; page: /app/quotes/[quoteId] -->
 
-They see one page with your business name, your logo if you added one, and the price in large figures. It says "Your estimate" until you have approved it and "Your quote" after. A quote also says it was reviewed and confirmed by your business. An estimate that waits for your approval says your business will review and confirm it. An estimate that was sent automatically stays "Your estimate" and says only that it is an estimate based on their photos and details. It does not say you will review it.
+They see one page with your business name, your logo if you added one, and the price in large figures. It says "Your estimate" until you have approved it and "Your quote" after, which says your business reviewed and confirmed it. One waiting for your approval says you will review it; one sent automatically says only that it is based on their photos and details.
 
-Under your business name the page says "Estimate prepared for" and the customer's name. Once you have approved it, that line reads "Quote prepared for".
+Under your name: "Estimate prepared for" ("Quote prepared for" once approved) and the customer's name.
 
-At the top right is "Download PDF", once the estimate has been sent to the customer: after you approve it, or straight away on a service that sends estimates automatically. The PDF is made the first time the button is pressed, which takes a few seconds, and it is made again after you change the estimate, so it always shows the current price. An estimate that is waiting for your approval has no "Download PDF", whether or not the customer can already see its price.
+At the top right is "Download PDF", once the estimate has been sent to the customer (after you approve it, or straight away on a service that sends automatically). The PDF is made when first pressed and again after a change, so it shows the current price. An estimate waiting for your approval has no "Download PDF".
 
 Below the price:
 
@@ -254,7 +256,7 @@ Below the price:
 - "Optional extras": extras with their prices, if the estimate has any.
 - "Assumptions" and "Not included": what the price assumes and what it leaves out.
 - "A note from" your business, if you wrote one.
-- "Terms and conditions": your own terms, if you filled in "Default Terms & Conditions" on "Settings". Nothing shows when that box is empty.
+- "Terms and conditions": your own, from "Default Terms & Conditions" on "Settings", when filled in.
 - "Your photos": the photos they sent.
 
 At the bottom they can:
@@ -265,7 +267,7 @@ At the bottom they can:
 
 On an estimate the customer can see that you have not approved, when a quantity is not certain, a low and a high price show on a scale under the total. The customer never sees the grade letter.
 
-While an estimate waits for your approval, the customer cannot accept. With "Show the estimate, then I confirm it" they see the price and a line saying they can accept once you confirm. They can also ask a question. With "Hold until I approve" they see "Your estimate is being prepared" and no figure at all until you approve: no price, no low or high figure and no PDF. The same is true of an estimate that an automatic check held for you.
+While an estimate waits for your approval, the customer cannot accept. With "Show the estimate, then I confirm it" they see the price, a line saying they can accept once you confirm, and can ask a question. With "Hold until I approve", or when an automatic check held it, they see "Your estimate is being prepared" and no figure, range or PDF until you approve.
 
 ## What happens when a customer asks a question or asks for a change?
 <!-- id: estimates-customer-question; page: /app/quotes/[quoteId] -->

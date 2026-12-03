@@ -4,7 +4,7 @@ import { sendEmail, isPostmarkConfigured } from './postmark'
 import { generateLimitReachedEmailHtml } from './email-templates'
 import { freeQuotesLeftEmail } from './billing-emails'
 import { getStripeClient, reportOverageMeterEvent, formatPrice } from './stripe'
-import { getPlan, freeAllowance, freeQuotesLeftLine, freeQuotesUsed, noSubscriptionLimit, subscriptionLive } from '@qolumns/shared'
+import { getPlan, freeAllowance, freeQuotesLeftLine, freeQuotesUsed, noSubscriptionLimit, subscriptionLive, allowanceRegion } from '@qolumns/shared'
 import type { UsageRow } from '@qolumns/shared'
 import { businessEmailFor } from './business-email'
 
@@ -111,11 +111,11 @@ export function allowanceAfterPlan(region: string | null | undefined, rows: Usag
 export async function readAllowanceAfterPlan(supabase: SupabaseClient, tenantId: string): Promise<AfterPlanEnds | null> {
   try {
     const [{ data: tenant, error: tenantError }, { data: rows, error: usageError }] = await Promise.all([
-      supabase.from('tenants').select('region').eq('id', tenantId).single(),
+      supabase.from('tenants').select('region, created_at').eq('id', tenantId).single(),
       supabase.from('usage_counters').select('period_yyyymm, estimates_created, plan_estimates_created').eq('tenant_id', tenantId),
     ])
     if (tenantError || usageError || !tenant) return null
-    return allowanceAfterPlan((tenant as { region?: string | null }).region, rows as UsageRow[] | null, getCurrentPeriod())
+    return allowanceAfterPlan(allowanceRegion((tenant as { region?: string | null }).region, (tenant as { created_at?: string | null }).created_at), rows as UsageRow[] | null, getCurrentPeriod())
   } catch {
     return null
   }
@@ -144,7 +144,7 @@ export async function checkPlanLimit(
         .from('usage_counters')
         .select('period_yyyymm, estimates_created, plan_estimates_created')
         .eq('tenant_id', tenantId),
-      supabase.from('tenants').select('region, suspended_at').eq('id', tenantId).single(),
+      supabase.from('tenants').select('region, created_at, suspended_at').eq('id', tenantId).single(),
     ])
 
     // T-134: limits, overage and features come from the plan definitions in
@@ -156,7 +156,7 @@ export async function checkPlanLimit(
       ?.stripe_metered_price_id
     // T-152: a live plan counts this month; no plan = the region's free
     // allowance (US: 10 in total, never resets; legacy GB: 50 a month)
-    const allowance = plan ? null : freeAllowance((tenant as { region?: string } | null)?.region)
+    const allowance = plan ? null : freeAllowance(allowanceRegion((tenant as { region?: string } | null)?.region, (tenant as { created_at?: string | null } | null)?.created_at))
     const limit = plan ? plan.quoteLimit : allowance!.quotes
     const per = allowance?.per ?? 'month'
     const used = usedForAllowance(usageRows as UsageRow[] | null, per, period)

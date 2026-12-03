@@ -5,7 +5,8 @@ import { NextUp } from '@/components/home/NextUp'
 import { syncSelectedPlan } from '@/lib/signup-choices'
 import { createAdminClient, createClient } from '@/lib/supabase/server'
 import { headers } from 'next/headers'
-import { QUOTE_TURN_COPY, agoWords, businessIsAsked, formatMoney, freeQuotesLeftLine, freeStartLine, getRegion, isMadeByBusiness, monthStart, quoteActivityLine, quoteTurn, wonLines, wonSummary } from '@qolumns/shared'
+import { QUOTE_TURN_COPY, agoWords, businessIsAsked, formatMoney, freeQuotesLeftLine, freeStartLine, isMadeByBusiness, monthStart, quoteActivityLine, quoteTurn, wonLines, wonSummary } from '@qolumns/shared'
+import { regionFor } from '@qolumns/shared/src/countries'
 import { applyGroupFilter, businessAskedQuoteIds, groupFilter, questionCountOf, requestSourceOf } from '@/lib/business-asked'
 import { SERVICES_OFF_NOTICE, buildChecklist, serviceState } from '@/lib/setup-checklist'
 import {
@@ -97,7 +98,7 @@ export default async function DashboardPage() {
     addressAndAccess(createAdminClient(), profile.tenant_id),
     supabase
       .from('tenants')
-      .select('name, slug, region, currency, time_zone, quote_link_copied_at, quote_link_first_visit_at, selected_plan, onboarding_skipped_at, prices_checked_at')
+      .select('name, slug, region, country, currency, time_zone, quote_link_copied_at, quote_link_first_visit_at, selected_plan, onboarding_skipped_at, prices_checked_at')
       .eq('id', profile.tenant_id)
       .single(),
     checkPlanLimit(supabase, profile.tenant_id),
@@ -116,6 +117,7 @@ export default async function DashboardPage() {
   const tenantRow = tenant as {
     slug?: string | null
     region?: string | null
+    country?: string | null
     currency?: string | null
     time_zone?: string | null
     selected_plan?: string | null
@@ -125,7 +127,7 @@ export default async function DashboardPage() {
     prices_checked_at?: string | null
   } | null
   const currency = tenantRow?.currency || 'USD'
-  const locale = getRegion(tenantRow?.region).locale
+  const locale = regionFor(tenantRow?.region, tenantRow?.country).locale
   const now = new Date()
   const since = new Date(now.getTime() - HOME_WINDOW_DAYS * 24 * 60 * 60 * 1000)
   // T-160: the 30 days before, for "up 3 / down 1 / same"

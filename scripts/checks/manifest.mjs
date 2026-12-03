@@ -9,6 +9,8 @@
 /** The web app's settings for the regression set (T-153 demo limits and cron; T-175 to T-177 the WhatsApp stand-in) */
 const STANDARD_WEB = {
   CRON_SECRET: 'local-cron-t153',
+  // T-226: the checks never reach the free postcode lookup (postcodes.io, Zippopotam.us): a distance is then 'not checked'
+  POSTCODE_LOOKUP: 'off',
   DEMO_DAILY_CAP: '8',
   DEMO_IP_LIMIT_PER_HOUR: '3',
   WHATSAPP_GRAPH_BASE_URL: 'http://127.0.0.1:8799',
@@ -433,7 +435,7 @@ export const SCRIPTS = [
   { id: 't173', server: 't173', model: 'none', browser: true, fullAsksModel: true },
   { id: 't178', server: 't178', model: 'none', browser: true },
   { id: 't179', server: 't179', model: 'none', browser: true },
-  { id: 't180', server: 't180', model: 'none', browser: true, external: 'the Stripe sandbox', minutes: 20 },
+  { id: 't180', server: 't180', model: 'none', browser: true, external: 'the Stripe sandbox', minutes: 32 },
   // T-196 reads what the web app and the worker post to its stand-in for the push service
   { id: 't196', server: 't196', model: 'none', minutes: 20 },
   // T-197 has the real model sort problem reports, find a duplicate and match feature requests
@@ -534,14 +536,22 @@ export const SCRIPTS = [
   // the photo stage kept for a later delivery, a call stopped at its cap, the vision copy of a photo, the customer's
   // own number priced as given and held, and a critical checker finding holding a real quote ("Held because:", a
   // browser). No model is asked. It needs migration 63 on the local database.
-  { id: 't224', server: 'standard', model: 'none', browser: true, minutes: 20 },
+  // T-226: t224 and t225 both start T-224's stand-in model on port 8809: side by side, the second one could not
+  // open the port and stopped at its first check (t225's "0/1 in 4 s" in T-226's full run). One lane: never together.
+  { id: 't224', server: 'standard', model: 'none', browser: true, minutes: 20, lane: 'stand-in-8809' },
   // T-225: reliability and SaaS basics, and the T-224 follow-ups. The worker's own pipeline runs in its process against
   // T-224's stand-in model (port 8809) where a model's answer or failure must be scripted: every measurement pass
   // starting together, one photo upload and no copy, "charged on" in the passes and the confirm question, failures that
   // leave a mark or hold, a job the queue gave up, the email retry and the alerts (small listeners of its own). And the
   // web side: the daily jobs, /api/health, the legal pages' companies, the error screens, "Download my data" and
   // closing an account (a browser). No model is asked, no email is sent, Stripe is never called. Needs migration 64.
-  { id: 't225', server: 'standard', model: 'none', browser: true, minutes: 20 },
+  { id: 't225', server: 'standard', model: 'none', browser: true, minutes: 20, lane: 'stand-in-8809' },
+  // T-226: countries, UK plans in pounds, service areas everywhere, Murph and the estimate page. Sign-up from a UK, a
+  // Dutch and a US visitor (a browser), the country's money, postcode and tax words, the billing page in pounds, a
+  // postcode list per country and a distance from the base, Murph's emergency number and estimate-page switch, the
+  // brand colour, the cookie banner for UK/EU visitors only, £ on the pricing page, the Postmark bounce webhook, the
+  // UK templates' switch. No model is asked, no email is sent, Stripe is never called. Needs migration 65.
+  { id: 't226', server: 'standard', model: 'none', browser: true, minutes: 20 },
 ]
 
 /** Lint, typecheck and unit tests: every level runs these first */

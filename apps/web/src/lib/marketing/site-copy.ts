@@ -25,6 +25,8 @@ export const FOOTER = {
     contact: 'Contact us',
     terms: 'Terms of service',
     privacy: 'Privacy policy',
+    /** T-226: the Cookies page, next to the Privacy Policy */
+    cookies: 'Cookies',
   },
   /** Before the support address */
   support: 'Questions? Email',

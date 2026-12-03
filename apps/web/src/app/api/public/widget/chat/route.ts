@@ -1,5 +1,5 @@
 import { checkContact, contactRequirementOf, usableContact } from '@/lib/contact-rules'
-import { getRegion } from '@qolumns/shared'
+import { regionFor } from '@qolumns/shared/src/countries'
 import { createAdminClient } from '@/lib/supabase/server'
 import { busyAsResponse, busyEarnsSecondTry, failureName } from '@/lib/ai/ask'
 import { geminiThinkingConfig, geminiUrlFor } from '@/lib/ai/models'
@@ -141,13 +141,13 @@ async function POST(request: Request) {
 
     // T-224: the business, its active services and its questions, read together (they were three reads in a row)
     const [{ data: tenant }, { data: services }, { data: widgetConfigs }] = await Promise.all([
-      supabase.from('tenants').select('name, region, contact_requirement').eq('id', tenantId).single(),
+      supabase.from('tenants').select('name, region, country, contact_requirement').eq('id', tenantId).single(),
       supabase.from('services').select('id, name').eq('tenant_id', tenantId).eq('active', true).order('name'),
       supabase.from('widget_configs').select('service_id, config_json').eq('tenant_id', tenantId),
     ])
     // T-151: which contact details this business requires, and the region's wording
     const contactRule = contactRequirementOf(tenant?.contact_requirement)
-    const regionCopy = getRegion(tenant?.region).copy
+    const regionCopy = regionFor(tenant?.region, tenant?.country).copy
 
     // The active services
     const activeServices = (services || []) as Array<{ id: string; name: string }>

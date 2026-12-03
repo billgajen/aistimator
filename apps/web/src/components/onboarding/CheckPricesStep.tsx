@@ -5,6 +5,7 @@ import { formatMoney, isMeasuredLine, setChargedOn } from '@qolumns/shared'
 import { ChargedOnChoice } from '@/components/services/ChargedOnChoice'
 import { toPriceList, applyPriceList, unitWords, type PriceList, type PriceItem } from '@/lib/price-list'
 import { NOT_PRICED_LABEL } from '@qolumns/shared'
+import { SET_YOUR_PRICES_EXPLAINED, SET_YOUR_PRICES_TITLE } from '@/lib/vertical-packs/country-packs'
 import { applyCompile, isUnpriced, type DraftService } from '@/lib/onboarding-service'
 import { PricingComposer } from '@/components/services/PricingComposer'
 
@@ -17,6 +18,7 @@ import { PricingComposer } from '@/components/services/PricingComposer'
 export function CheckPricesStep({
   services,
   fromTemplate,
+  blankPrices = false,
   currency,
   locale,
   currencySymbol,
@@ -27,6 +29,8 @@ export function CheckPricesStep({
   /** Only the services being created, with their index in the full list */
   services: Array<{ index: number; svc: DraftService }>
   fromTemplate: boolean
+  /** T-226: the template has no prices for this country: ask the business to set them */
+  blankPrices?: boolean
   currency: string
   locale: string
   currencySymbol: string
@@ -43,11 +47,16 @@ export function CheckPricesStep({
       <p className="mt-2 text-text-secondary">
         This is everything your estimates will charge. Change any number to match what you charge.
       </p>
-      {fromTemplate && (
+      {fromTemplate && blankPrices ? (
+        <div className="mt-4 rounded-xl border border-border bg-surface px-4 py-3 text-sm text-text-primary" role="note" data-testid="set-your-prices">
+          <p className="font-semibold">{SET_YOUR_PRICES_TITLE}</p>
+          <p className="mt-1 text-text-secondary">{SET_YOUR_PRICES_EXPLAINED}</p>
+        </div>
+      ) : fromTemplate ? (
         <p className="mt-4 rounded-xl border bg-butter px-4 py-3 text-sm text-text-primary" role="note">
           These are typical starting prices. Change them to yours.
         </p>
-      )}
+      ) : null}
 
       <div className="mt-6 space-y-5">
         {services.map(({ index, svc }) => {

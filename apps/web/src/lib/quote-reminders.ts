@@ -50,7 +50,7 @@ export async function dueReminders(
     .select(
       `
         id, customer_json, pricing_json, sent_at, approved_at,
-        tenants!tenant_id!inner ( id, name, region, currency, branding_json, customer_reminder_enabled ),
+        tenants!tenant_id!inner ( id, name, region, country, currency, branding_json, customer_reminder_enabled ),
         services!service_id ( id, name )
       `
     )

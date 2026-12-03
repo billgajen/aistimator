@@ -19,7 +19,7 @@
 import type { RegionCode } from '@qolumns/shared'
 import { toPriceList, unitWords } from '@/lib/price-list'
 import { servicePayload, type DraftService } from '@/lib/onboarding-service'
-import { listPacks, type VerticalPackService } from '@/lib/vertical-packs'
+import { packsForBusiness, type VerticalPackService } from '@/lib/vertical-packs'
 
 export interface TemplateChoice {
   /** `<pack id>:<index>`: stable while the pack is */
@@ -68,11 +68,14 @@ export function startingPrice(svc: VerticalPackService, money: (n: number) => st
   return amounts.length > 0 ? `From ${money(Math.min(...amounts))}` : ''
 }
 
-/** The templates setup offers this business, with what it already has marked */
-export function templateGroups(region: RegionCode, ownedNames: readonly string[], money: (n: number) => string): TemplateGroup[] {
+/**
+ * The templates setup offers this business, with what it already has marked. T-226: `country` and
+ * `currency` are the business's; outside the country a template was written for, its prices are blank
+ * (`packsForBusiness`), so the starting price shown is ''. Without them, today's list.
+ */
+export function templateGroups(region: RegionCode, ownedNames: readonly string[], money: (n: number) => string, country?: string | null, currency?: string | null): TemplateGroup[] {
   const owned = new Set(ownedNames.map(sameName))
-  return listPacks(region)
-    .filter((pack) => pack.region === region)
+  return packsForBusiness(region, country, currency)
     .map((pack) => ({
       packId: pack.id,
       packName: pack.name,
@@ -92,9 +95,9 @@ export function templateGroups(region: RegionCode, ownedNames: readonly string[]
  * made, except that it starts switched off (T-201). Null for a key that names
  * no template, or one the business has.
  */
-export function templatePayload(region: RegionCode, key: string, ownedNames: readonly string[]): (ReturnType<typeof servicePayload> & { active: false }) | null {
+export function templatePayload(region: RegionCode, key: string, ownedNames: readonly string[], country?: string | null, currency?: string | null): (ReturnType<typeof servicePayload> & { active: false }) | null {
   const [packId, at] = [key.slice(0, key.lastIndexOf(':')), Number(key.slice(key.lastIndexOf(':') + 1))]
-  const pack = listPacks(region).find((p) => p.id === packId && p.region === region)
+  const pack = packsForBusiness(region, country, currency).find((p) => p.id === packId)
   const svc = pack?.services[at]
   if (!svc || ownedNames.map(sameName).includes(sameName(svc.name))) return null
   // T-201: added switched off. Its prices are the template's examples, so no customer is quoted from

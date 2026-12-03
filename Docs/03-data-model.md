@@ -229,6 +229,65 @@ client after the route's own auth check, never with an id that came from the bro
   found by what they are: this business, `type = 'pdf'`, a key of exactly `<business>/pdfs/<quote>-<digits>.pdf`.
   Never the new one, never one made in the last two minutes, never a row any `quotes.pdf_asset_id` points at.
 
+### tenants: country and the plan currency (T-226, migration 65)
+(Migration 65, `supabase/migrations/00000000000065_t226.sql`, is the whole of T-226's database change, one marked
+section per part: nine nullable columns on `tenants`, one column on `assistant_settings`, one table, two guard
+triggers and `handle_new_user()` replaced; additive only. Production goes from 64 to 65. The web app and worker of
+T-225 read and write none of it; those of T-226 need it.)
+- country (text, nullable, `^[A-Z]{2}$`): where the business is, ISO 3166-1 alpha-2. Money and dates, distance
+  unit, postcode word and format, tax word, calling code and emergency number follow it
+  (`packages/shared/src/countries`). Backfilled: GB market → `GB`, US market → `US`. Read it as nullable and fall
+  back to `countryOfMarket(region)`.
+- region (unchanged, `GB | US`): now only the MARKET (templates, reference sizes, and 50 free quotes a month for a GB business made
+  before T-226: `allowanceRegion` in `plans.ts`); set from the
+  country (`GB` for the United Kingdom, `US` for every other).
+- currency (unchanged): the business's quoting currency, preselected from its country; since T-226 an ISO 4217 code
+  chosen from a list.
+- billing_currency (text, nullable, `USD | GBP`): what the business pays its plan in. Set once by
+  `handle_new_user()` (GBP for a UK sign-up, else USD); **server only** (trigger `tenants_billing_currency_guard`).
+  Backfilled: a business with a Stripe customer → USD (it keeps what it has); the rest by market.
+- `handle_new_user()` reads the user metadata `country` and `currency` (checked by the sign-up route); missing or
+  malformed: US and USD, as before.
+
+### tenants: the service area's distance (T-226, migration 65)
+`service_area_mode` and `service_area_values` are unchanged. "Both" is a list mode plus a radius; no flag.
+- service_area_base (text, ≤ 300): the business's base postcode, as saved.
+- service_area_base_lat, service_area_base_lng (double, nullable, both or neither, range-checked): its centre, from
+  the free postcode lookup when saved; null = not found (the distance then refuses nobody).
+- service_area_radius (numeric, 0 < r ≤ 1000) and service_area_radius_unit (`mi | km`, the country's at save):
+  both or neither; null = no distance.
+- Written by the signed-in business's own row through `PUT /api/tenant/service-area`; nothing secret or billed, no
+  guard. All null on existing rows, so every verdict is as before.
+
+### tenants: marketing consent (T-226, migration 65)
+- marketing_consent (text, nullable, `accepted | rejected`): the marketing-cookie choice made at sign-up; null =
+  never asked (every business before T-226, and any business outside the UK, EU, EEA and Switzerland).
+  Server-side Meta events for a business in those countries are sent only when `accepted`.
+- marketing_consent_at (timestamptz): when it was recorded.
+- **Server only** (trigger `tenants_marketing_consent_guard`, on insert and update). Written once, when the address
+  is confirmed, by `lib/signup-choices.ts` from the user metadata `signup_marketing_consent`.
+
+### assistant_settings: calls from an estimate (T-226, migration 65)
+- estimate_calls (boolean, not null, default **false**): "Let customers call Murph from their estimate". Off, the
+  estimate page offers no call and the start route refuses one from an estimate; the quote link and the website
+  form do not depend on it. Every business starts OFF after the migration. Written through the server, as the
+  other switches (signed-in clients can only read the table, migration 53).
+
+### email_suppressions (T-226, migration 65)
+Addresses not to email again. Written only by `POST /api/webhooks/postmark`; read by the server beside each send
+and for the quote page's line. By address, for the whole platform (not by business), and not removed when an
+account is deleted.
+- email (text, primary key, lower case, 3 to 320 characters)
+- reason (`bounced | spam_complaint`)
+- detail (text, ≤ 60, nullable): the email service's kind of bounce, never a message's text
+- created_at, updated_at
+- RLS on, all privileges revoked from `anon` and `authenticated`, no policy: the service role only. A row is
+  removed when Postmark reports the address reactivated (SubscriptionChange).
+
+### Stored in JSON, with no migration (T-226)
+- `assistant_calls.handover_json` may carry `emailedItems` (the asks already emailed to the business); the call's
+  session notes may carry `changes` (how many changes were asked on the call).
+
 ### data_exports (T-225, migration 64)
 One row for each copy of its data a business asks for ("Download my data"). The web app writes the row, the
 worker makes the zip, and the daily job `closures` removes it when it expires.
@@ -646,6 +705,8 @@ Every choice and every change of an address, and the hold on a changed one.
 - quote_feedback: (tenant_id, status) where `status = 'pending'` (migration 17): the pending questions' count
 - assets: (tenant_id, created_at desc)
 - tenant_sites: (tenant_key), (domain)
+- T-226 (migration 65): email_suppressions: primary key (email); no other new index (the new tenants columns
+  are read with the business's row).
 - T-225 (migration 64): data_exports: unique (tenant_id) where `status in ('queued','working')`
   `data_exports_one_open_idx`, (tenant_id, created_at desc) `data_exports_tenant_idx`, (expires_at) where
   `status = 'ready'` `data_exports_expiry_idx`; tenants: (delete_after) where `closing_at is not null`

@@ -3,7 +3,7 @@
  */
 
 import { NextResponse, type NextRequest } from 'next/server'
-import { getRegion } from '@qolumns/shared'
+import { regionFor } from '@qolumns/shared/src/countries'
 import { requireTenant } from '@/lib/auth-tenant'
 import { isSmsTestMode, normalizePhone } from '@/lib/sms'
 import { jsonRoute } from '@/lib/api-route'
@@ -69,8 +69,9 @@ async function PUT(request: NextRequest) {
   if (!body.phoneNumber?.trim()) {
     return NextResponse.json({ error: { code: 'INVALID_INPUT', message: 'Phone number is required' } }, { status: 400 })
   }
-  const { data: tenant } = await supabase.from('tenants').select('region').eq('id', tenantId).single()
-  const phone = normalizePhone(body.phoneNumber, getRegion((tenant as { region?: string } | null)?.region).callingCode)
+  const { data: tenant } = await supabase.from('tenants').select('region, country').eq('id', tenantId).single()
+  const tenantRow = tenant as { region?: string; country?: string | null } | null
+  const phone = normalizePhone(body.phoneNumber, regionFor(tenantRow?.region, tenantRow?.country).callingCode)
   if (!/^\+\d{8,15}$/.test(phone)) {
     return NextResponse.json({ error: { code: 'INVALID_INPUT', message: 'Enter a full phone number, e.g. +15125550100' } }, { status: 400 })
   }

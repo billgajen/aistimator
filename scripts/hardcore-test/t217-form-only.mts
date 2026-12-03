@@ -3,6 +3,8 @@
 // (the business's name, its keys, ids React makes). verify-t217 compares what it sees with the
 // copy kept in t217-form-only.json, which was written from the code as it stood BEFORE the start
 // screen was built (commit d51172e): "the page is as today".
+// Written again in T-226 for one change only, on purpose (F1): a business with no colour of its own no longer
+// gets the old blue default as inline colours on the form's outer element (the brand's green comes from the stylesheet).
 //
 // To write the copy again (only when the form itself is changed on purpose):
 //   npx tsx scripts/hardcore-test/t217-form-only.mts --write      (the servers must be up)

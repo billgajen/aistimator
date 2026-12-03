@@ -3,7 +3,7 @@
 import { AcceptanceCard } from '@/components/quotes/AcceptanceCard'
 import type { AcceptanceDetails } from '@/lib/acceptance'
 import { useEffect, useState, useCallback } from 'react'
-import { PHOTOS_UNREAD_NOTE, photosUnreadOf, photosUnreadSentence, QUOTE_ALREADY_SENT_STATUSES, canEditQuote, QUOTE_TURN_COPY, anyMeasuredFromPhotos, businessSources, certaintyLabel, certaintySentence, formatMoney, isQuoteProcessing, lineLabelNow, lineSourceCodes, quoteActions, quoteStory, customerFirstName, splitMinimum, addedSections, alsoAskedOf, alsoAskedWithStates, displaySections, sectionsAwaitingApproval } from '@qolumns/shared'
+import { PHOTOS_UNREAD_NOTE, photosUnreadOf, photosUnreadSentence, QUOTE_ALREADY_SENT_STATUSES, canEditQuote, QUOTE_TURN_COPY, anyMeasuredFromPhotos, businessSources, certaintyLabel, certaintySentence, formatMoney, isQuoteProcessing, lineLabelNow, lineSourceCodes, quoteActions, quoteStory, customerFirstName, splitMinimum, addedSections, alsoAskedOf, alsoAskedWithStates, displaySections, sectionsAwaitingApproval, undeliveredLine } from '@qolumns/shared'
 import { BusinessQuestions } from '@/components/quotes/BusinessQuestions'
 import { NextStepBox } from '@/components/quotes/NextStepBox'
 import { CustomerSent, ServiceSuggestionNote } from '@/components/quotes/CustomerSent'
@@ -434,6 +434,13 @@ export default function QuoteDetailPage({
           }`}
         >
           {actionNote.text}
+        </p>
+      )}
+
+      {/* T-226 (1.15b): the customer's address bounced for good, or they marked our email as spam: emails to it are not sent */}
+      {data.emailUndelivered && (
+        <p role="note" data-testid="email-undelivered" className="mb-6 break-words rounded-lg border border-border bg-surface px-4 py-3 text-sm text-text-secondary">
+          {undeliveredLine(data.emailUndelivered.address, data.emailUndelivered.reason)}
         </p>
       )}
 

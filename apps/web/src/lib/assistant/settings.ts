@@ -55,6 +55,8 @@ export interface AssistantSettingsRow {
   knowledge_told_at?: string | null
   /** T-217 (migration 56): what became of the last "something to confirm" email */
   knowledge_email_json?: unknown
+  /** T-226 (migration 65): customers may call her from their estimate page */
+  estimate_calls?: boolean | null
 }
 
 export interface AssistantState {
@@ -96,7 +98,8 @@ export const paceOf = (value: unknown): AssistantPace => ((ASSISTANT_PACES as re
 
 export function switchesOf(row: Partial<AssistantSettingsRow> | null | undefined): AssistantSwitches {
   if (!row) return { ...DEFAULT_ASSISTANT_SWITCHES }
-  return { prices: priceMode(row.prices_mode), bookings: row.bookings !== false, questions: row.questions !== false, advice: row.advice !== false }
+  // T-226: estimate calls are on only when the business switched them on (a row from before migration 65 has none: off)
+  return { prices: priceMode(row.prices_mode), bookings: row.bookings !== false, questions: row.questions !== false, advice: row.advice !== false, estimateCalls: row.estimate_calls === true }
 }
 
 /** This billing month, as a key ("202611") and as the instant it began (UTC) */
@@ -155,9 +158,14 @@ export async function loadAssistant(db: Db, tenantId: string | null | undefined,
 /** Why a customer cannot be offered a call right now; null when they can */
 export type Unavailable = 'closed' | 'off' | 'no_minutes'
 
-export function customerAvailability(state: AssistantState | null): Unavailable | null {
+/**
+ * T-226: `placedOn` 'estimate': a call from a customer's estimate page, which the business must have switched on
+ * as well ("Let customers call Murph from their estimate"). Off, it is as if she were off there: no call option.
+ */
+export function customerAvailability(state: AssistantState | null, placedOn?: string | null): Unavailable | null {
   if (!state) return 'closed'
   if (!state.enabled) return 'off'
+  if (placedOn === 'estimate' && !state.switches.estimateCalls) return 'off'
   if (!state.minutes.left) return 'no_minutes'
   return null
 }
@@ -177,10 +185,11 @@ export async function ensureSettings(db: Db, tenantId: string): Promise<void> {
  * What a customer's page is told: nothing unless she is switched on; then whether a call can start
  * now, and on which engine (the page prepares its side of the call before asking). Never throws.
  */
-export async function assistantForCustomer(db: Db, tenantId: string): Promise<{ available: boolean; engine: 'gemini' | 'openai' } | null> {
+export async function assistantForCustomer(db: Db, tenantId: string, placedOn?: 'estimate'): Promise<{ available: boolean; engine: 'gemini' | 'openai' } | null> {
   try {
     const state = await loadAssistant(db, tenantId)
-    const why = customerAvailability(state)
+    // T-226: the estimate page asks with 'estimate': nothing there unless the business switched estimate calls on (same read)
+    const why = customerAvailability(state, placedOn)
     if (why === 'closed' || why === 'off') return null
     return { available: why === null, engine: resolveVoiceEngine(process.env) === 'openai' && Boolean(process.env.OPENAI_API_KEY) ? 'openai' : 'gemini' }
   } catch (error) {

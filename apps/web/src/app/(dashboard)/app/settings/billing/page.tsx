@@ -1,7 +1,7 @@
 'use client'
 
 import { Suspense, useEffect, useRef, useState } from 'react'
-import { formatMoney, getPlan } from '@qolumns/shared'
+import { formatMoney, getPlan, planTaxNote } from '@qolumns/shared'
 import { PLAN_CHANNEL_LINES, PLUS_TAX, lineMark, planLines } from '@/lib/marketing/plan-claims'
 import type { BillingResponse, PlanInfo } from '@qolumns/shared'
 import { pendingChangeLine, type PendingPlanChange } from '@/lib/billing-pending'
@@ -119,8 +119,10 @@ function BillingPageContent() {
     setPortalLoading(false)
   }
 
+  // T-226: in the currency the business pays in (its plans'), never a typed dollar sign
   const formatPrice = (cents: number) => {
-    return `$${(cents / 100).toFixed(0)}`
+    const currency = (data?.availablePlans?.[0]?.currency ?? 'usd').toUpperCase()
+    return formatMoney(cents / 100, currency, currency === 'GBP' ? 'en-GB' : 'en-US', { decimals: 0 })
   }
 
   const getStatusBadge = (status: string) => {
@@ -328,13 +330,14 @@ function BillingPageContent() {
             <p className="text-sm text-text-muted">{yearly ? 'Yearly cost' : 'Monthly cost'}</p>
             <p className="mt-1 text-2xl font-bold text-text-primary" data-testid="plan-cost">
               {testAccount
-                ? '$0'
+                ? formatPrice(0)
                 : currentPlan
                   ? formatPrice(yearly && currentPlan.annualPriceCents ? currentPlan.annualPriceCents : currentPlan.priceCents)
-                  : '$0'}
+                  : formatPrice(0)}
               <span className="text-base font-normal text-text-muted">{yearly ? '/yr' : '/mo'}</span>
             </p>
-            {currentPlan && !testAccount && <p className="mt-1 text-xs text-text-muted">Before tax. Tax is added by Stripe, who sells the plan.</p>}
+            {/* T-226: a pound price is the whole price (no VAT added while not VAT-registered) */}
+            {currentPlan && !testAccount && planTaxNote(currentPlan.currency.toUpperCase() === 'GBP' ? 'GBP' : 'USD') && <p className="mt-1 text-xs text-text-muted">Before tax. Tax is added by Stripe, who sells the plan.</p>}
           </div>
         </div>
 
@@ -460,13 +463,15 @@ function PlanCard({
         <div className="mt-2">
           <span className="text-3xl font-bold text-text-primary">
             {interval === 'annual' && plan.annualPriceCents
-              ? formatMoney(plan.annualPriceCents / 100, plan.currency.toUpperCase(), 'en-US', { decimals: 0 })
-              : formatMoney(plan.priceCents / 100, plan.currency.toUpperCase(), 'en-US', { decimals: 0 })}
+              ? formatMoney(plan.annualPriceCents / 100, plan.currency.toUpperCase(), plan.currency.toUpperCase() === 'GBP' ? 'en-GB' : 'en-US', { decimals: 0 })
+              : formatMoney(plan.priceCents / 100, plan.currency.toUpperCase(), plan.currency.toUpperCase() === 'GBP' ? 'en-GB' : 'en-US', { decimals: 0 })}
           </span>
           <span className="text-text-muted">{interval === 'annual' && plan.annualPriceCents ? '/yr' : '/mo'}</span>
         </div>
-        {/* T-180: Stripe adds the tax at checkout */}
-        <p className="mt-1 text-xs text-text-muted" data-testid="plus-tax">{PLUS_TAX}</p>
+        {/* T-180: Stripe adds the tax at checkout. T-226: a GBP price is the whole price (no VAT while not registered) */}
+        {planTaxNote(plan.currency.toUpperCase() === 'GBP' ? 'GBP' : 'USD', PLUS_TAX) ? (
+          <p className="mt-1 text-xs text-text-muted" data-testid="plus-tax">{planTaxNote(plan.currency.toUpperCase() === 'GBP' ? 'GBP' : 'USD', PLUS_TAX)}</p>
+        ) : null}
         {plan.trialDays ? (
           <p className="mt-1 text-xs font-medium text-primary">{plan.trialDays}-day free trial</p>
         ) : null}

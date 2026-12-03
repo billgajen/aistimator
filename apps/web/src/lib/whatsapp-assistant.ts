@@ -12,8 +12,10 @@
  * Nothing about a customer's message is logged, and the text of a message the
  * assistant does not answer is never stored (`keepText`).
  */
-import { getRegion } from '@qolumns/shared'
-import type { WhatsAppConversation, WhatsAppIntakeState } from '@qolumns/shared'
+import { cleanCountryCode, countryOfMarket, postalOf, regionFor } from '@qolumns/shared/src/countries'
+import type { ServiceAreaDistance, WhatsAppConversation, WhatsAppIntakeState } from '@qolumns/shared'
+import { distanceOfTenant, serviceAreaIsSet } from '@qolumns/shared'
+import { customerPointFor } from '@/lib/place-lookup'
 import type { createAdminClient } from '@/lib/supabase/server'
 import { classifyPriceIntent, type IntentBusiness, type PriceIntent } from '@/lib/ai/whatsapp-intent'
 import { createQuoteFromIntake, extractPostalCode, storeIntakeMedia } from '@/lib/messaging/intake-engine'
@@ -63,26 +65,32 @@ interface ServiceRow {
 interface Business {
   name: string
   region: string | null
+  /** T-226: where the business is (its postcode's format and name) */
+  country: string | null
   contactRequirement: string | null
   serviceAreaMode: string | null
   serviceAreaValues: string[] | null
+  /** T-226: the distance part of the area, null when none is set */
+  serviceAreaDistance: ServiceAreaDistance | null
   services: ServiceRow[]
 }
 
 /** The business's own configuration: everything the assistant decides from */
 async function loadBusiness(admin: Admin, tenantId: string): Promise<Business | null> {
   const [{ data: tenant }, { data: services }] = await Promise.all([
-    admin.from('tenants').select('name, region, contact_requirement, service_area_mode, service_area_values').eq('id', tenantId).maybeSingle(),
+    admin.from('tenants').select('name, region, country, contact_requirement, service_area_mode, service_area_values, service_area_base_lat, service_area_base_lng, service_area_radius, service_area_radius_unit').eq('id', tenantId).maybeSingle(),
     admin.from('services').select('id, name, description, scope_includes, scope_excludes, media_config').eq('tenant_id', tenantId).eq('active', true).order('name'),
   ])
-  const t = tenant as { name: string; region?: string | null; contact_requirement?: string | null; service_area_mode?: string | null; service_area_values?: string[] | null } | null
+  const t = tenant as { name: string; region?: string | null; country?: string | null; contact_requirement?: string | null; service_area_mode?: string | null; service_area_values?: string[] | null } | null
   if (!t) return null
   return {
     name: t.name,
     region: t.region ?? null,
+    country: t.country ?? null,
     contactRequirement: t.contact_requirement ?? null,
     serviceAreaMode: t.service_area_mode ?? null,
     serviceAreaValues: t.service_area_values ?? null,
+    serviceAreaDistance: distanceOfTenant(t as Parameters<typeof distanceOfTenant>[0]),
     services: (services ?? []) as unknown as ServiceRow[],
   }
 }
@@ -171,14 +179,19 @@ function wording(business: Business, service: ServiceRow, data: AssistantData, n
     businessName: business.name,
     serviceName: service.name,
     customerName: data.customerName,
-    postalCodeNoun: getRegion(business.region).copy.postalCodeNoun,
+    postalCodeNoun: regionFor(business.region, business.country).copy.postalCodeNoun,
     minPhotos: needs.minPhotos,
     photoGuidance: service.media_config?.photoGuidance ?? null,
   }
 }
 
 const needsOf = (business: Business, service: ServiceRow): IntakeNeeds =>
-  needsFrom({ contactRequirement: business.contactRequirement, serviceAreaMode: business.serviceAreaMode, minPhotos: service.media_config?.minPhotos })
+  needsFrom({
+    contactRequirement: business.contactRequirement,
+    // T-226: a distance alone asks for the place too, once its base was found on a map (else nothing could be checked)
+    serviceAreaMode: business.serviceAreaDistance?.base && !serviceAreaIsSet({ mode: business.serviceAreaMode }) ? 'distance' : business.serviceAreaMode,
+    minPhotos: service.media_config?.minPhotos,
+  })
 
 /** The customer answered (or sent a photo) while the assistant was asking */
 async function continueRequest(input: AssistantInput, state: WhatsAppIntakeState, data: AssistantData): Promise<AssistantOutcome> {
@@ -227,9 +240,11 @@ async function continueRequest(input: AssistantInput, state: WhatsAppIntakeState
       break
     }
     case 'awaiting_address': {
-      const postcode = extractPostalCode(text, getRegion(business.region))
+      const postcode = extractPostalCode(text, regionFor(business.region, business.country))
       if (!postcode) return again(say.locationAgain(w))
-      if (!inServiceArea(postcode, business.serviceAreaMode, business.serviceAreaValues, { address: text, areas: getRegion(business.region).areas })) {
+      const areaCountry = cleanCountryCode(business.country) ?? countryOfMarket(business.region)
+      const area = { postal: postalOf(areaCountry), distance: business.serviceAreaDistance, point: await customerPointFor(business.serviceAreaDistance, { postcode, country: areaCountry }) }
+      if (!inServiceArea(postcode, business.serviceAreaMode, business.serviceAreaValues, { address: text, areas: regionFor(business.region, business.country).areas, ...area })) {
         return { replies: [say.outsideArea(w)], keepText: true, newState: 'idle', newData: keepOnly(data) }
       }
       next = { ...next, jobAddress: text.slice(0, 300), jobPostcode: postcode }
@@ -266,7 +281,7 @@ async function advance(
 
   try {
     const result = await createQuoteFromIntake(
-      { supabase: input.admin, channel: input.channel, tenantId: input.tenantId, conversation: input.conversation, message: input.message, region: getRegion(business.region) },
+      { supabase: input.admin, channel: input.channel, tenantId: input.tenantId, conversation: input.conversation, message: input.message, region: regionFor(business.region, business.country) },
       data
     )
     const made = (result.newData ?? {}) as AssistantData

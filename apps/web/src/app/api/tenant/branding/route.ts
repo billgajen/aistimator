@@ -2,7 +2,8 @@ import { createClient } from '@/lib/supabase/server'
 import { type NextRequest, NextResponse } from 'next/server'
 import { isR2Configured } from '@/lib/r2'
 import type { TenantBranding, TenantTemplate } from '@qolumns/shared'
-import { DEFAULT_PRIMARY_COLOR, badgeLineFor, canUse, formatMoney, resolveRegionContext } from '@qolumns/shared'
+import { DEFAULT_PRIMARY_COLOR, badgeLineFor, brandColorOrDefault, canUse, formatMoney } from '@qolumns/shared'
+import { resolveCountryContext } from '@qolumns/shared/src/countries'
 import { loadAccess } from '@/lib/access'
 import { brandingSample, type PreviewServiceRow, type PreviewTax } from '@/lib/branding-preview'
 import { ownLogoKey } from '@/lib/tenant-assets'
@@ -61,7 +62,7 @@ async function GET() {
     // Fetch tenant
     const { data: tenant, error: tenantError } = await supabase
       .from('tenants')
-      .select('id, name, branding_json, template_json, region, currency, unit_system, tax_enabled, tax_label, tax_rate')
+      .select('id, name, branding_json, template_json, region, country, currency, unit_system, tax_enabled, tax_label, tax_rate')
       .eq('id', profile.tenant_id)
       .single()
 
@@ -78,6 +79,8 @@ async function GET() {
       ...DEFAULT_BRANDING,
       ...(tenant.branding_json || {}),
     }
+    // T-226: the settings page shows the colour customers see: the old blue default is juniper
+    branding.primaryColor = brandColorOrDefault(branding.primaryColor)
 
     const template: TenantTemplate = {
       ...DEFAULT_TEMPLATE,
@@ -95,8 +98,8 @@ async function GET() {
 
     // T-204: what the preview needs to show this business's own look: its currency, its tax (or
     // none), a sample from one of its own services, and whether its estimates carry the badge today.
-    const row = tenant as { region?: string | null; currency?: string | null; unit_system?: string | null; tax_enabled?: boolean | null; tax_label?: string | null; tax_rate?: number | string | null }
-    const regionContext = resolveRegionContext(row)
+    const row = tenant as { region?: string | null; country?: string | null; currency?: string | null; unit_system?: string | null; tax_enabled?: boolean | null; tax_label?: string | null; tax_rate?: number | string | null }
+    const regionContext = resolveCountryContext(row)
     const currency = row.currency || regionContext.currency
     const tax: PreviewTax = {
       enabled: row.tax_enabled === true && Number(row.tax_rate) > 0,
@@ -124,6 +127,8 @@ async function GET() {
       tenantName: tenant.name,
       // T-152: for region-aware placeholders
       region: (tenant as { region?: string | null }).region ?? null,
+      // T-226: the business's country (placeholders and money follow it)
+      country: row.country ?? null,
       branding,
       template,
       logoUrl,

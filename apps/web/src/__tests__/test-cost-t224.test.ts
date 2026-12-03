@@ -231,6 +231,8 @@ const BY_HAND_REAL_MODEL: Record<string, 'itself' | 'servers'> = {
   // T-225: the measurement against 13 drawn fronts, for both kinds of wall; and the timing table of its ground rule
   'scripts/hardcore-test/truth-t225.mts': 'itself',
   'scripts/hardcore-test/timing-t225.mts': 'servers',
+  // T-226 (E): Murph's emergency, handover and re-price with the real model, asked directly (no server)
+  'scripts/hardcore-test/murph-t226-live.mts': 'itself',
 }
 
 /**
@@ -262,6 +264,8 @@ const ASKS_NO_MODEL = [
   // T-225: the before-and-after pictures and page-load timing (the AI stand-in), and the drawn fronts
   'scripts/hardcore-test/look-t225.mts',
   'scripts/hardcore-test/t225/',
+  // T-226's own check: its sections (no model is asked)
+  'scripts/hardcore-test/t226/',
   'scripts/hardcore-test/t201/',
   'scripts/hardcore-test/t202/',
   'scripts/hardcore-test/t209/',

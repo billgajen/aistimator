@@ -300,7 +300,7 @@ try {
     check('the menu is told she is there', count.json?.assistant === true, count.json)
     check('the Assistant page is there', (await http('GET', `${app}/app/assistant`, { headers: a.cookie })).status === 200)
     const first = await settings(a)
-    check('she starts OFF, with every switch at its default: full estimates, bookings, questions, advice', first.status === 200 && first.json?.enabled === false && JSON.stringify(first.json?.switches) === JSON.stringify({ prices: 'full', bookings: true, questions: true, advice: true }) && first.json?.tried === false, first.json)
+    check('she starts OFF, with every switch at its default: full estimates, bookings, questions, advice, and no calls from estimates (T-226)', first.status === 200 && first.json?.enabled === false && JSON.stringify(first.json?.switches) === JSON.stringify({ prices: 'full', bookings: true, questions: true, advice: true, estimateCalls: false }) && first.json?.tried === false, first.json)
     check(`Pro has 120 minutes a month, none used; the owner has ${ASSISTANT.ownerTestMinutes} test minutes; ${ASSISTANT.voicesOffered} voices to choose from`, first.json?.minutes?.limitMinutes === 120 && first.json.minutes.per === 'month' && first.json.minutes.usedSeconds === 0 && first.json.testMinutes?.limitMinutes === ASSISTANT.ownerTestMinutes && first.json.voices?.length === ASSISTANT.voicesOffered, { minutes: first.json?.minutes, voices: first.json?.voices })
     const free = await settings(b)
     check(`a business with no plan has ${ASSISTANT.freeMinutesTotal} minutes in total`, free.json?.minutes?.limitMinutes === ASSISTANT.freeMinutesTotal && free.json.minutes.per === 'total', free.json?.minutes)
@@ -314,11 +314,11 @@ try {
     const bad = await Promise.all([save(a, { voice: 'Nobody' }), save(a, { prices: 'cheap' }), save(a, { enabled: 'yes' }), save(a, { greeting: 'x'.repeat(ASSISTANT.greetingLimit + 1) }), save(a, { urgent: 'x'.repeat(ASSISTANT.urgentLimit + 1) })])
     check('a voice that is not offered, a price mode that is not one, a switch that is not on or off, and a line that is too long are refused', bad.every((r) => r.status === 400), bad.map((r) => r.status))
     // T-216: she is switched on by the last step of the guided setup (verify-t216 walks it); here that step is sent as the page sends it
-    const on = await save(a, { setupDone: true, greeting: 'Thanks for calling Harlow', urgent: 'Water coming through a ceiling', voice: first.json!.voices[1] })
+    const on = await save(a, { setupDone: true, estimateCalls: true, greeting: 'Thanks for calling Harlow', urgent: 'Water coming through a ceiling', voice: first.json!.voices[1] })
     check('switching her on is one press, and the greeting, the urgent note and the voice are saved with it', on.status === 200 && on.json?.enabled === true && on.json.greeting === 'Thanks for calling Harlow' && on.json.urgent === 'Water coming through a ceiling' && on.json.voice === first.json!.voices[1], on.json)
     const seen = await view(qA)
     check('now the estimate page is told she is there and can take a call', JSON.stringify(seen.assistant) === JSON.stringify({ available: true, engine: 'gemini' }), seen.assistant)
-    await save(b, { setupDone: true })
+    await save(b, { setupDone: true, estimateCalls: true }) // T-226: calls from an estimate are the business's own switch
     await http('PUT', `${app}/api/tenant`, { headers: a.cookie, body: { basedIn: '  Springfield,   Missouri ', timeZone: NY } })
     const kept = (await rows('tenants', `id=eq.${a.tenantId}&select=based_in,time_zone`))[0] ?? {}
     check('"Based in" and the time zone are kept for a business she is open for; a time zone that is not one is refused', kept.based_in === 'Springfield, Missouri' && kept.time_zone === NY && (await http('PUT', `${app}/api/tenant`, { headers: a.cookie, body: { timeZone: 'Mars/Olympus' } })).status === 400, kept)

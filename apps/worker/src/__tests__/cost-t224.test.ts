@@ -202,7 +202,7 @@ describe('A5: one senior review for every quantity that needs one', () => {
     expect(both.calls[0]!.images).toBe(IMAGES.length)
     // the senior's instructions are the ones a single review gets, word for word
     expect(both.calls[0]!.system).toBe(single.calls[0]!.system)
-    for (const part of ['Target: "wall_area" (unit: sqm) — Wall area to paint', 'Target: "trim_length" (unit: m) — Trim to paint', 'Junior 1: 48 sqm', 'Junior 2: 24 m', "The customer's answers about this job (they define the scope):\nWhich sides: Front only"]) {
+    for (const part of ['Target: "wall_area" (unit: sqm) — Wall area to paint', 'Target: "trim_length" (unit: m) — Trim to paint', 'Junior 1: 48 sqm', 'Junior 2: 24 m', "The customer's answers about this job (they define the scope):\n<<<CUSTOMER_TEXT", "\nWhich sides: Front only\nCUSTOMER_TEXT>>>"]) {
       expect(both.calls[0]!.prompt).toContain(part)
     }
     expect(out.get('wall_area')?.value).toBe(70)

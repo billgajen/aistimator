@@ -64,7 +64,7 @@ async function POST(request: NextRequest) {
     if (ctx.kind === 'owner_test') {
       if (!state.testMinutes.left) return fail(409, 'NO_TEST_MINUTES', 'You have used this month’s test minutes. They start again next month.')
     } else {
-      const why = customerAvailability(state)
+      const why = customerAvailability(state, ctx.placedOn)
       if (why === 'off') return notThere()
       if (why) return fail(409, 'UNAVAILABLE', "Calls aren't available right now", { callBack: true })
     }

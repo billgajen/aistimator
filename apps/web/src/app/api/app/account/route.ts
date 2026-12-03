@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { businessAccess, businessLinks, canUse } from '@qolumns/shared'
+import { businessAccess, businessLinks, canUse, allowanceRegion } from '@qolumns/shared'
 import { requireTenant } from '@/lib/auth-tenant'
 import { appAccount } from '@/lib/app-account'
 import { checkPlanLimit } from '@/lib/plan-limits'
@@ -26,7 +26,7 @@ async function GET() {
   const { supabase, tenantId } = auth
 
   const [{ data: tenant }, { data: subscription }, limit] = await Promise.all([
-    supabase.from('tenants').select('name, slug, own_address, region, branding_json').eq('id', tenantId).single(),
+    supabase.from('tenants').select('name, slug, own_address, region, created_at, branding_json').eq('id', tenantId).single(),
     supabase.from('subscriptions').select('status, plan_id').eq('tenant_id', tenantId).maybeSingle(),
     checkPlanLimit(supabase, tenantId),
   ])
@@ -47,7 +47,7 @@ async function GET() {
   // T-199: the one rule says what the business holds. The plan's name is shown only for a plan it holds
   // (not for the free start, which lends another plan's features); `limit.used` is every month's count
   // exactly when the allowance is the one that never resets, which is when the free start can apply.
-  const access = businessAccess({ subscription, region: tenant.region as string | null, quotesUsed: limit.per === 'total' ? limit.used : null })
+  const access = businessAccess({ subscription, region: allowanceRegion(tenant.region as string | null, (tenant as { created_at?: string | null }).created_at), quotesUsed: limit.per === 'total' ? limit.used : null })
   const slug = (tenant.slug as string | null) || null
   const body = appAccount({
     businessName: (tenant.name as string) || '',

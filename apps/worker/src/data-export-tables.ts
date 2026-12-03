@@ -46,12 +46,15 @@ export const EXPORT_TABLES = {
     'notification_email', 'tax_enabled', 'tax_label', 'tax_rate', 'service_area_mode', 'service_area_values', 'branding_json', 'template_json',
     'default_terms_text', 'contact_requirement', 'service_match_mode', 'general_inquiry_enabled', 'customer_reminder_enabled', 'benchmarks_opt_in',
     'validation_settings', 'slug', 'own_address',
+    // T-226: where the business is, what it pays its plan in, its cookie choice, its service area by distance
+    'country', 'billing_currency', 'marketing_consent', 'marketing_consent_at',
+    'service_area_base', 'service_area_base_lat', 'service_area_base_lng', 'service_area_radius', 'service_area_radius_unit',
   ]),
   plan: table('subscriptions', 'tenant_id', ['plan_id', 'status', 'billing_interval', 'current_period_start', 'current_period_end', 'cancel_at']),
   calendar: table('calendar_settings', 'tenant_id', [
     'week_json', 'window_kind', 'notice', 'horizon_weeks', 'gap_minutes', 'max_per_day', 'days_off_json', 'customers_pick', 'remind_customers', 'cutoff_hours', 'visits_bookable', 'visit_minutes',
   ]),
-  assistant: table('assistant_settings', 'tenant_id', ['enabled', 'prices_mode', 'bookings', 'questions', 'advice', 'voice', 'greeting', 'urgent_text', 'speaking_pace', 'notes_text']),
+  assistant: table('assistant_settings', 'tenant_id', ['enabled', 'prices_mode', 'bookings', 'questions', 'advice', 'voice', 'greeting', 'urgent_text', 'speaking_pace', 'notes_text', 'estimate_calls']),
   assistantFacts: table('assistant_facts', 'tenant_id', ['id', 'topic', 'body', 'origin', 'is_price', 'confirmed', 'confirmed_at', 'dismissed_at', 'created_at', 'updated_at']),
   assistantAnswers: table('assistant_answers', 'tenant_id', ['id', 'question', 'answer', 'asked_count', 'answered_at', 'created_at']),
   assistantSources: table('assistant_sources', 'tenant_id', ['id', 'kind', 'name', 'url', 'state', 'pages_done', 'pages_total', 'read_at', 'learned_at', 'created_at']),

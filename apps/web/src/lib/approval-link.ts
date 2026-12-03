@@ -15,8 +15,6 @@ import {
   approvalLinkState,
   approvalDetail,
   formatMoney,
-  getRegion,
-  resolveRegionContext,
   roomScanOfAnswers,
   roomScanView,
   type RoomScanView,
@@ -27,6 +25,7 @@ import {
   type ApprovalLinkRow,
   type QuotePricing,
 } from '@qolumns/shared'
+import { regionFor, resolveCountryContext } from '@qolumns/shared/src/countries'
 import type { createAdminClient } from '@/lib/supabase/server'
 import { approveQuote } from '@/lib/quote-approval'
 import { assetIdsOf } from '@/lib/quote-photos'
@@ -47,7 +46,7 @@ interface QuoteRow {
   pricing_json: { total?: number; currency?: string; estimate?: { rangeLow?: number; rangeHigh?: number } } | null
   content_json: { limitHold?: boolean; scopeSummary?: string; takeoff?: unknown } | null
   customer_json: { name?: string } | null
-  tenants: { name: string; region?: string | null; unit_system?: string | null } | null
+  tenants: { name: string; region?: string | null; country?: string | null; unit_system?: string | null } | null
   services: { name: string } | null
   /** T-183: the request's photos and the form's suggestion of another service */
   request?: unknown
@@ -104,15 +103,16 @@ function sectionsSummary(q: QuoteRow): { sections?: Array<{ serviceName: string;
   const pricing = q.pricing_json as (QuotePricing & { sections?: unknown }) | null
   const sections = pricing ? displaySections(pricing, { serviceName: q.services?.name ?? 'Service' }) : null
   if (!pricing || !sections) return {}
-  const region = getRegion(q.tenants?.region)
+  const region = regionFor(q.tenants?.region, q.tenants?.country)
   const currency = pricing.currency || region.currency
   return { sections: sections.map((s) => ({ serviceName: s.serviceName, subtotal: formatMoney(s.subtotal, currency, region.locale) })) }
 }
 
-function priceLabel(pricing: QuoteRow['pricing_json'], region?: string | null): string {
+function priceLabel(pricing: QuoteRow['pricing_json'], tenant: QuoteRow['tenants']): string {
   if (!pricing || !((pricing.total ?? 0) > 0)) return ''
-  const locale = getRegion(region).locale
-  const currency = pricing.currency || getRegion(region).currency
+  const region = regionFor(tenant?.region, tenant?.country)
+  const locale = region.locale
+  const currency = pricing.currency || region.currency
   const money = (n: number) => formatMoney(n, currency, locale)
   const low = pricing.estimate?.rangeLow
   const high = pricing.estimate?.rangeHigh
@@ -132,7 +132,7 @@ export async function loadApprovalLink(admin: Admin, token: string, now: Date = 
   const { data: quote } = await admin
     .from('quotes')
     .select(
-      'id, status, approved_at, pricing_json, content_json, customer_json, tenants!tenant_id ( name, region, unit_system ), services!service_id ( name ), request:quote_requests!quote_request_id ( asset_ids, source_json, job_answers )'
+      'id, status, approved_at, pricing_json, content_json, customer_json, tenants!tenant_id ( name, region, country, unit_system ), services!service_id ( name ), request:quote_requests!quote_request_id ( asset_ids, source_json, job_answers )'
     )
     .eq('id', link.quote_id)
     .eq('tenant_id', link.tenant_id)
@@ -149,7 +149,7 @@ export async function loadApprovalLink(admin: Admin, token: string, now: Date = 
       businessName: q.tenants?.name ?? '',
       customerName: q.customer_json?.name ?? '',
       serviceName: q.services?.name ?? '',
-      price: priceLabel(q.pricing_json, q.tenants?.region),
+      price: priceLabel(q.pricing_json, q.tenants),
       ...(q.content_json?.scopeSummary && { scopeSummary: q.content_json.scopeSummary }),
       ...sectionsSummary(q),
       ...(outcome === 'ready' && (await judgeable(admin, token, link as LinkRow, q))),
@@ -174,7 +174,7 @@ async function judgeable(admin: Admin, token: string, link: LinkRow, q: QuoteRow
   const request = (Array.isArray(q.request) ? q.request[0] : q.request) as { source_json?: unknown; job_answers?: unknown } | null | undefined
   // T-193: the room scan, in the business's units, as the dashboard shows it
   const scan = roomScanOfAnswers(request?.job_answers)
-  const regionCtx = resolveRegionContext({ region: q.tenants?.region, unit_system: q.tenants?.unit_system })
+  const regionCtx = resolveCountryContext({ region: q.tenants?.region, country: q.tenants?.country, unit_system: q.tenants?.unit_system })
   const assetIds = assetIdsOf(q.request)
   const [images, checker] = await Promise.all([
     assetIds.length > 0
@@ -197,7 +197,7 @@ async function judgeable(admin: Admin, token: string, link: LinkRow, q: QuoteRow
   const imageIds = new Set(((images.data ?? []) as Array<{ id: string }>).map((a) => a.id))
   // in the order the customer sent them
   const photoIds = assetIds.filter((id) => imageIds.has(id))
-  const region = getRegion(q.tenants?.region)
+  const region = regionFor(q.tenants?.region, q.tenants?.country)
   return {
     detail: approvalDetail({
       pricing: q.pricing_json,

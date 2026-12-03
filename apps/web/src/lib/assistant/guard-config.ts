@@ -10,12 +10,12 @@ const MINUTE = 60
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
 
-/** Why she ends a call (her `end_call` tool) */
-export const END_REASONS = ['finished', 'off_topic', 'abusive', 'silent'] as const
+/** Why she ends a call (her `end_call` tool). T-226: `emergency`, the caller described danger (emergency.ts). */
+export const END_REASONS = ['finished', 'off_topic', 'abusive', 'silent', 'emergency'] as const
 export type EndReason = (typeof END_REASONS)[number]
 
 /** T-212: what the referee calls one caller turn */
-export type RefereeLabel = 'on_topic' | 'small_talk' | 'off_topic' | 'abusive' | 'goodbye'
+export type RefereeLabel = 'on_topic' | 'small_talk' | 'off_topic' | 'abusive' | 'goodbye' | 'emergency'
 
 export const VOICE_GUARD = {
   /** Endings that count as a strike. Silence never does: it may be a microphone fault. */
@@ -41,7 +41,7 @@ export const VOICE_GUARD = {
 
   // T-212: the referee. It labels each caller turn; these rules decide what a label does.
   /** The referee's labels */
-  labels: ['on_topic', 'small_talk', 'off_topic', 'abusive', 'goodbye'] as readonly RefereeLabel[],
+  labels: ['on_topic', 'small_talk', 'off_topic', 'abusive', 'goodbye', 'emergency'] as readonly RefereeLabel[],
   /** Abusive turns that only earn a warning. The next one ends the call. */
   abusiveWarnings: 1,
   /** The first off-topic turn is steered back. This many MORE off-topic turns end the call. */
@@ -79,6 +79,11 @@ export const VOICE_GUARD = {
   closingStartSeconds: 2,
   /** How long after her closing line starts the page disconnects, whatever either side is doing (sooner if the line finishes) */
   closingLineSeconds: 2,
+  /**
+   * T-226: an emergency's line ("hang up now and call 999") must be heard whole, so it is given longer than a goodbye,
+   * from the moment the ending is set off. The page still disconnects as soon as the line has finished.
+   */
+  emergencyLineSeconds: 9,
   /** How long the store (Upstash) is given to answer before the call goes ahead without it */
   storeTimeoutMs: 600,
   /** What a blocked visitor is told */

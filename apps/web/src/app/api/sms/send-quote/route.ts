@@ -13,7 +13,8 @@
  */
 
 import { NextResponse, type NextRequest } from 'next/server'
-import { getRegion, statusAfterResend, QUOTE_TEXT_LINK_STATUSES, type QuoteStatus } from '@qolumns/shared'
+import { statusAfterResend, QUOTE_TEXT_LINK_STATUSES, type QuoteStatus } from '@qolumns/shared'
+import { regionFor } from '@qolumns/shared/src/countries'
 import { requireTenant } from '@/lib/auth-tenant'
 import { generateQuoteToken, getTokenExpiry } from '@/lib/tokens'
 import { normalizePhone, sendSmsChecked } from '@/lib/sms'
@@ -55,14 +56,14 @@ async function POST(request: NextRequest) {
     return NextResponse.json({ error: { code: 'SMS_NOT_CONFIGURED', message: 'Connect an SMS number first' } }, { status: 400 })
   }
 
-  const { data: tenant } = await supabase.from('tenants').select('name, region').eq('id', tenantId).single()
-  const tenantRow = tenant as { name?: string; region?: string } | null
+  const { data: tenant } = await supabase.from('tenants').select('name, region, country').eq('id', tenantId).single()
+  const tenantRow = tenant as { name?: string; region?: string; country?: string | null } | null
   const customer = quote.customer_json as { name?: string; phone?: string } | null
   const rawPhone = body.phone || customer?.phone
   if (!rawPhone) {
     return NextResponse.json({ error: { code: 'NO_PHONE', message: 'No phone number for this customer' } }, { status: 400 })
   }
-  const to = normalizePhone(rawPhone, getRegion(tenantRow?.region).callingCode)
+  const to = normalizePhone(rawPhone, regionFor(tenantRow?.region, tenantRow?.country).callingCode)
 
   const { token, hash } = generateQuoteToken()
   // T-221: a quote's system columns (its status, its link, who approved it) are written by the server's own client:

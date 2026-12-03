@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { SiteNav } from '@/components/marketing/SiteNav'
 import { SiteFooter } from '@/components/marketing/SiteFooter'
-import { ACCOUNT_DATA, ASSISTANT, ASSISTANT_NAME, GOVERNING_LAW, OPERATOR, PRODUCT_NAME, SUPPORT_EMAIL, operatorStatement } from '@qolumns/shared'
+import { ACCOUNT_DATA, ASSISTANT, ASSISTANT_NAME, GOVERNING_LAW, OPERATOR, PRODUCT_NAME, SUPPORT_EMAIL, operatorStatement, registeredOfficeLine } from '@qolumns/shared'
 import { SUB_PROCESSORS, subProcessorLine } from '@/lib/legal/sub-processors'
 import { pageMetadata } from '@/lib/marketing/site-pages'
 
@@ -44,8 +44,9 @@ const SECTIONS: Section[] = [
     title: '5. Billing',
     // T-180: the sentence about metered overage is gone (no plan has it); the owner's line on when plans are billed is in its place
     body: 'Paid plans are billed in advance, monthly or yearly. You can cancel at any time; access continues to the end of the paid period. Fees are non-refundable except where required by law.',
-    // T-180 (the owner's wording): who takes the payment, and the tax
-    more: 'Payments are processed by Stripe, which acts as the seller of record through Link. Applicable sales tax or VAT is added at checkout.',
+    // T-180 (the owner's wording): who takes the payment, and the tax. T-226: plans in pounds (UK businesses) have
+    // nothing added (not VAT-registered: PLAN_TAX in packages/shared/src/plans.ts), so the tax sentence names dollars only
+    more: 'Payments are processed by Stripe, which acts as the seller of record through Link. Plans priced in US dollars are shown before tax: any sales tax that applies is added at checkout. Plans priced in pounds, for businesses in the United Kingdom, are the whole price: nothing is added at checkout.',
   },
   {
     title: '6. Your customers’ data',
@@ -138,7 +139,9 @@ export default function TermsPage() {
         <p className="mt-3 text-sm text-text-muted">Last updated: 2 December 2026</p>
         {/* T-177: who runs the product. The company number comes from NEXT_PUBLIC_COMPANY_NUMBER. */}
         <p className="mt-3 leading-relaxed text-text-secondary" data-testid="operator">
-          {operatorStatement(process.env.NEXT_PUBLIC_COMPANY_NUMBER)}
+          {operatorStatement(process.env.NEXT_PUBLIC_COMPANY_NUMBER)}{' '}
+          {/* T-226: the registered office, next to the company number (the footer's line stays as it is) */}
+          <span data-testid="registered-office">{registeredOfficeLine()}</span>
         </p>
         <div className="tape-rule mt-8" />
         <div className="mt-10 space-y-8">
