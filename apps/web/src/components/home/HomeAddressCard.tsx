@@ -17,7 +17,7 @@ export function HomeAddressCard({ view }: { view: AddressView }) {
       onLater={() => setHidden(true)}
       onChosen={() => {
         setHidden(true)
-        router.push('/app/quote-link')
+        router.push('/app/get-it-live')
       }}
     />
   )

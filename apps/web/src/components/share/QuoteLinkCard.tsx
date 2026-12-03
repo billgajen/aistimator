@@ -106,9 +106,7 @@ export function QuoteLinkCard({
         Your quote link
         <PlanTag name={address?.tag} />
       </h2>
-      <p className="mt-1 text-sm text-text-muted">
-        Customers open it, tell you about the job and add photos. No website needed.
-      </p>
+      <p className="mt-1 text-sm text-text-muted">Send this link to customers. They get a price straight away.</p>
 
       <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
         <code className="min-w-0 flex-1 truncate rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-text-primary" data-testid="quote-link">
@@ -118,7 +116,8 @@ export function QuoteLinkCard({
           <button
             type="button"
             onClick={() => copy('link', main)}
-            className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-on-primary hover:bg-primary-hover"
+            className="inline-flex min-h-[52px] min-w-[8rem] items-center justify-center rounded-lg bg-primary px-6 py-3 text-base font-semibold text-on-primary hover:bg-primary-hover"
+            data-testid="copy-quote-link"
           >
             {copiedId === 'link' ? 'Copied' : 'Copy'}
           </button>
@@ -126,9 +125,9 @@ export function QuoteLinkCard({
             href={main}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-border bg-background px-4 py-2.5 text-sm font-semibold text-text-primary hover:bg-surface"
+            className="inline-flex min-h-[52px] items-center justify-center rounded-lg border border-border bg-background px-5 py-3 text-base font-semibold text-text-primary hover:bg-surface"
           >
-            Open
+            Open it
           </a>
         </div>
       </div>

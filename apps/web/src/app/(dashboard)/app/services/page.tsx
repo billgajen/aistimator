@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef, type KeyboardEvent } from 'react'
+import { useState, useEffect, useCallback, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { FormFieldsBuilder } from '@/components/share/FormFieldsBuilder'
 import { pricedStepsOf, photoChoiceProblem, photoNeed, questionForMeasured } from '@qolumns/shared'
 import { PhotoChoice } from '@/components/services/PhotoChoice'
 import { currencySymbol as sharedCurrencySymbol, getRegion, reviewModeOf, pricingChecks, DEFAULT_TIME_NEEDED, TIME_NEEDED_CHOICES } from '@qolumns/shared'
@@ -200,7 +201,54 @@ function TagInput({
  *
  * Manage the services offered by the tenant.
  */
+/**
+ * T-227: Services has two tabs: the services, and "Form fields" (the extra questions on the form, moved here
+ * from the Quote link page's "Advanced"). `?tab=fields` opens the second.
+ */
 export default function ServicesPage() {
+  const [tab, setTab] = useState<'services' | 'fields'>('services')
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('tab') === 'fields') setTab('fields')
+  }, [])
+  const tabs = <ServicesTabs tab={tab} onTab={setTab} />
+  if (tab === 'fields') {
+    return (
+      <div>
+        <PageHeader title="Services" description="Your services and what you charge for each" below={<GuideLink id="add-service" />} />
+        {tabs}
+        <section className="rounded-xl bg-surface p-6 shadow-warm" role="tabpanel" id="panel-fields" aria-labelledby="tab-fields">
+          <FormFieldsBuilder />
+        </section>
+      </div>
+    )
+  }
+  return <ServicesList tabs={tabs} />
+}
+
+function ServicesTabs({ tab, onTab }: { tab: 'services' | 'fields'; onTab: (tab: 'services' | 'fields') => void }) {
+  const button = (key: 'services' | 'fields', label: string) => (
+    <button
+      type="button"
+      role="tab"
+      id={`tab-${key}`}
+      aria-selected={tab === key}
+      aria-controls={`panel-${key}`}
+      onClick={() => onTab(key)}
+      className={`inline-flex min-h-[44px] items-center border-b-2 px-1 text-sm font-semibold transition-colors ${tab === key ? 'border-primary text-text-primary' : 'border-transparent text-text-secondary hover:text-text-primary'}`}
+      data-testid={`services-tab-${key}`}
+    >
+      {label}
+    </button>
+  )
+  return (
+    <div role="tablist" aria-label="Services" className="mb-6 flex gap-6 border-b border-border">
+      {button('services', 'Services')}
+      {button('fields', 'Form fields')}
+    </div>
+  )
+}
+
+function ServicesList({ tabs }: { tabs: ReactNode }) {
   const [services, setServices] = useState<Service[]>([])
   // T-223 (B2): the business-wide questions (they can supply a quantity the photos would measure)
   const [sharedQuestions, setSharedQuestions] = useState<SharedQuestion[]>([])
@@ -702,6 +750,7 @@ export default function ServicesPage() {
           </div>
         }
       />
+      {tabs}
 
       {/* T-222: what the last save did that was not asked for in so many words (saved switched off) */}
       {savedNote && (

@@ -56,11 +56,18 @@ for (const width of [390, 1280]) {
   // the website widget's own two placements, through the real loader (the code a business pastes)
   for (const placement of ['inline', 'floating'] as const) {
     await p.setContent(`<!doctype html><html><body style="margin:0;font-family:sans-serif"><h1 style="padding:16px">A business's own page</h1><p style="padding:0 16px">Some words of the business's own, above its form.</p>${embedSnippet({ appOrigin: new URL(app).origin, tenantKey: key, placement, experience: 'form' })}</body></html>`)
-    if (placement === 'floating') await p.locator('#qolumns-floating-launcher').click({ timeout: 20_000 })
-    const frame = p.frameLocator(placement === 'inline' ? '#qolumns-widget iframe' : '#qolumns-floating-overlay iframe')
+    // T-227: qolumns-app.js: the form goes in the data-qolumns-form div; the floating panel is in a closed shadow
+    // root, so it is opened through the API and its frame found by its address
+    if (placement === 'floating') {
+      await p.waitForFunction(() => typeof (window as unknown as { QolumnsWidget?: { open?: unknown } }).QolumnsWidget?.open === 'function', null, { timeout: 20_000 })
+      await p.evaluate(() => (window as unknown as { QolumnsWidget: { open: () => void } }).QolumnsWidget.open())
+    }
+    let floating = p.frames().find((fr) => fr.url().includes('/embed/'))
+    for (let i = 0; placement === 'floating' && !floating && i < 120; i++) { await p.waitForTimeout(250); floating = p.frames().find((fr) => fr.url().includes('/embed/')) }
+    const frame = placement === 'inline' ? p.frameLocator('[data-qolumns-form] iframe') : floating!
     await frame.locator('[data-testid=start-choices]').waitFor({ timeout: 30_000 })
     await p.waitForTimeout(900)
-    const box = await p.locator(placement === 'inline' ? '#qolumns-widget iframe' : '#qolumns-floating-overlay iframe').boundingBox()
+    const box = placement === 'inline' ? await p.locator('[data-qolumns-form] iframe').boundingBox() : await (await floating!.frameElement()).boundingBox()
     console.log(width, placement, 'frame:', JSON.stringify(box), 'cards:', JSON.stringify(await frame.locator('[data-testid=start-choice]').evaluateAll((els) => els.map((el) => [Math.round(el.getBoundingClientRect().width), Math.round(el.getBoundingClientRect().height)]))), 'sideways scroll inside:', await frame.locator('html').evaluate((el) => el.scrollWidth > el.clientWidth + 1))
     await p.screenshot({ path: path.join(outDir, `start-${placement}-${width}.png`) })
   }

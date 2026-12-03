@@ -62,7 +62,7 @@ function SwitchedOn({ businessName, estimateCalls, onGo }: { businessName: strin
       <p className="mt-4 text-sm text-text-secondary">After each call her notes arrive by email, and the call is listed under &ldquo;Calls&rdquo;. She stays on until you switch her off in &ldquo;Settings&rdquo;.</p>
       <div className="mt-6 flex flex-wrap gap-3">
         <button type="button" className={main} onClick={onGo} data-testid="setup-done-go">Go to her page</button>
-        <Link href="/app/quote-link" className={quiet}>See my quote link</Link>
+        <Link href="/app/get-it-live" className={quiet}>See my quote link</Link>
       </div>
     </div>
   )

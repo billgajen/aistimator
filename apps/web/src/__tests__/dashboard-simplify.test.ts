@@ -251,7 +251,7 @@ describe('T-152: old URLs still work (the five-item menu was replaced by T-160)'
     const layout = read('apps/web/src/app/(dashboard)/layout.tsx')
     const items = [...layout.matchAll(/\{ key: '([^']+)', href: '([^']+)'/g)].map((m) => m[2])
     // T-214: /app/calendar and /app/assistant are the menu's two optional items (shown only to a business each is open for)
-    expect(items).toEqual(['/app', '/app/quotes', '/app/quotes?filter=unfinished', '/app/calendar', '/app/assistant', '/app/analytics', '/app/services', '/app/quote-link', '/app/whatsapp', '/app/settings'])
+    expect(items).toEqual(['/app', '/app/quotes', '/app/quotes?filter=unfinished', '/app/calendar', '/app/assistant', '/app/analytics', '/app/services', '/app/get-it-live', '/app/whatsapp', '/app/settings'])
   })
 
   it('renamed pages redirect, and every old page still exists or redirects', async () => {
@@ -259,15 +259,17 @@ describe('T-152: old URLs still work (the five-item menu was replaced by T-160)'
     // T-174: the rules that send another domain name to the main address are held in t174.test.ts; these are the page renames
     const redirects = Object.fromEntries((await config.redirects()).filter((r) => !r.has).map((r) => [r.source, r.destination]))
     // T-160: /app/services is the page again; /app/prices, /app/share and /app/widget redirect
+    // T-227: the Quote link page is "Get it live" at /app/get-it-live; /app/quote-link redirects there too
     expect(redirects).toEqual({
       '/app/prices': '/app/services',
-      '/app/share': '/app/quote-link',
-      '/app/widget': '/app/quote-link',
+      '/app/share': '/app/get-it-live',
+      '/app/widget': '/app/get-it-live',
+      '/app/quote-link': '/app/get-it-live',
       '/app/branding': '/app/settings/branding',
       '/app/billing': '/app/settings/billing',
     })
     const app = 'apps/web/src/app/(dashboard)/app'
-    for (const page of ['services', 'settings', 'settings/branding', 'settings/billing', 'settings/notifications', 'analytics', 'sms', 'whatsapp', 'quote-link', 'quotes']) {
+    for (const page of ['services', 'settings', 'settings/branding', 'settings/billing', 'settings/notifications', 'analytics', 'sms', 'whatsapp', 'get-it-live', 'quotes']) {
       expect(existsSync(join(ROOT, app, page, 'page.tsx'))).toBe(true)
     }
     for (const moved of Object.keys(redirects)) expect(existsSync(join(ROOT, app, moved.replace('/app/', ''), 'page.tsx'))).toBe(false)
@@ -307,13 +309,16 @@ describe('T-152: Use it on WhatsApp (Share)', () => {
     expect(decodeURIComponent(url.split('text=')[1]!)).toBe(msg)
   })
 
-  it('links to the existing WhatsApp page; no "coming soon" anywhere', () => {
-    const section = read('apps/web/src/components/share/UseItOnWhatsApp.tsx')
+  it('links to the existing WhatsApp page; no "coming soon" typed anywhere', () => {
+    // T-227: "Use it on WhatsApp" is the WhatsApp row of the Promote tab; its mark comes from the server
+    const section = read('apps/web/src/components/share/PromoteTab.tsx')
     expect(section).toContain('href="/app/whatsapp"')
-    expect(section).toContain('Connect your WhatsApp number for full in-chat quoting (advanced)')
-    expect(read('apps/web/src/components/share/SharePageClient.tsx')).toContain('<UseItOnWhatsApp')
-    for (const f of ['apps/web/src/components/share/UseItOnWhatsApp.tsx', 'apps/web/src/components/share/SharePageClient.tsx', 'apps/web/src/lib/share-texts.ts']) {
-      expect(read(f)).not.toMatch(/coming soon/i)
+    expect(section).toContain('{props.whatsappMark}')
+    expect(read('apps/web/src/components/share/SharePageClient.tsx')).toContain('<PromoteTab')
+    // (a code comment may name the mark; the words a business sees may not type it)
+    const words = (f: string) => read(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+    for (const f of ['apps/web/src/components/share/PromoteTab.tsx', 'apps/web/src/components/share/SharePageClient.tsx', 'apps/web/src/lib/share-texts.ts']) {
+      expect(words(f), f).not.toMatch(/coming soon/i)
     }
   })
 })

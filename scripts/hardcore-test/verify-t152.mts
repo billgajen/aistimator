@@ -9,6 +9,7 @@ import path from 'node:path'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { ROOT, loadEnv, makeSupabase, sessionCookieHeader, http, expectOk, pollQuote, shortId, saveJson, runStamp, OLD_PRODUCT_NAMES } from './lib.mjs'
 import { garageDoorsPackUS } from '../../apps/web/src/lib/vertical-packs/garage-doors-us'
+import { whatsAppSendMessage, whatsAppShareUrl } from '../../apps/web/src/lib/share-texts'
 
 const cfg = loadEnv()
 const sb = makeSupabase(cfg)
@@ -84,15 +85,18 @@ const navLinks = [...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1])
 // T-160 replaced the five-item menu with three sections (AD-044); "Prices" is
 // "Services" and "Share" is "Quote link". What this still proves: one menu,
 // in a known order, with Branding, Billing and SMS out of it.
-check('the menu: Home, Quotes, Unfinished requests, Analytics, Services, Quote link, WhatsApp, Settings (T-160)', JSON.stringify(navLinks) === JSON.stringify(['/app', '/app/quotes', '/app/quotes?filter=unfinished', '/app/analytics', '/app/services', '/app/quote-link', '/app/whatsapp', '/app/settings']), navLinks)
+// T-227: "Quote link" is "Get it live" at /app/get-it-live.
+check('the menu: Home, Quotes, Unfinished requests, Analytics, Services, Get it live, WhatsApp, Settings (T-160, T-227)', JSON.stringify(navLinks) === JSON.stringify(['/app', '/app/quotes', '/app/quotes?filter=unfinished', '/app/analytics', '/app/services', '/app/get-it-live', '/app/whatsapp', '/app/settings']), navLinks)
 check('…with no SMS, Branding or Billing item', !/>(SMS|Branding|Billing|Prices|Share)</.test(nav))
 for (const [from, to] of [['/app/prices', '/app/services'], ['/app/branding', '/app/settings/branding'], ['/app/billing?success=true', '/app/settings/billing?success=true']] as const) {
   const r = await page(`${cfg.appUrl}${from}`, a.cookie)
   check(`${from} redirects to ${to}`, r.status === 307 && r.location?.endsWith(to) === true, { status: r.status, location: r.location })
 }
 const widget = await page(`${cfg.appUrl}/app/widget`, a.cookie)
-check('/app/widget still redirects to the quote link page (T-149; /app/quote-link since T-160)', [307, 308].includes(widget.status) && /\/app\/quote-link$/.test(widget.location ?? ''), widget.status)
-for (const p of ['/app/services', '/app/settings', '/app/settings/branding', '/app/settings/billing', '/app/settings/notifications', '/app/analytics', '/app/whatsapp', '/app/sms', '/app/quote-link', '/app/quotes']) {
+check('/app/widget still redirects to the quote link page (T-149; /app/quote-link since T-160, /app/get-it-live since T-227)', [307, 308].includes(widget.status) && /\/app\/get-it-live$/.test(widget.location ?? ''), widget.status)
+const oldLinkPage = await page(`${cfg.appUrl}/app/quote-link`, a.cookie)
+check('/app/quote-link redirects to /app/get-it-live (T-227)', [307, 308].includes(oldLinkPage.status) && /\/app\/get-it-live$/.test(oldLinkPage.location ?? ''), oldLinkPage.status)
+for (const p of ['/app/services', '/app/settings', '/app/settings/branding', '/app/settings/billing', '/app/settings/notifications', '/app/analytics', '/app/whatsapp', '/app/sms', '/app/get-it-live', '/app/quotes']) {
   const r = await page(`${cfg.appUrl}${p}`, a.cookie)
   check(`${p} loads`, r.status === 200, r.status)
 }
@@ -102,20 +106,19 @@ check('Settings has four tabs', JSON.stringify(tabs) === JSON.stringify(['/app/s
 const whatsappPage = text((await page(`${cfg.appUrl}/app/whatsapp`, a.cookie)).html)
 check('the WhatsApp page is the same page as before', /WhatsApp/.test(whatsappPage) && !/coming soon/i.test(whatsappPage))
 
-// ---------- 2. Share → Use it on WhatsApp ----------
+// ---------- 2. Share → WhatsApp ----------
+// T-227: "Use it on WhatsApp" is the WhatsApp row of the "Promote" tab on "Get it live". A tab's content is drawn
+// when it is opened, so it is not in the server's HTML: the row itself (Send on WhatsApp, the mark, the link to
+// the WhatsApp page) is checked in a browser by verify-t227 and in the unit tests. Here: the page and its tabs,
+// and the message it sends, built from this business's own link.
 const slug = (await sb.select('tenants', `id=eq.${a.tenantId}&select=slug`))[0].slug as string
-const shareHtml = text((await page(`${cfg.appUrl}/app/quote-link`, a.cookie)).html) // T-160: was /app/share
-const waHref = /data-testid="send-on-whatsapp"[^>]*|href="(https:\/\/wa\.me\/\?text=[^"]+)"/.exec(shareHtml)
-const waUrl = /href="(https:\/\/wa\.me\/\?text=[^"]+)"/.exec(shareHtml)?.[1] ?? ''
-check('Share has "Use it on WhatsApp"', shareHtml.includes('Use it on WhatsApp') && Boolean(waHref))
-check('"Send on WhatsApp" opens wa.me with the quote link', decodeURIComponent(waUrl.split('text=')[1] ?? '').includes(`/quote/${slug}`), waUrl.slice(0, 80))
-for (const id of ['greeting', 'away', 'quick_reply']) {
-  const t = new RegExp(`data-testid="whatsapp-text-${id}"[^>]*>([^<]+)<`).exec(shareHtml)?.[1] ?? ''
-  check(`the ${id.replace('_', ' ')} text carries the quote link`, t.includes(`/quote/${slug}`), t.slice(0, 60))
-}
-check('…with where to paste it in WhatsApp Business', (shareHtml.match(/In WhatsApp Business: Settings → Business tools/g) ?? []).length === 3)
-check('the advanced link goes to the existing WhatsApp page', /href="\/app\/whatsapp"[^>]*>Connect your WhatsApp number for full in-chat quoting \(advanced\)/.test(shareHtml))
-check('no "coming soon" wording on Share', !/coming soon/i.test(shareHtml))
+const shareHtml = text((await page(`${cfg.appUrl}/app/get-it-live`, a.cookie)).html) // T-160: was /app/share; T-227: was /app/quote-link
+check('Get it live has its three tabs, the last "Promote"', ['live-tab-link', 'live-tab-website', 'live-tab-promote'].every((id) => shareHtml.includes(`data-testid="${id}"`)) && shareHtml.includes('>Promote<'))
+const waUrl = whatsAppShareUrl(whatsAppSendMessage({ businessName: 'x', link: `${cfg.appUrl}/quote/${slug}`, region: 'US' }))
+check('"Send on WhatsApp" opens wa.me with the quote link', waUrl.startsWith('https://wa.me/?text=') && decodeURIComponent(waUrl.split('text=')[1] ?? '').includes(`/quote/${slug}`), waUrl.slice(0, 80))
+// (the Promote tab's WhatsApp mark travels in the page's data, which can say "Coming soon" once the release date
+// has passed; what is drawn on the page never types it)
+check('no "coming soon" wording on the page', !/coming soon/i.test(shareHtml.replace(/<script[\s\S]*?<\/script>/g, '')))
 
 // ---------- 3. the checklist ticks on real actions ----------
 let h = await home(a)

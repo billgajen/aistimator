@@ -47,7 +47,8 @@ describe('T-201 item 11: the business opening its own quote link is not a share'
 // ---------------------------------------------------------------------------
 describe('T-201 items 15 and 16: the Quote link page', () => {
   it('no link to the developer page, and no "Preview on a demo page" button', () => {
-    const card = read('apps/web/src/components/share/EmbedCodeCard.tsx')
+    // T-227: the website code is in the "Add to your website" tab
+    const card = read('apps/web/src/components/share/WebsiteTab.tsx')
     expect(card).not.toContain('href={`/demo')
     expect(card).not.toMatch(/>\s*Preview on a demo page\s*</)
   })

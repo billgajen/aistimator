@@ -3,6 +3,7 @@
 import { useState, useEffect, Suspense } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { EMBED_NAMES, PRODUCT_NAME } from '@qolumns/shared'
+import { embedSnippet } from '@/lib/embed-snippet'
 
 // Extend Window interface for the widget
 declare global {
@@ -11,6 +12,7 @@ declare global {
       init: (config: unknown) => void
       open: () => void
       close: () => void
+      destroy?: () => void
     }
   }
 }
@@ -25,7 +27,7 @@ type Experience = 'form' | 'conversational'
  *
  * Mirrors the dashboard's two-axis configuration: Placement (inline |
  * floating) × Experience (form | chat). Every mode renders the hosted embed
- * page in an iframe via widget.js.
+ * page in an iframe via qolumns-app.js.
  */
 export function DeveloperDemo() {
   return (
@@ -280,30 +282,7 @@ function useEmbedCode(placement: Placement, experience: Experience, tenantKey: s
   useEffect(() => {
     const origin = window.location.origin
     const key = tenantKey || 'YOUR_TENANT_KEY'
-    const displayAttr =
-      experience === 'conversational' ? `\n  data-display-mode="conversational"` : ''
-
-    let code = ''
-    if (placement === 'floating') {
-      code = `<!-- ${PRODUCT_NAME} Widget (Floating) -->
-<script
-  src="${origin}/widget.js"
-  data-tenant-key="${key}"
-  data-mode="floating"
-  data-button-text="Get an instant quote"${displayAttr}
-  async
-></script>`
-    } else {
-      code = `<!-- ${PRODUCT_NAME} Widget (Inline) -->
-<div id="${EMBED_NAMES.containerId}"></div>
-<script
-  src="${origin}/widget.js"
-  data-tenant-key="${key}"
-  data-mode="inline"
-  data-container="#${EMBED_NAMES.containerId}"${displayAttr}
-  async
-></script>`
-    }
+    const code = embedSnippet({ appOrigin: origin, tenantKey: key, placement, experience })
     setEmbedCode(code)
   }, [placement, experience, tenantKey])
 
@@ -312,7 +291,7 @@ function useEmbedCode(placement: Placement, experience: Experience, tenantKey: s
 
 /**
  * Inline preview: renders the embed page directly with resize handling,
- * exactly what widget.js does in inline mode.
+ * what qolumns-app.js does in inline mode.
  */
 function IframeWidget({ tenantKey, mode }: { tenantKey: string; mode?: string }) {
   const [height, setHeight] = useState(400)
@@ -341,23 +320,23 @@ function IframeWidget({ tenantKey, mode }: { tenantKey: string; mode?: string })
 }
 
 function removeFloatingWidget() {
-  document.getElementById(EMBED_NAMES.launcherId)?.remove()
-  document.getElementById(EMBED_NAMES.overlayId)?.remove()
-  document.querySelector('script[src="/widget.js"]')?.remove()
+  // T-227: qolumns-app.js takes its own button away (it is in a closed shadow root)
+  window.QolumnsWidget?.destroy?.()
+  document.querySelector(`script[src="/${EMBED_NAMES.appScript}"]`)?.remove()
   if (typeof window !== 'undefined' && window.QolumnsWidget) {
     delete window.QolumnsWidget
   }
 }
 
 /**
- * Loads the real production widget.js with the chosen attributes.
+ * Loads the real production qolumns-app.js with the chosen attributes.
  */
 function WidgetLoader({ tenantKey, experience }: { tenantKey: string; experience: Experience }) {
   useEffect(() => {
     removeFloatingWidget()
 
     const script = document.createElement('script')
-    script.src = '/widget.js'
+    script.src = `/${EMBED_NAMES.appScript}`
     script.dataset.tenantKey = tenantKey
     script.dataset.mode = 'floating'
     script.dataset.buttonText = 'Get an instant quote'

@@ -552,6 +552,10 @@ export const SCRIPTS = [
   // brand colour, the cookie banner for UK/EU visitors only, £ on the pricing page, the Postmark bounce webhook, the
   // UK templates' switch. No model is asked, no email is sent, Stripe is never called. Needs migration 65.
   { id: 't226', server: 'standard', model: 'none', browser: true, minutes: 20 },
+  // T-227: qolumns-app.js on another origin's page under a strict CSP: floating + two forms pasted twice, a cookie
+  // banner and chat bubble, the panel (fit, Esc, focus), a phone, a route change, a wrong key, forged messages, the
+  // old widget.js snippet. No model is asked, nothing is sent.
+  { id: 't227', server: 'standard', model: 'none', browser: true, minutes: 10 },
 ]
 
 /** Lint, typecheck and unit tests: every level runs these first */

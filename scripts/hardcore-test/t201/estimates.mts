@@ -61,8 +61,9 @@ export async function run(h: Harness): Promise<void> {
 
   // -------------------------------------------------------------------------
   h.section('Items 15 and 16. The Quote link page')
-  const sharePage = await h.http('GET', `${h.app}/app/quote-link`, { headers: biz.cookie })
-  h.check('the Quote link page opens with its website code card', sharePage.status === 200 && /Add it to your website/.test(sharePage.text), sharePage.status)
+  // T-227: the page is "Get it live"; the website code is on its "Add to your website" tab
+  const sharePage = await h.http('GET', `${h.app}/app/get-it-live`, { headers: biz.cookie })
+  h.check('the Get it live page opens with its "Add to your website" tab', sharePage.status === 200 && /Add to your website/.test(sharePage.text), sharePage.status)
   h.check('…with no "Preview on a demo page" and no link to the developer page', !/Preview on a demo page/.test(sharePage.text) && !/href="\/demo\?tenantKey=/.test(sharePage.text))
   h.check('…and no "Pricing Rules" anywhere on it', !/Pricing Rules/.test(sharePage.text))
   const developer = await h.http('GET', `${h.app}/demo?tenantKey=${encodeURIComponent(key)}`)

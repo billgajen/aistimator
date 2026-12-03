@@ -35,7 +35,7 @@ describe('T-202: when "Share your quote link" is ticked', () => {
   })
 
   it('the step still leads to the Quote link page', () => {
-    expect(share(none)).toMatchObject({ label: 'Share your quote link', href: '/app/quote-link' })
+    expect(share(none)).toMatchObject({ label: 'Share your quote link', href: '/app/get-it-live' })
   })
 })
 
@@ -78,16 +78,20 @@ describe('T-202: Copy and Share tell the server; a visitor cannot', () => {
 
   it('every Copy of the quote link reports it; copying the website code does not', () => {
     expect(read('apps/web/src/components/share/useCopy.ts')).toMatch(/\{ shareEvent = true \}/)
-    for (const file of ['components/home/HomeQuoteLink.tsx', 'components/share/QuoteLinkCard.tsx', 'components/onboarding/TestQuoteStep.tsx', 'components/share/WhereToPutIt.tsx', 'components/share/UseItOnWhatsApp.tsx']) {
+    for (const file of ['components/home/HomeQuoteLink.tsx', 'components/share/QuoteLinkCard.tsx', 'components/onboarding/TestQuoteStep.tsx', 'components/share/PromoteTab.tsx']) {
       const source = read(`apps/web/src/${file}`)
       expect(source, file).toMatch(/copy\(/)
       expect(source, file).not.toContain('shareEvent: false')
     }
-    expect(read('apps/web/src/components/share/EmbedCodeCard.tsx')).toContain("copy('embed', code, { shareEvent: false })")
+    // T-227: every Copy on "Add to your website" (code, message, example page) goes through one button that reports nothing
+    const website = read('apps/web/src/components/share/WebsiteTab.tsx')
+    expect(website).toContain('onClick={() => copy(id, text, { shareEvent: false })}')
+    expect(website.match(/copy\(/g)).toHaveLength(1)
   })
 
   it('"Send on WhatsApp" reports a share', () => {
-    expect(read('apps/web/src/components/share/UseItOnWhatsApp.tsx')).toContain("body: JSON.stringify({ event: 'shared' })")
+    // T-227: the WhatsApp row of the Promote tab
+    expect(read('apps/web/src/components/share/PromoteTab.tsx')).toContain("body: JSON.stringify({ event: 'shared' })")
   })
 
   it('downloading the QR code reports a share (owner, 25 Nov 2026), after the picture is saved', () => {

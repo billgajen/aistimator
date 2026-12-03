@@ -350,7 +350,9 @@ describe('T-207 part C: where the guides are shown', () => {
 
   it('5. Services: in the page header (since T-208 under the page’s line, not in the row of buttons)', () => {
     expect(services).toMatch(/<PageHeader\s+title="Services"\s+description="Your services and what you charge for each"\s+below=\{<GuideLink id="add-service" \/>\}/)
-    expect(services.match(/<GuideLink id="add-service" \/>/g)).toHaveLength(1)
+    // T-227: the "Form fields" tab repeats the same header, so the link is there too: once per tab
+    expect(services.match(/<GuideLink id="add-service" \/>/g)).toHaveLength(2)
+    expect(services).toMatch(/if \(tab === 'fields'\) \{[\s\S]*?<PageHeader title="Services" description="Your services and what you charge for each" below=\{<GuideLink id="add-service" \/>\} \/>/)
     expect(services).toMatch(/Add Service\s*<\/button>\s*<\/div>\s*\}\s*\/>/)
   })
 
@@ -367,8 +369,8 @@ describe('T-207 part C: where the guides are shown', () => {
     expect(services).toMatch(/\{activeStep === 'test' && \([\s\S]*?<PricingTest/)
   })
 
-  it('8. Quote link: under the page title', () => {
-    expect(code('apps/web/src/components/share/SharePageClient.tsx')).toContain('<PageHeader title="Quote link" description="Give customers this link, or put the form on your website." below={<GuideLink id="quote-link" />} />')
+  it('8. Get it live (was Quote link): under the page title', () => {
+    expect(code('apps/web/src/components/share/SharePageClient.tsx')).toContain('<PageHeader title={QUOTE_TURN_COPY.menu.quoteLink} description="Put your instant quotes in front of customers." below={<GuideLink id="quote-link" />} />')
     const header = code('apps/web/src/components/ui/PageHeader.tsx')
     expect(header.indexOf('{title}</h1>')).toBeLessThan(header.indexOf('{below}'))
     expect(header.indexOf('{below}')).toBeLessThan(header.indexOf('tape-rule'))

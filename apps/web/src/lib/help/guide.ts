@@ -133,7 +133,7 @@ export const HELP_PAGE_NAMES: Record<string, string> = {
   '/app/quotes': M.quotes,
   '/app/analytics': M.analytics,
   '/app/services': M.services,
-  '/app/quote-link': M.quoteLink,
+  '/app/get-it-live': M.quoteLink,
   '/app/whatsapp': M.whatsapp,
   // T-213: only in the menu of a business the calendar is open for; the guide says so
   '/app/calendar': M.calendar,

@@ -238,7 +238,7 @@ describe('T-219 her tools: what she passes on, and what she then says', () => {
     const out = await run('take_message', { message: 'Please ring me about the quote after six.', about: 'the quote', when: 'when_convenient' })
     expect(calls).toEqual([['takeMessage', 'Please ring me about the quote after six.', { about: 'the quote', when: 'when_convenient' }]])
     if (!out.ok) throw new Error('refused')
-    expect(out.result).toEqual({ status: 'message passed on', whatToDo: MESSAGE_READ_BACK, tellTheCaller: "I've passed that on. Someone from Harlow Works will get back to you today." })
+    expect(out.result).toEqual({ status: 'message passed on', whatToDo: MESSAGE_READ_BACK, tellTheCaller: 'Someone from Harlow Works will get back to you today.' })
     expect(MESSAGE_READ_BACK).toMatch(/key point.*once.*Do not read the whole message back/)
     expect(out.card).toEqual({ type: 'done', title: 'Message passed on', text: 'Someone from Harlow Works will get back to you today.' })
     expect(out.change?.notes?.message).toBe(true)
@@ -261,7 +261,7 @@ describe('T-219 her tools: what she passes on, and what she then says', () => {
 
   it('a complaint, and a question the caller NEEDS answered, are passed on; any other question is only recorded', async () => {
     const complaint = await run('note_for_team', { kind: 'complaint', text: 'The last job was left untidy.' })
-    expect(complaint.ok && complaint.result.tellTheCaller).toBe("I've passed that on to the team. Someone from Harlow Works will get back to you today.")
+    expect(complaint.ok && complaint.result.tellTheCaller).toBe('The team will look into it. Someone from Harlow Works will get back to you today.')
     const needed = await run('note_for_team', { kind: 'question', text: 'Do you work on listed buildings?', needsAnswer: true })
     expect(needed.ok && needed.result.tellTheCaller).toBe("I'll get the team to confirm that. Someone from Harlow Works will get back to you today.")
     const asked2 = await run('note_for_team', { kind: 'question', text: 'Do you work on listed buildings?' })

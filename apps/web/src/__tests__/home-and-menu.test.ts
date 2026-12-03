@@ -428,9 +428,9 @@ describe('Home', () => {
 
   it('your quote link: Copy, Open and the way to the Quote link page', () => {
     const Q = QUOTE_TURN_COPY.home.quoteLink
-    expect([Q.title, Q.copy, Q.copied, Q.open, Q.more]).toEqual(['Your quote link', 'Copy', 'Copied', 'Open', 'QR code and website form'])
+    expect([Q.title, Q.copy, Q.copied, Q.open, Q.more]).toEqual(['Your quote link', 'Copy', 'Copied', 'Open', 'QR code, website and more'])
     const block = read('apps/web/src/components/home/HomeQuoteLink.tsx')
-    expect(block).toContain('href="/app/quote-link"')
+    expect(block).toContain('href="/app/get-it-live"')
     expect(block).toContain('useCopy()')
   })
 })
@@ -451,7 +451,7 @@ describe('the menu, in sections', () => {
     const optional = [...layout.matchAll(/\{ key: '([^']+)', href: '[^']+', label: M\.\w+, icon: \w+, optional: '([^']+)'(?:, highlighted: true)? \}/g)].map((m) => `${m[1]} when ${m[2]}`)
     expect(optional).toEqual(['calendar when calendar', 'assistant when assistant'])
     expect(layout).toContain('section.items.filter((item) => !item.optional || has[item.optional])')
-    expect(section('set-up')).toEqual(['services /app/services services', 'quote-link /app/quote-link quoteLink', 'whatsapp /app/whatsapp whatsapp'])
+    expect(section('set-up')).toEqual(['services /app/services services', 'quote-link /app/get-it-live quoteLink', 'whatsapp /app/whatsapp whatsapp'])
     expect(section('account')).toEqual(['settings /app/settings settings'])
     const M = QUOTE_TURN_COPY.menu
     expect(M.sections).toEqual({ work: 'Work', setUp: 'Set up', account: 'Account' })
@@ -461,7 +461,7 @@ describe('the menu, in sections', () => {
       'Unfinished requests',
       'Analytics',
       'Services',
-      'Quote link',
+      'Get it live',
       'WhatsApp',
       'Settings',
     ])
@@ -484,15 +484,17 @@ describe('the menu, in sections', () => {
   it('"Services" and "Quote link" replace "Prices" and "Share" as page names', async () => {
     expect(read('apps/web/src/app/(dashboard)/app/services/page.tsx')).toContain('title="Services"')
     // T-207: the header also carries the page's guide link, under the title
+    // T-227: the page is "Get it live"; its title is the menu's own word
     expect(read('apps/web/src/components/share/SharePageClient.tsx')).toContain(
-      '<PageHeader title="Quote link" description="Give customers this link, or put the form on your website." below={<GuideLink id="quote-link" />} />'
+      '<PageHeader title={QUOTE_TURN_COPY.menu.quoteLink} description="Put your instant quotes in front of customers." below={<GuideLink id="quote-link" />} />'
     )
     const config = (await import(join(WEB, 'next.config.js'))).default as { redirects: () => Promise<Array<{ source: string; destination: string }>> }
     const redirects = Object.fromEntries((await config.redirects()).map((r) => [r.source, r.destination]))
     expect(redirects['/app/prices']).toBe('/app/services')
-    expect(redirects['/app/share']).toBe('/app/quote-link')
-    expect(redirects['/app/widget']).toBe('/app/quote-link')
-    for (const gone of ['prices', 'share', 'widget']) expect(existsSync(join(WEB, 'src/app/(dashboard)/app', gone, 'page.tsx')), gone).toBe(false)
+    expect(redirects['/app/share']).toBe('/app/get-it-live')
+    expect(redirects['/app/widget']).toBe('/app/get-it-live')
+    expect(redirects['/app/quote-link']).toBe('/app/get-it-live')
+    for (const gone of ['prices', 'share', 'widget', 'quote-link']) expect(existsSync(join(WEB, 'src/app/(dashboard)/app', gone, 'page.tsx')), gone).toBe(false)
     // nothing in the app still links to the old addresses
     for (const path of [
       'apps/web/src/app/(dashboard)/layout.tsx',
@@ -502,7 +504,7 @@ describe('the menu, in sections', () => {
       'apps/web/src/components/onboarding/OnboardingFlow.tsx',
       'apps/web/src/lib/setup-checklist.ts',
     ]) {
-      expect(read(path), path).not.toMatch(/['"`]\/app\/(prices|share|widget)['"`?]/)
+      expect(read(path), path).not.toMatch(/['"`]\/app\/(prices|share|widget|quote-link)['"`?]/)
     }
   })
 
@@ -511,7 +513,7 @@ describe('the menu, in sections', () => {
     expect(steps.map((s) => `${s.label} -> ${s.href}`)).toEqual([
       'Add a service -> /app/services',
       'Check your prices -> /app/services',
-      'Share your quote link -> /app/quote-link',
+      'Share your quote link -> /app/get-it-live',
       'First real request received -> /app/quotes',
     ])
   })

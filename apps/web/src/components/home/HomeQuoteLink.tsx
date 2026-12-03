@@ -36,7 +36,7 @@ export function HomeQuoteLink({ link }: { link: string }) {
           {Q.open}
         </a>
       </div>
-      <Link href="/app/quote-link" className="mt-2 inline-flex min-h-[44px] items-center sm:min-h-[24px] text-sm font-semibold text-primary hover:underline">
+      <Link href="/app/get-it-live" className="mt-2 inline-flex min-h-[44px] items-center sm:min-h-[24px] text-sm font-semibold text-primary hover:underline">
         {Q.more}
       </Link>
     </section>

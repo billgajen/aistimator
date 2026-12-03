@@ -93,7 +93,7 @@ Each service has its own questions, on the "Customer Questions" step. The custom
 
 Only a "Number" question can set the quantity of a price line. You can change a question's "Label" at any time: the price lines, adjustments and conditions that use the question stay linked to it. If you remove a question, choose another one for anything that used it on "Pricing Setup".
 
-Questions are saved for every service, however it was made. A question for every service, such as how the customer heard of you, is added on "Quote link" under "Advanced · extra questions on the form".
+Questions are saved for every service, however it was made. A question for every service, such as how the customer heard of you, is added on the "Form fields" tab of "Services".
 
 ## What kinds of price can I set?
 <!-- id: services-price-kinds; page: /app/services -->

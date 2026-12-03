@@ -145,6 +145,12 @@ export type Passed = { promise?: string; instead?: 'passed_on' | 'failed'; /** T
  */
 export const CHANGE_NOTED_WORDS = "I've noted that. The team will look at it and get back to you."
 export const ADDED_WORDS = "I've added that for the team too."
+/**
+ * T-227: what a message or a complaint gives her to say: only what happens next. "I've passed that on" is not
+ * in it: she says a short acknowledgement before the tool (PASS_ON_LINE), and with both she said it twice.
+ */
+export const MESSAGE_NEXT_WORDS = 'The team will get back to you.'
+export const COMPLAINT_NEXT_WORDS = 'The team will look into it.'
 /** …in other words each time after that: she never says the same sentence twice in a call */
 export const ADDED_WORDS_AGAIN: readonly string[] = [ADDED_WORDS, "Got it, that's on the list for them as well.", "That's added too.", 'Noted as well.']
 const addedWords = (before: number) => ADDED_WORDS_AGAIN[Math.max(0, before - 1) % ADDED_WORDS_AGAIN.length]!
@@ -694,11 +700,11 @@ async function takeMessage({ session }: ToolCall, args: unknown, deps: ToolDeps)
       ok: true,
       change: { notes: { ...session.notes, message: true } },
       card: { type: 'done', title: 'Message passed on', text: promise ?? 'Your message has been passed to the team.' },
-      result: { status: 'message passed on', whatToDo: MESSAGE_READ_BACK, tellTheCaller: again ? ADDED_WORDS : promise ? `I've passed that on. ${promise}` : "I've passed that on to the team." },
+      result: { status: 'message passed on', whatToDo: MESSAGE_READ_BACK, tellTheCaller: again ? ADDED_WORDS : promise ?? MESSAGE_NEXT_WORDS },
     }
   }
   // Nobody is told: this is the test. The page shows what would have been.
-  return { ok: true, change: { notes: { ...session.notes, message: true } }, result: { status: 'message passed on', whatToDo: MESSAGE_READ_BACK, tellTheCaller: "I've passed that on to the team." }, wouldDo: `would pass on a message: ${message}` }
+  return { ok: true, change: { notes: { ...session.notes, message: true } }, result: { status: 'message passed on', whatToDo: MESSAGE_READ_BACK, tellTheCaller: MESSAGE_NEXT_WORDS }, wouldDo: `would pass on a message: ${message}` }
 }
 
 /** T-225: what she says when something could not be passed on at all: that it was not, and what the caller can do */
@@ -727,7 +733,7 @@ async function noteForTeam({ session }: ToolCall, args: unknown, deps: ToolDeps)
   }
   const tell: Record<TeamNote, string> = {
     question: "I'll get the team to confirm that.",
-    complaint: "I've passed that on to the team.",
+    complaint: COMPLAINT_NEXT_WORDS,
     change_request: changedBefore ? addedWords(before) : CHANGE_NOTED_WORDS,
     preferred_time: "I've noted that, and the team will confirm it.",
   }

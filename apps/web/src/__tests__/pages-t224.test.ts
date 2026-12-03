@@ -777,7 +777,8 @@ describe('T-224 C3: the form is handed its settings by the page', () => {
     expect(embed).toContain('await firstWidgetConfig(params.tenantKey, { headers: headers() })')
     expect(embed).toContain("export const dynamic = 'force-dynamic'")
     expect(embed).not.toContain("'use client'")
-    expect(embed).toContain('<EstimateWidget tenantKey={params.tenantKey} initialConfig={initialConfig} />')
+    // T-227: and it tells the form it is in a frame (it then posts to the parent's origin only)
+    expect(embed).toContain('<EstimateWidget tenantKey={params.tenantKey} initialConfig={initialConfig} framed />')
   })
 
   it('the quote link is looked up once for a request, and afresh for every visit', () => {
@@ -1087,8 +1088,12 @@ async function headersFor(path: string): Promise<Record<string, string>> {
 
 describe('T-224 C4: the two embed scripts may be kept by a browser for five minutes', () => {
   it('both are real files in public/, and each is answered with the rule', async () => {
-    for (const script of ['/widget.js', '/iframe-loader.js']) {
-      expect(existsSync(join(WEB, 'public', script)), script).toBe(true)
+    // T-227: widget.js was renamed qolumns-app.js; /widget.js is served the same file (a rewrite) and keeps the rule
+    expect(existsSync(join(WEB, 'public/widget.js'))).toBe(false)
+    const config = (await import(join(WEB, 'next.config.js'))).default as { rewrites: () => Promise<Array<{ source: string; destination: string }>> }
+    expect(await config.rewrites()).toContainEqual({ source: '/widget.js', destination: '/qolumns-app.js' })
+    for (const script of ['/qolumns-app.js', '/widget.js', '/iframe-loader.js']) {
+      if (script !== '/widget.js') expect(existsSync(join(WEB, 'public', script)), script).toBe(true)
       const headers = await headersFor(script)
       expect(headers['cache-control'], script).toBe('public, max-age=300, stale-while-revalidate=86400')
       // and still with what every answer carries (T-221)
@@ -1098,14 +1103,14 @@ describe('T-224 C4: the two embed scripts may be kept by a browser for five minu
   })
 
   it('nothing else is given that rule: not a page, not the form’s frame, not the API, not the framework’s own files', async () => {
-    for (const path of ['/', '/pricing', '/embed/tk_1', '/quote/harlow', '/q/qte_1', '/app', '/api/public/widget/config', '/_next/static/chunks/main.js', '/widget.js.map', '/widget', '/murph-demo/clip.mp4']) expect((await headersFor(path))['cache-control'], path).toBeUndefined()
+    for (const path of ['/', '/pricing', '/embed/tk_1', '/quote/harlow', '/q/qte_1', '/app', '/api/public/widget/config', '/_next/static/chunks/main.js', '/widget.js.map', '/widget', '/qolumns-app.js.map', '/murph-demo/clip.mp4']) expect((await headersFor(path))['cache-control'], path).toBeUndefined()
     // the approval paths keep their own (T-156)
     expect((await headersFor('/approve/tok_1'))['cache-control']).toBe('no-store, max-age=0')
   })
 
   it('the script only opens the form’s frame: what a visitor fills in always comes fresh from /embed', () => {
-    const script = readFileSync(join(WEB, 'public/widget.js'), 'utf8')
-    expect(script).toContain("WIDGET_ORIGIN + '/embed/' + encodeURIComponent(config.tenantKey)")
+    const script = readFileSync(join(WEB, 'public/qolumns-app.js'), 'utf8')
+    expect(script).toContain("ORIGIN + '/embed/' + encodeURIComponent(cfg.tenantKey)")
     expect(script).not.toMatch(/api\/public\/widget\/config/)
   })
 })

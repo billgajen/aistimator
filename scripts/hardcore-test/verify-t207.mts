@@ -324,9 +324,9 @@ try {
     await shot(p, `dash-test-step-${width}`)
     check(`${width}: the editor does not scroll sideways`, !(await sideways(p)))
 
-    // Quote link: under the page title
-    await p.goto(`${app}/app/quote-link`, { waitUntil: 'networkidle' })
-    const title = await p.locator('h1', { hasText: 'Quote link' }).boundingBox()
+    // Get it live (was Quote link, T-227): under the page title
+    await p.goto(`${app}/app/get-it-live`, { waitUntil: 'networkidle' })
+    const title = await p.locator('h1', { hasText: 'Get it live' }).boundingBox()
     // the rule that ends the page's own header (the menu has one too)
     const rule = await p.locator('div:has(> div h1) > .tape-rule').boundingBox()
     const quoteLinkGuide = await link(p, 'quote-link').boundingBox()

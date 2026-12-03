@@ -482,8 +482,22 @@ if (!process.env.PLAYWRIGHT_DIR) {
         ? `<iframe id="plain" src="${origin}/embed/${a.tenantKey}" style="width:100%;height:1500px;border:0"></iframe>`
         : embedSnippet({ appOrigin: origin, tenantKey: a.tenantKey, placement: mode, experience: 'form' })
       await p.goto(`${HOST}/`)
-      if (mode === 'floating') await p.locator('#qolumns-floating-launcher').click({ timeout: 20_000 })
-      const frame = p.frameLocator(mode === 'iframe' ? '#plain' : mode === 'inline' ? '#qolumns-widget iframe' : '#qolumns-floating-overlay iframe')
+      // T-227: the snippet is qolumns-app.js: the form goes in the data-qolumns-form div, and the floating button and
+      // its panel are in a closed shadow root (no selector reaches them), so it is opened through its API and its
+      // frame is found among the page's frames by its address
+      if (mode === 'floating') {
+        await p.waitForFunction(() => typeof (window as unknown as { QolumnsWidget?: { open?: unknown } }).QolumnsWidget?.open === 'function', null, { timeout: 20_000 })
+        await p.evaluate(() => (window as unknown as { QolumnsWidget: { open: () => void } }).QolumnsWidget.open())
+      }
+      const floatingFrame = async () => {
+        for (let i = 0; i < 120; i++) {
+          const f = p.frames().find((fr) => fr.url().includes(`/embed/${a.tenantKey}`))
+          if (f) return f
+          await p.waitForTimeout(250)
+        }
+        throw new Error('the floating form\'s frame did not appear')
+      }
+      const frame = mode === 'floating' ? await floatingFrame() : p.frameLocator(mode === 'iframe' ? '#plain' : '[data-qolumns-form] iframe')
       await toTheForm(frame) // T-217: the website form opens on the same start screen, in every placement
       // the page may be shown before it answers a tap: tap again until the next step is there
       await frame.getByRole('button', { name: 'Interior Painting', exact: true }).waitFor({ timeout: 40_000 })

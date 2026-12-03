@@ -79,7 +79,7 @@ export function buildChecklist(input: ChecklistInput): { steps: ChecklistStep[];
       id: 'share',
       label: 'Share your quote link',
       completed: quoteLinkShared(input),
-      href: '/app/quote-link',
+      href: '/app/get-it-live',
     },
     // T-213: only for a business the calendar is open for; done when availability is saved
     ...(input.availabilitySaved === undefined

@@ -4,7 +4,7 @@ import { firstWidgetConfig } from '@/lib/widget-config-first'
 
 /**
  * Embedded widget page, loaded in an iframe on the business's website by
- * public/widget.js (AD-024). The widget itself lives in EstimateWidget so the
+ * public/qolumns-app.js (AD-024, T-227). The widget itself lives in EstimateWidget so the
  * hosted quote page (/quote/[slug], T-149) renders the same implementation.
  *
  * T-224 (C3): the form's settings are read here, on the server, and handed to the form with the
@@ -17,5 +17,5 @@ export const dynamic = 'force-dynamic'
 
 export default async function EmbedPage({ params }: { params: { tenantKey: string } }) {
   const initialConfig = await firstWidgetConfig(params.tenantKey, { headers: headers() })
-  return <EstimateWidget tenantKey={params.tenantKey} initialConfig={initialConfig} />
+  return <EstimateWidget tenantKey={params.tenantKey} initialConfig={initialConfig} framed />
 }

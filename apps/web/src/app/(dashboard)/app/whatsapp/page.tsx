@@ -129,7 +129,7 @@ export default function WhatsAppSettingsPage() {
           </h2>
           <p className="mt-2 max-w-2xl text-sm text-text-secondary">{S?.text}</p>
           <p className="mt-2 max-w-2xl text-sm text-text-primary">{S?.meanwhile}</p>
-          <Link href="/app/quote-link" className="mt-4 inline-flex min-h-[44px] items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-on-primary hover:bg-primary-hover">
+          <Link href="/app/get-it-live" className="mt-4 inline-flex min-h-[44px] items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-on-primary hover:bg-primary-hover">
             {S?.link}
           </Link>
         </section>

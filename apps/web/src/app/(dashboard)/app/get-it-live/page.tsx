@@ -5,14 +5,15 @@ import { hasRandomLink } from '@/lib/clean-slug-server'
 import { getOrCreateTenantKey, appOriginFrom } from '@/lib/tenant-site'
 import { SharePageClient } from '@/components/share/SharePageClient'
 import { addressView } from '@/lib/own-address'
+import { whatsappSoonCopy } from '@/lib/whatsapp-open'
 
 export const dynamic = 'force-dynamic'
 
 /**
  * T-149: the quote link and QR code first, the embed code second, the
  * form-field builder under Advanced. T-160: the page is "Quote link" at
- * /app/quote-link (it was "Share" at /app/share, and before that /app/widget;
- * both redirect here).
+ * /app/get-it-live (it was "Share" at /app/share, and before that /app/widget;
+ * both redirect here). T-227: "Get it live" at /app/get-it-live (/app/quote-link redirects here).
  */
 export default async function SharePage() {
   const supabase = await createClient()
@@ -41,6 +42,7 @@ export default async function SharePage() {
       changeable={!tenant.slug_changed_at}
       random={await hasRandomLink(createAdminClient(), tenant)}
       address={await addressView(createAdminClient(), profile.tenant_id)}
+      whatsappMark={whatsappSoonCopy().mark}
     />
   )
 }

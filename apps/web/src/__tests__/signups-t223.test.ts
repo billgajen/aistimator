@@ -556,7 +556,7 @@ describe('T-223 E1: page views on our public pages only, without a cookie', () =
     expect(code(SIGNUP)).toContain('<PageViews />')
     expect(code('components/marketing/SiteNav.tsx')).toContain('<PageViews />')
     // the loader a business puts on its own website never has it
-    for (const file of ['widget.js', 'iframe-loader.js']) expect(readFileSync(join(SRC, '../public', file), 'utf8'), file).not.toMatch(/vercel|insights|PageViews/i)
+    for (const file of ['qolumns-app.js', 'iframe-loader.js']) expect(readFileSync(join(SRC, '../public', file), 'utf8'), file).not.toMatch(/vercel|insights|PageViews/i)
   })
 
   it('the walk works: it follows a page to what its components bring in', () => {

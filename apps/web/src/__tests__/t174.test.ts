@@ -210,7 +210,7 @@ describe('T-174: the product’s addresses', () => {
       const origin = appOriginFrom('estimator-web-phi.vercel.app')
       expect(origin).toBe('https://qolumns.com')
       expect(quoteLinkUrl(origin, 'alex-hvac-austin')).toBe('https://qolumns.com/quote/alex-hvac-austin')
-      expect(embedSnippet({ appOrigin: origin, tenantKey: 'tkey_example', placement: 'inline', experience: 'form' })).toContain('src="https://qolumns.com/widget.js"')
+      expect(embedSnippet({ appOrigin: origin, tenantKey: 'tkey_example', placement: 'inline', experience: 'form' })).toContain('src="https://qolumns.com/qolumns-app.js"')
     } finally {
       if (before === undefined) delete process.env.NEXT_PUBLIC_APP_URL
       else process.env.NEXT_PUBLIC_APP_URL = before
@@ -218,9 +218,13 @@ describe('T-174: the product’s addresses', () => {
   })
 
   it('the embed loader takes its address from its own script tag, so code already on a website keeps its address', () => {
-    const loader = read('apps/web/public/widget.js')
-    expect(loader).toContain('return new URL(src).origin;')
-    expect(loader).not.toMatch(/qolumns\.com|vercel\.app/)
+    // T-227: the script is qolumns-app.js (/widget.js serves it): its own tag first, else a tag with either name
+    const loader = read('apps/web/public/qolumns-app.js')
+    expect(loader).toContain('var ORIGIN = originOf(current && FILE.test(current.src) ? current.src : null) || findOrigin();')
+    expect(loader).toContain('var FILE = /\\/(?:qolumns-app|widget)\\.js(?:[?#]|$)/;')
+    expect(loader).toContain('return new URL(src, window.location.href).origin;')
+    // no address in the code (its comments show a business what a snippet looks like, with the real address)
+    expect(loader.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')).not.toMatch(/qolumns\.com|vercel\.app/)
     // why the previous address serves and does not redirect: the iframe loader only trusts its own origin
     expect(read('apps/web/public/iframe-loader.js')).toContain('if (event.origin !== WIDGET_ORIGIN)')
   })

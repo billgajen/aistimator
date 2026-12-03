@@ -15,9 +15,61 @@
 
 ## Issues & Resolutions
 
+### 2026-12-03: T-227 — "Get it live" and qolumns-app.js (AD-181 to AD-184)
+
+[[DEPLOY227]]
+
+**What changed.**
+- **Portal:** "Quote link" is now **"Get it live"** at `/app/get-it-live` (the menu label is
+  `QUOTE_TURN_COPY.menu.quoteLink`; `/app/quote-link`, `/app/share` and `/app/widget` redirect). It has three tabs:
+  **Your quote link** (link, a large Copy, "Open it", QR as PNG/SVG), **Add to your website** (a looping copy-paste
+  picture, three looks, seven builders with 3–4 steps each, "Someone else built it" = a ready message, one Copy, a
+  full example page, "For developers") and **Promote** (Google Business Profile, Facebook/Instagram bio, email
+  signature, the QR for invoices and vans, WhatsApp with "Releasing 13 December"). The extra form fields moved to
+  **Services → "Form fields"** (`?tab=fields`). EmbedCodeCard, WhereToPutIt and UseItOnWhatsApp are gone; their jobs
+  are in WebsiteTab and PromoteTab.
+- **qolumns-app.js** replaces widget.js (Docs/04-frontend.md, "Embed modes", has the whole contract). `/widget.js` is
+  a rewrite to the same file. New: `GET /api/public/widget/status`, `lib/embed-frame.ts`, the form's `framed` prop.
+- **Fixed: only the first snippet on a page was read** (the old loader stopped at the first script tag). Every tag,
+  every `[data-qolumns-form]` div and every `init()` is a placement now; each container and the floating button are
+  kept in a set so a second paste or a second load adds nothing.
+- **Murph:** the message and complaint tools no longer give her "I've passed that on" (she says a short
+  acknowledgement before the tool, AD-180, and then said it twice). They give only what happens next
+  (`MESSAGE_NEXT_WORDS`, `COMPLAINT_NEXT_WORDS`, or the business's promise). Stand-in checks only.
+- T-226's deploy record now says its two commits were pushed.
+
+**AD-181: the website script asks before it draws.** It calls `/api/public/widget/status` once per key (CORS `*`, no
+cookies) and shows nothing, with one console warning, unless the key belongs to an active site with an active
+service. Why: a visitor must never see "Invalid tenant key". Cost: one small request per page and key, and a host
+with a strict CSP must allow our origin in `connect-src` (with `script-src` and `frame-src`). A blocked request
+shows nothing (it never fails open into an error frame). The frame also says `qolumns-unavailable` if its own read
+fails later, and is removed.
+
+**AD-182: messages go to one origin each way.** The frame is given the host's origin (`parentOrigin`) and posts only
+to it (without it: the browser's ancestor origin, then the referrer; with none, only the height). The script takes a
+message only from the app's origin and from a frame it made (`event.source`). Before, both sides used `'*'`, and a
+quote's view link went to whatever page framed the form.
+
+**AD-183: the floating button is in a closed shadow root, styled by a constructed stylesheet** (a strict CSP allows
+it, where a `<style>` element would be refused); its host is position fixed, `all: initial` and important inline
+styles, so page CSS cannot move or restyle it. Developers set text, colour (`data-color`, alias `data-accent`),
+side, offsets, size, z-index and first service, and listen to opened/closed/submitted. "Powered by" stays inside
+the frame, where no page can hide it.
+
+**AD-184: the framed form is exactly as tall as its content** (`framed` drops `min-h-full` and makes the frame's
+page transparent), so the desktop panel fits the form and inline frames have no empty band. The hosted quote page
+is unchanged.
+
+**Constraints.** `data-accent` may not appear in apps/web/src (a design-token test), so the portal documents
+`data-color`. A new verify script, `verify-t227.mts` (quick level, browser), checks the script on another origin
+under a strict CSP. A business on its free quotes has no "Powered by" (existing plan rule), which is why the T-227
+screenshots show none.
+
+---
+
 ### 2026-12-02: T-226 — Countries, UK plans in pounds, service areas everywhere, and the queued Murph and estimate-page fixes (AD-159 to AD-180)
 
-**Deployed 3 Dec 2026, about 14:40 UTC, in order:** production backed up (`~/qolumns-backups/2026-12-03T14-39-41Z`, 88 tables), migration 65 by `scripts/deploy-migration-65.sh` (rehearsed the same day on a local copy at 64 and again at 65; on production every Before/After figure as expected: 9 columns, 2 triggers, the 4 UK businesses pay in pounds, no Stripe customer moved, counts and fingerprint unchanged), then the worker (version 2a77f29d, health ok), then the web app (estimator-b7wyedzxy, `bash scripts/deploy-web.sh`, IndexNow sent). Production is at migration 65. Commit 93d841d, not pushed. Checks before it: quick level 45 of 45 (11 min 21 s; the web unit tests passed on a rerun after one repo-scan test timed out under load), Murph's full-level scripts t214, t216, t218b, t218bno, t218bask, t219, t219on (t219on passed on a rerun, 61 of 61, after a cold-server page timeout), the real-model emergency check 24 of 24; the full level was skipped on the owner's word (only Murph's instruction lines changed since it passed).
+**Deployed 3 Dec 2026, about 14:40 UTC, in order:** production backed up (`~/qolumns-backups/2026-12-03T14-39-41Z`, 88 tables), migration 65 by `scripts/deploy-migration-65.sh` (rehearsed the same day on a local copy at 64 and again at 65; on production every Before/After figure as expected: 9 columns, 2 triggers, the 4 UK businesses pay in pounds, no Stripe customer moved, counts and fingerprint unchanged), then the worker (version 2a77f29d, health ok), then the web app (estimator-b7wyedzxy, `bash scripts/deploy-web.sh`, IndexNow sent). Production is at migration 65. Commits 93d841d and 46bd145, pushed on the owner's word on 3 Dec. Checks before it: quick level 45 of 45 (11 min 21 s; the web unit tests passed on a rerun after one repo-scan test timed out under load), Murph's full-level scripts t214, t216, t218b, t218bno, t218bask, t219, t219on (t219on passed on a rerun, 61 of 61, after a cold-server page timeout), the real-model emergency check 24 of 24; the full level was skipped on the owner's word (only Murph's instruction lines changed since it passed).
 
 **The order matters: migration 65 first, then the worker, then the web app.** Migration 65
 (`supabase/migrations/00000000000065_t226.sql`, one file for the ticket, a marked section per part) is additive:

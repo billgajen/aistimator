@@ -170,7 +170,9 @@ describe('T-149: embed snippet', () => {
     const base = { appOrigin: 'https://example.test', tenantKey: 'tkey_alpha' } as const
     const inline = embedSnippet({ ...base, placement: 'inline', experience: 'form' })
     expect(inline).toContain('data-tenant-key="tkey_alpha"')
-    expect(inline).toContain('<div id="qolumns-widget"></div>')
+    // T-227: the form's place is a div that carries the key; the script is qolumns-app.js
+    expect(inline).toContain('<div data-qolumns-form data-tenant-key="tkey_alpha"></div>')
+    expect(inline).toContain('<script src="https://example.test/qolumns-app.js" async></script>')
     const floating = embedSnippet({ ...base, placement: 'floating', experience: 'conversational' })
     expect(floating).toContain('data-mode="floating"')
     expect(floating).toContain('data-display-mode="conversational"')

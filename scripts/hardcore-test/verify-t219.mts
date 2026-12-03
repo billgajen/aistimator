@@ -75,7 +75,7 @@ try {
   {
     const answer = await tool(call, 'take_message', { message: 'Please ring me about the start date before Friday.', about: 'the start date' })
     const said = String(answer?.response?.tellTheCaller ?? '')
-    check('take_message is taken: she is told to say its key point back once, and exactly what happens next', answer?.ok === true && /key point.*once/.test(String(answer.response?.whatToDo)) && /^I've passed that on\. Someone from .+ will get back to you (today|within one working day|as soon as they are next available)\.$/.test(said), answer?.response)
+    check('take_message is taken: she is told to say its key point back once, and exactly what happens next', answer?.ok === true && /key point.*once/.test(String(answer.response?.whatToDo)) && /^Someone from .+ will get back to you (today|within one working day|as soon as they are next available)\.$/.test(said), answer?.response)
     await sleep(1500)
     const kept = (await row(call.id)).handover_json as Json | null
     check('ONE handover on the call: who, what they want, urgency, what to do, the next step, the promise', !!kept && kept.kind === 'message' && kept.urgency === 'today' && JSON.stringify(kept.who) === JSON.stringify(megan) && kept.wants === 'Please ring me about the start date before Friday.' && kept.action === "Read Megan's message about the start date and get back to them, today" && String(kept.nextStep).includes('(555) 201-3434') && said.endsWith(String(kept.promise)), kept)

@@ -328,10 +328,10 @@ export async function run(h: Harness): Promise<void> {
       })
     )
     const p = await ctx.newPage()
-    await p.goto(`${app}/app/quote-link`, { waitUntil: 'networkidle' })
+    await p.goto(`${app}/app/get-it-live`, { waitUntil: 'networkidle' }) // T-227: was /app/quote-link
     const button = p.locator('[data-testid=qr-download]')
     await button.waitFor({ timeout: 60_000 })
-    check('looking at the QR code on the Quote link page ticks nothing', (await shareDone(printer)) === 'false' && !(await tenant(printer)).quote_link_copied_at)
+    check('looking at the QR code on the Get it live page ticks nothing', (await shareDone(printer)) === 'false' && !(await tenant(printer)).quote_link_copied_at)
     const [download, told] = await Promise.all([
       p.waitForEvent('download', { timeout: 30_000 }),
       p.waitForResponse((r) => r.url().endsWith('/api/tenant/share-event') && r.request().method() === 'POST', { timeout: 30_000 }),

@@ -567,9 +567,9 @@ if (!process.env.PLAYWRIGHT_DIR) {
     await p.waitForTimeout(400)
     check(`${width} Services: Delete asks first, and answering no keeps the service`, dialogs.some((m) => /delete/i.test(m)) && (await p.locator('[data-testid=service-row]').count()) === 2, dialogs.slice(-1))
 
-    // ---- Quote link
-    await open('/app/quote-link', 'main h1')
-    await tapChecks('Quote link')
+    // ---- Get it live (was Quote link, T-227)
+    await open('/app/get-it-live', 'main h1')
+    await tapChecks('Get it live')
 
     check(`${width}: no error in the console on any dashboard page`, errors.length === 0, errors.slice(0, 3))
     await ctx.close()

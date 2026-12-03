@@ -66,7 +66,7 @@ There are two causes you can check on "Services".
 
 Questions are saved for every service, however it was made. Removing a question, even the last one, takes it off the form when you save.
 
-A question shows only when the customer picks the service it belongs to. A question for every service is added on "Quote link" under "Advanced · extra questions on the form".
+A question shows only when the customer picks the service it belongs to. A question for every service is added on the "Form fields" tab of "Services".
 
 ## Why is "Save Changes" or "Create Service" greyed out?
 <!-- id: problems-service-wont-save; page: /app/services -->
@@ -119,16 +119,18 @@ For "Working out the price":
 For "Could not be priced": no estimate was sent. Open the quote and press "Try again" under "Next step", or quote it yourself. The guide's entry "What does 'Could not be priced' mean, and can I try again?" has the steps.
 
 ## The form does not show on my website. What should I check?
-<!-- id: problems-form-not-showing; page: /app/quote-link -->
+<!-- id: problems-form-not-showing; page: /app/get-it-live -->
 
 Most often part of the code was left out, or the website did not accept code in the place it was pasted.
 
-1. Open "Quote link" and press "Open" beside your link. If your request page works there, the form itself is fine and the problem is on the website.
-2. Under "Add it to your website", choose your "Placement" and "Experience" again and press "Copy code".
-3. On your website, delete the old code and paste the new code whole. Use a block made for HTML or custom code. A plain text box shows the code as words and does not run it.
-4. For "Inline (on your page)", the code has two parts: a short line that marks where the form goes, and the part that loads it. Keep both, together, at the spot where the form should appear.
+1. Open "Get it live" and press "Open it" beside your link. If your request page works there, the form itself is fine and the problem is on the website.
+2. On the "Add to your website" tab, choose your look and your website builder again and press "Copy code".
+3. On your website, delete the old code and paste the new code whole. Use a block made for HTML or custom code. A plain text box shows the code as words and does not run it. The steps shown for your builder say where.
+4. For "Form on a page", the code has two parts: a short line that marks where the form goes, and the part that loads it. Keep both, together, at the spot where the form should appear.
 5. For "Floating button", look for the button "Get an instant quote" in the bottom right corner of the page.
 6. Save and publish the website, then reload the page.
+
+To test without your website, open "See a full example page" on the same tab, press "Copy example page", save it as a .html file and open it. If the form shows there, the problem is where the code was pasted.
 
 If your website cannot take code at all, add a button or a menu link that goes to your quote link. It opens the same form.
 
@@ -289,11 +291,11 @@ These are not part of {{product}} today. If you need one of them, suggest it wit
 - Marking a job as won or lost yourself. A quote is won when the customer accepts it on their quote page.
 
 ## Can I quote my customers by text message?
-<!-- id: problems-text-messages; page: /app/quote-link -->
+<!-- id: problems-text-messages; page: /app/get-it-live -->
 
 No. {{product}} does not quote by text message, and it does not send or answer texts.
 
-What works today: copy your quote link on the "Quote link" page and paste it into a text yourself. The ready-made line "Text message reply" under "Where to put it" has your link in it. The customer taps the link and gets their estimate on your request page.
+What works today: copy your quote link on the "Get it live" page and paste it into a text yourself. The customer taps the link and gets their estimate on your request page.
 
 ## Something is broken, or I cannot find the answer here. What do I do?
 <!-- id: problems-something-broken; page: /app -->

@@ -85,7 +85,7 @@ Only this button makes a test. It works only while you are signed in to your das
 A new business that has never had a plan and still has free quotes left sees one quiet line under its name: "You're trying everything in {{freeStart.plan}}." followed by how many free quotes are left.
 
 {{#soon ownAddress}}A card for choosing your own address for your quote page is {{soon}}. It is not on "Home" today.{{/soon}}
-{{#live ownAddress}}If you can choose your own address for your quote page and have not chosen one yet, the card "Choose your own address" comes next. "Later" hides it on "Home". It stays on the "Quote link" page.{{/live}}
+{{#live ownAddress}}If you can choose your own address for your quote page and have not chosen one yet, the card "Choose your own address" comes next. "Later" hides it on "Home". It stays on the "Get it live" page.{{/live}}
 
 If every one of your services is switched off, a notice comes first: "All your services are off, so customers can’t get an estimate." Press "Go to Services" and switch one on.
 
@@ -112,7 +112,7 @@ Yes. There are six short videos, each under a minute: "Add a service", "Set your
 You find them in three places:
 
 1. On "Home", in the "Getting started" card, in order from 1 to 6. The card is shown until you have sent three quotes, or until you press "Hide".
-2. Beside the step each one is about, as a link that says "Watch how" and how long the video is. It is on "Services" under the page's title, in a service's editor on the "Pricing Setup" step and on the "Test & Publish" step, on "Quote link" under the page's title, and on a quote that is waiting for your approval, in its "Next step" card.
+2. Beside the step each one is about, as a link that says "Watch how" and how long the video is. It is on "Services" under the page's title, in a service's editor on the "Pricing Setup" step and on the "Test & Publish" step, on "Get it live" under the page's title, and on a quote that is waiting for your approval, in its "Next step" card.
 3. On the Support page of the {{product}} website, under "Video guides". That page needs no sign-in.
 
 To watch one:
@@ -142,7 +142,7 @@ Other pages, such as a quote's own page, show what was true when you opened them
 
 1. "Add a service" is ticked when you have at least one service, switched on or off. Pressing it opens "Services".
 2. "Check your prices" is ticked when you finish setup after pressing "These are my prices", or when you save a service on "Services" with "Create Service" or "Save Changes". Pressing it opens "Services".
-3. "Share your quote link" is ticked the first time you press "Copy" on your quote link (on "Home", on the "Quote link" page or at the end of setup), copy one of the ready-made texts on the "Quote link" page, send your link with the send button there, or press "Download PNG" on the QR code there. It is also ticked when your first real customer request arrives. Opening the link does not tick it, whoever opens it. Your own test estimate does not tick it, and copying the website code does not. Pressing it opens "Quote link".
+3. "Share your quote link" is ticked the first time you press "Copy" on your quote link (on "Home", on the "Get it live" page or at the end of setup), copy one of the ready-made lines on its "Promote" tab, send your link with the send button there, or press "Download PNG" on a QR code there. It is also ticked when your first real customer request arrives. Opening the link does not tick it, whoever opens it. Your own test estimate does not tick it, and copying the website code does not. Pressing it opens "Get it live".
 4. "First real request received" is ticked when a customer sends you a request. A test estimate does not count, and an unfinished request does not count. Pressing it opens "Quotes".
 
 Nothing is switched off while a step is unticked. The list is only a guide.
@@ -168,8 +168,8 @@ The menu is on the left, in three groups: "Work", "Set up" and "Account". On a p
 - "Unfinished requests": people who started a request and did not finish. A number beside it shows how many new ones you have not seen.
 - "Analytics": how your quotes are doing, such as how many were created, viewed and accepted.
 - "Services": your services and what you charge for each. Add, edit, disable or delete a service here, or add one from a template.
-- "Quote link": the link you give customers, its QR code, and the code that puts the form on your website.
-- "WhatsApp": {{#soon whatsapp}}quotes inside a WhatsApp chat, on your own business number. {{whatsapp.soon}}. Today you can share your quote link in a WhatsApp chat: see "Use it on WhatsApp" on the "Quote link" page.{{/soon}}{{#live whatsapp}}connect your business number so customers can ask for a quote inside a WhatsApp chat. It comes with {{whatsapp.plans}}, and with a new business's free quotes while some are left.{{/live}}
+- "Get it live": the link you give customers and its QR code, the code that puts the form on your website, and places to promote your link.
+- "WhatsApp": {{#soon whatsapp}}quotes inside a WhatsApp chat, on your own business number. {{whatsapp.soon}}. Today you can share your quote link in a WhatsApp chat: see the "Promote" tab on the "Get it live" page.{{/soon}}{{#live whatsapp}}connect your business number so customers can ask for a quote inside a WhatsApp chat. It comes with {{whatsapp.plans}}, and with a new business's free quotes while some are left.{{/live}}
 - "Settings": four tabs, "Business", "Branding", "Billing" and "Notifications".
 - "Help": at the bottom of the menu. It opens a panel with "Ask {{product}}" (an assistant that answers questions about using {{product}}), "Report a problem", "Suggest a feature" and "Your reports and requests". A "New" mark beside it means we have replied to you.
 - "Sign out": under "Help".

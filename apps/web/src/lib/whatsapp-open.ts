@@ -61,7 +61,7 @@ export const WHATSAPP_SOON_COPY = {
   title: 'Quotes inside WhatsApp',
   text: 'Soon you will connect your own business WhatsApp number here, and a customer who asks for a price in your chat will get a link to their estimate. Connecting a number is not open yet.',
   meanwhile: 'Until then, send your quote link in your WhatsApp chats.',
-  link: 'Open Quote link',
+  link: 'Go to Get it live',
 } as const
 
 /**

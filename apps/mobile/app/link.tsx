@@ -88,7 +88,7 @@ export default function QuoteLink() {
       <ScrollView contentContainerStyle={styles.body}>
         {error ? <ErrorText>{error}</ErrorText> : null}
         {!account && !error ? <Skeleton width={side} height={side} style={{ borderRadius: radius.lg }} /> : null}
-        {account && !link ? <Muted>Your business has no quote link yet. Set one in your dashboard, under Quote link.</Muted> : null}
+        {account && !link ? <Muted>Your business has no quote link yet. Set one in your dashboard, under Get it live.</Muted> : null}
         {account && link ? (
           <>
             <Text accessibilityRole="header" style={styles.name} maxFontSizeMultiplier={scale.large}>

@@ -118,8 +118,11 @@ describe('T-221 headers', () => {
     const applied = (path: string) => JSON.stringify(all.filter((rule) => matcher(rule.source).test(path)).map((rule) => rule.headers))
     for (const [from, to] of [['/', '/gb'], ['/pricing', '/pricing/gb']] as const) expect(applied(to), to).toBe(applied(from))
     expect(middleware).not.toContain('x-middleware-rewrite')
-    const config = readFileSync(join(WEB, 'next.config.js'), 'utf8')
-    expect(config).not.toMatch(/rewrites\s*\(/)
+    // T-227: one rewrite in the config, /widget.js to the file it was renamed to; Next matches headers on the path
+    // asked, so /widget.js is given its own rule, and it is exactly the rule of the file it serves
+    const nextConfig = (await import(join(WEB, 'next.config.js'))).default as { rewrites?: () => Promise<Array<{ source: string; destination: string }>> }
+    expect(await nextConfig.rewrites?.()).toEqual([{ source: '/widget.js', destination: '/qolumns-app.js' }])
+    expect(applied('/widget.js')).toBe(applied('/qolumns-app.js'))
     // a business's own address is served by its own Worker, which never serves the dashboard or the admin area
     for (const path of NEVER_FRAMED) expect(addressRoute(path).kind, path).toBe('main')
   })

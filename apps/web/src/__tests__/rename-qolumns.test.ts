@@ -107,10 +107,14 @@ describe('T-162: the embed code', () => {
   it('has the new public names', () => {
     expect(EMBED_NAMES).toEqual({
       containerId: 'qolumns-widget',
+      appScript: 'qolumns-app.js',
       widgetGlobal: 'QolumnsWidget',
       iframeGlobal: 'QolumnsIframe',
       resizeMessage: 'qolumns-resize',
       submittedMessage: 'qolumns-submitted',
+      readyMessage: 'qolumns-ready',
+      unavailableMessage: 'qolumns-unavailable',
+      escapeMessage: 'qolumns-escape',
       submittedEvent: 'qolumns:submitted',
       launcherId: 'qolumns-floating-launcher',
       overlayId: 'qolumns-floating-overlay',
@@ -122,22 +126,26 @@ describe('T-162: the embed code', () => {
     const base = { appOrigin: 'https://example.test', tenantKey: 'tkey_alpha', experience: 'form' } as const
     const inline = embedSnippet({ ...base, placement: 'inline' })
     expect(inline).toContain('<!-- Qolumns Widget (Inline) -->')
-    expect(inline).toContain('<div id="qolumns-widget"></div>')
-    expect(inline).toContain('data-container="#qolumns-widget"')
-    expect(inline).toContain('src="https://example.test/widget.js"')
+    // T-227: the form's place is marked by an attribute that carries the key; the script is qolumns-app.js
+    expect(inline).toContain('<div data-qolumns-form data-tenant-key="tkey_alpha"></div>')
+    expect(inline).toContain(`src="https://example.test/${EMBED_NAMES.appScript}"`)
+    expect(inline).not.toContain('data-container')
     expect(embedSnippet({ ...base, placement: 'floating' })).toContain('<!-- Qolumns Widget (Floating) -->')
   })
 
-  it('widget.js carries the same names as the constant', () => {
-    const js = read('apps/web/public/widget.js')
-    expect(js).toContain(`config.container || '#${EMBED_NAMES.containerId}'`)
-    expect(js).toContain(`window.${EMBED_NAMES.widgetGlobal} = {`)
-    expect(js).toContain(`data.type === '${EMBED_NAMES.resizeMessage}'`)
-    expect(js).toContain(`data.type === '${EMBED_NAMES.submittedMessage}'`)
-    expect(js).toContain(`new CustomEvent('${EMBED_NAMES.submittedEvent}'`)
-    expect(js).toContain(`button.id = '${EMBED_NAMES.launcherId}'`)
-    expect(js).toContain(`overlay.id = '${EMBED_NAMES.overlayId}'`)
-    expect(js.match(/console\.error\('\[[^\]]+\]/g)).toEqual(Array(3).fill(`console.error('${EMBED_NAMES.consolePrefix}`))
+  it('qolumns-app.js (was widget.js) carries the same names as the constant', () => {
+    // T-227: the floating button lives in a closed shadow root, so it has no launcher or overlay id any more
+    const js = read(`apps/web/public/${EMBED_NAMES.appScript}`)
+    expect(js).toContain(`cfg.container = '#${EMBED_NAMES.containerId}'`)
+    expect(js).toContain(`var GLOBAL = '${EMBED_NAMES.widgetGlobal}';`)
+    expect(js).toContain('window[GLOBAL] = {')
+    for (const type of [EMBED_NAMES.resizeMessage, EMBED_NAMES.submittedMessage, EMBED_NAMES.readyMessage, EMBED_NAMES.unavailableMessage, EMBED_NAMES.escapeMessage]) {
+      expect(js, type).toContain(`d.type === '${type}'`)
+    }
+    expect(EMBED_NAMES.submittedEvent).toBe('qolumns:submitted')
+    expect(js).toContain("new CustomEvent('qolumns:' + name")
+    expect(js).toContain("var listeners = { opened: [], closed: [], submitted: [] };")
+    expect(js).toContain(`var PREFIX = '${EMBED_NAMES.consolePrefix}';`)
   })
 
   it('iframe-loader.js carries the same names as the constant', () => {
@@ -165,8 +173,11 @@ describe('T-162: the embed code', () => {
     expect(hits).toEqual([])
   })
 
-  it('the file names of the two loaders are unchanged', () => {
-    expect(read('apps/web/public/widget.js')).toContain("src.indexOf('widget.js')")
+  it('the file names of the two loaders: qolumns-app.js also knows itself by its old name, which still serves it', async () => {
+    // T-227: widget.js was renamed; a snippet copied before keeps loading the same file through a rewrite
+    expect(read(`apps/web/public/${EMBED_NAMES.appScript}`)).toContain('var FILE = /\\/(?:qolumns-app|widget)\\.js(?:[?#]|$)/;')
+    const config = (await import(join(ROOT, 'apps/web/next.config.js'))).default as { rewrites: () => Promise<Array<{ source: string; destination: string }>> }
+    expect(await config.rewrites()).toContainEqual({ source: '/widget.js', destination: `/${EMBED_NAMES.appScript}` })
     expect(read('apps/web/public/iframe-loader.js')).toContain("src.indexOf('iframe-loader.js')")
   })
 })
@@ -231,7 +242,9 @@ describe('T-162: what is left of the earlier names', () => {
     const bucket = linesWith('-i', SECOND_NAME, 'apps/worker/wrangler.toml')
     expect(bucket).toHaveLength(2)
     for (const line of bucket) expect(line).toBe(`bucket_name = "${SECOND_NAME.toLowerCase()}-assets"`)
-  })
+    // T-227: six searches of the whole tree (one a case-blind one); alone they take under a second, inside the full
+    // unit run on a busy machine they took 7.5 seconds, so this test has the same limit as t174's address search
+  }, 20_000)
 
   it(`"${FIRST_NAME.slice(0, 4)}…" as a whole word is left only in history, two applied migrations and the strategy doc`, () => {
     const left = filesWith('-w', FIRST_NAME).filter((f) => !isHistory(f)).sort()

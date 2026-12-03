@@ -37,7 +37,9 @@ export const PREVIOUS_DOMAINS: readonly string[] = domains.previous
 export const EMBED_NAMES = {
   /** id of the container the inline snippet mounts into */
   containerId: 'qolumns-widget',
-  /** window global of widget.js */
+  /** T-227: the website script's file (public/qolumns-app.js; /widget.js is the same file, for older snippets) */
+  appScript: 'qolumns-app.js',
+  /** window global of qolumns-app.js */
   widgetGlobal: 'QolumnsWidget',
   /** window global of iframe-loader.js */
   iframeGlobal: 'QolumnsIframe',
@@ -45,6 +47,10 @@ export const EMBED_NAMES = {
   resizeMessage: 'qolumns-resize',
   /** postMessage type: a request was submitted */
   submittedMessage: 'qolumns-submitted',
+  /** T-227: postMessage types: the form has its settings and can be shown / it cannot (wrong key, business gone) / Esc */
+  readyMessage: 'qolumns-ready',
+  unavailableMessage: 'qolumns-unavailable',
+  escapeMessage: 'qolumns-escape',
   /** CustomEvent the loaders dispatch on document after a submission */
   submittedEvent: 'qolumns:submitted',
   /** ids of the floating button and its overlay */

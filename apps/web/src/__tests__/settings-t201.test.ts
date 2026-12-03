@@ -105,7 +105,7 @@ describe('T-201 item 21: the WhatsApp page, before connecting is open', () => {
   it('the words: the site’s own "Coming soon", and the way to the quote link', () => {
     expect(WHATSAPP_SOON_COPY.mark).toBe(COMING_SOON)
     expect(WHATSAPP_SOON_COPY.text).toContain('not open yet')
-    expect(WHATSAPP_SOON_COPY.link).toBe('Open Quote link')
+    expect(WHATSAPP_SOON_COPY.link).toBe('Go to Get it live')
   })
 
   it('the page shows it only to a business that is not connected, before anything that could connect', () => {
@@ -117,7 +117,7 @@ describe('T-201 item 21: the WhatsApp page, before connecting is open', () => {
     expect(soon).toBeLessThan(page.indexOf('<ConnectWhatsApp settings={data.connect}'))
     const block = page.slice(soon, page.indexOf("if (!access.allowed && access.why === 'plan')"))
     expect(block).toContain('data-testid="whatsapp-coming-soon"')
-    expect(block).toContain('href="/app/quote-link"')
+    expect(block).toContain('href="/app/get-it-live"')
     expect(block).not.toContain('<ConnectWhatsApp')
     expect(block).not.toContain('<ManualConnect')
     // the mark is never typed on the page

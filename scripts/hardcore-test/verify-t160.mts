@@ -192,19 +192,21 @@ section('1. Services and Quote link: the pages and the old addresses')
 // ====================================================================
 for (const [from, to] of [
   ['/app/prices', '/app/services'],
-  ['/app/share', '/app/quote-link'],
-  ['/app/widget', '/app/quote-link'],
+  // T-227: the Quote link page is "Get it live" at /app/get-it-live, and /app/quote-link redirects too
+  ['/app/share', '/app/get-it-live'],
+  ['/app/widget', '/app/get-it-live'],
+  ['/app/quote-link', '/app/get-it-live'],
   ['/app/prices?x=1', '/app/services?x=1'],
 ] as const) {
   const res = await page(`${cfg.appUrl}${from}`, a.cookie)
   check(`${from} redirects to ${to}`, [307, 308].includes(res.status) && res.location.endsWith(to), { status: res.status, location: res.location })
 }
-for (const p of ['/app/services', '/app/quote-link', '/app/analytics', '/app/whatsapp', '/app/sms', '/app/settings', '/app/quotes']) {
+for (const p of ['/app/services', '/app/get-it-live', '/app/analytics', '/app/whatsapp', '/app/sms', '/app/settings', '/app/quotes']) {
   const res = await page(`${cfg.appUrl}${p}`, a.cookie)
   check(`${p} opens`, res.status === 200, res.status)
 }
-const linkPage = await page(`${cfg.appUrl}/app/quote-link`, a.cookie)
-check('the Quote link page: its title and "Give customers this link, or put the form on your website."', />Quote link</.test(linkPage.html) && linkPage.html.includes('Give customers this link, or put the form on your website.') && linkPage.html.includes(`/quote/${a.slug}`))
+const linkPage = await page(`${cfg.appUrl}/app/get-it-live`, a.cookie)
+check('the Get it live page (T-227): its title and "Put your instant quotes in front of customers."', />Get it live</.test(linkPage.html) && linkPage.html.includes('Put your instant quotes in front of customers.') && linkPage.html.includes(`/quote/${a.slug}`))
 const login = await page(`${cfg.appUrl}/login`)
 const signup = await page(`${cfg.appUrl}/signup`)
 check('sign-in and sign-up show the home page headline, not "AI-powered estimates for your business"',
@@ -293,7 +295,7 @@ await copyOf(q1.id, 'Piper Before', { status: 'accepted', created_at: ago(50 * D
 const homeLater = (await page(`${cfg.appUrl}/app`, a.cookie)).html
 check('…a job accepted 45 days ago is not in this month’s figure', wonHeadlineOf(homeLater) === `Won this month: ${money(total)} from 1 job`, wonHeadlineOf(homeLater))
 const linkBlock = block(home, 'home-quote-link')
-check('Your quote link: the link, Copy, Open, and "QR code and website form" to the Quote link page', text(linkBlock).includes('Your quote link') && linkBlock.includes(`/quote/${a.slug}`) && />Copy</.test(linkBlock) && />Open</.test(linkBlock) && /href="\/app\/quote-link"[^>]*>QR code and website form</.test(linkBlock))
+check('Your quote link: the link, Copy, Open, and "QR code, website and more" to the Get it live page', text(linkBlock).includes('Your quote link') && linkBlock.includes(`/quote/${a.slug}`) && />Copy</.test(linkBlock) && />Open</.test(linkBlock) && /href="\/app\/get-it-live"[^>]*>QR code, website and more</.test(linkBlock))
 const order = ['data-testid="waiting-for-you"', 'data-testid="won-panel"', 'data-testid="home-stand"', 'data-testid="home-activity"', 'data-testid="home-quote-link"'].map((s) => home.indexOf(s))
 check('Home order: waiting for you, won this month, where quotes stand, latest activity, quote link', order.every((i) => i > 0) && [...order].sort((x, y) => x - y).join() === order.join(), order)
 check('"Waiting for you" is as T-158 left it (the quote to approve, with Approve & send)', /data-testid="waiting-quote"[\s\S]*?Avery Approve[\s\S]*?Approve &(amp;)? send/.test(home) && /data-testid="waiting-count"[\s\S]{0,80}>1<[\s\S]{0,40}needs you/.test(home))
@@ -306,7 +308,7 @@ check('new business: its quote link is there to copy', block(emptyHome, 'home-qu
 check('new business: the four numbers with no "same" lines and no comparison note', (emptyHome.match(/data-testid="home-number"/g) ?? []).length === 4 && !emptyHome.includes('data-testid="number-change"') && !emptyHome.includes('data-testid="numbers-note"'))
 check('new business: no "Waiting for you", no unfinished banner, and the setup checklist shows', !emptyHome.includes('data-testid="waiting-for-you"') && !emptyHome.includes('data-testid="unfinished-count"') && emptyHome.includes('data-testid="setup-checklist"'))
 const stepTag = (id: string) => new RegExp(`<a[^>]*data-testid="checklist-${id}"[^>]*>`).exec(emptyHome)?.[0] ?? ''
-check('the checklist keeps its words and points at the renamed pages', stepTag('service').includes('href="/app/services"') && stepTag('prices').includes('href="/app/services"') && stepTag('share').includes('href="/app/quote-link"') &&
+check('the checklist keeps its words and points at the renamed pages', stepTag('service').includes('href="/app/services"') && stepTag('prices').includes('href="/app/services"') && stepTag('share').includes('href="/app/get-it-live"') &&
   emptyHome.includes('Check your prices') && emptyHome.includes('Share your quote link') && !/href="\/app\/(prices|share|widget)"/.test(emptyHome), [stepTag('service'), stepTag('share')].map((t) => /href="[^"]+"/.exec(t)?.[0]))
 check('another business’s Home shows none of this business’s customers', !(await page(`${cfg.appUrl}/app`, rival.cookie)).html.match(/Sarah|Dev Patel|Avery Approve/))
 
@@ -349,7 +351,7 @@ if (!process.env.PLAYWRIGHT_DIR) {
   const activeOf = (m: Menu) => m.flatMap((s) => s.items).filter((i) => i.active).map((i) => i.label)
   const wantMenu = [
     ['work', 'Work', 'Home|/app', 'Quotes|/app/quotes', 'Unfinished requests|/app/quotes?filter=unfinished', 'Analytics|/app/analytics'],
-    ['set-up', 'Set up', 'Services|/app/services', 'Quote link|/app/quote-link', 'WhatsApp|/app/whatsapp'],
+    ['set-up', 'Set up', 'Services|/app/services', 'Get it live|/app/get-it-live', 'WhatsApp|/app/whatsapp'],
     ['account', 'Account', 'Settings|/app/settings'],
   ]
   const sameMenu = (m: Menu) => JSON.stringify(m.map((s) => [s.section, s.heading, ...s.items.map((i) => `${i.label}|${i.href}`)])) === JSON.stringify(wantMenu)
@@ -361,7 +363,7 @@ if (!process.env.PLAYWRIGHT_DIR) {
   await p.goto(`${cfg.appUrl}/app`, { waitUntil: 'networkidle' })
   await p.getByTestId('won-panel').waitFor({ timeout: 30_000 })
   const menu = await menuOf(p)
-  check('menu, desktop: three sections — Work (Home, Quotes, Unfinished requests, Analytics), Set up (Services, Quote link, WhatsApp), Account (Settings)', sameMenu(menu), menu.map((s) => [s.heading, ...s.items.map((i) => i.label)]))
+  check('menu, desktop: three sections — Work (Home, Quotes, Unfinished requests, Analytics), Set up (Services, Get it live, WhatsApp), Account (Settings)', sameMenu(menu), menu.map((s) => [s.heading, ...s.items.map((i) => i.label)]))
   check('menu: no SMS, Prices or Share item', !menu.flatMap((s) => s.items).some((i) => /^(SMS|Prices|Share)$/.test(i.label)))
   check('menu: Home is the item marked as the current page', JSON.stringify(activeOf(menu)) === JSON.stringify(['Home']), activeOf(menu))
   check('menu: the section headings read WORK, SET UP, ACCOUNT', JSON.stringify(await p.locator('[data-testid="nav-section"] > p').evaluateAll((els) => els.map((el) => (el as HTMLElement).innerText))) === JSON.stringify(['WORK', 'SET UP', 'ACCOUNT']))
@@ -397,10 +399,10 @@ if (!process.env.PLAYWRIGHT_DIR) {
   await p.getByTestId('home-quote-link').getByRole('button', { name: 'Copied', exact: true }).waitFor({ timeout: 10_000 })
   const clip = await p.evaluate(() => navigator.clipboard.readText()).catch(() => '')
   check('Home: Copy puts the quote link on the clipboard and says "Copied"', linkOnHome === `${origin}/quote/${a.slug}` && (clip === linkOnHome || clip === ''), { linkOnHome, clip })
-  check('Home: Open and "QR code and website form" go to the public page and the Quote link page',
+  check('Home: Open and "QR code, website and more" go to the public page and the Get it live page',
     // T-202: "Open" opens the plain link again (a visit ticks nothing any more, so T-201's "?own=1" mark is gone)
     (await p.getByTestId('home-quote-link').getByRole('link', { name: 'Open', exact: true }).getAttribute('href')) === linkOnHome &&
-      (await p.getByTestId('home-quote-link').getByRole('link', { name: 'QR code and website form' }).getAttribute('href')) === '/app/quote-link')
+      (await p.getByTestId('home-quote-link').getByRole('link', { name: 'QR code, website and more' }).getAttribute('href')) === '/app/get-it-live')
 
   // ---- the banner and the badge clear, and come back ----
   const yara = expectOk('lead', await startLead(a, svcA, 'Yara Newcomer')).leadId as string
@@ -462,7 +464,7 @@ if (!process.env.PLAYWRIGHT_DIR) {
   check('from the Unfinished tab, the menu’s "Quotes" goes back to the quotes', (await p.getByTestId('tab-unfinished').getAttribute('aria-selected')) === 'false' && (await p.getByTestId('unfinished-lead').count()) === 0)
 
   // ---- the renamed pages and the settings label ----
-  for (const [key, url, title] of [['services', '/app/services', 'Services'], ['quote-link', '/app/quote-link', 'Quote link'], ['analytics', '/app/analytics', 'Analytics'], ['whatsapp', '/app/whatsapp', 'WhatsApp'], ['settings', '/app/settings', 'Settings']] as const) {
+  for (const [key, url, title] of [['services', '/app/services', 'Services'], ['quote-link', '/app/get-it-live', 'Get it live'], ['analytics', '/app/analytics', 'Analytics'], ['whatsapp', '/app/whatsapp', 'WhatsApp'], ['settings', '/app/settings', 'Settings']] as const) {
     await p.locator(`[data-testid="nav-item"][data-key="${key}"]`).click()
     await p.waitForURL(`**${url}`, { timeout: 30_000 })
     await p.getByRole('heading', { name: title, exact: true }).first().waitFor({ timeout: 30_000 })
@@ -472,7 +474,7 @@ if (!process.env.PLAYWRIGHT_DIR) {
   await p.goto(`${cfg.appUrl}/app/prices`, { waitUntil: 'networkidle' })
   check('an old bookmark to /app/prices lands on Services', p.url().endsWith('/app/services') && (await p.getByRole('heading', { name: 'Services', exact: true }).count()) > 0)
   await p.goto(`${cfg.appUrl}/app/share`, { waitUntil: 'networkidle' })
-  check('an old bookmark to /app/share lands on Quote link, with the new description', p.url().endsWith('/app/quote-link') && (await p.getByText('Give customers this link, or put the form on your website.').count()) > 0)
+  check('an old bookmark to /app/share lands on Get it live, with its description', p.url().endsWith('/app/get-it-live') && (await p.getByText('Put your instant quotes in front of customers.').count()) > 0)
   await p.goto(`${cfg.appUrl}/app/settings/notifications`, { waitUntil: 'networkidle' })
   await p.getByLabel('Send notifications to').waitFor({ timeout: 30_000 })
   const settingsTabs = await p.locator('main a[href^="/app/settings"]').evaluateAll((els) => els.map((el) => (el.textContent ?? '').trim()))

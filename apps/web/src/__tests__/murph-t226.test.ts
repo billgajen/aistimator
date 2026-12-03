@@ -256,7 +256,7 @@ describe('T-226 E3: fixes from the 1 Dec test call', () => {
     expect(message.ok && message.result.tellTheCaller).toBe(ADDED_WORDS)
     // the first thing passed on still says what happens next
     const firstMessage = await run('take_message', { message: 'Please call me.' }, { takeMessage: async () => ({ promise: 'Someone will get back to you today.', first: true }) })
-    expect(firstMessage.ok && firstMessage.result.tellTheCaller).toBe("I've passed that on. Someone will get back to you today.")
+    expect(firstMessage.ok && firstMessage.result.tellTheCaller).toBe('Someone will get back to you today.')
     // and before the tool she says one brief acknowledgement that promises nothing (silence before it was slower: 3 Dec timing)
     expect(buildInstruction(business(), setup())).toContain(PASS_ON_LINE)
     expect(PASS_ON_LINE).toContain('Never say before it that you will note, record or pass something on.')

@@ -363,7 +363,7 @@ export async function run(h: Harness): Promise<void> {
       const ctx = await browser.newContext({ timezoneId: 'America/New_York', viewport: { width: 1280, height: 1000 }, acceptDownloads: true })
       await ctx.addCookies(cookiesFor(printer))
       const p = await ctx.newPage()
-      await p.goto(`${app}/app/quote-link`, { waitUntil: 'networkidle' })
+      await p.goto(`${app}/app/get-it-live`, { waitUntil: 'networkidle' }) // T-227: was /app/quote-link
       const png = p.locator('[data-testid=qr-download]')
       const svgButton = p.locator('[data-testid=qr-download-svg]')
       await svgButton.waitFor({ timeout: 60_000 })

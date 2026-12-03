@@ -29,7 +29,6 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { ROOT, loadEnv, makeSupabase, sessionCookieHeader, http as call, expectOk, shortId, runStamp } from './lib.mjs'
 import { slugify, slugProblem } from '../../apps/web/src/lib/tenant-slug'
 import { NOTICES } from '../../apps/web/src/lib/marketing/home-copy'
-import { embedSnippet } from '../../apps/web/src/lib/embed-snippet'
 import { emailFromHeader } from '../../packages/shared/src/email-from'
 import domains from '../../packages/shared/src/domains.json'
 import { garageDoorsPackUS } from '../../apps/web/src/lib/vertical-packs/garage-doors-us'
@@ -319,7 +318,7 @@ async function local() {
     const biz = await business(stem, details)
     const ctx = await signedIn(biz, width)
     const p = await ctx.newPage()
-    await p.goto(`${app}/app/quote-link`, { waitUntil: 'networkidle' })
+    await p.goto(`${app}/app/get-it-live`, { waitUntil: 'networkidle' }) // T-227: was /app/quote-link
     const offerBox = p.locator('[data-testid=clean-link-offer]')
     await offerBox.waitFor({ timeout: 30_000 })
     const options = await offerBox.locator('[data-testid=clean-link-option]').allInnerTexts()
@@ -353,7 +352,7 @@ async function local() {
     check('(setting up) this business has no details a free link can be built from', JSON.stringify((await slugGet(biz)).options) === '[]')
     const ctx = await signedIn(biz, 390)
     const p = await ctx.newPage()
-    await p.goto(`${app}/app/quote-link`, { waitUntil: 'networkidle' })
+    await p.goto(`${app}/app/get-it-live`, { waitUntil: 'networkidle' }) // T-227: was /app/quote-link
     const offerBox = p.locator('[data-testid=clean-link-offer]')
     await offerBox.waitFor({ timeout: 30_000 })
     const input = offerBox.getByLabel('New ending')
@@ -442,7 +441,9 @@ async function local() {
     }))
     const ctx = await browser.newContext({ viewport: { width: 1200, height: 900 }, reducedMotion: 'reduce' })
     await servePreviousAddressLocally(ctx)
-    const snippet = embedSnippet({ appOrigin: oldOrigin, tenantKey, placement: 'inline', experience: 'form' })
+    // T-227: the code a business already has is the one copied before T-227: widget.js and a #qolumns-widget div
+    // (today's copy is qolumns-app.js and a data-qolumns-form div; /widget.js serves the same script)
+    const snippet = `<div id="qolumns-widget"></div>\n<script src="${oldOrigin}/widget.js" data-tenant-key="${tenantKey}" data-mode="inline" data-container="#qolumns-widget" async></script>`
     await ctx.route('http://business.example/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: `<!doctype html><html><body><h1>Kent Painters</h1>${snippet}</body></html>` }))
     const redirected: string[] = []
     const p = await ctx.newPage()
@@ -453,10 +454,12 @@ async function local() {
     const frame = p.frameLocator('#qolumns-widget iframe')
     await frame.locator('[data-testid=request-form]').waitFor({ timeout: 60_000 })
     const src = await frameEl.getAttribute('src')
-    check('the embed code with the previous address still shows the form on a business’s website', src === `${oldOrigin}/embed/${tenantKey}`, src)
-    await p.waitForFunction(() => parseInt((document.querySelector('#qolumns-widget iframe') as HTMLIFrameElement).style.height || '0', 10) > 250, null, { timeout: 20_000 }).catch(() => {})
-    const height = await frameEl.evaluate((el) => (el as HTMLIFrameElement).style.height)
-    check('the frame takes the form’s height: its message is accepted, which a redirect to another address would break', parseInt(height || '0', 10) > 250, height)
+    // T-227: the frame's address also names the website it is on (?parentOrigin=…)
+    check('the embed code with the previous address still shows the form on a business’s website', (src ?? '').startsWith(`${oldOrigin}/embed/${tenantKey}`), src)
+    // the space kept free while it loads (min-height) is let go only when the form's size message is accepted
+    await p.waitForFunction(() => { const f = document.querySelector('#qolumns-widget iframe') as HTMLIFrameElement; return f.parentElement!.style.minHeight === '0px' && parseInt(f.style.height || '0', 10) > 250 }, null, { timeout: 20_000 }).catch(() => {})
+    const height = await frameEl.evaluate((el) => `${(el as HTMLIFrameElement).style.height} ${(el.parentElement as HTMLElement).style.minHeight}`)
+    check('the frame takes the form’s height: its message is accepted, which a redirect to another address would break', parseInt(height || '0', 10) > 250 && height.endsWith(' 0px'), height)
     check('nothing asked of the previous address was redirected', redirected.length === 0, redirected)
     await p.screenshot({ path: path.join(outDir, 'embed-from-previous-address.png') })
     // and a business's quote link opened on the previous address, as a customer would
@@ -578,7 +581,8 @@ async function live() {
   check('Home on the new address: the examples are in the new order', JSON.stringify(titles.slice(0, 2).concat(titles.slice(-2))) === JSON.stringify(['What your customer wrote', 'What the photos show', 'Something extra they mention', 'When it can’t tell, it asks']), titles)
   check('Home on the new address: "Megan G.", and the estimate line under the walls example', /megan g\./i.test(await p.locator('main').innerText()) && (await p.locator('[data-testid=notice-note]').innerText()).startsWith('It’s an estimate.'))
   if (real) {
-    const snippet = embedSnippet({ appOrigin: OLD, tenantKey: String(real.tenant_key), placement: 'inline', experience: 'form' })
+    // T-227: the code a real business already has (copied before T-227: widget.js and a #qolumns-widget div)
+    const snippet = `<div id="qolumns-widget"></div>\n<script src="${OLD}/widget.js" data-tenant-key="${String(real.tenant_key)}" data-mode="inline" data-container="#qolumns-widget" async></script>`
     await ctx.route('http://business.example/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: `<!doctype html><html><body>${snippet}</body></html>` }))
     const site = await ctx.newPage()
     await site.goto('http://business.example/')

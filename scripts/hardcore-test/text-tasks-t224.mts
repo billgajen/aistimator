@@ -402,7 +402,7 @@ const REPLY_INPUTS: ReplyInput[] = [
   },
   {
     key: 'R3 a feature asked for as a problem (Spanish)',
-    sort: report('Your form is only in English. Half my customers speak Spanish and they give up. Can you add Spanish?', { context: { page: '/app/quote-link' } }),
+    sort: report('Your form is only in English. Half my customers speak Spanish and they give up. Can you add Spanish?', { context: { page: '/app/get-it-live' } }),
     sorted: { title: 'Asks for the request form in Spanish', summary: 'The business wants its customers to be able to fill in the request form in Spanish.', kind: 'feature' },
     must: [{ fact: 'speaks of Spanish or the form\'s language', pattern: /Spanish|language/i }],
     mustNot: [...EVERY_REPLY, { fact: 'does not say Spanish exists or is on its way', pattern: /Spanish is (available|supported|coming)|planned for|on (our|the) roadmap|next (release|month|week)|is being (built|added)/i }],

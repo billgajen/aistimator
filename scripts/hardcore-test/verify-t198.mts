@@ -241,7 +241,7 @@ const QUESTIONS: Question[] = [
   { area: 'Services', q: 'How do I add a new service?', outcome: ['answered'], must: ['Add Service'], action: 'open:/app/services' },
   { area: 'Services (prices)', q: 'How do I charge a price per room?', outcome: ['answered'], must: ['Per Unit'], any: ['Multiply by', 'Number'] },
   { area: 'Templates', q: 'Can I add a ready-made service for another trade?', outcome: ['answered'], must: ['Add from a template'] },
-  { area: 'Website form', q: 'How do I put the form on my website?', outcome: ['answered'], must: ['Copy code'], any: ['Add it to your website', 'Placement'], action: 'open:/app/quote-link' },
+  { area: 'Website form', q: 'How do I put the form on my website?', outcome: ['answered'], must: ['Copy code'], any: ['Add to your website', 'Pick how it looks'], action: 'open:/app/get-it-live' }, // T-227: was the "Quote link" page
   { area: 'QR code', q: 'Where do I get a QR code for my link?', outcome: ['answered'], must: ['Download PNG'] },
   { area: 'Estimates', q: 'How do I approve an estimate and send it to the customer?', outcome: ['answered'], must: ['Approve & send'] },
   { area: 'What the customer sees', q: 'What happens after my customer accepts a quote?', outcome: ['answered'], any: ['Customer accepted', 'Accepted'], must: [/email/i] },

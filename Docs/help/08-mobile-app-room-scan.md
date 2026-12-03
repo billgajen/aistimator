@@ -25,7 +25,7 @@ Open your dashboard in your phone's browser. It is the same dashboard as on a co
 
 1. Open your phone's browser and go to the page where you sign in on your computer.
 2. Sign in with the same email and password.
-3. Open the menu to reach "Home", "Quotes", "Services", "Quote link" and "Settings".
+3. Open the menu to reach "Home", "Quotes", "Services", "Get it live" and "Settings".
 
 You can approve a quote from your phone this way: open it under "Quotes" and press "Approve & send". The "Review and approve" email also has an "Approve & send" button that works on a phone.
 

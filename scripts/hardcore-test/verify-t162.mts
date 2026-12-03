@@ -157,17 +157,20 @@ for (const [name, html] of Object.entries(EMAILS)) {
 // ====================================================================
 section('2. The embed code')
 // ====================================================================
+// T-227: widget.js was renamed qolumns-app.js; /widget.js still answers with the same file (a rewrite). The floating
+// button is in a closed shadow root now, so it has no launcher or overlay id.
 const widgetJs = await (await fetch(`${cfg.appUrl}/widget.js`)).text()
+const appJs = await (await fetch(`${cfg.appUrl}/${EMBED_NAMES.appScript}`)).text()
 const iframeJs = await (await fetch(`${cfg.appUrl}/iframe-loader.js`)).text()
-check('widget.js is still served at /widget.js, with the new names',
-  [`'#${EMBED_NAMES.containerId}'`, `window.${EMBED_NAMES.widgetGlobal} = {`, `'${EMBED_NAMES.resizeMessage}'`, `'${EMBED_NAMES.submittedMessage}'`, `'${EMBED_NAMES.submittedEvent}'`, `'${EMBED_NAMES.launcherId}'`, `'${EMBED_NAMES.overlayId}'`, `'${EMBED_NAMES.consolePrefix} `].every((s) => widgetJs.includes(s)))
+check('widget.js is still served at /widget.js (the same file as qolumns-app.js), with the new names',
+  widgetJs === appJs && [`'#${EMBED_NAMES.containerId}'`, `var GLOBAL = '${EMBED_NAMES.widgetGlobal}'`, `'${EMBED_NAMES.resizeMessage}'`, `'${EMBED_NAMES.submittedMessage}'`, `'qolumns:' + name`, `'${EMBED_NAMES.consolePrefix}'`].every((s) => widgetJs.includes(s)))
 check('iframe-loader.js is still served at /iframe-loader.js, with the new names',
   [`'#${EMBED_NAMES.containerId}'`, `window.${EMBED_NAMES.iframeGlobal} = {`, `'${EMBED_NAMES.resizeMessage}'`, `'${EMBED_NAMES.submittedMessage}'`, `'${EMBED_NAMES.submittedEvent}'`, `'${EMBED_NAMES.consolePrefix} `].every((s) => iframeJs.includes(s)))
 check('neither loader carries an earlier name or identifier', oldNamesInSource(widgetJs).length === 0 && oldNamesInSource(iframeJs).length === 0, [oldNamesInSource(widgetJs), oldNamesInSource(iframeJs)])
 const inlineSnippet = embedSnippet({ appOrigin: origin, tenantKey: 'tkey_example', placement: 'inline', experience: 'form' })
 const floatingSnippet = embedSnippet({ appOrigin: origin, tenantKey: 'tkey_example', placement: 'floating', experience: 'form' })
-check('the inline snippet: "<!-- Qolumns Widget (Inline) -->", id qolumns-widget, /widget.js',
-  inlineSnippet.includes('<!-- Qolumns Widget (Inline) -->') && inlineSnippet.includes('<div id="qolumns-widget"></div>') && inlineSnippet.includes('data-container="#qolumns-widget"') && inlineSnippet.includes(`${origin}/widget.js`))
+check('the inline snippet: "<!-- Qolumns Widget (Inline) -->", a data-qolumns-form div with the key, /qolumns-app.js',
+  inlineSnippet.includes('<!-- Qolumns Widget (Inline) -->') && inlineSnippet.includes('<div data-qolumns-form data-tenant-key="tkey_example"></div>') && inlineSnippet.includes(`${origin}/${EMBED_NAMES.appScript}`))
 check('the floating snippet: "<!-- Qolumns Widget (Floating) -->"', floatingSnippet.includes('<!-- Qolumns Widget (Floating) -->') && floatingSnippet.includes('data-mode="floating"'))
 
 // ====================================================================
@@ -318,12 +321,17 @@ if (!process.env.PLAYWRIGHT_DIR) {
     check('dashboard Home is the signed-in page (the business name shows)', homeText.includes('Kent Painters'))
     await p.goto(`${cfg.appUrl}/app/quotes/${quote.id}`)
     await pageCheck(p, 'a quote in the dashboard', 'dashboard-quote')
-    await p.goto(`${cfg.appUrl}/app/quote-link`)
-    const linkText = await pageCheck(p, 'the Quote link page', 'dashboard-quote-link')
-    check('the Quote link page offers the new snippet', linkText.includes('<!-- Qolumns Widget (Inline) -->') && linkText.includes('<div id="qolumns-widget"></div>') && linkText.includes('data-container="#qolumns-widget"') && linkText.includes(`data-tenant-key="${a.tenantKey}"`))
-    await p.getByRole('button', { name: 'Floating button' }).click()
+    // T-227: the page is "Get it live"; the code is on its "Add to your website" tab (floating first)
+    await p.goto(`${cfg.appUrl}/app/get-it-live`)
+    await pageCheck(p, 'the Get it live page', 'dashboard-quote-link')
+    await p.getByRole('tab', { name: 'Add to your website' }).click()
     await p.waitForTimeout(300)
-    check('…and the floating one', (await read(p)).includes('<!-- Qolumns Widget (Floating) -->'))
+    const floatingText = await read(p)
+    check('the Get it live page offers the new floating snippet', floatingText.includes('<!-- Qolumns Widget (Floating) -->') && floatingText.includes(`data-tenant-key="${a.tenantKey}"`))
+    await p.getByRole('radio', { name: /Form on a page/ }).click()
+    await p.waitForTimeout(300)
+    const linkText = await read(p)
+    check('…and the inline one', linkText.includes('<!-- Qolumns Widget (Inline) -->') && linkText.includes(`<div data-qolumns-form data-tenant-key="${a.tenantKey}"></div>`))
     await p.close()
   }
   for (const [name, html] of Object.entries(EMAILS)) {
@@ -354,7 +362,8 @@ ${hostBody}</body></html>`
     hostBody = body
     const p = await ctx.newPage()
     const errors: string[] = []
-    p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+    // T-227: the script says what is wrong in one console warning
+    p.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text()) })
     await p.goto(`${HOST}/`)
     return { p, errors }
   }
@@ -365,14 +374,16 @@ ${hostBody}</body></html>`
   {
     const snippet = embedSnippet({ appOrigin: origin, tenantKey: a.tenantKey, placement: 'inline', experience: 'form' })
     const { p } = await openHost(anon, snippet)
-    const frameEl = p.locator('#qolumns-widget iframe')
+    // T-227: the form's place is the div with data-qolumns-form; the frame's address also names the site (parentOrigin)
+    const frameEl = p.locator('[data-qolumns-form] iframe')
     await frameEl.waitFor({ timeout: 20_000 })
-    const frame = p.frameLocator('#qolumns-widget iframe')
+    const frame = p.frameLocator('[data-qolumns-form] iframe')
     await frame.getByText(FIRST_STEP).waitFor({ timeout: 30_000 })
-    check('inline: the form shows inside #qolumns-widget on the other site', (await frameEl.getAttribute('src')) === `${origin}/embed/${a.tenantKey}`, await frameEl.getAttribute('src'))
-    await p.waitForFunction(() => parseInt((document.querySelector('#qolumns-widget iframe') as HTMLIFrameElement).style.height || '0', 10) > 250, null, { timeout: 15_000 }).catch(() => {})
-    const height = await frameEl.evaluate((el) => (el as HTMLIFrameElement).style.height)
-    check('inline: the frame takes the form’s height (the qolumns-resize message arrived)', parseInt(height || '0', 10) > 250, height)
+    check('inline: the form shows inside the data-qolumns-form div on the other site', ((await frameEl.getAttribute('src')) ?? '').startsWith(`${origin}/embed/${a.tenantKey}`), await frameEl.getAttribute('src'))
+    // (the space kept free while it loads, min-height, is let go only when the qolumns-resize message arrives)
+    await p.waitForFunction(() => { const f = document.querySelector('[data-qolumns-form] iframe') as HTMLIFrameElement; return f.parentElement!.style.minHeight === '0px' && parseInt(f.style.height || '0', 10) > 250 }, null, { timeout: 15_000 }).catch(() => {})
+    const height = await frameEl.evaluate((el) => `${(el as HTMLIFrameElement).style.height} ${(el.parentElement as HTMLElement).style.minHeight}`)
+    check('inline: the frame takes the form’s height (the qolumns-resize message arrived)', parseInt(height || '0', 10) > 250 && height.endsWith(' 0px'), height)
     check('inline: window.QolumnsWidget is there and the earlier globals are not', (await p.evaluate(() => typeof (window as unknown as { QolumnsWidget?: { init?: unknown } }).QolumnsWidget?.init)) === 'function' && (await oldGlobals(p)).every((t) => t === 'undefined'), await oldGlobals(p))
     await shot(p, 'embed-inline')
 
@@ -400,21 +411,25 @@ ${hostBody}</body></html>`
   {
     const snippet = embedSnippet({ appOrigin: origin, tenantKey: a.tenantKey, placement: 'floating', experience: 'form' })
     const { p, errors } = await openHost(anon, snippet)
-    const launcher = p.locator('#qolumns-floating-launcher')
-    await launcher.waitFor({ timeout: 20_000 })
-    check('floating: the button shows, with the id qolumns-floating-launcher', (await launcher.innerText()) === 'Get an instant quote' && (await p.locator('#qolumns-floating-overlay').evaluate((el) => getComputedStyle(el).display)) === 'none')
-    await launcher.click()
-    const frame = p.frameLocator('#qolumns-floating-overlay iframe')
-    await frame.getByText(FIRST_STEP).waitFor({ timeout: 30_000 })
-    check('floating: pressing it opens the form in #qolumns-floating-overlay', (await p.locator('#qolumns-floating-overlay').evaluate((el) => getComputedStyle(el).display)) === 'block')
+    // T-227: the button is in a closed shadow root (no ids to find): its host is the fixed element at our stacking
+    // level, and the form's frame is found among the page's frames by its address
+    const hostCount = () => p.evaluate(() => [...document.querySelectorAll('body > div')].filter((d) => getComputedStyle(d).position === 'fixed' && getComputedStyle(d).zIndex === '2147483000').length)
+    await p.waitForFunction(() => [...document.querySelectorAll('body > div')].some((d) => getComputedStyle(d).position === 'fixed' && getComputedStyle(d).zIndex === '2147483000'), null, { timeout: 20_000 })
+    check('floating: the button shows (one host, its shadow root closed to the page)', (await hostCount()) === 1)
+    await p.evaluate(() => (window as unknown as { QolumnsWidget: { open: () => void } }).QolumnsWidget.open())
+    const floatingFrame = async () => { for (let i = 0; i < 60; i++) { const f = p.frames().find((fr) => fr.url().includes(`/embed/${a.tenantKey}`)); if (f) return f; await p.waitForTimeout(500) } return null }
+    const fFrame = await floatingFrame()
+    await fFrame?.getByText(FIRST_STEP).waitFor({ timeout: 30_000 })
+    const shown = async () => (fFrame ? (await (await fFrame.frameElement()).evaluate((el) => el.getBoundingClientRect().width > 0)) : false)
+    check('floating: opening it shows the form in its panel', Boolean(fFrame) && (await shown()))
     await shot(p, 'embed-floating-open')
     await p.evaluate(() => (window as unknown as { QolumnsWidget: { close: () => void } }).QolumnsWidget.close())
-    check('floating: QolumnsWidget.close() closes it and the button comes back', (await p.locator('#qolumns-floating-overlay').evaluate((el) => getComputedStyle(el).display)) === 'none' && (await launcher.isVisible()))
+    check('floating: QolumnsWidget.close() closes it', !(await shown()) && (await hostCount()) === 1)
     await p.evaluate(() => (window as unknown as { QolumnsWidget: { open: () => void } }).QolumnsWidget.open())
-    check('floating: QolumnsWidget.open() opens it again', (await p.locator('#qolumns-floating-overlay').evaluate((el) => getComputedStyle(el).display)) === 'block')
+    check('floating: QolumnsWidget.open() opens it again', await shown())
     await p.evaluate(() => (window as unknown as { QolumnsWidget: { init: (c: object) => void } }).QolumnsWidget.init({}))
     await p.waitForTimeout(200)
-    check('the loader’s console messages start with [qolumns]', errors.some((e) => e.startsWith('[qolumns] tenantKey is required')), errors)
+    check('the loader’s console messages start with [qolumns]', errors.some((e) => e.startsWith('[qolumns] QolumnsWidget.init needs a valid tenantKey')), errors)
     check('floating: the earlier globals and ids are gone', (await oldGlobals(p)).every((t) => t === 'undefined') && (await p.locator(`#${FIRST_NAME.toLowerCase()}-floating-launcher`).count()) === 0)
     await p.close()
   }
@@ -454,7 +469,8 @@ ${hostBody}</body></html>`
     const { p, errors } = await openHost(anon, `<div id="${FIRST_NAME.toLowerCase()}-widget"></div>
 <script src="${origin}/widget.js" data-tenant-key="${a.tenantKey}" data-mode="inline" async></script>`)
     await p.waitForTimeout(1500)
-    check('the earlier container id is not served: no form, and the loader says which container it wanted', (await p.locator('iframe').count()) === 0 && errors.some((e) => e.startsWith('[qolumns] Container not found: #qolumns-widget')), errors)
+    // T-227: qolumns-app.js looks only for #qolumns-widget (or a data-qolumns-form div) and, finding neither, shows nothing
+    check('the earlier container id is not served: no form', (await p.locator('iframe').count()) === 0 && !errors.some((e) => new RegExp(FIRST_NAME, 'i').test(e)), errors)
     await p.close()
   }
 

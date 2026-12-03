@@ -1,25 +1,25 @@
 # WhatsApp
 
 ## Can my customers get a quote through WhatsApp today?
-<!-- id: whatsapp-share-link-today; page: /app/quote-link; flags: whatsapp -->
+<!-- id: whatsapp-share-link-today; page: /app/get-it-live; flags: whatsapp -->
 
 Yes, by link, on every plan. Send your quote link in any WhatsApp chat. The customer taps it, fills in your request form and gets their estimate on its own page.
 
-1. Open "Quote link" in the menu.
-2. Find "Use it on WhatsApp" and press "Send on WhatsApp".
+1. Open "Get it live" in the menu and press the "Promote" tab.
+2. Under "WhatsApp", press "Send on WhatsApp".
 3. WhatsApp opens with a message that has your link in it. Pick the chat and send.
 
 {{#soon whatsapp}}Asking for a price inside the chat itself, on your own business number, is {{whatsapp.when}}.{{/soon}}
 {{#live whatsapp}}Customers can also ask for a price inside the chat itself, on your own business number. Open "WhatsApp" in the menu to connect it.{{/live}}
 
 ## Can the WhatsApp Business app send my quote link for me?
-<!-- id: whatsapp-business-app-texts; page: /app/quote-link; flags: whatsapp -->
+<!-- id: whatsapp-business-app-texts; page: /app/get-it-live; flags: whatsapp -->
 
-Yes. The "Quote link" page has three ready messages for the WhatsApp Business app, each with your link in it. This works today on every plan and needs nothing connected.
+Yes. Put your quote link in its automatic messages. This works today on every plan and needs nothing connected.
 
-1. Open "Quote link" in the menu and find "For the WhatsApp Business app".
-2. Choose "Greeting message", "Away message" or "Quick reply" and press "Copy".
-3. Follow the two lines beside it. They say where to paste the message in the WhatsApp Business app.
+1. Open "Get it live" in the menu. On the "Your quote link" tab, press "Copy".
+2. In the WhatsApp Business app, open its settings, then "Business tools".
+3. Paste the link into "Greeting message", "Away message" or a "Quick reply", with a line such as "Get an instant price here:" before it.
 
 {{#soon whatsapp}}This sends your link. Pricing a job inside the chat is a different thing, and it is {{whatsapp.when}}.{{/soon}}
 {{#live whatsapp}}This sends your link. To have {{product}} price a job inside the chat, connect your number on the "WhatsApp" page.{{/live}}
@@ -71,7 +71,7 @@ Sending your quote link in a WhatsApp chat works on every plan, and without a pl
 Quotes inside a chat are {{whatsapp.when}}, and the page says so: "Quotes inside WhatsApp", marked "{{whatsapp.soon}}". Connecting a number is not open to businesses yet, so the page has no button to connect one.
 
 - It says what is coming, and that until then you can send your quote link in your WhatsApp chats.
-- "Open Quote link" takes you to the "Quote link" page, where "Use it on WhatsApp" has a ready-made message to send.
+- "Go to Get it live" takes you to the "Get it live" page, where the "Promote" tab has a ready-made message to send with "Send on WhatsApp".
 - While you are on your free quotes, a small "{{freeStart.plan}}" tag sits beside the page's title, "WhatsApp".
 {{/soon}}
 {{#live whatsapp}}
@@ -88,7 +88,7 @@ Once a number is connected, the page shows "Connected" with your number, "What h
 <!-- id: whatsapp-connect; page: /app/whatsapp; flags: whatsapp -->
 
 {{#soon whatsapp}}
-You cannot yet. Connecting a number is {{whatsapp.when}}. Today, send your quote link in your chats instead: open "Quote link" and use "Use it on WhatsApp".
+You cannot yet. Connecting a number is {{whatsapp.when}}. Today, send your quote link in your chats instead: open "Get it live", press the "Promote" tab and use "Send on WhatsApp".
 {{/soon}}
 {{#live whatsapp}}
 Connect it on the "WhatsApp" page. It takes a few minutes. Your plan has to include it ({{whatsapp.plans}}), or you are a new business that still has free quotes left.

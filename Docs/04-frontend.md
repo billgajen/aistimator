@@ -550,10 +550,29 @@ tagline, colour and the white-label "Powered by" rule. Unknown or inactive → p
 
 ## Embed modes
 Public names of the embed code (T-162; `EMBED_NAMES` in `packages/shared/src/brand.ts`, mirrored by the two static
-loaders): container id `qolumns-widget` · globals `QolumnsWidget` (widget.js) and `QolumnsIframe` (iframe-loader.js) ·
+loaders): container id `qolumns-widget` · globals `QolumnsWidget` (qolumns-app.js since T-227; `/widget.js` serves the same file) and `QolumnsIframe` (iframe-loader.js) ·
 messages from the embedded page `qolumns-resize` and `qolumns-submitted` · the `qolumns:submitted` event on `document` ·
-floating button `qolumns-floating-launcher` and overlay `qolumns-floating-overlay` · console prefix `[qolumns]`. The file
-names `widget.js` and `iframe-loader.js` are unchanged.
+console prefix `[qolumns]`.
+
+**T-227: `public/qolumns-app.js`** (was widget.js; `/widget.js` is rewritten to it, so old snippets still work).
+- Placements: a script tag with `data-mode="floating"` (one floating button per page), any number of
+  `<div data-qolumns-form data-tenant-key>` (a div with no key takes a script tag's key), the old
+  `data-mode="inline"` + `data-container`, and `QolumnsWidget.init(...)`. Each container gets one form; the script
+  loaded twice hands over to the first copy (`refresh()`), so nothing is doubled. A MutationObserver (batched)
+  mounts placements that appear later (single-page apps) and puts the floating button back if the body is redrawn.
+- Before anything is drawn it asks `GET /api/public/widget/status` (CORS, no cookies). A wrong key, a switched-off
+  business or a blocked request: nothing is shown, one console warning.
+- The floating button and panel are in a closed shadow root (styles by a constructed stylesheet, so a strict CSP
+  allows them); its frame loads on the first open; the panel fits the form's height on desktop and is full screen
+  under 640 px; Esc (also from inside the frame) closes it, and focus is kept in the panel. Inline frames load
+  when within 800 px of the screen, in a box that keeps `data-height` (620 px) free until the form says its height.
+- Messages: the frame gets `parentOrigin` in its address and posts only to it (lib/embed-frame.ts; without it the
+  browser's ancestor origin or referrer, and with none only the height). The script accepts a message only from
+  the app's origin and from a frame it made. New types: `qolumns-ready`, `qolumns-unavailable`, `qolumns-escape`.
+- Options: data-button-text, data-color, data-text-color, data-side, data-offset, data-offset-x, data-size,
+  data-z-index, data-service-id, data-display-mode, data-height. API: init, open, close, on/off
+  (`opened`, `closed`, `submitted`, also as `qolumns:*` events on document), refresh, destroy.
+- CSP for a host: script-src, frame-src and connect-src the app's origin. "Powered by" is drawn in the frame.
 
 ### A) JS snippet embed (second option since T-149)
 - Business pastes a script snippet.

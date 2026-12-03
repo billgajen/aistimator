@@ -79,11 +79,12 @@ check('every existing tenant has a slug (backfilled)', missing.ok && missing.jso
 
 // The Share page creates the widget key on first visit (as the Widget page did).
 // T-160: the page is "Quote link" at /app/quote-link; /app/share and /app/widget redirect to it.
-const sharePage = await fetch(`${cfg.appUrl}/app/quote-link`, { headers: a.cookie, redirect: 'manual' })
+// T-227: the page is "Get it live" at /app/get-it-live; /app/quote-link redirects to it too.
+const sharePage = await fetch(`${cfg.appUrl}/app/get-it-live`, { headers: a.cookie, redirect: 'manual' })
 const shareHtml = await sharePage.text()
 check('the Share page loads, with the link and without "Your Tenant Key"', sharePage.status === 200 && shareHtml.includes(`/quote/${aRow.slug}`) && !shareHtml.includes('Your Tenant Key'), sharePage.status)
 const oldWidgetPage = await fetch(`${cfg.appUrl}/app/widget`, { headers: a.cookie, redirect: 'manual' })
-check('the old /app/widget address sends you to the page (now /app/quote-link)', [307, 308].includes(oldWidgetPage.status) && (oldWidgetPage.headers.get('location') ?? '').endsWith('/app/quote-link'), oldWidgetPage.status)
+check('the old /app/widget address sends you to the page (now /app/get-it-live)', [307, 308].includes(oldWidgetPage.status) && (oldWidgetPage.headers.get('location') ?? '').endsWith('/app/get-it-live'), oldWidgetPage.status)
 const site = (await sb.select('tenant_sites', `tenant_id=eq.${a.tenantId}&select=tenant_key,is_active`))[0]
 const serviceId = await service(a)
 
@@ -99,7 +100,7 @@ const viaLink = await submit(site.tenant_key, serviceId)
 check('a request from the quote page produces a quote, as the embed does', ['sent', 'viewed'].includes(viaLink.status) && viaLink.pricing?.total === 1400, { status: viaLink.status, total: viaLink.pricing?.total })
 
 // Isolation: the twin business's page shows only the twin's widget
-await fetch(`${cfg.appUrl}/app/quote-link`, { headers: twin.cookie })
+await fetch(`${cfg.appUrl}/app/get-it-live`, { headers: twin.cookie })
 const twinSite = (await sb.select('tenant_sites', `tenant_id=eq.${twin.tenantId}&select=tenant_key`))[0]
 const twinPage = await page(`/quote/${twinRow.slug}`)
 check('another business’s slug shows only its own widget', twinPage.status === 200 && twinPage.html.includes(twinSite.tenant_key) && !twinPage.html.includes(site.tenant_key))
@@ -115,6 +116,7 @@ check('the old /embed/{tenantKey} link still loads', embed.status === 200)
 const config = await http('GET', `${cfg.appUrl}/api/public/widget/config?tenantKey=${site.tenant_key}`)
 check('the widget config API still answers for that key', config.ok && config.json.tenantName === aRow.name)
 const loader = await fetch(`${cfg.appUrl}/widget.js`)
+// T-227: widget.js is now qolumns-app.js; /widget.js still answers with it (a rewrite)
 check('the widget.js loader is still served', loader.status === 200 && (await loader.text()).includes('/embed/'))
 
 // ---------- 4. changing the slug ----------

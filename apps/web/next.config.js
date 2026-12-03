@@ -28,8 +28,10 @@ const nextConfig = {
       // T-160: "Prices" is "Services" again and "Share" is "Quote link"; old
       // bookmarks and links keep working (the query string is carried over)
       { source: '/app/prices', destination: '/app/services', permanent: false },
-      { source: '/app/share', destination: '/app/quote-link', permanent: false },
-      { source: '/app/widget', destination: '/app/quote-link', permanent: false },
+      { source: '/app/share', destination: '/app/get-it-live', permanent: false },
+      { source: '/app/widget', destination: '/app/get-it-live', permanent: false },
+      // T-227: "Quote link" is "Get it live"
+      { source: '/app/quote-link', destination: '/app/get-it-live', permanent: false },
       { source: '/app/branding', destination: '/app/settings/branding', permanent: false },
       { source: '/app/billing', destination: '/app/settings/billing', permanent: false },
     ]
@@ -65,6 +67,13 @@ const nextConfig = {
    * always comes fresh from /embed.) The framework's own files under
    * /_next/static keep their own, longer rule.
    */
+  /**
+   * T-227: the website script is public/qolumns-app.js. /widget.js answers with the same file, so a snippet
+   * copied before T-227 keeps working with nothing to maintain.
+   */
+  async rewrites() {
+    return [{ source: '/widget.js', destination: '/qolumns-app.js' }]
+  },
   async headers() {
     const everywhere = [
       { key: 'X-Content-Type-Options', value: 'nosniff' },
@@ -83,6 +92,7 @@ const nextConfig = {
     const embedScript = [{ key: 'Cache-Control', value: 'public, max-age=300, stale-while-revalidate=86400' }]
     return [
       { source: '/:path*', headers: everywhere },
+      { source: '/qolumns-app.js', headers: embedScript },
       { source: '/widget.js', headers: embedScript },
       { source: '/iframe-loader.js', headers: embedScript },
       { source: '/app/:path*', headers: neverFramed },

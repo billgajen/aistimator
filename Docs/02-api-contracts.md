@@ -596,7 +596,8 @@ before this web app: without it the pulse and `/api/analytics` answer 500.
   makes no request to this route on its first load. They are always fresh. A later read by the form (its "Try
   again") asks the route as before. `/embed/:tenantKey` is now a server-rendered page; its server read is held
   to this route's own limit (`widget_config`), and over the limit the form's own request gets the 429.
-- `/widget.js` and `/iframe-loader.js` answer `Cache-Control: public, max-age=300, stale-while-revalidate=86400`.
+- `GET /api/public/widget/status?tenantKey=` (T-227) → `{ "available": boolean }`, `Access-Control-Allow-Origin: *`. True only for a known key of an active site with at least one active service. A yes may be kept 60 s, a no 10 s; over the `widget_config` rate limit 503 `{ available: false, unknown: true }`. Used by qolumns-app.js before it draws anything.
+- `/qolumns-app.js` (T-227; `/widget.js` is the same file), and `/iframe-loader.js` answer `Cache-Control: public, max-age=300, stale-while-revalidate=86400`.
   Both only create the frame; the form itself always comes fresh.
 
 **The logo's address**

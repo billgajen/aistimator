@@ -6,6 +6,7 @@ import { makeSmallPhoto, smallPhotoDeclaration, uploadSmallPhoto } from '@/lib/s
 import { useEffect, useState, useRef, useCallback } from 'react'
 import { addressHostFrom, onSameAddress, EMBED_NAMES, formatMoney, PRODUCT_NAME, splitMinimum, SLOW_PREPARING_MS, slowPreparingLine, failedRequestLine, OUTSIDE_SERVICE_AREA_CODE, outsideAreaLine, outsideAreaChatLine, startWaitingPoll } from '@qolumns/shared'
 import { useSearchParams } from 'next/navigation'
+import { useFrameBridge } from '@/lib/embed-frame'
 import { assessImageQuality } from '@/lib/image-quality'
 import { brandStyleVars } from '@/lib/color'
 import { useTurnstile } from '@/components/embed/useTurnstile'
@@ -68,6 +69,11 @@ interface EstimateWidgetProps {
    * later read, the form asks the API as it always did.
    */
   initialConfig?: WidgetData | null
+  /**
+   * T-227: the form is in a website's frame (/embed). It is then exactly as tall as what it shows, so the
+   * frame (and a floating panel) can fit it, and it tells the website when it is ready (lib/embed-frame.ts).
+   */
+  framed?: boolean
 }
 
 export interface ServiceMediaConfig {
@@ -535,7 +541,15 @@ function ConversationalChat({
 // MAIN EMBED PAGE
 // ============================================================================
 
-export function EstimateWidget({ tenantKey, hosted = false, ownTest = false, demo, initialConfig = null }: EstimateWidgetProps) {
+export function EstimateWidget({ tenantKey, hosted = false, ownTest = false, demo, initialConfig = null, framed = false }: EstimateWidgetProps) {
+  const toFrame = useFrameBridge(tenantKey)
+  // T-227: in a website's frame the page behind the form is see-through, so a full-screen panel on a phone has
+  // no strip of paper under a short form (the panel itself is white)
+  useEffect(() => {
+    if (!framed) return
+    document.documentElement.style.background = 'transparent'
+    document.body.style.background = 'transparent'
+  }, [framed])
   const searchParams = useSearchParams()
   const serviceId = searchParams.get('serviceId')
   const displayMode = searchParams.get('mode')
@@ -581,16 +595,9 @@ export function EstimateWidget({ tenantKey, hosted = false, ownTest = false, dem
   const sendHeight = useCallback(() => {
     if (containerRef.current && window.parent !== window) {
       const height = containerRef.current.scrollHeight
-      window.parent.postMessage(
-        {
-          type: EMBED_NAMES.resizeMessage,
-          height: height + 20, // Add padding
-          tenantKey,
-        },
-        '*'
-      )
+      toFrame({ type: EMBED_NAMES.resizeMessage, height: height + (framed ? 0 : 20) })
     }
-  }, [tenantKey])
+  }, [toFrame, framed])
 
   // Send height on content changes
   useEffect(() => {
@@ -634,6 +641,8 @@ export function EstimateWidget({ tenantKey, hosted = false, ownTest = false, dem
         const answer = await response.json()
 
         if (!response.ok) {
+          // T-227: a website's visitor is never shown this: the script removes the form
+          if (response.status !== 429 && response.status < 500) toFrame({ type: EMBED_NAMES.unavailableMessage })
           setError(answer.error?.message || 'Failed to load widget')
           setStep('error')
           return
@@ -642,6 +651,7 @@ export function EstimateWidget({ tenantKey, hosted = false, ownTest = false, dem
       }
 
       setWidgetData(data)
+      toFrame({ type: EMBED_NAMES.readyMessage })
       // T-217: a business with more than one thing to offer opens on its choices. Once: if the settings are
       // read a second time (they can be), a visitor who has already picked is not sent back to the choices.
       if (!openedOnce.current && opensOnStart(data.start, { serviceId, mode: displayMode, demo: isDemo, ownTest })) setView('start')
@@ -661,7 +671,7 @@ export function EstimateWidget({ tenantKey, hosted = false, ownTest = false, dem
       setError('Failed to connect to server')
       setStep('error')
     }
-  }, [tenantKey, serviceId, displayMode, isDemo, ownTest])
+  }, [tenantKey, serviceId, displayMode, isDemo, ownTest, toFrame])
 
   useEffect(() => {
     loadWidgetConfig()
@@ -803,17 +813,7 @@ export function EstimateWidget({ tenantKey, hosted = false, ownTest = false, dem
       demo?.onResult({ quoteId: data.quoteId, quoteViewUrl: data.quoteViewUrl, serviceName: selectedServiceData?.name ?? null })
 
       // Notify parent of successful submission
-      if (window.parent !== window) {
-        window.parent.postMessage(
-          {
-            type: EMBED_NAMES.submittedMessage,
-            quoteId: data.quoteId,
-            quoteViewUrl: data.quoteViewUrl,
-            tenantKey,
-          },
-          '*'
-        )
-      }
+      toFrame({ type: EMBED_NAMES.submittedMessage, quoteId: data.quoteId, quoteViewUrl: data.quoteViewUrl })
     } catch {
       setError('We could not reach the server. Check your connection and try again.')
       setCanResend(true)
@@ -880,7 +880,7 @@ export function EstimateWidget({ tenantKey, hosted = false, ownTest = false, dem
       // T-171: on a phone the form runs edge to edge on white, with no floating card and no empty paper
       // under it; from 640 px it is the card on paper it was
       // T-218: while the choices are on show the quote link page is a column, so they can sit in its upper middle
-      className={`${hosted ? 'min-h-screen' : 'min-h-full'} bg-white font-body sm:bg-background sm:px-6 sm:py-10${showChoices && hosted ? START_PRESENCE.page : ''}`}
+      className={`${hosted ? 'min-h-screen' : framed ? '' : 'min-h-full'} bg-white font-body sm:bg-background sm:px-6 sm:py-10${showChoices && hosted ? START_PRESENCE.page : ''}`}
       style={brandStyleVars(widgetData?.branding?.primaryColor)}
       data-testid="request-form"
     >

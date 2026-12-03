@@ -2,7 +2,7 @@
  * Qolumns widget iframe loader
  *
  * DEPRECATED: kept for existing customer snippets. New embeds should use
- * widget.js (data-mode="inline"), which supports all mount modes.
+ * qolumns-app.js (T-227), which supports all mount modes.
  *
  * A lightweight script (~1KB) that creates and manages an iframe-embedded widget.
  * Handles auto-resizing based on content height.
@@ -60,6 +60,10 @@
     // Build iframe URL
     var iframeUrl = WIDGET_ORIGIN + '/embed/' + encodeURIComponent(config.tenantKey);
     var params = [];
+    // T-227: the form speaks only to this page's origin
+    if (/^https?:\/\//.test(window.location.origin)) {
+      params.push('parentOrigin=' + encodeURIComponent(window.location.origin));
+    }
     if (config.serviceId) {
       params.push('serviceId=' + encodeURIComponent(config.serviceId));
     }

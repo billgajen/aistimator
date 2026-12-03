@@ -351,7 +351,7 @@ try {
     await closed(p)
     check(`${width}: Escape closes it, the focus is back on the link, and it has its tick`, (await isClosed(p)) && (await focusOn(p)) === 'guide-link-add-service' && (await guideLink.getAttribute('data-watched')) === 'true')
     check(`${width}: no page of the dashboard offers a transcript (Services, Home, Quote link)`, (await noTranscript(p)) && (await (async () => {
-      for (const at of ['/app', '/app/quote-link']) {
+      for (const at of ['/app', '/app/get-it-live']) { // T-227: was /app/quote-link
         await p.goto(`${app}${at}`, { waitUntil: 'networkidle' })
         if (!(await noTranscript(p))) return false
       }

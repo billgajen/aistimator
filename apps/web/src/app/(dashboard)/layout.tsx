@@ -284,7 +284,7 @@ const NAV_SECTIONS: Array<{ key: 'work' | 'set-up' | 'account'; label: string; i
     label: M.sections.setUp,
     items: [
       { key: 'services', href: '/app/services', label: M.services, icon: PricesIcon },
-      { key: 'quote-link', href: '/app/quote-link', label: M.quoteLink, icon: ShareIcon },
+      { key: 'quote-link', href: '/app/get-it-live', label: M.quoteLink, icon: ShareIcon },
       { key: 'whatsapp', href: '/app/whatsapp', label: M.whatsapp, icon: WhatsAppIcon },
     ],
   },

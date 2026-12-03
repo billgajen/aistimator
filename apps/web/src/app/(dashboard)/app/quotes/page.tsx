@@ -360,7 +360,7 @@ function QuotesList() {
             !search && group === 'all'
               ? {
                   label: 'Share your quote link',
-                  href: '/app/quote-link',
+                  href: '/app/get-it-live',
                 }
               : undefined
           }

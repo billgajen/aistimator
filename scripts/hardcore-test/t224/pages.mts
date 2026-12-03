@@ -122,9 +122,11 @@ export async function run(h: Harness): Promise<void> {
   // =========================================================================
   section('C4 and F4. The embed scripts\' cache header; /get-app out of the sitemap')
   // =========================================================================
+  // T-227: the script is qolumns-app.js; /widget.js answers with the same file (a rewrite), under the same rule
+  const appJs = await get('/qolumns-app.js')
   const widgetJs = await get('/widget.js')
   const loaderJs = await get('/iframe-loader.js')
-  check('/widget.js and /iframe-loader.js answer with "public, max-age=300, stale-while-revalidate=86400"', [widgetJs, loaderJs].every((file) => file.status === 200 && file.cache === 'public, max-age=300, stale-while-revalidate=86400'), [widgetJs.cache, loaderJs.cache])
+  check('/qolumns-app.js, /widget.js and /iframe-loader.js answer with "public, max-age=300, stale-while-revalidate=86400"', [appJs, widgetJs, loaderJs].every((file) => file.status === 200 && file.cache === 'public, max-age=300, stale-while-revalidate=86400') && widgetJs.body === appJs.body, [appJs.cache, widgetJs.cache, loaderJs.cache])
   const builtScript = /src="(\/_next\/static\/[^"]+\.js)"/.exec((await get('/')).body)?.[1] ?? ''
   const built = builtScript ? await get(builtScript) : null
   check('…and a built script is still "immutable"', !!built && built.status === 200 && /immutable/.test(built.cache), [builtScript, built?.cache])

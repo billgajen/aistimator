@@ -230,7 +230,7 @@ export const QUOTE_TURN_COPY = {
       copy: 'Copy',
       copied: 'Copied',
       open: 'Open',
-      more: 'QR code and website form',
+      more: 'QR code, website and more',
     },
     /** T-160: the four numbers and how they changed */
     numbers: {
@@ -254,7 +254,8 @@ export const QUOTE_TURN_COPY = {
     unfinished: 'Unfinished requests',
     analytics: 'Analytics',
     services: 'Services',
-    quoteLink: 'Quote link',
+    /** T-227: was "Quote link". The menu item and the page's title. */
+    quoteLink: 'Get it live',
     whatsapp: 'WhatsApp',
     settings: 'Settings',
     /** T-213: shown only to a business the calendar is open for */

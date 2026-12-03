@@ -259,7 +259,8 @@ describe('T-153: the /demo page and links', () => {
     expect(page).toContain('Try it as a customer')
     expect(page).toContain('example business with example prices')
     // T-201: the dashboard no longer links to the developer view (it read "Widget Demo", "Tenant Key")
-    expect(read('apps/web/src/components/share/EmbedCodeCard.tsx')).not.toContain('href={`/demo')
+    // T-227: the website code is in the "Add to your website" tab
+    expect(read('apps/web/src/components/share/WebsiteTab.tsx')).not.toContain('href={`/demo')
   })
 
   it('one widget: the demo passes options to EstimateWidget, no second implementation', () => {

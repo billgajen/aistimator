@@ -1,57 +1,57 @@
 # Your quote link, website form and QR code
 
 ## What is my quote link?
-<!-- id: link-what-is; page: /app/quote-link -->
+<!-- id: link-what-is; page: /app/get-it-live -->
 
 Your quote link is the web address of your own request page. A customer opens it, tells you about the job, adds photos and gets an estimate from your price list. You do not need a website to use it.
 
-1. Open "Quote link" in the menu.
-2. Your link is under "Your quote link".
-3. Press "Open" to see the page your customers land on. It shows your business name at the top, with the words "Instant estimate".
+1. Open "Get it live" in the menu.
+2. Your link is on the first tab, "Your quote link".
+3. Press "Open it" to see the page your customers land on. It shows your business name at the top, with the words "Instant estimate".
 
-Your link is also on Home, under "Your quote link", with the same "Copy" and "Open" buttons.
+Your link is also on Home, under "Your quote link", with "Copy" and "Open" buttons.
 
 ## How do I send my quote link to a customer?
-<!-- id: link-copy-share; page: /app/quote-link -->
+<!-- id: link-copy-share; page: /app/get-it-live -->
 
 Copy the link and paste it anywhere you can type: a text message, an email, a chat or a social post. It is an ordinary link, so this works on every plan.
 
-1. Open "Quote link".
-2. Under "Your quote link", press "Copy". The button says "Copied".
+1. Open "Get it live".
+2. On the "Your quote link" tab, press "Copy". The button says "Copied".
 3. Paste it where your customer will see it.
 
 The customer taps the link and lands on your request page.
 
 ## Where should I put my quote link?
-<!-- id: link-where-to-put; page: /app/quote-link -->
+<!-- id: link-where-to-put; page: /app/get-it-live -->
 
-The "Where to put it" section has ready-made lines with your business name and your link already in them. Each has its own "Copy" button and a note saying where to paste it.
+The "Promote" tab lists the places your customers already look. Each has a ready-made line with your business name and your link in it, a "Copy" button and a note saying where to paste it.
 
-1. Open "Quote link" and scroll to "Where to put it".
-2. Pick one: "Google Business Profile", "Facebook or Instagram bio", "Email signature" or "Text message reply".
+1. Open "Get it live" and press the "Promote" tab.
+2. Pick one: "Google Business Profile", "Facebook or Instagram bio" or "Email signature".
 3. Press "Copy" beside it.
 4. Paste it in the place the note describes.
 
+The same tab has your QR code to print, under "Invoices, flyers and your van".
+
 ## Can I use my quote link on WhatsApp?
-<!-- id: link-whatsapp; page: /app/quote-link; flags: whatsapp -->
+<!-- id: link-whatsapp; page: /app/get-it-live; flags: whatsapp -->
 
 Yes. Sending your quote link in a WhatsApp chat works today, on every plan, with nothing to set up. It is the same link, pasted into a chat.
 
-1. Open "Quote link" and scroll to "Use it on WhatsApp".
-2. Press "Send on WhatsApp". WhatsApp opens with a message that has your link in it.
+1. Open "Get it live" and press the "Promote" tab.
+2. Under "WhatsApp", press "Send on WhatsApp". WhatsApp opens with a message that has your link in it.
 3. Pick the chat and send it.
 
-If you use the WhatsApp Business app, the same section has three ready texts under "For the WhatsApp Business app": "Greeting message", "Away message" and "Quick reply". Each shows where it goes in WhatsApp Business's own settings. Press "Copy", then paste it there.
-
-{{#soon whatsapp}}Quotes worked out inside the WhatsApp chat itself, on your own business number, are a different thing. That is {{whatsapp.when}}, as part of {{whatsapp.plans}}, and is not open to businesses yet. The link "Connect your WhatsApp number for full in-chat quoting (advanced)" at the bottom of the section is for that. Today the customer taps your link in the chat and finishes on your request page.{{/soon}}
-{{#live whatsapp}}Quotes worked out inside the WhatsApp chat itself, on your own business number, are a different thing. They are part of {{whatsapp.plans}}, and a new business has them while it still has free quotes left. To set that up, press "Connect your WhatsApp number for full in-chat quoting (advanced)" at the bottom of the section. It opens the WhatsApp page.{{/live}}
+{{#soon whatsapp}}Quotes worked out inside the WhatsApp chat itself, on your own business number, are a different thing. That is {{whatsapp.when}}, as part of {{whatsapp.plans}}, and is not open to businesses yet. Today the customer taps your link in the chat and finishes on your request page.{{/soon}}
+{{#live whatsapp}}Quotes worked out inside the WhatsApp chat itself, on your own business number, are a different thing. They are part of {{whatsapp.plans}}, and a new business has them while it still has free quotes left. To set that up, open "WhatsApp" in the menu, or press "More" under the message.{{/live}}
 
 ## Can I change my quote link?
-<!-- id: link-change-name; page: /app/quote-link -->
+<!-- id: link-change-name; page: /app/get-it-live -->
 
 You can change the end of the link once. Your old link keeps working and sends people to the new one, so anything you already shared or printed is still good.
 
-1. Open "Quote link".
+1. Open "Get it live".
 2. Under your link, press "Change the end of the link".
 3. Type the new ending under "New ending". It can use lowercase letters, numbers and single dashes.
 4. Wait for "Available" to show. If the ending is taken or not allowed, a line in red says why.
@@ -62,28 +62,28 @@ After that the page says "You've already changed this link once. Your old link s
 If your link still ends in random characters, you see "Get a cleaner link" in place of "Change the end of the link". Use that first: it is free, and your one change stays for later.
 
 ## My link ends in random letters. Can I get a cleaner one?
-<!-- id: link-cleaner; page: /app/quote-link -->
+<!-- id: link-cleaner; page: /app/get-it-live -->
 
 Yes. If your link still ends in random characters, the page shows "Get a cleaner link". It is free and does not use up your one change.
 
-1. Open "Quote link". The box "Get a cleaner link" is under your link.
+1. Open "Get it live". The box "Get a cleaner link" is under your link.
 2. Pick one of the endings offered, or choose "Type my own" and type one under "New ending".
 3. Press "Use this link".
 
 Your old link keeps working and sends people to the new one. If you do not see the box, your link is not a random one.
 
 ## How do I choose my own address for my quote page?
-<!-- id: link-address-choose; page: /app/quote-link; flags: ownAddress -->
+<!-- id: link-address-choose; page: /app/get-it-live; flags: ownAddress -->
 
 {{#soon ownAddress}}
 You cannot yet. Choosing your own address, like {{ownAddress.example}}, is {{soon}}. Today customers reach you through your quote link, which works on every plan.
 
-When it is live, it will be part of {{ownAddress.plans}}, and a new business will have it while it still has free quotes left. You will choose the name once, on a card called "Choose your own address" on "Home" and on the "Quote link" page. Your quote link will keep working.
+When it is live, it will be part of {{ownAddress.plans}}, and a new business will have it while it still has free quotes left. You will choose the name once, on a card called "Choose your own address" on "Home" and on the "Get it live" page. Your quote link will keep working.
 {{/soon}}
 {{#live ownAddress}}
 You choose it once, on the card "Choose your own address". The address looks like {{ownAddress.example}} and opens your quote page. It is part of {{ownAddress.plans}}, and a new business has it while it still has free quotes left.
 
-1. Open "Quote link" in the menu. The card "Choose your own address" is at the top. The same card is at the top of "Home".
+1. Open "Get it live" in the menu. The card "Choose your own address" is at the top. The same card is at the top of "Home".
 2. The box starts with the name from your quote link. Type the name you want. What comes after the name is shown beside the box.
 3. Read the line under the box. It gives the full address and says it "is free", "is taken" or "can't be used".
 4. When it is free, press "Choose this address".
@@ -91,23 +91,23 @@ You choose it once, on the card "Choose your own address". The address looks lik
 
 The name must be 3 to 30 characters: lowercase letters, numbers and single hyphens. It cannot start or end with a hyphen. Some names are reserved. A name that is another business's address or quote-link name cannot be used.
 
-On "Home" the card also has "Later". It hides the card on "Home". The card stays on the "Quote link" page.
+On "Home" the card also has "Later". It hides the card on "Home". The card stays on the "Get it live" page.
 
 While you are on your free quotes, a small "{{freeStart.plan}}" tag sits beside the card's heading.
 
-On a plan that does not include it, there is no card. The "Quote link" page shows one quiet line under your link instead: "Get your own address, like {{ownAddress.example}}, on Pro." The example in that line uses your own quote-link name.
+On a plan that does not include it, there is no card. The "Get it live" page shows one quiet line under your link instead: "Get your own address, like {{ownAddress.example}}, on Pro." The example in that line uses your own quote-link name.
 {{/live}}
 
 ## Which link do I share once I have my own address?
-<!-- id: link-address-also-works; page: /app/quote-link; flags: ownAddress, app -->
+<!-- id: link-address-also-works; page: /app/get-it-live; flags: ownAddress, app -->
 
 {{#soon ownAddress}}
 Choosing your own address is {{soon}}, so today the link to share is your quote link.
 
-When it is live, your address will be the main link on the "Quote link" page, and your quote link will keep working under it as "Also works".
+When it is live, your address will be the main link on the "Get it live" page, and your quote link will keep working under it as "Also works".
 {{/soon}}
 {{#live ownAddress}}
-Share your address. Once you have chosen one, and while you can use it, it is the main link on the "Quote link" page:
+Share your address. Once you have chosen one, and while you can use it, it is the main link on the "Get it live" page:
 
 - "Copy" and "Open" under "Your quote link" use your address.
 - The QR code is for your address.
@@ -122,11 +122,11 @@ Your address shows your public quote pages only. Signing in and your dashboard s
 While you are on your free quotes, a small "{{freeStart.plan}}" tag sits beside "Your quote link".
 {{/live}}
 
-{{#soon app}}The phone app, which is {{soon}}, will show the same links as the "Quote link" page on its "Account" tab.{{/soon}}
-{{#live app}}The phone app's "Account" tab shows the same links as the "Quote link" page.{{/live}}
+{{#soon app}}The phone app, which is {{soon}}, will show the same links as the "Get it live" page on its "Account" tab.{{/soon}}
+{{#live app}}The phone app's "Account" tab shows the same links as the "Get it live" page.{{/live}}
 
 ## Can I change my own address, and what happens if my plan stops including it?
-<!-- id: link-address-change; page: /app/quote-link; flags: ownAddress -->
+<!-- id: link-address-change; page: /app/get-it-live; flags: ownAddress -->
 
 {{#soon ownAddress}}
 Choosing your own address is {{soon}}, so there is nothing to change today.
@@ -140,69 +140,63 @@ If you can no longer use it, the address is not lost. That happens when your fre
 
 - Your address then forwards to your normal quote link, so a customer who opens it still reaches your quote page.
 - The address stays reserved for you.
-- The "Quote link" page shows your normal quote link as the main link again.
+- The "Get it live" page shows your normal quote link as the main link again.
 - When you move to a plan that includes it, your address works again as before.
 {{/live}}
 
 ## How do I put the form on my website?
-<!-- id: link-website-form; page: /app/quote-link -->
+<!-- id: link-website-form; page: /app/get-it-live -->
 
-The same form can sit on your own website. You copy a short piece of code from the "Add it to your website" section and paste it into your site.
+The same form can sit on your own website. You copy one short piece of code from the "Add to your website" tab and paste it into your site.
 
-1. Open "Quote link" and scroll to "Add it to your website".
-2. Choose a "Placement" and an "Experience" (the next entry explains them). The code in the dark box changes to match.
-3. Press "Copy code".
-4. Paste it into your website where it lets you add HTML or custom code. For "Inline (on your page)", paste it at the spot where the form should appear, for example on your contact page. For "Floating button", it can go anywhere on the page.
-5. Save and publish your site, then open the page to check the form is there.
+1. Open "Get it live" and press the "Add to your website" tab.
+2. Under "1. Pick how it looks", choose "Floating button", "Form on a page" or "Simple button or link" (the next entry explains them).
+3. Under "2. Pick your website builder", choose yours: "WordPress", "Wix", "Squarespace", "Shopify", "Webflow" or "Google Tag Manager". Short steps for it show below.
+4. Press "Copy code" ("Copy link" for "Simple button or link").
+5. Follow the steps to paste it, then publish your site and check the page.
 
 The code already has your business in it. Paste it exactly as copied.
 
-If your site does not let you add code, add a button or a menu link that points to your quote link instead.
+"See a full example page" gives a small web page with your code in it. Save it as a .html file and open it to try the form. "For developers" lists settings such as the button's words and colour.
 
-## What do "Placement" and "Experience" mean for the website form?
-<!-- id: link-website-modes; page: /app/quote-link -->
+## Which look should I pick for the form on my website?
+<!-- id: link-website-modes; page: /app/get-it-live -->
 
-They are the two choices above the code. Each has two options.
+There are three, under "1. Pick how it looks" on the "Add to your website" tab.
 
-"Placement" is where the form shows:
+- "Floating button": a button that says "Get an instant quote" stays in the corner of every page. The form opens when a visitor presses it.
+- "Form on a page": the form sits inside one page, for example "Contact", at the spot where you paste the code.
+- "Simple button or link": no code. Your website builder's own button links to your quote page.
 
-- "Inline (on your page)": the form sits inside your page, at the spot where you paste the code.
-- "Floating button": a button that says "Get an instant quote" stays in the bottom corner of your site. The form opens in a panel when a visitor presses it.
-
-"Experience" is how the customer answers:
-
-- "Step-by-step form": one short screen at a time.
-- "AI chat (conversational)": the customer types messages in a chat, and it gathers the same details.
-
-Pick one of each, then press "Copy code". If you change your choice later, copy the new code and replace the old code on your site.
+If you change your mind later, copy the new code and replace the old code on your site.
 
 ## Someone else looks after my website. How do I get them the code?
-<!-- id: link-web-person; page: /app/quote-link -->
+<!-- id: link-web-person; page: /app/get-it-live -->
 
-Use "Send to my web person". It opens a new email in your own email program, with the code and plain instructions already written.
+Choose "Someone else built it". It gives you a ready message with your code and plain instructions in it.
 
-1. Open "Quote link" and scroll to "Add it to your website".
-2. Choose the "Placement" and "Experience" you want.
-3. Press "Send to my web person".
-4. Add their email address and send it.
+1. Open "Get it live" and press the "Add to your website" tab.
+2. Under "1. Pick how it looks", choose the look you want.
+3. Under "2. Pick your website builder", choose "Someone else built it".
+4. Press "Copy message" and send it to them, or press "Send by email" to open it in a new email.
 
-The email also gives them your quote link, in case adding code is not possible on your site.
+The message also gives them your quote link, in case adding code is not possible on your site.
 
 ## How do I check what the form looks like?
-<!-- id: link-preview; page: /app/quote-link -->
+<!-- id: link-preview; page: /app/get-it-live -->
 
-Press "Open" beside your quote link, on "Quote link" or on "Home". This is your real request page, as your customers see it.
+Press "Open it" beside your quote link on "Get it live", or "Open" on "Home". This is your real request page, as your customers see it.
 
 It shows your real form. A request you send from it is a real request, and it shows in Quotes like any other. To send a request that does not count, use "Try it yourself" on "Home" or at the end of setup: it opens the same form in test mode.
 
 Opening the link does not tick "Share your quote link" on "Home".
 
 ## How do I get a QR code for my quote link?
-<!-- id: link-qr-code; page: /app/quote-link -->
+<!-- id: link-qr-code; page: /app/get-it-live -->
 
 The "QR code" section shows a QR code for your quote link. Customers point their phone camera at it and land on your request page.
 
-1. Open "Quote link" and find "QR code".
+1. Open "Get it live" and find "QR code" on the "Your quote link" tab.
 2. Press "Download PNG" for a picture file, or "Download SVG" for a vector file. The file is saved to your device.
 3. Print it, or send the file to your printer or sign maker. It works on a van, flyers, business cards or invoices.
 
@@ -215,7 +209,7 @@ Pressing "Download PNG" or "Download SVG" ticks "Share your quote link" on "Home
 If you change your link, the page shows a code for the new link. A code you already printed still works, because the old link sends people to the new one.
 
 ## Why does my quote link open with a list of choices?
-<!-- id: link-start-screen; page: /app/quote-link -->
+<!-- id: link-start-screen; page: /app/get-it-live -->
 
 Because your business offers a customer more than one of these three things. With only the estimate to offer, your quote link and your website form open straight on the form, as they always did.
 
@@ -232,7 +226,7 @@ A customer who goes back from any choice returns to this screen, and what they t
 The choices are not shown on a link to one service, or when you try your own form from the dashboard: both go straight to the form.
 
 ## What does "Already have a quote?" do?
-<!-- id: link-ask-about-quote; page: /app/quote-link -->
+<!-- id: link-ask-about-quote; page: /app/get-it-live -->
 
 It emails a customer the links to the quotes you have already sent them. Nothing about a quote is ever shown on the screen.
 
@@ -243,7 +237,7 @@ It emails a customer the links to the quotes you have already sent them. Nothing
 The screen says the same thing whoever asks: that if there are quotes for that address, the links have been emailed. So nobody can use it to find out whether a person is your customer. An address can be asked for three times an hour.
 
 ## What does my customer do on the form?
-<!-- id: link-customer-steps; page: /app/quote-link -->
+<!-- id: link-customer-steps; page: /app/get-it-live -->
 
 They go through a few short steps. The form leaves out a step your setup does not need. If your link opens with a list of choices, these steps start when the customer presses "Get an instant estimate".
 
@@ -257,12 +251,12 @@ If you limit where you take jobs and the code is outside your "Service Area", th
 
 If the service asks no questions, the customer must describe the job in the last step.
 
-With "AI chat (conversational)" the customer gives the same details in a chat instead of steps.
+If your website code asks for the chat-style form (see "For developers"), the customer gives the same details in a chat instead of steps.
 
 Once a customer has finished the contact step, their details are saved. If they stop there, you can see them in Quotes under "Unfinished".
 
 ## What does my customer see after they send the request?
-<!-- id: link-after-submit; page: /app/quote-link -->
+<!-- id: link-after-submit; page: /app/get-it-live -->
 
 They see "Preparing your estimate". It usually takes a minute or two. After a minute the page says it is taking longer than usual. It keeps checking by itself for 16 minutes, less often after the first few, so the customer can leave it open or close it. What comes next depends on the service's setting for when estimates are sent.
 
@@ -273,11 +267,11 @@ They see "Preparing your estimate". It usually takes a minute or two. After a mi
 A customer who gave an email address is also emailed a link to their estimate when it is ready for them.
 
 ## Can I add my own questions to the form?
-<!-- id: link-extra-questions; page: /app/quote-link -->
+<!-- id: link-extra-questions; page: /app/services -->
 
-Yes. The "Advanced" section at the bottom of the Quote link page holds extra questions for the form.
+Yes. Extra questions for the form are on the "Form fields" tab of "Services".
 
-1. Open "Quote link" and open "Advanced".
+1. Open "Services" and press the "Form fields" tab.
 2. Press "Add Field".
 3. Type the question under "Label" and choose a "Field Type", for example "Dropdown" or "Yes/No Toggle".
 4. For a question with choices, fill in "Options". Each choice needs a short value and the words the customer sees.
@@ -287,21 +281,21 @@ Yes. The "Advanced" section at the bottom of the Quote link page holds extra que
 
 The question then shows on the form's "About the job" step.
 
-A question added here is asked and its answer is kept with the request, but it does not change a price. To raise or lower a price by an answer, ask the question on the service itself: open "Services", press "Edit" beside the service, add the question on "Customer Questions", then use it under "Adjustments" on "Pricing Setup".
+A question added here is asked and its answer is kept with the request, but it does not change a price. To raise or lower a price by an answer, ask the question on the service itself: on the "Services" tab, press "Edit" beside the service, add the question on "Customer Questions", then use it under "Adjustments" on "Pricing Setup".
 
 ## What counts as "Share your quote link" on Home?
 <!-- id: link-shared-step; page: /app; flags: app -->
 
 The setup step "Share your quote link" on Home is ticked the first time any of these happens:
 
-- You copy your link. That means "Copy" beside your quote link (on Home, on the Quote link page or at the end of setup), or "Copy" on any of the ready-made texts on the Quote link page.
-- You send your link with the send button on the Quote link page.
-- You press "Download PNG" on the QR code on the Quote link page.
+- You copy your link. That means "Copy" beside your quote link (on Home, on "Get it live" or at the end of setup), or "Copy" on any of the ready-made lines on the "Promote" tab.
+- You send your link with the send button on the "Promote" tab.
+- You press "Download PNG" or "Download SVG" on a QR code on "Get it live".
 - Your first real customer request arrives.
 
 {{#soon app}}The phone app is {{soon}}. Its "Your quote link" screen will tick the step too, with "Copy link" or "Send the link".{{/soon}}
 {{#live app}}In the phone app, "Copy link" and "Send the link" on the "Your quote link" screen tick it too.{{/live}}
 
-Opening the link does not tick it, whoever opens it: a visit cannot tell you from a customer. Copying the website code with "Copy code" does not tick it. A test estimate you make with "Try it yourself" does not tick it either.
+Opening the link does not tick it, whoever opens it: a visit cannot tell you from a customer. Copying anything on the "Add to your website" tab does not tick it. A test estimate you make with "Try it yourself" does not tick it either.
 
 If the step was already ticked, it stays ticked.

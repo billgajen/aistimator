@@ -642,7 +642,7 @@ if (!process.env.PLAYWRIGHT_DIR) {
     const ctx = await contextFor(1280, newIp())
     const p = await ctx.newPage()
     await p.goto(`${HOST}/`)
-    const frame = p.frameLocator('#qolumns-widget iframe')
+    const frame = p.frameLocator('[data-qolumns-form] iframe') // T-227: the inline code is a data-qolumns-form div
     await frame.getByRole('button', { name: 'Interior Painting', exact: true }).waitFor({ timeout: 40_000 })
     for (let attempt = 0; attempt < 6 && (await frame.getByText('Where should we send your estimate?').count()) === 0; attempt++) {
       await frame.getByRole('button', { name: 'Interior Painting', exact: true }).click({ timeout: 5_000 }).catch(() => undefined)
