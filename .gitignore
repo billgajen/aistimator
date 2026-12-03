@@ -56,3 +56,6 @@ scripts/android-check/
 
 # The owner's Illustrator source files for the logo (kept on the owner's Mac; the site and app use the PNG and SVG copies)
 brand/*.ai
+
+# marketing tool keys (never committed, never uploaded)
+.marketing.env

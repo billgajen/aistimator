@@ -17,7 +17,7 @@
 
 ### 2026-12-03: Ad-matched hero on Home (Meta ads)
 
-`/?h=<key>` (5 keys, `HERO_VARIANTS` in lib/marketing/home-copy.ts) shows that ad's headline and subline; any other value shows HERO. Home stays prebuilt (T-224): the middleware (`adHeroRewrite`) serves the ad address from prebuilt twins app/h/[h] and app/gb/h/[h] (UK prices), the address bar and the canonical stay Home's; nothing else on the page changes.
+`/?h=<key>` (5 keys, `HERO_VARIANTS` in lib/marketing/home-copy.ts) shows that ad's headline and subline; any other value shows HERO. Home stays prebuilt (T-224): the middleware (`adHeroRewrite`) serves the ad address from prebuilt twins app/h/[h] and app/gb/h/[h] (UK prices), the address bar and the canonical stay Home's; nothing else on the page changes. Source for "Homeowners ask about 2 contractors" (the `comparing` subline): Mantel, Homeowner Shopping Attitudes Report 2025 (422 homeowners; they contact 2.1 contractors on average), https://www.usemantel.com/blog/homeowner-shopping-attitudes-report-2025.
 
 ---
 

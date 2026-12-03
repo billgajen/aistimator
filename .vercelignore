@@ -35,3 +35,6 @@ scripts/load-test/results/
 .checks/
 apps/mobile/build/
 scripts/android-check/
+
+# marketing tool keys (never committed, never uploaded)
+.marketing.env
