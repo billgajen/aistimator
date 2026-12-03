@@ -175,7 +175,7 @@ from quotes order by created_at desc limit 2;
 
 The order for T-226: **migration 65, then the worker, then the web app.** Back up the database first
 (`bash scripts/backup-database.sh`, "Backups and restoring" below). Migration 65 is applied the way 64 was (its
-script follows `scripts/deploy-migration-64.sh`). [[DEPLOY]]
+script follows `scripts/deploy-migration-64.sh`). **Deployed 3 Dec 2026, about 14:40 UTC, in order:** production backed up (`~/qolumns-backups/2026-12-03T14-39-41Z`, 88 tables), migration 65 by `scripts/deploy-migration-65.sh` (rehearsed the same day on a local copy at 64 and again at 65; on production every Before/After figure as expected: 9 columns, 2 triggers, the 4 UK businesses pay in pounds, no Stripe customer moved, counts and fingerprint unchanged), then the worker (version 2a77f29d, health ok), then the web app (estimator-b7wyedzxy, `bash scripts/deploy-web.sh`, IndexNow sent). Production is at migration 65. Commit 93d841d, not pushed. Checks before it: quick level 45 of 45 (11 min 21 s; the web unit tests passed on a rerun after one repo-scan test timed out under load), Murph's full-level scripts t214, t216, t218b, t218bno, t218bask, t219, t219on (t219on passed on a rerun, 61 of 61, after a cold-server page timeout), the real-model emergency check 24 of 24; the full level was skipped on the owner's word (only Murph's instruction lines changed since it passed).
 
 ```bash
 bash scripts/backup-database.sh

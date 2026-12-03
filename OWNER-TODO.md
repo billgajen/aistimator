@@ -5617,7 +5617,7 @@ jobs in Vercel, the new routes refusing a signed-out caller, `/trades` and the f
 
 ## T-226 — Countries, UK plans in pounds, service areas everywhere, and the queued Murph and estimate-page fixes
 
-[[DEPLOY]]
+**Deployed 3 Dec 2026, about 14:40 UTC, in order:** production backed up (`~/qolumns-backups/2026-12-03T14-39-41Z`, 88 tables), migration 65 by `scripts/deploy-migration-65.sh` (rehearsed the same day on a local copy at 64 and again at 65; on production every Before/After figure as expected: 9 columns, 2 triggers, the 4 UK businesses pay in pounds, no Stripe customer moved, counts and fingerprint unchanged), then the worker (version 2a77f29d, health ok), then the web app (estimator-b7wyedzxy, `bash scripts/deploy-web.sh`, IndexNow sent). Production is at migration 65. Commit 93d841d, not pushed. Checks before it: quick level 45 of 45 (11 min 21 s; the web unit tests passed on a rerun after one repo-scan test timed out under load), Murph's full-level scripts t214, t216, t218b, t218bno, t218bask, t219, t219on (t219on passed on a rerun, 61 of 61, after a cold-server page timeout), the real-model emergency check 24 of 24; the full level was skipped on the owner's word (only Murph's instruction lines changed since it passed).
 
 What it did, in one paragraph: a business can now be in any country. Sign-up asks for the country and the
 currency (both chosen from lists, started from where the visitor is), and money, dates, distances, the postcode
@@ -5721,11 +5721,10 @@ want to overrule". Most consequential first:
 
 ### Not proven
 
-[[DEPLOY]]
 - Anything signed in on production (the steps above).
 - A real payment in pounds; live-mode GBP prices; how Stripe treats VAT on a tax-inclusive price.
-- The OpenAI voice engine's emergency (step 10). Murph's repeated "passed on" is less frequent, not gone (once in
-  four live runs, in her own words).
+- The OpenAI voice engine's emergency (step 10). Murph's repeated "passed on" is NOT fixed: as
+  deployed she says it twice in about 3 calls of 10, as before T-226 (your choice of 3 Dec, AD-180).
 - The UK templates' label reading against real photos (boiler kW, cylinder litres, main fuse).
 - Postmark's real webhook calls (step 5 is the test).
 
