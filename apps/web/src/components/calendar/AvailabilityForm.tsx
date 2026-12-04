@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { CALENDAR, checkAvailability, type Availability, type AvailabilityErrors, type DayOff } from '@/lib/calendar/availability'
-import { CalendarFeed } from './CalendarFeed'
+import Link from 'next/link'
 import { WorkingHours } from './WorkingHours'
 
 /**
@@ -306,7 +306,11 @@ export function AvailabilityForm() {
         </div>
       </form>
 
-      <CalendarFeed made={data.feed.made} madeAt={data.feed.madeAt} />
+      {/* T-228: Google Calendar and the subscribe link live in Settings › Calendar */}
+      <p className="mt-6 text-sm text-text-secondary" data-testid="calendar-settings-link">
+        Use Google Calendar, Apple Calendar or Outlook? Connect or subscribe in{' '}
+        <Link href="/app/settings/calendar" className="font-semibold text-primary underline underline-offset-2">Settings › Calendar</Link>.
+      </p>
     </div>
   )
 }

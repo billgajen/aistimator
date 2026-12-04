@@ -186,6 +186,15 @@ export const CONTROL = {
   ],
 } as const
 
+/** T-228 (D1): the price sentence in the page's currency (the UK twin: pounds, at UK-sensible amounts) */
+export function controlSentence(currency: 'USD' | 'GBP'): ReadonlyArray<{ words: string; line: { label: string; amount: string } }> {
+  if (currency === 'USD') return CONTROL.sentence
+  return [
+    { words: '£300 per room,', line: { label: 'Per room', amount: '£300.00' } },
+    { words: 'heavy prep adds £200.', line: { label: 'Heavy prep', amount: '+ £200.00' } },
+  ]
+}
+
 /**
  * T-167: "What it notices". Four things the product does with a request, each
  * beside the screen where the result appears. Every sentence rests on a row

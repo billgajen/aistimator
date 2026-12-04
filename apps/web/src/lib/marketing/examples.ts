@@ -5,6 +5,7 @@
  * the product wouldn't produce. Pure; a unit test resolves every example.
  */
 import type { VerticalPack } from '../vertical-packs/types'
+import { GBP_PER_USD, exampleAmount, type ExampleCurrency } from './example-money'
 import { garageDoorsPackUS } from '../vertical-packs/garage-doors-us'
 import { waterHeaterPackUS } from '../vertical-packs/water-heater-us'
 import { paintingPackUS } from '../vertical-packs/painting-us'
@@ -198,8 +199,26 @@ const PICKS: Record<string, Pick> = {
  */
 export const HOME_EXAMPLE_TRADE = 'painting'
 
-export function marketingExample(trade: string = HOME_EXAMPLE_TRADE): MarketingExample {
-  return build(PICKS[trade] ?? PICKS[HOME_EXAMPLE_TRADE]!)
+export function marketingExample(trade: string = HOME_EXAMPLE_TRADE, currency: ExampleCurrency = 'USD'): MarketingExample {
+  const example = build(PICKS[trade] ?? PICKS[HOME_EXAMPLE_TRADE]!)
+  return currency === 'USD' ? example : inCurrency(example, currency)
+}
+
+/** T-228 (D1): an example in another currency (example-money.ts); its total is its rounded lines added up */
+function inCurrency(example: MarketingExample, currency: ExampleCurrency): MarketingExample {
+  const at = (n: number) => exampleAmount(n, currency)
+  const lines = example.lines.map((l) => ({ ...l, amount: at(l.amount) }))
+  const sum = lines.reduce((total, l) => total + l.amount, 0)
+  const linesTotal = example.lines.reduce((total, l) => total + l.amount, 0)
+  return {
+    ...example,
+    lines,
+    // a minimum charge lifted the total above its lines: it stays that floor, converted
+    total: example.total > linesTotal ? at(example.total) : sum,
+    priceList: example.priceList.map((l) => ({ ...l, amount: at(l.amount) })),
+    measured: example.measured ? { ...example.measured, rate: Math.round(example.measured.rate * GBP_PER_USD * 100) / 100, amount: at(example.measured.amount) } : null,
+    extra: example.extra ? { ...example.extra, amount: at(example.extra.amount) } : null,
+  }
 }
 
 export const EXAMPLE_TRADES = Object.keys(PICKS)
@@ -236,7 +255,13 @@ export function twoServiceExample(): TwoServiceExample {
  * (the app writes "$375 × 3 rooms" from these), and a fixed line with its
  * amount alone. The same figures as `marketingExample('painting')`.
  */
-export function appQuoteLines(): Array<{ name: string; amount: number; rate?: number; quantity?: number; unit?: string }> {
+export function appQuoteLines(currency: ExampleCurrency = 'USD'): Array<{ name: string; amount: number; rate?: number; quantity?: number; unit?: string }> {
+  if (currency !== 'USD') {
+    return appQuoteLines('USD').map((l) => {
+      const rate = l.rate === undefined ? undefined : exampleAmount(l.rate, currency)
+      return { ...l, rate, amount: rate !== undefined && l.quantity !== undefined ? rate * l.quantity : exampleAmount(l.amount, currency) }
+    })
+  }
   const pick = PICKS.painting!
   const svc = pick.pack.services.find((s) => s.name === pick.service)!
   const lines: Array<{ name: string; amount: number; rate?: number; quantity?: number; unit?: string }> = pick.steps.map((want) => {

@@ -27,8 +27,10 @@ import { AddItAnywhere } from '@/components/marketing/home/AddItAnywhere'
 import { listPacks } from '@/lib/vertical-packs'
 import { templateTrades, tradeHref } from '@/lib/marketing/trades'
 import { appQuoteLines, marketingExample } from '@/lib/marketing/examples'
+import { exampleAmount, exampleLocale } from '@/lib/marketing/example-money'
+import { pagePlanCurrency } from '@/lib/marketing/plan-currency'
 import { MAIN_CTA, QUIET_BUTTON, QUIET_LINK } from '@/lib/marketing/cta'
-import { HERO, heroFor, HERO_DEMO, HERO_DEMO_FRAMES, MESSAGE_LINE, NOTICES, OTHER_TRADES, SETUP, CONTROL, STATISTICS, ADD_IT, PRICING_HEADING, PLANS_SECTION, FAQ, HOME_FAQ_UPCOMING_AFTER, FINAL_CTA, FINAL_QUIET_LINK, WATCH } from '@/lib/marketing/home-copy'
+import { controlSentence, HERO, heroFor, HERO_DEMO, HERO_DEMO_FRAMES, MESSAGE_LINE, NOTICES, OTHER_TRADES, SETUP, CONTROL, STATISTICS, ADD_IT, PRICING_HEADING, PLANS_SECTION, FAQ, HOME_FAQ_UPCOMING_AFTER, FINAL_CTA, FINAL_QUIET_LINK, WATCH } from '@/lib/marketing/home-copy'
 import { pageMetadata } from '@/lib/marketing/site-pages'
 import { organizationLd, websiteLd } from '@/lib/marketing/structured-data'
 import { JsonLd } from '@/components/marketing/JsonLd'
@@ -70,11 +72,14 @@ const WRAP = 'mx-auto max-w-container px-4 sm:px-6'
 // `params.h`: only on the prebuilt twins for an ad's key (app/h/[h], app/gb/h/[h]); Home itself has none
 export default function HomePage({ params }: { params?: { h?: string } } = {}) {
   const hero = heroFor(params?.h)
+  // T-228 (D1): on the UK twins (app/gb) the examples are in pounds, at UK-sensible amounts (example-money.ts)
+  const currency = pagePlanCurrency()
+  const locale = exampleLocale(currency)
   // the water-heater example the sections below are built on, and the hero demo's own short example
   // (the default one, interior painting since T-187: one question, the price from the template's rates)
-  const example = marketingExample(HERO_DEMO.trade)
-  const demo = marketingExample()
-  const hvac = marketingExample('hvac')
+  const example = marketingExample(HERO_DEMO.trade, currency)
+  const demo = marketingExample(undefined, currency)
+  const hvac = marketingExample('hvac', currency)
   const trades = templateTrades(listPacks('US').filter((p) => p.region === 'US').map((p) => p.id))
   const free = FREE_ALLOWANCE.US!.quotes
   const appOrigin = (process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000').replace(/\/$/, '')
@@ -93,7 +98,7 @@ export default function HomePage({ params }: { params?: { h?: string } } = {}) {
     { customer: example.customerName, service: example.serviceName, total: example.total, status: 'sent' as const, when: '2 hours ago' },
     { customer: hvac.customerName, service: hvac.serviceName, total: hvac.total, status: 'viewed' as const, when: 'yesterday' },
   ]
-  const appQuote = { customer: demo.customerName, service: demo.serviceName, total: demo.total, lines: appQuoteLines(), receivedOn: shortDate(new Date().toISOString(), { locale: 'en-US' }) ?? '' }
+  const appQuote = { customer: demo.customerName, service: demo.serviceName, total: demo.total, lines: appQuoteLines(currency), receivedOn: shortDate(new Date().toISOString(), { locale }) ?? '' }
   // T-219: the assistant's part of this page (her section, her tile, her questions, the mission line) is
   // drawn only once she is open to every business. Until then the page is, character for character, what it was.
   const murph = launched('assistant')
@@ -130,8 +135,8 @@ export default function HomePage({ params }: { params?: { h?: string } } = {}) {
             customerName: demo.customerName,
             lines: demo.lines,
             total: demo.total,
-            currency: 'USD',
-            locale: 'en-US',
+            currency,
+            locale,
             frames: HERO.frames,
             playAgain: HERO_DEMO_FRAMES.playAgain,
             acceptNote: HERO_DEMO_FRAMES.acceptNote(DEMO_BUSINESS_NAME),
@@ -188,8 +193,10 @@ export default function HomePage({ params }: { params?: { h?: string } } = {}) {
         <WhatItNotices
           examples={NOTICES.examples}
           heater={example}
-          painting={marketingExample('painting')}
-          range={HERO_DEMO.rangeBeforeConfirming}
+          painting={marketingExample('painting', currency)}
+          range={{ low: exampleAmount(HERO_DEMO.rangeBeforeConfirming.low, currency), high: exampleAmount(HERO_DEMO.rangeBeforeConfirming.high, currency) }}
+          currency={currency}
+          locale={locale}
           business={{ name: DEMO_BUSINESS_NAME, primaryColor: DEMO_PRIMARY_COLOR }}
         />
       </section>
@@ -199,7 +206,7 @@ export default function HomePage({ params }: { params?: { h?: string } } = {}) {
         <div className={WRAP}>
           <h2 className={`${H2} text-center`}>{CONTROL.heading}</h2>
           <div className="mt-10">
-            <PriceSentence lead={CONTROL.sentenceLead} parts={CONTROL.sentence} listTitle={CONTROL.listTitle} replay={CONTROL.replay} />
+            <PriceSentence lead={CONTROL.sentenceLead} parts={controlSentence(currency)} listTitle={CONTROL.listTitle} replay={CONTROL.replay} />
           </div>
           {/* One column, like the rest of this section: the next section is a row of three */}
           <ul className="mx-auto mt-10 max-w-xl divide-y divide-primary border-y border-primary" data-testid="control-points">
@@ -228,6 +235,7 @@ export default function HomePage({ params }: { params?: { h?: string } } = {}) {
           chosenTrade={trades.find((t) => t.slug === HERO_DEMO.trade)?.label ?? trades[0]?.label ?? ''}
           serviceName={example.serviceName}
           prices={example.lines}
+          currency={currency}
           quoteLink={quoteLink}
           tradeLinks={[...trades.map((t) => ({ label: t.label, href: tradeHref(t) })), { label: OTHER_TRADES, href: '/signup', other: true }]}
           elsewhere={SETUP.elsewhere}
@@ -336,7 +344,7 @@ export default function HomePage({ params }: { params?: { h?: string } } = {}) {
       {/* 7. The on-site app (T-187): not live; every word about it comes from plan-claims with its mark */}
       <section id={APP_SECTION_ID} className="scroll-mt-20 bg-mint py-16 sm:py-20" data-testid="app">
         <div className={WRAP}>
-          <AppSection listRows={appRows} quote={appQuote} />
+          <AppSection listRows={appRows} quote={appQuote} currency={currency} locale={locale} />
         </div>
       </section>
 

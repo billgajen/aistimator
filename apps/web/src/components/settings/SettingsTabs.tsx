@@ -9,13 +9,15 @@ export const SETTINGS_TABS = [
   { href: '/app/settings/branding', label: 'Branding' },
   { href: '/app/settings/billing', label: 'Billing' },
   { href: '/app/settings/notifications', label: 'Notifications' },
+  // T-228: only for a business the calendar is open for
+  { href: '/app/settings/calendar', label: 'Calendar' },
 ] as const
 
-export function SettingsTabs({ brandingDone }: { brandingDone: boolean }) {
+export function SettingsTabs({ brandingDone, calendarOn = false }: { brandingDone: boolean; calendarOn?: boolean }) {
   const pathname = usePathname()
   return (
     <nav aria-label="Settings" className="-mx-1 flex gap-1 overflow-x-auto border-b border-border px-1">
-      {SETTINGS_TABS.map((tab) => {
+      {SETTINGS_TABS.filter((tab) => calendarOn || tab.label !== 'Calendar').map((tab) => {
         const active = tab.href === '/app/settings' ? pathname === tab.href : pathname.startsWith(tab.href)
         return (
           <Link

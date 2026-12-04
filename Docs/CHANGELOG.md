@@ -15,6 +15,67 @@
 
 ## Issues & Resolutions
 
+### 2026-12-03: T-228 — Google Calendar, the subscribe link and a real calendar view (AD-185 to AD-188)
+
+**Deploy:** (filled in below when deployed.)
+
+**What changed.**
+- **Settings › Calendar** (a tab only for a business the calendar is open for): **Connect Google** (OAuth, Google's
+  consent screen; env `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`), pick the calendars that count as busy
+  (default: the main one) and the one bookings are written to, show Google titles in the calendar view or not
+  (default: "Busy"), **Disconnect** (revokes the token at Google, deletes the row). Under it **Subscribe from any
+  calendar app**: the T-213 private ICS link moved here from Availability, with three one-line steps (Apple, Google,
+  Outlook) and a new **Turn off the link** (`DELETE /api/calendar/feed`).
+- **Behaviour** (lib/calendar/google/*): Google busy times block slots for Murph, the estimate-page picker, the visit
+  form and the dashboard (one engine, store.ts `engineInput`). Every booking that is made, moved or cancelled is
+  written to the chosen Google calendar (customer, phone, address, job, arrival window, link to the quote in the
+  portal). A booking's event deleted or moved in Google is **flagged** on the booking ("You deleted/moved this
+  booking in Google Calendar"), never cancelled; "Keep it as booked" writes it back.
+- **Calendar** (`/app/calendar`): Month / Week / Day / List (List = the T-213 agenda with Block time). Bookings are
+  blocks that open a small preview (Change time, Cancel, Open quote, Details); Google events grey "Busy". At phone
+  width the week is a list of days and the month shows dots. `?view=…&date=YYYY-MM-DD` opens it there.
+- **Get it live › Add to your website:** the moving strip's words and picture follow the chosen look (button on every
+  page / form in the page / your own button with the link).
+- **UK visitors** (the existing Home twins app/gb, app/gb/h/[h]) see Home's examples in pounds at UK-sensible amounts
+  (lib/marketing/example-money.ts: the US template figure × 0.8, rounded to £5 from £100; totals are the rounded
+  lines added up), the price sentence "£300 per room, heavy prep adds £200", and Murph's sample notes in pounds.
+  Not changed: /features, /murph and the trade pages (no UK twin), and the recorded Murph sample call (US audio).
+
+**AD-185: Google busy times come from a cache; one live look only when a booking is confirmed.** `calendar_google
+.busy_json` (per business) is refreshed every 5 minutes (the worker's existing timer asks
+`POST /api/internal/calendar/google-refresh` with the shared worker secret) and after every booking change. The
+engine reads it beside the bookings (one more row read, in parallel), so Murph and the picker never wait on Google.
+`bookTime`/`moveBooking` ask Google once (events in the busy calendars for that day), in parallel with the engine's
+own reads, and refuse a time that clashes. That look FAILS OPEN (1.5 s limit, Google down, token dead): the booking
+then runs on Qolumns' own times (memory rule: protections never block customers). Google events count as exact
+busy time (no travel gap, never towards "most bookings in a day"); events marked "free" and Qolumns' own events
+(private property `qolumnsBookingId`) are left out. All-day events count only when Google marks them busy.
+
+**AD-186: writing to Google happens after the response.** store.ts calls `afterResponse(syncThenRefresh)` after a
+successful book/move/cancel; nobody waits for it. The 5-minute refresh retries what did not go
+(`bookings.google_synced_change` ≠ `change_count`, or no event yet; cancelled bookings' events removed), 25 a run.
+Blocked time is not written to Google. Events already written stay in Google after Disconnect.
+
+**AD-187: tokens are encrypted with a key derived from `GOOGLE_OAUTH_CLIENT_SECRET`** (scrypt, AES-256-GCM,
+lib/calendar/google/crypto.ts): no new secret to set. Replacing the client secret makes every stored token
+unreadable: each business is shown "Reconnect your calendar" (the same path as a token Google refuses). The table is
+service-role only (no grant to signed-in or public clients). Scopes: `calendar.events` and
+`calendar.calendarlist.readonly` only (no free/busy scope needed: listing events also tells our own events apart).
+
+**AD-188: a dead token marks the connection "reconnect" and Google is set aside.** Any `invalid_grant` or 401:
+`status = 'reconnect'`, the cache emptied, no writes. Settings and the calendar view say "Reconnect your calendar";
+booking keeps working on Qolumns' availability alone.
+
+**Known limits.** The cache looks 105 days ahead (customers book up to 12 weeks): a business moving a booking further
+out than that in the portal is checked against Google only by the live look. A recurring Google event is expanded by
+Google (`singleEvents`). Outlook is not in this ticket (only the subscribe link).
+
+**Production check (D3, report only, 3 Dec):** of the 4 businesses migration 65 put on GBP, 3 have no subscription
+row; 1 ("Bluum", joined 17 Nov) has an `active` Pro row with **no Stripe customer and no Stripe subscription** (set by
+hand, no period end): nobody among the four is being charged through Stripe.
+
+---
+
 ### 2026-12-03: Ad-matched hero on Home (Meta ads)
 
 `/?h=<key>` (5 keys, `HERO_VARIANTS` in lib/marketing/home-copy.ts) shows that ad's headline and subline; any other value shows HERO. Home stays prebuilt (T-224): the middleware (`adHeroRewrite`) serves the ad address from prebuilt twins app/h/[h] and app/gb/h/[h] (UK prices), the address bar and the canonical stay Home's; nothing else on the page changes. Source for "Homeowners ask about 2 contractors" (the `comparing` subline): Mantel, Homeowner Shopping Attitudes Report 2025 (422 homeowners; they contact 2.1 contractors on average), https://www.usemantel.com/blog/homeowner-shopping-attitudes-report-2025.

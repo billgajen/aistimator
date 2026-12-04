@@ -53,7 +53,7 @@ Days off:
 
 Block time:
 
-1. Open "Calendar". On "Bookings", press "Block time".
+1. Open "Calendar", choose "List" and press "Block time".
 2. Choose the date. Leave "Whole days" ticked for whole days, or untick it and set "From" and "To" for part of a day.
 3. Press "Block this time".
 
@@ -114,9 +114,7 @@ A visit takes its time out of the same calendar as every other booking, so it ca
 ## Where do I see my bookings?
 <!-- id: calendar-see-bookings; page: /app/calendar -->
 
-Open "Calendar". "Bookings" lists what is coming up, grouped by day with the soonest first.
-
-Each line shows the arrival window, the time the job needs, the customer, the service and the job address. The customer's name opens the quote. A visit a customer booked without an estimate has no quote: its line shows what the visit is about and the customer's phone number instead.
+Open "Calendar". Choose "Month", "Week", "Day" or "List". Each booking is a block: press it to see the customer, job, address and phone, with "Change time", "Cancel", "Open quote" and "Details". Grey blocks are busy in your Google Calendar, if connected. "List" shows what is coming up, by day, with "Block time".
 
 You also see a booking in these places:
 
@@ -128,18 +126,10 @@ You also see a booking in these places:
 ## How do I move or cancel a booking?
 <!-- id: calendar-move-cancel; page: /app/calendar -->
 
-Press "Move" or "Cancel" on the booking's line in "Calendar", or on the quote's own page.
+Press the booking in "Calendar" (or "Move" or "Cancel" in "List", or on the quote's own page).
 
-Move:
-
-1. Press "Move".
-2. Pick a new time from your free times. You need no notice from yourself, so today's free times are offered too.
-3. Press "Move booking".
-
-Cancel:
-
-1. Press "Cancel".
-2. Press "Cancel booking".
+- To move: "Change time", pick a free time (today's too), then "Move booking".
+- To cancel: "Cancel", then "Cancel booking".
 
 The customer gets an email either way, with a calendar file that updates or removes the entry in their calendar. Cancelling frees the time and leaves the quote accepted.
 
@@ -169,27 +159,24 @@ To switch it off, open "Calendar", choose "Availability" and untick "Remind cust
 This is separate from the reminder about an estimate that has not been answered, which is in "Settings".
 
 ## How do I show my bookings in my own calendar?
-<!-- id: calendar-feed; page: /app/calendar/availability -->
+<!-- id: calendar-feed; page: /app/settings/calendar -->
 
-Add your private calendar address to Google Calendar, Apple Calendar or Outlook.
+Open "Settings", then "Calendar". For Apple Calendar, Outlook or another app, use "Subscribe from any calendar app":
 
-1. Open "Calendar", choose "Availability" and find "Show bookings in your calendar".
-2. Press "Get my calendar address" and then "Copy". The address is shown only this once.
-3. Add it to your calendar app:
-   - Google Calendar: on a computer, beside "Other calendars" press +, choose "From URL" and paste it.
-   - Apple Calendar: "File", "New Calendar Subscription" on a Mac; or "Settings", "Calendar", "Accounts", "Add Subscribed Calendar" on an iPhone.
-   - Outlook: "Add calendar", "Subscribe from web".
+1. Press "Get my subscribe link", then "Copy". It is shown only this once.
+2. Follow the step shown for your app and paste it.
 
-Your bookings and blocked time then appear in that app. Calendar apps read the address every few hours, so a new booking can take a while to show.
+Apps read it every few hours. Do not share it. "Make a new address" replaces it; "Turn off the link" stops it.
 
-Anyone with the address can see your bookings, so do not share it. If you have lost it, or someone else has it, press "Make a new address": the old one stops working at once.
+## Can it use my Google Calendar?
+<!-- id: calendar-no-two-way; page: /app/settings/calendar -->
 
-## Does the calendar read my Google or Outlook calendar?
-<!-- id: calendar-no-two-way; page: /app/calendar -->
+Yes. In "Settings", "Calendar", press "Connect Google" and allow access. Then:
 
-No. {{product}} does not read your own calendar, so it does not know about anything you put there.
+- anything busy in the calendars you tick is not offered to customers or by {{assistant}};
+- every booking, change and cancellation is written to the calendar you choose, with the customer, phone, address and job.
 
-To keep customers from booking over something in your own calendar, use "Block time" on "Bookings", or add "Days off" in "Availability".
+If you delete or move a booking in Google, it stays booked here and is marked in "Calendar": change or cancel it here so the customer is told, or press "Keep it as booked". If Google stops answering, "Reconnect your calendar" shows; booking carries on with your hours here. Outlook can only subscribe.
 
 ## Can two customers book the same time?
 <!-- id: calendar-no-double-booking; page: /app/calendar -->

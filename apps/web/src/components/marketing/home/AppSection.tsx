@@ -23,9 +23,14 @@ import { WatchButton } from '@/components/guide/WatchButton'
 export function AppSection({
   listRows,
   quote,
+  currency = 'USD',
+  locale = 'en-US',
 }: {
   listRows: AppListRow[]
   quote: { customer: string; service: string; total: number; receivedOn: string; lines: Array<{ name: string; amount: number; rate?: number; quantity?: number; unit?: string }> }
+  /** T-228 (D1): the page's currency (the UK twin: GBP) */
+  currency?: string
+  locale?: string
 }) {
   const app = UPCOMING.app
   const scan = UPCOMING.roomScan
@@ -71,12 +76,12 @@ export function AppSection({
       <div className="grid gap-8 sm:grid-cols-2 sm:gap-6" data-testid="app-screens">
         <Picture label={app.screens.list} testId="app-screen">
           <AppPhone>
-            <AppListScreen rows={listRows} />
+            <AppListScreen rows={listRows} currency={currency} locale={locale} />
           </AppPhone>
         </Picture>
         <Picture label={app.screens.quote} testId="app-screen">
           <AppPhone>
-            <AppQuoteScreen customer={quote.customer} service={quote.service} lines={quote.lines} total={quote.total} receivedOn={quote.receivedOn} />
+            <AppQuoteScreen customer={quote.customer} service={quote.service} lines={quote.lines} total={quote.total} receivedOn={quote.receivedOn} currency={currency} locale={locale} />
           </AppPhone>
         </Picture>
       </div>

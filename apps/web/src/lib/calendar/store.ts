@@ -18,6 +18,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { addedSections, parseTimeNeeded, quoteTimeNeeded, timeNeededKey, type TimeNeeded } from '@qolumns/shared'
 import { regionFor } from '@qolumns/shared/src/countries'
 import { calendarOpen } from '@/lib/calendar-open'
+import { afterResponse } from '@/lib/assistant/after-response'
+import { cachedGoogleBusy, liveGoogleClash } from './google/cache'
 import { businessTimeZone } from '@/lib/won'
 import { availabilityFromRow, type Availability, type CalendarSettingsRow } from './availability'
 import { findFreeWindow, freeTimes, horizonDate, type Busy, type FreeDay, type FreeWindow } from './free-times'
@@ -52,10 +54,12 @@ export interface BookingRow {
   note: string | null
   created_at: string
   updated_at: string
+  /** T-228: the business deleted or moved this booking's event in Google (the booking is unchanged) */
+  google_flag?: 'deleted' | 'moved' | null
 }
 
 export const BOOKING_COLUMNS =
-  'id, tenant_id, quote_id, kind, source, status, window_start, window_end, busy_until, time_needed, cancelled_by, cancelled_at, change_count, reminder_sent_at, contact_name, contact_email, contact_phone, address, note, created_at, updated_at'
+  'id, tenant_id, quote_id, kind, source, status, window_start, window_end, busy_until, time_needed, cancelled_by, cancelled_at, change_count, reminder_sent_at, contact_name, contact_email, contact_phone, address, note, created_at, updated_at, google_flag'
 
 export interface CalendarState {
   tenantId: string
@@ -139,13 +143,33 @@ async function engineInput(db: Db, state: CalendarState, query: FreeQuery) {
   const now = query.now ?? new Date()
   const last = horizonDate(state.availability, state.timeZone, now, query.forBusiness)
   // a job of several days can run on past the last day it may start
-  const busy = await loadBusy(db, state.tenantId, now.getTime() - 86_400_000, zonedToUtc(addDays(last, 45), 0, state.timeZone), query.ignoreBookingId)
+  // T-228: the business's Google busy times come from the cache, read beside the bookings: nobody waits on Google
+  const [own, google] = await Promise.all([loadBusy(db, state.tenantId, now.getTime() - 86_400_000, zonedToUtc(addDays(last, 45), 0, state.timeZone), query.ignoreBookingId), cachedGoogleBusy(db, state.tenantId)])
+  const busy = google.length > 0 ? [...own, ...google] : own
   return { availability: state.availability, timeZone: state.timeZone, needed: query.needed, busy, now, from: query.from, to: query.to, forBusiness: query.forBusiness }
 }
 
 /** A business's free arrival windows for a job of this length */
 export async function freeDays(db: Db, state: CalendarState, query: FreeQuery): Promise<FreeDay[]> {
   return freeTimes(await engineInput(db, state, query))
+}
+
+/**
+ * T-228: the one live look at Google, asked when a booking is confirmed or moved, BESIDE the engine's
+ * own reads (so it adds nothing when Google answers as fast as the database). It spans the day the
+ * window starts on and, for a job of days, the days after; `check` then answers for the exact time.
+ * Fails open (cache.ts).
+ */
+function liveCheck(db: Db, state: CalendarState, startIso: string, needed: TimeNeeded) {
+  const from = Date.parse(startIso)
+  if (!Number.isFinite(from)) return Promise.resolve({ check: () => false })
+  const span = needed.kind === 'days' ? (needed.days * 2 + 4) * 86_400_000 : 86_400_000
+  return liveGoogleClash(db, state.tenantId, state.timeZone, from, from + span)
+}
+
+/** T-228: after a booking change, write it to the business's Google calendar: after the response, never awaited */
+function toGoogle(db: Db, tenantId: string, bookingId: string): void {
+  afterResponse(import('./google/sync').then((m) => m.syncThenRefresh(db, tenantId, bookingId)))
 }
 
 export type BookFailure = 'taken' | 'not_acceptable' | 'not_found' | 'failed'
@@ -174,8 +198,10 @@ function dayBounds(state: CalendarState, startIso: string): { start: string; end
  * caller's), then the database books it in one step, with the acceptance when asked for.
  */
 export async function bookTime(db: Db, state: CalendarState, request: BookRequest): Promise<{ ok: true; bookingId: string; acceptedAt: string; window: FreeWindow } | { ok: false; code: BookFailure }> {
-  const window = findFreeWindow(await engineInput(db, state, { needed: request.needed, now: request.now, forBusiness: request.forBusiness }), request.window)
+  const [input, google] = await Promise.all([engineInput(db, state, { needed: request.needed, now: request.now, forBusiness: request.forBusiness }), liveCheck(db, state, request.window.start, request.needed)])
+  const window = findFreeWindow(input, request.window)
   if (!window) return { ok: false, code: 'taken' }
+  if (google.check(Date.parse(window.start), Date.parse(window.busyUntil))) return { ok: false, code: 'taken' }
   const day = dayBounds(state, window.start)
   const { data, error } = await db.rpc('calendar_book', {
     p_tenant_id: state.tenantId,
@@ -196,7 +222,10 @@ export async function bookTime(db: Db, state: CalendarState, request: BookReques
   })
   if (error) throw new Error(`calendar_book: ${error.message}`)
   const answer = data as { ok?: boolean; code?: string; booking_id?: string; accepted_at?: string } | null
-  if (answer?.ok === true && answer.booking_id) return { ok: true, bookingId: answer.booking_id, acceptedAt: new Date(answer.accepted_at ?? Date.now()).toISOString(), window }
+  if (answer?.ok === true && answer.booking_id) {
+    toGoogle(db, state.tenantId, answer.booking_id)
+    return { ok: true, bookingId: answer.booking_id, acceptedAt: new Date(answer.accepted_at ?? Date.now()).toISOString(), window }
+  }
   return { ok: false, code: answer?.code === 'not_acceptable' ? 'not_acceptable' : answer?.code === 'taken' ? 'taken' : 'failed' }
 }
 
@@ -234,8 +263,10 @@ export async function moveBooking(
   options: { now?: Date; forBusiness?: boolean } = {}
 ): Promise<{ ok: true; window: FreeWindow; changeCount: number } | { ok: false; code: BookFailure }> {
   const needed = parseTimeNeeded(booking.time_needed) ?? quoteTimeNeeded(null, [])
-  const window = findFreeWindow(await engineInput(db, state, { needed, now: options.now, forBusiness: options.forBusiness, ignoreBookingId: booking.id }), target)
+  const [input, google] = await Promise.all([engineInput(db, state, { needed, now: options.now, forBusiness: options.forBusiness, ignoreBookingId: booking.id }), liveCheck(db, state, target.start, needed)])
+  const window = findFreeWindow(input, target)
   if (!window) return { ok: false, code: 'taken' }
+  if (google.check(Date.parse(window.start), Date.parse(window.busyUntil))) return { ok: false, code: 'taken' }
   const day = dayBounds(state, window.start)
   const { data, error } = await db.rpc('calendar_move', {
     p_tenant_id: state.tenantId,
@@ -250,7 +281,10 @@ export async function moveBooking(
   })
   if (error) throw new Error(`calendar_move: ${error.message}`)
   const answer = data as { ok?: boolean; code?: string; change_count?: number } | null
-  if (answer?.ok === true) return { ok: true, window, changeCount: answer.change_count ?? 0 }
+  if (answer?.ok === true) {
+    toGoogle(db, state.tenantId, booking.id)
+    return { ok: true, window, changeCount: answer.change_count ?? 0 }
+  }
   return { ok: false, code: answer?.code === 'not_found' ? 'not_found' : answer?.code === 'taken' ? 'taken' : 'failed' }
 }
 
@@ -258,7 +292,10 @@ export async function cancelBooking(db: Db, tenantId: string, bookingId: string,
   const { data, error } = await db.rpc('calendar_cancel', { p_tenant_id: tenantId, p_booking_id: bookingId, p_by: by })
   if (error) throw new Error(`calendar_cancel: ${error.message}`)
   const answer = data as { ok?: boolean; code?: string; change_count?: number } | null
-  if (answer?.ok === true) return { ok: true, changeCount: answer.change_count ?? 0 }
+  if (answer?.ok === true) {
+    toGoogle(db, tenantId, bookingId)
+    return { ok: true, changeCount: answer.change_count ?? 0 }
+  }
   return { ok: false, code: answer?.code === 'not_found' ? 'not_found' : 'failed' }
 }
 

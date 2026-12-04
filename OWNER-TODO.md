@@ -2,6 +2,8 @@
 
 ## Now (most important first; T-226, 2 Dec 2026)
 
+0. **T-228: create the Google OAuth client and set its two values** (steps in `## T-228` at the end). Until then
+   Settings › Calendar says connecting Google is not available yet; everything else works.
 1. **Set `DOCRAPTOR_API_KEY` in Vercel, Production.** Customers get no PDF until it is set (a quote with no PDF
    yet shows no "Download PDF" button). How, and how to check it: T-225 step 1 below.
 2. **Back up the database now: `bash scripts/backup-database.sh`.** Production is on Supabase's Free plan, which
@@ -5734,3 +5736,32 @@ want to overrule". Most consequential first:
 - Lengths and volumes anchored to the reference object (2.10), the last open item of the 30 Nov review.
 - A "new heat pump" template for UK installs with the Boiler Upgrade Scheme (v2).
 - A way for a business to change the marketing choice it made at sign-up.
+
+## T-228 — Google Calendar
+
+The code is deployed. Connecting Google needs an OAuth client in the Google Cloud project **"Qolumns"** (its consent
+screen is already set up, in testing mode). Names only here; you paste the values yourself.
+
+1. **Create the client.** console.cloud.google.com, project "Qolumns" › APIs & Services › Credentials › Create
+   credentials › OAuth client ID › Application type **Web application**, name "Qolumns web".
+   - **Authorised JavaScript origins:** `https://qolumns.com`, and for local testing `http://localhost:3000`.
+   - **Authorised redirect URIs:** `https://qolumns.com/api/calendar/google/callback`, and for local testing
+     `http://localhost:3000/api/calendar/google/callback`.
+   - Create. Copy the **Client ID** and **Client secret** (Google shows the secret once; download the JSON if offered).
+2. **Make sure the Calendar API is on:** APIs & Services › Library › "Google Calendar API" › Enable.
+3. **Check the consent screen's scopes** (OAuth consent screen › Data access): the app asks for only
+   `.../auth/calendar.events` and `.../auth/calendar.calendarlist.readonly`. Others already added there
+   (e.g. freebusy) can stay; they are not asked for.
+4. **Add test users while the app is in testing mode:** OAuth consent screen › Audience › Test users › Add users:
+   the Google address of each business that will connect (yours first). Up to 100. Anyone not listed sees
+   "Access blocked". In testing mode Google ends a connection after **7 days**: the business then sees "Reconnect
+   your calendar" (booking keeps working meanwhile). Publishing the app (Audience › Publish app) removes the 7-day
+   limit; because the events scope is "sensitive", Google asks for verification before strangers can connect.
+5. **Set the two values in Vercel** (Settings › Environment Variables, Production): `GOOGLE_OAUTH_CLIENT_ID`,
+   `GOOGLE_OAUTH_CLIENT_SECRET`. Then redeploy the web app (`bash scripts/deploy-web.sh`) so it reads them.
+   For local testing put the same two names in `apps/web/.env.local`.
+6. **Try it:** Settings › Calendar › Connect Google › allow › back on the page it says "connected". Put an event in
+   your Google Calendar tomorrow, wait up to 5 minutes, and that time is no longer offered on your quote link.
+   Book a test visit: it appears in Google with the customer, phone, address and job.
+7. **Do not replace the client secret lightly:** the stored tokens are encrypted with a key made from it; a new secret
+   means every business has to press Reconnect.

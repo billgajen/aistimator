@@ -377,6 +377,26 @@ export const SERVERS = {
     web: { ...STANDARD_WEB, CLOUDFLARE_WORKER_TOKEN: 'local-worker-t223' },
     worker: { CLOUDFLARE_WORKER_TOKEN: 'local-worker-t223' },
   },
+  // T-228: Google Calendar against the script's stand-in for Google (port 8811: consent, token, revoke, Calendar API),
+  // which also answers for Postmark and Expo so nothing leaves this machine. The calendar is open for ONE business.
+  // The two Google values are local test values that work nowhere; the web app honours the stand-in only outside a
+  // production build. No worker: the script asks the web app's refresh route itself, as the worker's timer does.
+  t228: {
+    web: {
+      ...STANDARD_WEB,
+      CALENDAR_OPEN: 'tnt_t228googlecal0000000a',
+      GOOGLE_OAUTH_CLIENT_ID: 'local-google-t228.apps.example',
+      GOOGLE_OAUTH_CLIENT_SECRET: 'local-google-secret-t228',
+      GOOGLE_STAND_IN_URL: 'http://127.0.0.1:8811',
+      CLOUDFLARE_WORKER_TOKEN: 'local-worker-t228',
+      POSTMARK_API_TOKEN: 'local-postmark-t228',
+      POSTMARK_FROM_EMAIL: 'quotes@example.test',
+      POSTMARK_API_BASE_URL: 'http://127.0.0.1:8811/postmark',
+      EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8811/push',
+    },
+    worker: false,
+    devOnly: true,
+  },
 }
 
 /**
@@ -556,6 +576,10 @@ export const SCRIPTS = [
   // banner and chat bubble, the panel (fit, Esc, focus), a phone, a route change, a wrong key, forged messages, the
   // old widget.js snippet. No model is asked, nothing is sent.
   { id: 't227', server: 'standard', model: 'none', browser: true, minutes: 10 },
+  // T-228: Google Calendar with a stand-in for Google: connect, a busy time blocks a slot, a booking written, the live
+  // check at confirming, deleted/moved in Google flagged, a dead token ("reconnect", booking still works), the ICS link,
+  // disconnect. No model is asked, nothing leaves this machine. Needs migration 66.
+  { id: 't228', server: 't228', model: 'none', minutes: 5 },
 ]
 
 /** Lint, typecheck and unit tests: every level runs these first */

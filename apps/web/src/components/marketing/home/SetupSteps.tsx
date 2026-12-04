@@ -27,6 +27,7 @@ export function SetupSteps({
   chosenTrade,
   serviceName,
   prices,
+  currency = 'USD',
   quoteLink,
   tradeLinks,
   elsewhere,
@@ -38,6 +39,8 @@ export function SetupSteps({
   chosenTrade: string
   serviceName: string
   prices: Array<{ label: string; amount: number }>
+  /** T-228 (D1): the page's currency (the UK twin: GBP) */
+  currency?: string
   quoteLink: string
   /** T-167: the trade pages, linked from step 1; the last one is "Any other business" */
   tradeLinks: ReadonlyArray<{ label: string; href: string; other?: boolean }>
@@ -46,7 +49,7 @@ export function SetupSteps({
 }) {
   const screens = [
     <TradeScreen key="trade" trades={trades} chosen={chosenTrade} />,
-    <PricesScreen key="prices" serviceName={serviceName} prices={prices} />,
+    <PricesScreen key="prices" serviceName={serviceName} prices={prices} currency={currency} />,
     <LinkScreen key="link" quoteLink={quoteLink} />,
   ]
   return (
@@ -130,7 +133,7 @@ function TradeScreen({ trades, chosen }: { trades: string[]; chosen: string }) {
   )
 }
 
-function PricesScreen({ serviceName, prices }: { serviceName: string; prices: Array<{ label: string; amount: number }> }) {
+function PricesScreen({ serviceName, prices, currency = 'USD' }: { serviceName: string; prices: Array<{ label: string; amount: number }>; currency?: string }) {
   return (
     <div className={CARD} data-testid="setup-screen-prices">
       <p className="font-display text-lg font-bold text-text-primary">Check your prices</p>
@@ -140,7 +143,7 @@ function PricesScreen({ serviceName, prices }: { serviceName: string; prices: Ar
           <li key={p.label} className="flex items-center justify-between gap-3">
             <span className="min-w-0 text-sm text-text-primary">{p.label}</span>
             <span className="figure inline-flex min-h-[44px] w-28 shrink-0 items-center justify-end rounded-lg border border-field bg-background px-3 text-sm text-text-primary">
-              {formatMoney(p.amount, 'USD', 'en-US')}
+              {formatMoney(p.amount, currency, currency === 'GBP' ? 'en-GB' : 'en-US')}
             </span>
           </li>
         ))}

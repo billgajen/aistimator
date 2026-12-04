@@ -24,6 +24,8 @@ export function WhatItNotices({
   painting,
   range,
   business,
+  currency = 'USD',
+  locale = 'en-US',
 }: {
   examples: ReadonlyArray<Notice>
   /** the water heater example: the label reading */
@@ -32,21 +34,26 @@ export function WhatItNotices({
   painting: MarketingExample
   range: { low: number; high: number }
   business: { name: string; primaryColor: string }
+  /** T-228 (D1): the page's currency (the UK twin: GBP) */
+  currency?: string
+  locale?: string
 }) {
   const color = business.primaryColor
   const screens: Record<string, React.ReactNode> = {
     label: heater.reading ? <QuestionScreen value={heater.reading.value} readFrom={heater.reading.readFrom} primaryColor={color} /> : null,
     walls: painting.measured ? (
-      <TakeoffScreen primaryColor={color} rows={[painting.measured]} className="bg-white shadow-warm-md" />
+      <TakeoffScreen primaryColor={color} locale={locale} rows={[painting.measured]} className="bg-white shadow-warm-md" />
     ) : null,
     extra: painting.extra ? (
       <LedgerScreen
         primaryColor={color}
+        currency={currency}
+        locale={locale}
         lines={[...painting.lines, { label: painting.extra.label, amount: painting.extra.amount, added: true }]}
         total={painting.total + painting.extra.amount}
       />
     ) : null,
-    range: <RangeScreen businessName={business.name} customerName={heater.customerName} low={range.low} high={range.high} primaryColor={color} />,
+    range: <RangeScreen businessName={business.name} customerName={heater.customerName} low={range.low} high={range.high} currency={currency} locale={locale} primaryColor={color} />,
   }
   const heading = 'font-display text-xl font-bold text-text-primary sm:text-2xl'
   return (

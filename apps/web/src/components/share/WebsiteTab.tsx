@@ -62,7 +62,7 @@ export function WebsiteTab(props: { appOrigin: string; tenantKey: string; busine
 
   return (
     <div className="space-y-6">
-      <PasteLoop />
+      <PasteLoop look={look} />
 
       <section className="rounded-xl bg-surface p-6 shadow-warm">
         <h2 className="text-lg font-medium text-text-primary">1. Pick how it looks</h2>

@@ -52,6 +52,8 @@ export interface PortalBooking {
   note: string | null
   /** A block that runs past its first day ends on this day, in words */
   until: string | null
+  /** T-228: the business deleted or moved this booking's event in Google */
+  googleFlag: 'deleted' | 'moved' | null
 }
 
 const one = <T>(value: T | T[] | null | undefined): T | null => (Array.isArray(value) ? (value[0] ?? null) : (value ?? null))
@@ -90,6 +92,7 @@ export function portalBooking(state: CalendarState, row: BookingRow, quote?: Quo
     phone: quote?.acceptance_json?.phone ?? quote?.customer_json?.phone ?? row.contact_phone ?? null,
     note: row.note,
     until: lastDate !== date ? dayLabel(lastDate, state.locale) : null,
+    googleFlag: row.google_flag ?? null,
   }
 }
 
@@ -105,7 +108,26 @@ export async function upcomingBookings(db: Db, state: CalendarState, options: { 
     .order('window_start', { ascending: true })
     .limit(options.limit ?? 200)
   if (error) throw new Error(`bookings: ${error.message}`)
-  const rows = (data ?? []) as BookingRow[]
+  return withQuotes(db, state, (data ?? []) as BookingRow[])
+}
+
+/** T-228: the calendar view: booked and blocked time touching a span, past included */
+export async function bookingsBetween(db: Db, state: CalendarState, fromMs: number, toMs: number): Promise<PortalBooking[]> {
+  const { data, error } = await db
+    .from('bookings')
+    .select(BOOKING_COLUMNS)
+    .eq('tenant_id', state.tenantId)
+    .eq('status', 'booked')
+    .gt('busy_until', new Date(fromMs).toISOString())
+    .lt('window_start', new Date(toMs).toISOString())
+    .order('window_start', { ascending: true })
+    .limit(1000)
+  if (error) throw new Error(`bookings: ${error.message}`)
+  return withQuotes(db, state, (data ?? []) as BookingRow[])
+}
+
+/** Booking rows as agenda lines, with their quotes' customer, job and address */
+export async function withQuotes(db: Db, state: CalendarState, rows: BookingRow[]): Promise<PortalBooking[]> {
   const quoteIds = Array.from(new Set(rows.map((r) => r.quote_id).filter((id): id is string => !!id)))
   const quotes = new Map<string, QuoteBits>()
   if (quoteIds.length > 0) {

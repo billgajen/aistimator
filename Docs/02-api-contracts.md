@@ -1781,3 +1781,19 @@ T-223 (estimates, photos):
 - A quote held by the checker carries `quality_gate_json: { action: "require_review", reason: "Our check of this
   estimate found a problem and changed nothing: …" }`.
 
+
+## T-228 — Google Calendar and the calendar view
+
+All signed-in routes answer 404 for a business the calendar is not open for (`calendarFor`). No route ever returns a token.
+
+| Route | What |
+|---|---|
+| `GET /api/calendar/google/connect` | Redirects to Google's consent screen (scopes `calendar.events`, `calendar.calendarlist.readonly`, offline). Sets a 10-minute httpOnly state cookie. |
+| `GET /api/calendar/google/callback?code&state` | State must match the cookie. Stores the connection (tokens encrypted), refreshes once, redirects to `/app/settings/calendar?google=connected\|cancelled\|denied\|failed`. |
+| `GET /api/calendar/google` | `{ available, connected, account?, status?: 'ok'\|'reconnect', calendars?: [{ id, name, primary, readOnly }], busy?: string[], write?: string, showTitles?, refreshedAt? }` |
+| `PATCH /api/calendar/google` | `{ busy: string[], write: string, showTitles: boolean }` (only calendars Google listed; none ticked = the main one; write must be writable). Refreshes. `409 NOT_CONNECTED` when not connected. |
+| `DELETE /api/calendar/google` | Revokes the refresh token at Google, deletes the row, clears booking flags. |
+| `GET /api/calendar/view?from=<ms>&to=<ms>` | At most 62 days. `{ zone, timeZone, locale, saved, google: { status, showTitles } \| null, bookings: PortalBooking[] (with googleFlag), busy: [{ start, end, title \| null }] }` |
+| `PATCH /api/calendar/bookings/:id` `{ action: 'keep' }` | Clears a booking's Google flag and writes its event back at the booked time. |
+| `DELETE /api/calendar/feed` | Turns the subscribe (ICS) link off; no new one is made. |
+| `POST /api/internal/calendar/google-refresh` | The worker's 5-minute timer, `Authorization: Bearer <CLOUDFLARE_WORKER_TOKEN>` (404 otherwise). `{ businesses, ok, flagged }`. |

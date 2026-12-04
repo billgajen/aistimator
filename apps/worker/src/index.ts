@@ -6,6 +6,7 @@
  * and updates quote status.
  */
 
+import { refreshGoogleCalendars } from './calendar-refresh'
 import { createRateLimiter } from './rate-limiter'
 import { handleQuoteJob, MAX_RETRIES, type BusyState } from './queue-consumer'
 import { readBusyState, saveBusyState } from './busy-state'
@@ -657,6 +658,9 @@ const worker = {
     await supportDaily(supabase, env)
     // T-198: the Help assistant's questions are kept 90 days (once a day; it never throws)
     await helpCleanup(supabase)
+    // T-228: the businesses' Google calendars (busy times, bookings written, events changed in Google). Never throws.
+    const google = await refreshGoogleCalendars(env)
+    if (!google.ok) console.warn(`[Calendar] Google refresh not done (${google.status})`)
   },
 }
 

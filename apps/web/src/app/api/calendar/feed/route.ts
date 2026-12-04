@@ -28,6 +28,18 @@ async function POST() {
   return NextResponse.json({ address: feedAddress(process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000', made.secret), madeAt: now })
 }
 
+/**
+ * DELETE /api/calendar/feed
+ * T-228: "Turn off the link": the address stops working at once and no new one is made.
+ */
+async function DELETE() {
+  const cal = await calendarFor()
+  if (!cal.ok) return cal.response
+  if (cal.state.row) await cal.db.from('calendar_settings').update({ feed_secret_hash: null, feed_made_at: null }).eq('tenant_id', cal.tenantId)
+  return NextResponse.json({ ok: true })
+}
+
 // T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)
 const routePOST = jsonRoute(POST)
-export { routePOST as POST }
+const routeDELETE = jsonRoute(DELETE)
+export { routePOST as POST, routeDELETE as DELETE }
