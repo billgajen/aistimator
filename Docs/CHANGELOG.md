@@ -17,7 +17,16 @@
 
 ### 2026-12-04: T-229 — Murph answers phone calls, US and Canada first (AD-189 to AD-194)
 
-**Deploy:** recorded below once made.
+**Deployed 4 Dec 2026, about 12:25 UTC:** backup ~/qolumns-backups/2026-12-04T12-18-18Z; migration 67 by
+`scripts/deploy-migration-67.sh` (rehearsed locally twice through the stand-in; on production Before/After matched:
+policies 106, businesses 11, calls 14 with an unchanged fingerprint, quotes 30; phone_lines row security on, no client
+can touch it, 0 numbers); worker d03de065 (`--env production`); web estimator-ny9i166jt by `bash scripts/deploy-web.sh`,
+aliased to qolumns.com, IndexNow sent. Code commit a0a652a, not pushed. **Roll back:** web = promote
+estimator-epsrsmmbz; worker = `wrangler rollback 6f3d96b6-1bce-4d41-b9c2-ed3bb54f3092 --env production`; migration 67
+is additive and can stay. Production has no TWILIO_* values yet, so the Phone tab says phone calls are not set up yet
+(OWNER-TODO T-229). After the deploy: /, /gb, /api/health 200; /api/assistant/phone 401 signed out; an unsigned
+`/api/phone/voice` 404; `/api/internal/phone/start` 404 without the worker secret; the worker's /health 200 and
+/phone/stream 426 without a WebSocket upgrade. No number bought, no call made.
 
 **What changed.**
 - **Assistant Murph › Phone** (a third tab). A US or Canadian business on Starter or Pro presses **Get my Murph
