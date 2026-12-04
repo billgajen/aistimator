@@ -17,7 +17,7 @@
 
 ### 2026-12-03: T-228 — Google Calendar, the subscribe link and a real calendar view (AD-185 to AD-188)
 
-**Deploy:** (filled in below when deployed.)
+**Deployed 4 Dec 2026, about 00:10 UTC:** backup ~/qolumns-backups/2026-12-04T00-02-36Z; migration 66 by `scripts/deploy-migration-66.sh` (rehearsed locally on a copy at 65 and at 66; on production Before/After matched: bookings fingerprint unchanged, table service-role only, 0 connections); worker 6f3d96b6 (`--env production`); web estimator-epsrsmmbz by `bash scripts/deploy-web.sh`, aliased to qolumns.com, IndexNow sent. Commit 3373435, not pushed. **Roll back:** web = promote estimator-erfe3n39u; worker = `wrangler rollback 2a77f29d-17ee-4492-904d-12437f992acf --env production`; migration 66 is additive and can stay. Production has no GOOGLE_OAUTH_* values yet, so Connect Google says it is not available (OWNER-TODO T-228). After the deploy: /, /gb (examples in £), /api/health 200; the Google routes 401 signed out; the refresh route 404 without the worker secret. Checks: lint 0, typecheck 0, both builds 0, verify-t228 36/36 (stand-in Google). Murph timing check, real model, old (0aa076a) vs new with Google connected to a 200 ms stand-in: reply after "book it" old 0.84 / 0.89 / 2.20 s, new 2.18 / 0.90 s (third new call stopped by the machine's low-memory guard); book_time old 478 / 889 / 746 ms, new 813 / 691 ms; every call made exactly 1 booking. Not proven within 10 % / 0.2 s (see the report).
 
 **What changed.**
 - **Settings › Calendar** (a tab only for a business the calendar is open for): **Connect Google** (OAuth, Google's
