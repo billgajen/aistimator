@@ -128,110 +128,160 @@ function HoursInline({ state }: { state: PageState }) {
   )
 }
 
-/** Prices, bookings, answering questions, general advice, and what counts as urgent */
-export function DoesPart({ state }: { state: PageState }) {
+/** Prices: how she answers a question about price (T-230: its own part, under "How she answers") */
+export function PricesPart({ state }: { state: PageState }) {
+  const page = state.page!
+  const { save } = state
+  return (
+    <fieldset>
+      <legend className="text-sm font-semibold text-text-primary">Prices</legend>
+      <div className="mt-2 grid gap-2 sm:grid-cols-3">
+        {PRICE_CHOICES.map((c) => (
+          <label key={c.value} className={choice}>
+            <input type="radio" name="as-prices" checked={page.switches.prices === c.value} onChange={() => save({ prices: c.value })} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-primary)]" />
+            <span className="min-w-0 text-sm"><span className="block font-semibold text-text-primary">{ASSISTANT_PRICE_WORDS[c.value]}</span><span className="block text-xs text-text-secondary">{c.note}</span></span>
+          </label>
+        ))}
+      </div>
+      <p className="mt-1 text-xs text-text-muted">A price always comes from your price list. She never takes one from your website, a document or your notes.</p>
+    </fieldset>
+  )
+}
+
+/** Bookings (with the hours), answering questions, general advice, calls from an estimate */
+export function SwitchesPart({ state }: { state: PageState }) {
+  const page = state.page!
+  const { save } = state
+  return (
+    <div className="divide-y divide-border">
+      <div>
+        <Toggle id="as-bookings" checked={page.switches.bookings} onChange={(on) => save({ bookings: on })} title="Bookings" note="She books a visit or a call back into your calendar. Off, or with no calendar, she takes the time that suits them for you." />
+        {/* T-216: bookings on, a calendar, and no hours saved yet: the hours are asked for here, and saved to the calendar */}
+        {page.switches.bookings && page.calendar.open && !page.calendar.saved && <HoursInline state={state} />}
+        {page.switches.bookings && page.calendar.open && page.calendar.saved && <p className="pb-3 pl-8 text-xs text-text-muted" data-testid="hours-saved">She books inside your working hours. <Link href="/app/calendar/availability" className="font-semibold text-primary underline underline-offset-2">Change them in Calendar</Link></p>}
+      </div>
+      <Toggle id="as-questions" checked={page.switches.questions} onChange={(on) => save({ questions: on })} title="Answering questions" note="She answers from your services, your terms, what you have taught her and your own answers. Off, she offers a call back for anything that is not a price or a booking." />
+      <Toggle id="as-advice" checked={page.switches.advice} onChange={(on) => save({ advice: on })} title="General advice" note="A sentence or two of basic advice about the kind of work you do, always ending that you will confirm." />
+      {/* T-226: off until the business switches it on */}
+      <Toggle id="as-estimate-calls" checked={page.switches.estimateCalls === true} onChange={(on) => save({ estimateCalls: on })} title={ESTIMATE_CALLS_WORDS.title} note={ESTIMATE_CALLS_WORDS.note} />
+    </div>
+  )
+}
+
+/** What counts as urgent: she alerts the business at once for it */
+export function UrgentPart({ state }: { state: PageState }) {
   const page = state.page!
   const { save } = state
   const [urgent, setUrgent] = useState(page.urgent ?? '')
   return (
+    <div>
+      <label htmlFor="as-urgent" className="block text-sm font-semibold text-text-primary">What counts as urgent for you <span className="font-normal text-text-muted">(optional)</span></label>
+      <textarea id="as-urgent" rows={2} maxLength={page.limits.urgent} value={urgent} onChange={(e) => setUrgent(e.target.value)} className={`${field} mt-1.5`} />
+      <div className="mt-2 flex flex-wrap items-center gap-3">
+        <button type="button" className={quiet} onClick={() => save({ urgent })}>Save</button>
+        <p className="text-xs text-text-muted">For anything like it she alerts you at once, by email and on your phone, and tells the caller someone will call back.</p>
+      </div>
+    </div>
+  )
+}
+
+/** Prices, bookings, answering questions, general advice, and what counts as urgent (the guided setup's step) */
+export function DoesPart({ state }: { state: PageState }) {
+  return (
     <>
-      <fieldset>
-        <legend className="text-sm font-semibold text-text-primary">Prices</legend>
-        <div className="mt-2 grid gap-2 sm:grid-cols-3">
-          {PRICE_CHOICES.map((c) => (
-            <label key={c.value} className={choice}>
-              <input type="radio" name="as-prices" checked={page.switches.prices === c.value} onChange={() => save({ prices: c.value })} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-primary)]" />
-              <span className="min-w-0 text-sm"><span className="block font-semibold text-text-primary">{ASSISTANT_PRICE_WORDS[c.value]}</span><span className="block text-xs text-text-secondary">{c.note}</span></span>
-            </label>
-          ))}
-        </div>
-        <p className="mt-1 text-xs text-text-muted">A price always comes from your price list. She never takes one from your website, a document or your notes.</p>
-      </fieldset>
-      <div className="mt-3 divide-y divide-border">
-        <div>
-          <Toggle id="as-bookings" checked={page.switches.bookings} onChange={(on) => save({ bookings: on })} title="Bookings" note="She books a visit or a call back into your calendar. Off, or with no calendar, she takes the time that suits them for you." />
-          {/* T-216: bookings on, a calendar, and no hours saved yet: the hours are asked for here, and saved to the calendar */}
-          {page.switches.bookings && page.calendar.open && !page.calendar.saved && <HoursInline state={state} />}
-          {page.switches.bookings && page.calendar.open && page.calendar.saved && <p className="pb-3 pl-8 text-xs text-text-muted" data-testid="hours-saved">She books inside your working hours. <Link href="/app/calendar/availability" className="font-semibold text-primary underline underline-offset-2">Change them in Calendar</Link></p>}
-        </div>
-        <Toggle id="as-questions" checked={page.switches.questions} onChange={(on) => save({ questions: on })} title="Answering questions" note="She answers from your services, your terms, what you have taught her and your own answers. Off, she offers a call back for anything that is not a price or a booking." />
-        <Toggle id="as-advice" checked={page.switches.advice} onChange={(on) => save({ advice: on })} title="General advice" note="A sentence or two of basic advice about the kind of work you do, always ending that you will confirm." />
-        {/* T-226: off until the business switches it on */}
-        <Toggle id="as-estimate-calls" checked={page.switches.estimateCalls === true} onChange={(on) => save({ estimateCalls: on })} title={ESTIMATE_CALLS_WORDS.title} note={ESTIMATE_CALLS_WORDS.note} />
-      </div>
-      <div className="mt-3 border-t border-border pt-4">
-        <label htmlFor="as-urgent" className="block text-sm font-semibold text-text-primary">What counts as urgent for you <span className="font-normal text-text-muted">(optional)</span></label>
-        <textarea id="as-urgent" rows={2} maxLength={page.limits.urgent} value={urgent} onChange={(e) => setUrgent(e.target.value)} className={`${field} mt-1.5`} />
-        <div className="mt-2 flex flex-wrap items-center gap-3">
-          <button type="button" className={quiet} onClick={() => save({ urgent })}>Save</button>
-          <p className="text-xs text-text-muted">For anything like it she alerts you at once, by email and on your phone, and tells the caller someone will call back.</p>
-        </div>
-      </div>
+      <PricesPart state={state} />
+      <div className="mt-3"><SwitchesPart state={state} /></div>
+      <div className="mt-3 border-t border-border pt-4"><UrgentPart state={state} /></div>
     </>
   )
 }
 
-/** Her voice (with "Hear it"), her speaking pace, and her opening line */
-export function SoundsPart({ state }: { state: PageState }) {
+/** Her opening line (T-230: the first thing under "How she answers") */
+export function GreetingPart({ state }: { state: PageState }) {
   const page = state.page!
   const { save } = state
   const [greeting, setGreeting] = useState(page.greeting ?? '')
+  return (
+    <div>
+      <label htmlFor="as-greeting" className="block text-sm font-semibold text-text-primary">Opening line <span className="font-normal text-text-muted">(optional, one sentence)</span></label>
+      <div className="mt-1.5 flex flex-wrap gap-2">
+        <input id="as-greeting" type="text" maxLength={page.limits.greeting} value={greeting} onChange={(e) => setGreeting(e.target.value)} className={`${field} min-w-0 flex-1`} />
+        <button type="button" className={quiet} onClick={() => save({ greeting })}>Save</button>
+      </div>
+      <p className="mt-1 text-xs text-text-muted">She says it first, then that she is {ASSISTANT_NAME}, your AI assistant. Leave it empty for &quot;Hello there&quot;.</p>
+    </div>
+  )
+}
+
+/** Her voice, with "Hear it" */
+export function VoicePart({ state }: { state: PageState }) {
+  const page = state.page!
+  const { save } = state
   const [playing, setPlaying] = useState<string | null>(null)
   return (
-    <>
-      <fieldset>
-        <legend className="text-sm font-semibold text-text-primary">Voice</legend>
-        <ul className="mt-2 grid gap-2 sm:grid-cols-2">
-          {page.voices.map((voice) => (
-            <li key={voice} className="flex items-center justify-between gap-3 rounded-xl border border-field bg-white px-3 py-2 has-[:checked]:border-primary has-[:checked]:bg-mint">
-              <label className="flex min-h-[44px] flex-1 cursor-pointer items-center gap-2.5 text-sm font-semibold text-text-primary">
-                <input type="radio" name="as-voice" checked={page.voice === voice} onChange={() => save({ voice })} className="h-4 w-4 accent-[var(--color-primary)]" />
-                {voice}
-              </label>
-              {page.engine === 'gemini' && (
-                <button
-                  type="button"
-                  className="min-h-[44px] px-2 text-sm font-semibold text-primary underline underline-offset-2 disabled:opacity-50"
-                  disabled={playing !== null}
-                  aria-label={`Hear ${voice}`}
-                  onClick={async () => {
-                    setPlaying(voice)
-                    try {
-                      const res = await fetch('/api/assistant/voice-preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ voice }) })
-                      const json = (await res.json().catch(() => null)) as { token?: string; model?: string } | null
-                      if (!res.ok || !json?.token || !json.model || !(await playVoicePreview({ token: json.token, model: json.model }))) state.say(null, 'That voice could not be played just now.')
-                    } finally {
-                      setPlaying(null)
-                    }
-                  }}
-                >
-                  {playing === voice ? 'Playing…' : 'Hear it'}
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      </fieldset>
-      <fieldset className="mt-5">
-        <legend className="text-sm font-semibold text-text-primary">Speaking pace</legend>
-        <div className="mt-2 grid gap-2 sm:grid-cols-2" data-testid="pace-choices">
-          {PACE_CHOICES.map((c) => (
-            <label key={c.value} className={choice}>
-              <input type="radio" name="as-pace" checked={page.pace === c.value} onChange={() => save({ pace: c.value })} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-primary)]" />
-              <span className="min-w-0 text-sm"><span className="block font-semibold text-text-primary">{ASSISTANT_PACE_WORDS[c.value]}</span><span className="block text-xs text-text-secondary">{c.note}</span></span>
+    <fieldset>
+      <legend className="text-sm font-semibold text-text-primary">Voice</legend>
+      <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+        {page.voices.map((voice) => (
+          <li key={voice} className="flex items-center justify-between gap-3 rounded-xl border border-field bg-white px-3 py-2 has-[:checked]:border-primary has-[:checked]:bg-mint">
+            <label className="flex min-h-[44px] flex-1 cursor-pointer items-center gap-2.5 text-sm font-semibold text-text-primary">
+              <input type="radio" name="as-voice" checked={page.voice === voice} onChange={() => save({ voice })} className="h-4 w-4 accent-[var(--color-primary)]" />
+              {voice}
             </label>
-          ))}
-        </div>
-        <p className="mt-1 text-xs text-text-muted">It applies from the next call. Voices differ a little in speed too: use &quot;Hear it&quot; to compare them.</p>
-      </fieldset>
-      <div className="mt-5">
-        <label htmlFor="as-greeting" className="block text-sm font-semibold text-text-primary">Opening line <span className="font-normal text-text-muted">(optional, one sentence)</span></label>
-        <div className="mt-1.5 flex flex-wrap gap-2">
-          <input id="as-greeting" type="text" maxLength={page.limits.greeting} value={greeting} onChange={(e) => setGreeting(e.target.value)} className={`${field} min-w-0 flex-1`} />
-          <button type="button" className={quiet} onClick={() => save({ greeting })}>Save</button>
-        </div>
-        <p className="mt-1 text-xs text-text-muted">She says it first, then that she is {ASSISTANT_NAME}, your AI assistant. Leave it empty for &quot;Hello there&quot;.</p>
+            {page.engine === 'gemini' && (
+              <button
+                type="button"
+                className="min-h-[44px] px-2 text-sm font-semibold text-primary underline underline-offset-2 disabled:opacity-50"
+                disabled={playing !== null}
+                aria-label={`Hear ${voice}`}
+                onClick={async () => {
+                  setPlaying(voice)
+                  try {
+                    const res = await fetch('/api/assistant/voice-preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ voice }) })
+                    const json = (await res.json().catch(() => null)) as { token?: string; model?: string } | null
+                    if (!res.ok || !json?.token || !json.model || !(await playVoicePreview({ token: json.token, model: json.model }))) state.say(null, 'That voice could not be played just now.')
+                  } finally {
+                    setPlaying(null)
+                  }
+                }}
+              >
+                {playing === voice ? 'Playing…' : 'Hear it'}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </fieldset>
+  )
+}
+
+/** How fast she speaks */
+export function PacePart({ state }: { state: PageState }) {
+  const page = state.page!
+  const { save } = state
+  return (
+    <fieldset>
+      <legend className="text-sm font-semibold text-text-primary">Speaking pace</legend>
+      <div className="mt-2 grid gap-2 sm:grid-cols-2" data-testid="pace-choices">
+        {PACE_CHOICES.map((c) => (
+          <label key={c.value} className={choice}>
+            <input type="radio" name="as-pace" checked={page.pace === c.value} onChange={() => save({ pace: c.value })} className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--color-primary)]" />
+            <span className="min-w-0 text-sm"><span className="block font-semibold text-text-primary">{ASSISTANT_PACE_WORDS[c.value]}</span><span className="block text-xs text-text-secondary">{c.note}</span></span>
+          </label>
+        ))}
       </div>
+      <p className="mt-1 text-xs text-text-muted">It applies from the next call. Voices differ a little in speed too: use &quot;Hear it&quot; to compare them.</p>
+    </fieldset>
+  )
+}
+
+/** Her voice (with "Hear it"), her speaking pace, and her opening line (the guided setup's step) */
+export function SoundsPart({ state }: { state: PageState }) {
+  return (
+    <>
+      <VoicePart state={state} />
+      <div className="mt-5"><PacePart state={state} /></div>
+      <div className="mt-5"><GreetingPart state={state} /></div>
     </>
   )
 }

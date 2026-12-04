@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { isPhoneMode, rulesOfMode } from '@qolumns/shared'
 import { assistantFor } from '@/lib/assistant/portal'
 import { changeLine, getNumber, loadLine, phoneOfferFor, startTest } from '@/lib/phone/lines'
 import { phoneView } from '@/lib/phone/view'
@@ -13,12 +14,12 @@ const fail = (status: number, code: string, message: string, more: Record<string
 
 async function view(mine: Extract<Awaited<ReturnType<typeof assistantFor>>, { ok: true }>) {
   const [offer, row] = await Promise.all([phoneOfferFor(mine.db, mine.tenantId), loadLine(mine.db, mine.tenantId)])
-  return phoneView({ ...offer, row })
+  return phoneView({ ...offer, row, onPhonePlan: !offer.trial && offer.offer !== 'plan' })
 }
 
 /**
- * GET /api/assistant/phone (T-229)
- * The Phone tab: whether a Murph number is offered (US and Canada, Starter and Pro), the number,
+ * GET /api/assistant/phone (T-229, T-230)
+ * The Phone tab: whether a Murph number is offered (US, Canada; the UK behind its switch; paid plans and a free account's trial), the number,
  * which calls Murph takes, the phone rung first, and the last "Test it". Own business only.
  */
 async function GET() {
@@ -52,12 +53,17 @@ async function POST(request: Request) {
   return fail(400, 'INVALID_REQUEST', 'Unknown action.')
 }
 
-/** PUT /api/assistant/phone   { mode?, ringPhone?, ownNumber? }: which calls Murph takes, and the two numbers */
+/**
+ * PUT /api/assistant/phone   { rules?, ringPhone?, ownNumber? }: which calls Murph takes (T-230: { path, takes, custom }),
+ * and the two numbers, in any way people write them. `mode` (T-229's five modes) is still read, as its rules.
+ */
 async function PUT(request: Request) {
   const mine = await assistantFor()
   if (!mine.ok) return mine.response
-  const body = ((await request.json().catch(() => null)) ?? {}) as { mode?: unknown; ringPhone?: unknown; ownNumber?: unknown }
-  const changed = await changeLine(mine.db, mine.tenantId, { mode: body.mode, ringPhone: body.ringPhone, ownNumber: body.ownNumber })
+  const body = ((await request.json().catch(() => null)) ?? {}) as { rules?: unknown; mode?: unknown; ringPhone?: unknown; ownNumber?: unknown }
+  if (body.rules === undefined && body.mode !== undefined && !isPhoneMode(body.mode)) return fail(400, 'VALIDATION_ERROR', 'Choose which calls go to her.', { field: 'rules' })
+  const rules = body.rules !== undefined ? body.rules : isPhoneMode(body.mode) ? rulesOfMode(body.mode) : undefined
+  const changed = await changeLine(mine.db, mine.tenantId, { rules, ringPhone: body.ringPhone, ownNumber: body.ownNumber })
   if (!changed) return fail(404, 'NO_NUMBER', 'Get your number first.')
   if (!changed.ok) return fail(400, 'VALIDATION_ERROR', changed.message, { field: changed.field })
   return NextResponse.json(await view(mine))

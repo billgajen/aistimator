@@ -171,6 +171,17 @@ from quotes order by created_at desc limit 2;
 
 ---
 
+# What T-230 added (4 December 2026)
+
+Phone tab, numbers by country, trial numbers, Settings in groups (Docs/CHANGELOG.md, T-230). **Order: back up, migration
+68 (`bash scripts/deploy-migration-68.sh`, additive: phone_lines gains rules_json, trial, from_pool, assigned_at), then
+the web app (`bash scripts/deploy-web.sh`). No worker change.** The T-230 web app needs migration 68. New settings (names
+only, all optional; UK numbers stay off without them): `PHONE_UK_OPEN`, `TWILIO_GB_BUNDLE_SID`, `TWILIO_GB_ADDRESS_SID`.
+**Roll back:** promote the previous web deployment in Vercel (estimator-ny9i166jt, T-229); migration 68 is additive
+and can stay (the T-229 web app ignores the new columns). **Deployed 4 Dec 2026, about 22:05 UTC:** backup ~/qolumns-backups/2026-12-04T21-57-10Z; migration 68 by `scripts/deploy-migration-68.sh` (Before/After matched: policies 106, businesses 11, numbers 2 with an unchanged fingerprint, calls 18, quotes 31; new columns 4; no client can touch phone_lines); web estimator-6vwg17rww by `bash scripts/deploy-web.sh`, aliased to qolumns.com, IndexNow sent. No worker change. **Roll back:** web = promote estimator-ny9i166jt (T-229); migration 68 is additive and can stay. After the deploy: /, /gb, /api/health 200; /api/assistant/phone 401 signed out (GET and PUT); an unsigned /api/phone/voice 404. No number bought, no call made, nothing signed in was tried on production.
+
+---
+
 # What T-227 added (3 December 2026)
 
 "Get it live" and qolumns-app.js (Docs/CHANGELOG.md, T-227). Web only. **Deployed 3 Dec 2026, about 20:40 UTC: web only** (no migration, no worker change), `bash scripts/deploy-web.sh` -> estimator-7092ja5xz, aliased to qolumns.com, IndexNow sent. Commit 9a9ea36, not pushed. **Roll back:** promote estimator-b7wyedzxy (T-226) in Vercel; nothing else to undo. After the deploy: /, /api/health, /qolumns-app.js, /widget.js (the same file), /iframe-loader.js answer 200; /app/quote-link redirects to /app/get-it-live; /api/public/widget/status answers `{"available":false}` for an unknown key with `Access-Control-Allow-Origin: *`. No real business's key was tried on production and no request was sent. Checks before it: lint 0, typecheck 0, build-worker 0, the web unit tests 139 files / 4200 tests, build-web and verify-t227 42/42 (quick level, ~1 min 15 s); Murph's change: unit tests only (stand-in). The full level and the other quick-level scripts were not run (the ticket's speed rule); their edits for the new page and script are untested until the next quick run.

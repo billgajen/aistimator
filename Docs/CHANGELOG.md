@@ -15,6 +15,103 @@
 
 ## Issues & Resolutions
 
+### 2026-12-04: T-230 — Assistant Murph: clearer Phone tab, UK numbers (behind a switch), trials, tidy Settings (AD-195 to AD-203)
+
+**Deployed 4 Dec 2026, about 22:05 UTC:** backup ~/qolumns-backups/2026-12-04T21-57-10Z; migration 68 by `scripts/deploy-migration-68.sh` (Before/After matched: policies 106, businesses 11, numbers 2 with an unchanged fingerprint, calls 18, quotes 31; new columns 4; no client can touch phone_lines); web estimator-6vwg17rww by `bash scripts/deploy-web.sh`, aliased to qolumns.com, IndexNow sent. No worker change. **Roll back:** web = promote estimator-ny9i166jt (T-229); migration 68 is additive and can stay. After the deploy: /, /gb, /api/health 200; /api/assistant/phone 401 signed out (GET and PUT); an unsigned /api/phone/voice 404. No number bought, no call made, nothing signed in was tried on production.
+
+**What changed.**
+- **Tabs** Calls, Phone, Settings (Phone moved before Settings). "Teach her" is "Teach Murph" everywhere (the banner
+  "Teach Murph about your business", its button, the setup's line, the help).
+- **Phone tab, before a number:** "Let Murph answer your calls", the ticket's words, one button "Set up Murph's phone
+  line" (`data-testid=phone-get-number` kept), and "How it works": four steps lit in turn (CSS only). States: offered
+  (with a trial note on the free plan), plan, trial_used, not_set_up; "Phone calls are coming next" elsewhere.
+- **Phone tab, with a number:** three sections with big titles. "Your phone line": your business number → your Murph
+  number (Copy); with the Murph number as the business number the left side says so. The path as a switch ("Keep your
+  own number" / "Use your Murph number"), then "Which calls Murph takes" as ticks: Calls I don't answer; Calls when I'm
+  busy on another call; After my opening hours; Custom times (every day, HH:MM to HH:MM); All calls. Ticks that cannot
+  work are greyed with one plain line why, and a summary line says what will happen. "Send your calls to Murph": the
+  phone companies of the business's country, and for the one chosen the on, off and check codes for exactly what was
+  ticked, with the Murph number in them, each with Copy, in large type; "Check with your phone company" beside a code
+  not read on the company's own page; iPhone (forward all only, said) and Android steps; office systems. "Test it"
+  under it; "How it works" folded away at the bottom.
+- **Numbers as people type them:** saved E.164, shown international (+1 415 555 0100, +44 20 8432 5794), placeholder
+  in the country's way with its code, a plain error per country (phone-numbers.ts).
+- **Settings tab in four groups,** after the on/off part and "Call your assistant": "How she answers" (opening line
+  first, then prices), "What she can do" (bookings with the hours, questions, advice, calls from an estimate), "When she
+  hands over to you" (what counts as urgent, with one line on how handover works), "Voice and language" (voice, pace,
+  one read-only line on language). Then "What she knows". Nothing removed; the guided setup's two steps (DoesPart,
+  SoundsPart) are the same controls, now built from the smaller parts.
+- **Numbers by country:** the number's country is the business's (US, Canada; UK behind `PHONE_UK_OPEN` with
+  `TWILIO_GB_BUNDLE_SID`/`TWILIO_GB_ADDRESS_SID`); local area code where one is free (UK: `Contains=44<area>*`).
+- **Spare numbers first, trials, release:** see AD-198 to AD-200.
+
+**AD-195: which calls Murph takes is a set of ticks on one of two paths (phone-rules.ts), mapped to codes and to
+Murph's own rule.** `rules_json = { path: keep|own, takes, custom }`. Keep path: missed and/or busy only → forwarding at
+the phone company (both: the combined code where the company has one; missed: no-answer plus unreachable; busy: busy);
+any rule by time (opening hours, custom times) → ALL calls forwarded, and Murph rings the business's other phone first
+outside her times. Own path: nothing to forward; the other phone rings first unless "All calls". A rule that needs a
+phone to ring is refused until one is given (UI greys it, the route answers 400 with the reason); "All calls" with
+others is saved as "All calls". `mode` stays on the row as the nearest of T-229's five, and an old `mode` PUT is read
+as its rules; old rows read as their mode's rules until saved.
+
+**AD-196: with a time rule, the ring lasts long enough for the business's own voicemail when "Calls I don't answer" is
+not ticked** (30 s instead of 18 s). Honest consequence: in the business's own hours an unanswered call then goes to
+its own voicemail, as the business chose; if the voicemail does not answer within 30 s, Murph takes it.
+
+**AD-197: the phone companies' codes live in one data file (phone-carriers.ts), each with a source link and a
+`confirmed` flag.** Confirmed only where the code was read on the company's own page (Dec 2026): US Verizon, Visible,
+Xfinity, AT&T's all-calls code, the landline star codes; Canada Rogers, Fido, Freedom, SaskTel; UK Vodafone, BT Mobile,
+BT landline, Virgin Media landline, giffgaff (from its own archived page). Everything else is the standard network code
+marked "Check with your phone company". Where a company confirms the separate codes but not the combined one, the
+separate ones are shown. Companies that cannot forward (Lucky Mobile; Tesco Mobile, by its terms) say so and show no
+code; Google Fi forwards all calls only in its app. "Other, or not listed" gives the standard codes per country.
+
+**AD-198: a spare number we already hold is given before one is bought.** Spare = in the business's country, on no
+active line, its voice address empty, Twilio's demonstration or ours, its SMS address empty or the demonstration (a
+number another app uses is never taken). The business phone's area code first. It is pointed at `/api/phone/voice`
+and kept with `from_pool = true`. Released, a spare number is only marked released (not deleted at Twilio): it goes
+back to the spares, so its monthly fee goes on (they are numbers we already pay for).
+
+**AD-199: free accounts get one trial number, released before its next monthly charge.** A business with no live plan
+is offered a number (`trial = true`); its phone calls use the free Murph minutes (10 in total, shared with web calls).
+Twilio charges a number monthly in advance on the day it was bought (the month's last day when that day is missing);
+the daily job releases a trial number from two days before that day unless the business is then on Starter or Pro.
+Afterwards the tab says the free month has ended (`trial_used`); a plan brings a number back. One number a business;
+no swapping (asking again is 409).
+
+**AD-200: UK numbers stay "coming next" on production.** Checked, not guessed (Twilio console, read only): the UK
+bundle BU833618f5405c7476cbd66a3f04aa2f54 is a business bundle for Billiom Limited itself, end-user type DIRECT_CUSTOMER,
+"is_subassigned" NO. Twilio's UK rules make the business that uses a number its end-user, so a number under our own
+bundle cannot be given to other businesses; each UK business would need its own approved bundle (company number,
+website, a representative, a UK address; reviewed in 1 to 3 business days; sole traders need identity documents). The
+code path is built and checked (verify-t230 runs with the switch on: UK numbers, UK phone companies), behind
+`PHONE_UK_OPEN=true` plus the bundle settings, off on production. OWNER-TODO T-230 has the question to put to Twilio
+and the smallest path if the answer is "one bundle each".
+
+**AD-201: "How it works" is the dashboard's one looping animation** (Docs/design/system.md, Motion rule 2). Opacity and
+a 2 px rise, 10 s loop, open only before a number exists. Under reduced motion the one global rule stills it (no extra
+rule: design-tokens test). Its last step says the details arrive by email and on the phone app: we send no text messages.
+
+**AD-202: custom times are every day.** One window, `HH:MM` to `HH:MM`, may run past midnight. Days of the week are in
+the v2 backlog (the calendar's opening hours already cover weekdays).
+
+**AD-203: the Phone tab never uses "Twilio", "webhook" or "E.164"** (verify-t230 checks the page text).
+
+**Checks.** lint 0, typecheck 0, `pnpm build:web` 0, `pnpm build:worker` 0. Web unit suite: 142 files / 4240 tests,
+12 files failing, exactly the 12 that failed before T-229 (left as they are, as the ticket says); no new failure
+(design-tokens failed once on an extra reduced-motion rule, removed). New unit tests phone-t230 (19: number formatting, the call-rule mapping, the codes, spares, trial release);
+phone-t229 updated to the rules (19). verify-t230 82/82 at the quick level in its own set (`node scripts/checks/run.mjs
+quick --only t230 --sets t230`, about 35 s; stand-in Twilio on 8813 with three spare numbers; UK switched on in the
+set), with 8 screenshots (Phone before and after a number, Settings, the UK phone companies; desktop and phone).
+verify-t229 edited for the new view (number display, trial offer, rules) but NOT run: it is full level only and the
+ticket limited the run to this ticket's quick check. No worker change, so Part C timing was not run. Deploy script
+`scripts/deploy-migration-68.sh` rehearsed twice on a local copy at migration 67 (Before/After matched; the second run
+changed nothing). No real call, no number bought.
+
+**Not proven yet.** The phone companies' codes marked "Check with your phone company"; the trial release on
+production (first due a month after the first trial number); a spare number answering a real call after being pointed
+by the tab; UK anything on production.
+
 ### 2026-12-04: T-229 — Murph answers phone calls, US and Canada first (AD-189 to AD-194)
 
 **Deployed 4 Dec 2026, about 12:25 UTC:** backup ~/qolumns-backups/2026-12-04T12-18-18Z; migration 67 by

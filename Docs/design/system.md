@@ -302,6 +302,11 @@ Rules:
    width, height, top, left, margin or padding.
 2. **Dashboard: no entrance animations.** Feedback only, under 200 ms: a hover, a press, a menu, a row leaving a
    list. Nothing on an action taken hundreds of times a day, nothing started from the keyboard.
+   **The one exception (T-230, the owner's ticket): "How it works" on Assistant Murph › Phone.** Four steps lit in
+   turn, gently, on a 10 s loop (`.phone-flow-step`: opacity and a 2 px rise only). It explains a setup done once,
+   so it may loop; it is shown open only before a number exists, and folded away after. Under reduced motion the
+   global rule runs it once for 0.01 ms with no fill, so the four steps stand still and lit. Nothing else in the
+   dashboard loops.
 3. **Marketing: one hero entrance** (once, on load) **and at most one moment per page.** Nothing appears because
    the page was scrolled.
    - **The hero demo** (Home) is the hero entrance: the product shown working, in **three frames of the same
@@ -326,7 +331,7 @@ Rules:
    field takes the focus.
 5. **An exit is quicker than its entrance.**
 6. **Reduced motion:** one global rule stills every transition and animation, ours and Tailwind's. Nothing is
-   left hidden and nothing loops.
+   left hidden and nothing loops (the "How it works" loop of rule 2 included).
 7. **CSS first.** No motion library is installed. One is added only by a ticket that says what CSS could not do.
 
 ## Status colours

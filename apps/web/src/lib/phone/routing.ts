@@ -8,12 +8,12 @@
  *   ring_first   the business's own phone rings first; Murph answers if nobody picks up
  *   murph        Murph answers
  */
-import { PHONE_TEST_SECONDS, northAmericanE164, ringsFirst, sameNumber, type PhoneMode, type PhoneTestResult } from '@qolumns/shared'
+import { PHONE_TEST_SECONDS, callDecision, knownE164, sameNumber, type PhoneRules, type PhoneTestResult } from '@qolumns/shared'
 
 export interface LineForCall {
   number: string
   status: 'active' | 'released'
-  mode: PhoneMode
+  rules: PhoneRules
   ringPhone: string | null
   ownNumber: string | null
   test: { id: string; at: string; result: PhoneTestResult } | null
@@ -23,7 +23,7 @@ export type CallRoute =
   | { kind: 'test'; result: Extract<PhoneTestResult, 'ok' | 'hidden'> }
   | { kind: 'not_taking' }
   | { kind: 'no_minutes' }
-  | { kind: 'ring_first'; phone: string }
+  | { kind: 'ring_first'; phone: string; seconds: number }
   | { kind: 'murph'; callerNumber: string | null }
 
 /**
@@ -31,7 +31,7 @@ export type CallRoute =
  * business's own number (its phone company put its own number on the forwarded call).
  */
 export function callerNumberOf(from: string | null | undefined, line: Pick<LineForCall, 'ownNumber' | 'number'>): string | null {
-  const number = northAmericanE164(from ?? '')
+  const number = knownE164(from ?? '')
   if (!number) return null
   if (sameNumber(number, line.ownNumber) || sameNumber(number, line.number)) return null
   return number
@@ -47,17 +47,22 @@ export function testResultOf(line: LineForCall, from: string | null | undefined,
   return null
 }
 
-export function routeCall(input: { line: LineForCall | null; murphOn: boolean; minutesLeft: boolean; openNow: boolean; from: string | null | undefined; now: Date }): CallRoute {
+/**
+ * `openNow`: within the business's opening hours. `minuteOfDay`: the time of the call in the
+ * business's own time zone (for custom times). Both matter only to rules by time.
+ */
+export function routeCall(input: { line: LineForCall | null; murphOn: boolean; minutesLeft: boolean; openNow: boolean; minuteOfDay: number; from: string | null | undefined; now: Date }): CallRoute {
   const { line } = input
   if (!line || line.status !== 'active') return { kind: 'not_taking' }
   const test = testResultOf(line, input.from, input.now)
   if (test) return { kind: 'test', result: test }
   if (!input.murphOn) return { kind: 'not_taking' }
   if (!input.minutesLeft) return { kind: 'no_minutes' }
-  const ring = line.ringPhone ? northAmericanE164(line.ringPhone) : null
-  // never the Murph number itself, nor the number that forwards to it: either would ring round in a loop
-  const usable = ring && !sameNumber(ring, line.number) && !sameNumber(ring, line.ownNumber) ? ring : null
-  if (ringsFirst(line.mode, { openNow: input.openNow, hasRingPhone: Boolean(usable) })) return { kind: 'ring_first', phone: usable! }
+  const ring = line.ringPhone ? knownE164(line.ringPhone) : null
+  // never the Murph number itself, nor (keeping your own number) the number that forwards to it: either would ring round in a loop
+  const usable = ring && !sameNumber(ring, line.number) && !(line.rules.path === 'keep' && sameNumber(ring, line.ownNumber)) ? ring : null
+  const decision = callDecision(line.rules, { openNow: input.openNow, minuteOfDay: input.minuteOfDay, hasRingPhone: Boolean(usable) })
+  if (decision.kind === 'ring_first') return { kind: 'ring_first', phone: usable!, seconds: decision.seconds }
   return { kind: 'murph', callerNumber: callerNumberOf(input.from, line) }
 }
 

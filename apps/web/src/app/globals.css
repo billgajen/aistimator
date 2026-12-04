@@ -321,6 +321,20 @@
 /* T-214: the assistant's speaking mark on the call screen: three bars that rise and fall while she
    speaks. Transform only; the rule below stills it under reduced motion (the words beside it say
    "Speaking" or "Listening", so the bars are never the only signal). */
+/* T-230: the Phone tab's "How it works" strip, the dashboard's one loop (Docs/design/system.md, Motion rule 2).
+   Each step is lit in turn: opacity and a 2 px rise only. Under reduced motion the global rule stills it and every
+   step stands lit (the base state). */
+@keyframes phone-flow {
+  0%, 100% { opacity: 0.5; transform: translateY(0); }
+  5%, 22% { opacity: 1; transform: translateY(-2px); }
+  28% { opacity: 0.5; transform: translateY(0); }
+}
+.phone-flow-step {
+  animation: phone-flow 10s var(--ease-move) infinite backwards;
+  animation-delay: calc(var(--step, 0) * 2.5s);
+}
+/* T-230: under reduced motion the one global rule below runs it once for 0.01 ms; with no fill after, all four steps stand still and lit */
+
 @keyframes voice-bar {
   0%, 100% { transform: scaleY(0.35); }
   50% { transform: scaleY(1); }

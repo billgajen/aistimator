@@ -831,7 +831,7 @@ try {
         const s = await openPage(width, `${app}/app/assistant`, d.cookie.Cookie)
         await s.p.locator('[data-testid=assistant-panel]').waitFor({ timeout: 20_000 }).catch(() => undefined)
         check(`${width} already on: no setup is shown, and the page is the two tabs`, (await s.p.locator('[data-testid=assistant-setup]').count()) === 0 && (await s.p.locator('[data-testid=assistant-tab-settings]').count()) === 1)
-        check(`${width} already on: the banner "Teach her about your business" is there, and fits`, /Teach her about your business/.test(await s.p.locator('[data-testid=teach-banner]').innerText().catch(() => '')) && (await fits(s.p)) && (await tall(s.p, '[data-testid=teach-start]')))
+        check(`${width} already on: the banner "Teach her about your business" is there, and fits`, new RegExp(`Teach ${ASSISTANT_NAME} about your business`).test(await s.p.locator('[data-testid=teach-banner]').innerText().catch(() => '')) && (await fits(s.p)) && (await tall(s.p, '[data-testid=teach-start]')))
         await shot(s.p, `already-on-${width}`)
         await s.p.locator('[data-testid=teach-start]').click()
         check(`${width} already on: it leads to "What she knows"…`, (await s.p.locator('[data-testid=assistant-teach][data-step=knows]').waitFor({ timeout: 10_000 }).then(() => true).catch(() => false)) && /Step 1 of 2/.test(await s.p.locator('[data-testid=setup-progress]').innerText()))

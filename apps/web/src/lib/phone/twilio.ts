@@ -58,19 +58,43 @@ async function ask<T>(config: TwilioConfig, path: string, init: { method: 'GET' 
   }
 }
 
-/** Local numbers Twilio has free in a country, in an area code when one is given */
+/**
+ * Local numbers Twilio has free in a country. North America: in an area code when one is given. The
+ * UK: numbers starting with the area code (020, 0161…) when one is given.
+ */
 export async function availableNumbers(config: TwilioConfig, country: string, areaCode: string | null, fetchImpl?: Fetch): Promise<string[]> {
-  const query = new URLSearchParams({ VoiceEnabled: 'true', PageSize: '5', ...(areaCode && { AreaCode: areaCode }) })
+  const where: Record<string, string> = areaCode ? (country === 'GB' ? { Contains: `44${areaCode}*` } : { AreaCode: areaCode }) : {}
+  const query = new URLSearchParams({ VoiceEnabled: 'true', PageSize: '5', ...where })
   const found = await ask<{ available_phone_numbers?: Array<{ phone_number?: string }> }>(config, `/AvailablePhoneNumbers/${encodeURIComponent(country)}/Local.json?${query}`, { method: 'GET' }, fetchImpl)
   if (!found.ok) return []
-  return (found.json.available_phone_numbers ?? []).map((n) => n.phone_number ?? '').filter((n) => /^\+1\d{10}$/.test(n))
+  const shape = country === 'GB' ? /^\+44\d{9,10}$/ : /^\+1\d{10}$/
+  return (found.json.available_phone_numbers ?? []).map((n) => n.phone_number ?? '').filter((n) => shape.test(n))
 }
 
-/** Buy a number and point its calls at our webhook. Answers Twilio's id for it. */
-export async function buyNumber(config: TwilioConfig, number: string, voiceUrl: string, fetchImpl?: Fetch): Promise<{ ok: true; sid: string } | { ok: false; status: number }> {
-  const bought = await ask<{ sid?: string }>(config, '/IncomingPhoneNumbers.json', { method: 'POST', form: { PhoneNumber: number, VoiceUrl: voiceUrl, VoiceMethod: 'POST', FriendlyName: ASSISTANT_NAME } }, fetchImpl)
+/**
+ * Buy a number and point its calls at our webhook. Answers Twilio's id for it. A UK number is bought
+ * under our approved UK registration (`gb`: its bundle and address), which UK numbers need.
+ */
+export async function buyNumber(config: TwilioConfig, number: string, voiceUrl: string, gb: { bundleSid: string | null; addressSid: string | null } | null = null, fetchImpl?: Fetch): Promise<{ ok: true; sid: string } | { ok: false; status: number }> {
+  const form: Record<string, string> = { PhoneNumber: number, VoiceUrl: voiceUrl, VoiceMethod: 'POST', FriendlyName: ASSISTANT_NAME }
+  if (gb?.bundleSid) form.BundleSid = gb.bundleSid
+  if (gb?.addressSid) form.AddressSid = gb.addressSid
+  const bought = await ask<{ sid?: string }>(config, '/IncomingPhoneNumbers.json', { method: 'POST', form }, fetchImpl)
   if (!bought.ok) return bought
   return typeof bought.json.sid === 'string' ? { ok: true, sid: bought.json.sid } : { ok: false, status: 0 }
+}
+
+/** The numbers we hold, with where their calls and messages go (for the spare ones: none, or ours). At most 200. */
+export async function heldNumbers(config: TwilioConfig, fetchImpl?: Fetch): Promise<Array<{ sid: string; number: string; voiceUrl: string; smsUrl: string }>> {
+  const found = await ask<{ incoming_phone_numbers?: Array<{ sid?: string; phone_number?: string; voice_url?: string | null; sms_url?: string | null }> }>(config, '/IncomingPhoneNumbers.json?PageSize=200', { method: 'GET' }, fetchImpl)
+  if (!found.ok) return []
+  return (found.json.incoming_phone_numbers ?? []).filter((n) => typeof n.sid === 'string' && typeof n.phone_number === 'string').map((n) => ({ sid: n.sid!, number: n.phone_number!, voiceUrl: n.voice_url ?? '', smsUrl: n.sms_url ?? '' }))
+}
+
+/** Point a number we already hold at our webhook (a spare number given to a business) */
+export async function pointNumber(config: TwilioConfig, sid: string, voiceUrl: string, fetchImpl?: Fetch): Promise<boolean> {
+  const done = await ask(config, `/IncomingPhoneNumbers/${encodeURIComponent(sid)}.json`, { method: 'POST', form: { VoiceUrl: voiceUrl, VoiceMethod: 'POST', FriendlyName: ASSISTANT_NAME } }, fetchImpl)
+  return done.ok
 }
 
 export async function releaseNumber(config: TwilioConfig, sid: string, fetchImpl?: Fetch): Promise<boolean> {

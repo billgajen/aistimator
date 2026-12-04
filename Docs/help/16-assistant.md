@@ -34,7 +34,7 @@ Open "{{assistant.menu}}" in the menu. The first time, it takes you through seve
 
 Once she is on, she stays on until you switch her off.
 
-If she was already on for your business before these steps existed, you are not taken through them. You see "Teach her about your business" instead: press "Teach her" to give her your website, documents or notes and to check what she learns.
+If she was already on for your business before these steps existed, you are not taken through them. You see "Teach {{assistant}} about your business" instead: press "Teach {{assistant}}" to give her your website, documents or notes and to check what she learns.
 
 ## How do I teach her about my business?
 <!-- id: assistant-what-she-knows; page: /app/assistant; section: What she knows -->
@@ -94,14 +94,14 @@ Under "What she knows" on the "Settings" tab.
 
 Anything new she finds is not used until you confirm it. When a reading of your website finds something new, you get one email with a button to where you confirm it.
 
-## What are the "Calls" and "Settings" tabs?
+## What are the "Calls", "Phone" and "Settings" tabs?
 <!-- id: assistant-tabs; page: /app/assistant -->
 
 After setup, the "{{assistant.menu}}" page has three tabs.
 
 - "Calls": every call, on the web and on the phone, with who called, how long it was, what came of it and its status. A phone call has a phone mark and the caller's number. Press a call to read her notes and the transcript.
-- "Settings": whether she is on, your minutes, a button to call her yourself, what she knows, what she does and how she sounds.
 - "Phone": her own phone number, which calls she takes, and how to send them to her.
+- "Settings": whether she is on, your minutes, a button to call her yourself, then her settings in four groups: "How she answers" (her opening line and prices), "What she can do", "When she hands over to you" and "Voice and language". Under them, what she knows.
 
 The page opens on "Calls" once you have had at least one call, and on "Settings" before that. Your own test calls count.
 
@@ -176,7 +176,7 @@ You do not set these, and a customer is never told about them: they only see tha
 ## How do I choose what she is allowed to do?
 <!-- id: assistant-what-she-does; page: /app/assistant -->
 
-Under "What she does", on the "Settings" tab of the "{{assistant.menu}}" page. Each change is saved as you make it.
+Under "How she answers" (prices) and "What she can do" (the rest), on the "Settings" tab of the "{{assistant.menu}}" page. Each change is saved as you make it.
 
 - "Prices": "Full estimates" (she asks your questions and gives an estimate from your price list), "Typical prices only" (she says what a job normally costs and takes the details for you) or "No prices" (she never says a price).
 - "Bookings": she books a visit or a call back into your calendar. Switched off, or with no calendar, she takes the time that suits the caller and passes it to you. If you have the calendar and have not saved your working hours yet, they are asked for here, and saved to your calendar.
@@ -190,7 +190,7 @@ Each call keeps the settings it was made with. Press a call on the "Calls" tab a
 ## How do I change her voice or her opening line?
 <!-- id: assistant-voice-greeting; page: /app/assistant -->
 
-Under "How she sounds", on the "Settings" tab of the "{{assistant.menu}}" page.
+On the "Settings" tab of the "{{assistant.menu}}" page: the voice is under "Voice and language", the opening line under "How she answers".
 
 1. Under "Voice", press "Hear it" beside a voice to listen, and choose the one you want.
 2. Under "Opening line", type one sentence for her to say first, and press "Save". Leave it empty and she opens with "Hello there".
@@ -200,7 +200,7 @@ She always says she is {{assistant}}, your AI assistant.
 ## How do I make her speak more slowly?
 <!-- id: assistant-speaking-pace; page: /app/assistant -->
 
-Under "How she sounds", on the "Settings" tab of the "{{assistant.menu}}" page, choose "Slower" under "Speaking pace". It is saved at once and applies from the next call.
+Under "Voice and language", on the "Settings" tab of the "{{assistant.menu}}" page, choose "Slower" under "Speaking pace". It is saved at once and applies from the next call.
 
 - "Normal" is calm and unhurried, in short sentences. It is what you start with.
 - "Slower" is clearly slower, with a pause after each sentence and before a price or a time. When we measured it, each voice took about a tenth longer to say the same thing.
@@ -210,7 +210,7 @@ The voice matters too. Of the five voices, Aoede is the slowest and Charon the f
 ## How do I tell her what is urgent?
 <!-- id: assistant-urgent; page: /app/assistant -->
 
-Type it under "What counts as urgent for you", in "What she does" on the "Settings" tab of the "{{assistant.menu}}" page, in your own words, and press "Save".
+Type it under "What counts as urgent for you", in "When she hands over to you" on the "Settings" tab of the "{{assistant.menu}}" page, in your own words, and press "Save".
 
 When a caller describes something like it, she tells them someone will call back, and you are emailed at once without waiting for the call to end. If you have notifications for new requests switched on, you get one of those too.
 
@@ -328,17 +328,30 @@ A caller who hangs up before she finished is kept under "Unfinished", with what 
 ## Can she answer my phone?
 <!-- id: assistant-phone; page: /app/assistant -->
 
-Yes, for a business in the United States or Canada on the {{plan.starter.name}} or {{plan.pro.name}} plan. Elsewhere the "Phone" tab says phone calls are coming next.
+Yes, for a business in the United States or Canada: on the {{plan.starter.name}} or {{plan.pro.name}} plan, and on the free plan for a month. UK numbers come next; elsewhere the "Phone" tab says phone calls are coming next.
 
-On the "Phone" tab, press "Get my {{assistant}} number". You get a local number, in your area code where one is free. You keep your own number: your customers go on calling it, and you choose which calls go on to her:
+On the "Phone" tab, press "Set up {{assistant}}'s phone line". You get a {{assistant}} number: a local one, in your area code where one is free. One number for each business.
 
-- "Calls I don't answer" (the default): a call you miss, or that comes while you are on another, goes to her.
-- "All calls": every call goes to her.
-- "Only after hours": in your opening hours (your availability in the calendar; weekdays 9 to 5 until you set it) we ring your phone first, and she answers if you do not pick up. Outside them, she answers.
+Then choose how customers reach you:
 
-The tab shows how to turn on call forwarding: the code for your phone company, the steps on an iPhone or an Android phone, and what to ask for on an office phone system. Then press "Test it": we call your number and check the call reaches her with the caller's number. If it arrives showing your own number, the tab says "Your phone is hiding the caller's number" and how to fix it; until then she asks each caller for their number.
+- "Keep your own number": your customers go on calling the number they know, and your phone company sends the calls you choose on to her.
+- "Use your {{assistant}} number": give out your {{assistant}} number as your business number (it is also on "Get it live"). We ring the phone you give us first, unless she takes every call.
 
-No business number yet? Give out your {{assistant}} number instead (it is also on "Get it live"), and choose "Ring my phone first, then {{assistant}}" or "{{assistant}} answers straight away".
+Under "Which calls {{assistant}} takes", tick as many as you like:
+
+- "Calls I don't answer": a call you do not pick up, or that comes when your phone is off, goes to her.
+- "Calls when I'm busy on another call": a call that comes while you are on the phone goes to her instead of your voicemail.
+- "After my opening hours": outside your opening hours (your availability in the calendar; weekdays 9 to 5 until you set it) she answers every call.
+- "Custom times": she answers every call between two times you set, every day, for example 22:00 to 07:00.
+- "All calls": she answers every call.
+
+Your phone company can forward the calls you miss and the calls while you are busy, but it cannot forward by the time of day. So a rule by time needs every call sent to her, and a second phone for us to ring in your own hours, such as your mobile. A choice that cannot work yet is greyed, with a line saying why. In your own hours we ring that phone first; if you have not ticked "Calls I don't answer", we ring it long enough for its own voicemail to answer.
+
+Under "Send your calls to {{assistant}}", choose your phone company. The tab shows the code that turns forwarding on, with your {{assistant}} number already in it, the code that turns it off and the code that checks it, each with "Copy". A code we could not confirm on the phone company's own page says "Check with your phone company". It also shows the steps on an iPhone or an Android phone (an iPhone can only forward all calls) and what to ask for on an office phone system.
+
+Then press "Test it": we call your number and check the call reaches her with the caller's number. If it arrives showing your own number, the tab says "Your phone is hiding the caller's number" and how to fix it; until then she asks each caller for their number.
+
+On the free plan, phone calls use your free {{assistant}} minutes, and the number is yours until two days before its next monthly charge (the tab shows the date). Choose a plan by then to keep it; otherwise it is let go, and a plan brings a number back.
 
 To stop her answering your phone, turn call forwarding off: the tab shows the code. Your number is released when your plan ends or your account is closed.
 

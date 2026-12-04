@@ -124,7 +124,7 @@ export function AssistantSetup({ state, businessName, onSwitchedOn }: { state: P
       {step === 'knows' && (
         <section aria-labelledby="su-knows">
           <h2 id="su-knows" className={title}>What she knows</h2>
-          <p className={lead}>She already knows your services and your price list. Teach her the rest: your website, your documents, or a few notes. Any one of them is enough.</p>
+          <p className={lead}>She already knows your services and your price list. Teach {ASSISTANT_NAME} the rest: your website, your documents, or a few notes. Any one of them is enough.</p>
           <div className={`mt-6 ${page.setup.none ? 'opacity-50' : ''}`}>
             <KnowsSources state={state} />
           </div>

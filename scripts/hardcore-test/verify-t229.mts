@@ -83,6 +83,8 @@ const standIn = nodeHttp.createServer((req, res) => {
         const numbers = area === '415' || area === null ? [`+1${area ?? '646'}555010${nextNumber}`, `+1${area ?? '646'}555019${nextNumber}`] : []
         return send(200, { available_phone_numbers: numbers.map((phone_number) => ({ phone_number })) })
       }
+      // T-230: the numbers we already hold: none here, so a number is bought (the pool is verify-t230's)
+      if (path.startsWith('/IncomingPhoneNumbers.json') && req.method === 'GET') return send(200, { incoming_phone_numbers: [] })
       if (path === '/IncomingPhoneNumbers.json' && req.method === 'POST') return send(201, { sid: `PN${shortId()}${shortId()}`, phone_number: form.PhoneNumber })
       if (path.startsWith('/IncomingPhoneNumbers/') && req.method === 'DELETE') return send(204, {})
       if (path === '/Calls.json' && req.method === 'POST') return send(201, { sid: `CA${shortId()}${shortId()}` })
@@ -291,8 +293,8 @@ try {
     const ukTry = await phone(uk, 'POST', { action: 'get_number' })
     check('and asking for one anyway is refused, with nothing asked of Twilio', ukTry.status === 403 && twilio.length === before, { status: ukTry.status, asked: twilio.slice(before) })
     const freeView = await phone(free)
-    check('a US business without Starter or Pro is offered it with a plan', freeView.json?.offer === 'plan', freeView.json)
-    check('and cannot take one', (await phone(free, 'POST', { action: 'get_number' })).status === 403 && twilio.length === before)
+    // T-230: a business on the free plan is offered a trial number (taken and released in verify-t230)
+    check('a US business without Starter or Pro is offered a trial number', freeView.json?.offer === 'offered' && freeView.json?.trial === true, freeView.json)
   }
 
   // -------------------------------------------------------------------------
@@ -308,7 +310,7 @@ try {
     check('every Twilio request carries the account\'s credentials (Basic)', twilio.every((t) => t.auth.startsWith('Basic ')))
     const line = (await rows('phone_lines', `tenant_id=eq.${US}&select=*`))[0] ?? {}
     check('the number is kept for the business: active, "Calls I don\'t answer", forwarding from its own number', got.status === 200 && line.number === MURPH && line.status === 'active' && line.mode === 'unanswered' && line.own_number === OWN && typeof line.provider_sid === 'string', line)
-    check('the page shows it, written for reading', got.json?.line?.number === MURPH && got.json?.line?.display === '(415) 555-0100', got.json?.line)
+    check('the page shows it, written for reading', got.json?.line?.number === MURPH && got.json?.line?.display === '+1 415 555 0100', got.json?.line)
     const again = await phone(us, 'POST', { action: 'get_number' })
     check('one number a business: asking again buys nothing', again.status === 409 && twilio.filter((t) => t.path === '/IncomingPhoneNumbers.json').length === 1, again.status)
   }
@@ -330,7 +332,7 @@ try {
     check('a phone that is not a US or Canadian number is refused', (await set({ ringPhone: '+44 20 7946 0000' })).json?.field === 'ringPhone')
     check('an unknown option is refused', (await set({ mode: 'sometimes' })).status === 400)
     const saved = await set({ mode: 'after_hours', ringPhone: '(415) 555-0142' })
-    check('a mobile is taken, written as one number', saved.status === 200 && saved.json?.line?.ringPhone === MOBILE && saved.json?.line?.mode === 'after_hours', saved.json?.line)
+    check('a mobile is taken, written as one number', saved.status === 200 && saved.json?.line?.ringPhone === MOBILE && saved.json?.line?.rules?.takes?.includes('after_hours'), saved.json?.line)
     let a = await voice(CALLER)
     check('"Only after hours", in opening hours: the business\'s phone rings first, showing the caller\'s number', a.text.includes(`<Dial timeout="18" answerOnBridge="true" action="${BASE}/api/phone/after-dial" method="POST" callerId="${CALLER}"><Number>${MOBILE}</Number></Dial>`), a.text)
     const noAnswer = await webhook('/api/phone/after-dial', { CallSid: callSid(), From: CALLER, To: MURPH, DialCallStatus: 'no-answer' })
@@ -519,7 +521,7 @@ try {
       await page.locator('[data-testid="phone-test-result"]').screenshot({ path: `${process.env.T229_SCREENS}/t229-test-hidden-${label}.png` })
       await page.goto(`${app}/app/assistant?tab=calls`, { waitUntil: 'networkidle' })
       await page.waitForSelector('[data-testid="call-phone"]', { timeout: 30_000 }).catch(() => undefined)
-      check(`${label}: the calls list marks the phone calls, with the caller's number`, (await page.locator('[data-testid="call-phone"]').count()) > 0 && (await page.locator('[data-testid="calls"]').innerText()).includes('(212) 555-0123'))
+      check(`${label}: the calls list marks the phone calls, with the caller's number`, (await page.locator('[data-testid="call-phone"]').count()) > 0 && (await page.locator('[data-testid="calls"]').innerText()).includes('+1 212 555 0123'))
       await page.screenshot({ path: `${process.env.T229_SCREENS}/t229-calls-${label}.png`, fullPage: true })
       if (label === 'desktop') {
         const item = page.locator('[data-testid=nav-item][data-key=assistant]:visible').first()
@@ -527,7 +529,7 @@ try {
         await page.goto(`${app}/app`, { waitUntil: 'networkidle' })
         await page.locator('[data-testid=nav-item][data-key=assistant]:visible').first().screenshot({ path: `${process.env.T229_SCREENS}/t229-menu-item.png` })
         await page.goto(`${app}/app/get-it-live`, { waitUntil: 'networkidle' })
-        check('Get it live shows the Murph number to copy', (await page.locator('[data-testid="live-murph-number"]').innerText().catch(() => '')).includes('(415) 555-0100'))
+        check('Get it live shows the Murph number to copy', (await page.locator('[data-testid="live-murph-number"]').innerText().catch(() => '')).includes('+1 415 555 0100'))
         await page.locator('[data-testid="live-murph-number"]').screenshot({ path: `${process.env.T229_SCREENS}/t229-get-it-live.png` })
       }
       await ctx.close()

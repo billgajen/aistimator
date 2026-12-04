@@ -9,7 +9,7 @@ import { AssistantCalls } from './AssistantCalls'
 import { AssistantSetup, StepBar } from './AssistantSetup'
 import { KnowsSources, LearnedFacts } from './Knowledge'
 import { PhoneSettings } from './PhoneSettings'
-import { DoesPart, QuestionsPart, SoundsPart, StatusPart, TryPart } from './SettingsSections'
+import { GreetingPart, PacePart, PricesPart, QuestionsPart, StatusPart, SwitchesPart, TryPart, UrgentPart, VoicePart } from './SettingsSections'
 import { Said, card, h2, main, quiet, teach, useAssistantPage, type PageState } from './parts'
 
 /**
@@ -19,7 +19,7 @@ import { Said, card, h2, main, quiet, teach, useAssistantPage, type PageState } 
  *   - After it: two tabs, Calls | Settings. Calls is the one shown once the business has had a
  *     call (its own test calls count); Settings before that.
  *   - A business that had her on before the setup existed skips it, and is shown one line,
- *     "Teach her about your business", that leads to the two steps where she is taught.
+ *     "Teach Murph about your business" (T-230: her name, not "her"), that leads to the two steps where she is taught.
  *
  * Every change saves at once and says so. No entrance animations (the dashboard's rule), and the
  * only yellow is the mark of something that needs the business.
@@ -69,7 +69,7 @@ function SwitchedOn({ businessName, estimateCalls, onGo }: { businessName: strin
   )
 }
 
-/** "Teach her about your business": the setup's two teaching steps, for a business that was never taken through it */
+/** "Teach Murph about your business": the setup's two teaching steps, for a business that was never taken through it */
 function Teach({ state, onDone }: { state: PageState; onDone: () => void }) {
   const [step, setStep] = useState<'knows' | 'learned'>('knows')
   const [busy, setBusy] = useState(false)
@@ -93,7 +93,7 @@ function Teach({ state, onDone }: { state: PageState; onDone: () => void }) {
       {step === 'knows' ? (
         <section aria-labelledby="te-knows">
           <h2 id="te-knows" className={title}>What she knows</h2>
-          <p className="mt-2 text-text-secondary">She already knows your services and your price list. Teach her the rest: your website, your documents, or a few notes.</p>
+          <p className="mt-2 text-text-secondary">She already knows your services and your price list. Teach {ASSISTANT_NAME} the rest: your website, your documents, or a few notes.</p>
           <div className="mt-6"><KnowsSources state={state} /></div>
           <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
             <button type="button" className={quiet} onClick={onDone}>Not now</button>
@@ -171,8 +171,8 @@ export function AssistantHome({ businessName }: { businessName: string }) {
       {/* the calendar's own tab look */}
       <div role="tablist" aria-label={ASSISTANT_MENU_LABEL} className="-mt-3 mb-6 flex gap-6 border-b border-border">
         {tabButton('calls', 'Calls', page.calls.filter((c) => !c.live && c.status === 'new').length)}
-        {tabButton('settings', 'Settings')}
         {tabButton('phone', 'Phone')}
+        {tabButton('settings', 'Settings')}
       </div>
 
       <div className="space-y-6">
@@ -181,10 +181,10 @@ export function AssistantHome({ businessName }: { businessName: string }) {
         {untaught && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-mint px-5 py-4" data-testid="teach-banner">
             <div className="min-w-0">
-              <p className="font-display text-base font-bold text-text-primary">Teach her about your business</p>
+              <p className="font-display text-base font-bold text-text-primary">Teach {ASSISTANT_NAME} about your business</p>
               <p className="text-sm text-text-secondary">Give her your website, your documents or a few notes, and check what she learns. Then she can answer more of what your callers ask.</p>
             </div>
-            <button type="button" className={main} onClick={() => { state.say(null); setTeaching(true) }} data-testid="teach-start">Teach her</button>
+            <button type="button" className={main} onClick={() => { state.say(null); setTeaching(true) }} data-testid="teach-start">Teach {ASSISTANT_NAME}</button>
           </div>
         )}
 
@@ -210,6 +210,35 @@ export function AssistantHome({ businessName }: { businessName: string }) {
               <div className="mt-4"><TryPart state={state} businessName={businessName} /></div>
             </section>
 
+            {/* T-230: her settings in four groups, most-used first */}
+            <section className={card} aria-labelledby="as-answers" data-testid="settings-answers">
+              <h2 id="as-answers" className={h2}>How she answers</h2>
+              <div className="mt-4 space-y-6">
+                <GreetingPart state={state} />
+                <PricesPart state={state} />
+              </div>
+            </section>
+
+            <section className={card} aria-labelledby="as-does" data-testid="settings-does">
+              <h2 id="as-does" className={h2}>What she can do</h2>
+              <div className="mt-2"><SwitchesPart state={state} /></div>
+            </section>
+
+            <section className={card} aria-labelledby="as-handover" data-testid="settings-handover">
+              <h2 id="as-handover" className={h2}>When she hands over to you</h2>
+              <p className="mt-1 text-sm text-text-secondary">What she cannot finish herself she passes on to you with the call&apos;s notes, and tells the caller you will be in touch. She does not put a caller through to you during a call.</p>
+              <div className="mt-4"><UrgentPart state={state} /></div>
+            </section>
+
+            <section className={card} aria-labelledby="as-voice" data-testid="settings-voice">
+              <h2 id="as-voice" className={h2}>Voice and language</h2>
+              <div className="mt-4 space-y-6">
+                <VoicePart state={state} />
+                <PacePart state={state} />
+                <p className="text-sm text-text-secondary">She speaks English, the way people do where you are. She changes language only when a caller keeps speaking another one.</p>
+              </div>
+            </section>
+
             {/* What she knows: the website, the documents, the notes, the facts, and what she could not answer */}
             <section className={card} aria-labelledby="knows-title" id="knows" data-testid="what-she-knows">
               <h2 id="knows-title" className={h2}>What she knows</h2>
@@ -229,15 +258,6 @@ export function AssistantHome({ businessName }: { businessName: string }) {
               </div>
             </section>
 
-            <section className={card} aria-labelledby="as-does">
-              <h2 id="as-does" className={h2}>What she does</h2>
-              <div className="mt-3"><DoesPart state={state} /></div>
-            </section>
-
-            <section className={card} aria-labelledby="as-voice">
-              <h2 id="as-voice" className={h2}>How she sounds</h2>
-              <div className="mt-3"><SoundsPart state={state} /></div>
-            </section>
           </div>
         )}
       </div>

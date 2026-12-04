@@ -426,6 +426,24 @@ export const SERVERS = {
     worker: { APP_URL: 'http://localhost:3000', CLOUDFLARE_WORKER_TOKEN: 'local-worker-t229', GEMINI_LIVE_URL: 'ws://127.0.0.1:8812/live', EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8812/push' },
     devOnly: true,
   },
+  // T-230: the Phone tab's numbers. A stand-in Twilio on 8813 holds three spare numbers (US, Canada, UK); UK
+  // numbers are switched ON here (PHONE_UK_OPEN with a stand-in bundle) so the UK path and its phone companies
+  // are seen; production keeps them off. No call is made, nothing is bought, no model is asked.
+  t230: {
+    web: {
+      ...STANDARD_WEB,
+      ASSISTANT_OPEN: 'tnt_t230phonefree00000000a,tnt_t230phonefreeb0000000a,tnt_t230phoneca0000000000a,tnt_t230phoneuk0000000000a',
+      TWILIO_ACCOUNT_SID: 'ACt230local000000000000000000000',
+      TWILIO_AUTH_TOKEN: 'local-twilio-t230',
+      TWILIO_API_BASE_URL: 'http://127.0.0.1:8813/twilio',
+      TWILIO_WEBHOOK_BASE_URL: 'http://localhost:3000',
+      PHONE_UK_OPEN: 'true',
+      TWILIO_GB_BUNDLE_SID: 'BUt230localstandin000000000000000',
+      TWILIO_GB_ADDRESS_SID: 'ADt230localstandin000000000000000',
+    },
+    worker: {},
+    devOnly: true,
+  },
 }
 
 /**
@@ -610,6 +628,9 @@ export const SCRIPTS = [
   // disconnect. No model is asked, nothing leaves this machine. Needs migration 66.
   { id: 't228', server: 't228', model: 'none', minutes: 5 },
   { id: 't229', server: 't229', model: 'none', browser: true, minutes: 10 },
+  // T-230: spare numbers before buying, trial numbers and their release, the call rules and numbers as people type
+  // them, the UK path (switched on in its set); screenshots of the Phone and Settings tabs. Needs migration 68.
+  { id: 't230', server: 't230', model: 'none', browser: true, minutes: 8 },
 ]
 
 /** Lint, typecheck and unit tests: every level runs these first */

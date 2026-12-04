@@ -5801,3 +5801,38 @@ Nothing here sends a call or buys a number by itself. Names only; the values com
    put your own mobile as "The number your customers call", dial the forwarding code shown, and press Test it.
 8. **Check**: the call is on the Calls tab with a phone mark and your number; the notes email arrives.
 
+
+## T-230 — Phone tab, numbers by country, trial numbers, Settings in groups
+
+Nothing here buys a number or makes a call by itself.
+
+1. **UK numbers stay off ("coming next").** Your UK bundle (BU833618f5405c7476cbd66a3f04aa2f54) is a bundle for
+   Billiom Limited itself: end-user type "direct customer", "is subassigned" NO. Twilio's UK rules make the business
+   that uses a number its end-user, so numbers under this bundle cannot be given to other businesses. To decide, ask
+   Twilio Support (Console › Help › Create a ticket, "Regulatory Compliance"), in these words:
+   > We are a software company (ISV). Each of our UK business customers gets one UK local number to receive their own
+   > customers' calls. May one bundle of ours, created with is_subassigned = YES, cover those customers' numbers, or does
+   > each customer need its own regulatory bundle with themselves as end-user?
+   - **If one ISV bundle may cover them:** create it as Twilio says, then in Vercel (Production) set `PHONE_UK_OPEN` =
+     `true`, `TWILIO_GB_BUNDLE_SID` = the bundle's SID (BU…) and `TWILIO_GB_ADDRESS_SID` = its address SID (AD…),
+     and redeploy. UK businesses then see the UK phone companies and get a UK number.
+   - **If each business needs its own bundle:** that is a new ticket: a short form in the Phone tab for the business's
+     company number, website, representative and UK address, sent to Twilio for review (1 to 3 business days), the tab
+     saying "waiting for approval", and the number bought only once approved. Sole traders would need identity documents.
+2. **Production already holds Murph numbers.** On 4 Dec, read only in the Twilio console: two numbers already set
+   up as Murph numbers, pointed at qolumns.com's phone address (+1 510 345 3837 and +1 510 322 5205), and the three you
+   bought earlier: +1 571 520 6141 (US), +1 506 436 6440 (Canada) and +44 20 8432 5794 (UK), not set up for anything.
+   After this deploy the next US business to press "Set up Murph's phone line" is given +1 571 520 6141, and the next
+   Canadian one +1 506 436 6440, before anything is bought. The UK one waits for point 1. A spare number that a
+   business lets go returns to the spares, so its monthly fee goes on (about $1.15 each).
+3. **Free accounts now get a trial number.** It is released two days before its first monthly renewal at Twilio unless
+   the business is on Starter or Pro by then. Each costs about $1.15 for that month (nothing for a spare). If you would
+   rather give trial numbers only from the spares, say so: it is a small change.
+4. **Phone company codes to confirm** (marked "Check with your phone company" on the tab): US T-Mobile, Metro, Mint,
+   Cricket, Spectrum, UScellular, AT&T's codes other than all calls; Canada Bell, Virgin Plus, Telus, Koodo, Videotron,
+   Public Mobile, Chatr; UK EE, O2, Three, Sky Mobile, iD Mobile, Lebara, VOXI, and the combined "missed and busy" code
+   (**004*) everywhere. A business can still use them: the tab says to check. When one is confirmed, set `confirmed:
+   true` in packages/shared/src/phone-carriers.ts with its page.
+5. **Try it on production, when you say so** (no purchase needed: the US spare is given first): as a US test business
+   on the free plan, Assistant Murph › Phone › Set up Murph's phone line. The tab shows +1 571 520 6141, the trial date,
+   the ticks and your phone company's codes. A test call to it is yours to make.

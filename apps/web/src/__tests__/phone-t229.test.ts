@@ -8,7 +8,7 @@ import { createHmac } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { ASSISTANT_NAME, CARRIERS, FORWARDING_MODES, PHONE_MODES, PHONE_MODE_WORDS, carrierCode, forwardingOf, isPhoneCountry, northAmericanE164, phoneAreaCode, phoneDisplay, ringsFirst, sameNumber } from '@qolumns/shared'
+import { ASSISTANT_NAME, isPhoneCountry, northAmericanE164, numberAreaCode, phoneDisplay, sameNumber, type PhoneRules } from '@qolumns/shared'
 import { buildVoiceInstruction, type CallSetup } from '@/lib/assistant/instructions'
 import { answeredByBusiness, callerNumberOf, routeCall, testResultOf, type LineForCall } from '@/lib/phone/routing'
 import { readPhoneTicket, signPhoneTicket } from '@/lib/phone/ticket'
@@ -24,32 +24,36 @@ const OWN = '+14155550199'
 const MOBILE = '+14155550142'
 const CALLER = '+12125550123'
 const NOW = new Date('2026-12-04T15:00:00Z')
+// T-230: a line has rules (path + which calls) in place of one mode; phone-t230 tests the rules themselves
+const KEEP_MISSED: PhoneRules = { path: 'keep', takes: ['unanswered', 'busy'], custom: null }
+const KEEP_AFTER_HOURS: PhoneRules = { path: 'keep', takes: ['unanswered', 'busy', 'after_hours'], custom: null }
+const OWN_RING_FIRST: PhoneRules = { path: 'own', takes: ['unanswered', 'busy'], custom: null }
+const OWN_ALL: PhoneRules = { path: 'own', takes: ['all'], custom: null }
 const setup = (over: Partial<CallSetup> = {}): CallSetup => ({ hasEmail: false, hasPhone: false, basedIn: '', generalAdvice: true, typical: [], noTypical: [], real: true, canBook: true, ...over })
-const line = (over: Partial<LineForCall> = {}): LineForCall => ({ number: MURPH, status: 'active', mode: 'unanswered', ringPhone: null, ownNumber: OWN, test: null, ...over })
-const route = (over: Partial<Parameters<typeof routeCall>[0]> = {}) => routeCall({ line: line(), murphOn: true, minutesLeft: true, openNow: false, from: CALLER, now: NOW, ...over })
+const line = (over: Partial<LineForCall> = {}): LineForCall => ({ number: MURPH, status: 'active', rules: KEEP_MISSED, ringPhone: null, ownNumber: OWN, test: null, ...over })
+const route = (over: Partial<Parameters<typeof routeCall>[0]> = {}) => routeCall({ line: line(), murphOn: true, minutesLeft: true, openNow: false, minuteOfDay: 15 * 60, from: CALLER, now: NOW, ...over })
 
 describe('T-229 numbers', () => {
   it('a US or Canadian number in any common form becomes E.164; anything else is not one', () => {
     for (const written of ['(415) 555-0100', '415-555-0100', '4155550100', '1 415 555 0100', '+1 415.555.0100', '+14155550100']) expect(northAmericanE164(written), written).toBe(MURPH)
     for (const not of ['', 'anonymous', '+442071234567', '555-0100', '+1415555010', null, 12]) expect(northAmericanE164(not), String(not)).toBeNull()
-    expect(phoneAreaCode('(415) 555-0100')).toBe('415')
-    expect(phoneDisplay(MURPH)).toBe('(415) 555-0100')
+    expect(numberAreaCode(MURPH)).toBe('415')
+    // T-230: shown in the international way, the same in every country
+    expect(phoneDisplay(MURPH)).toBe('+1 415 555 0100')
     expect(sameNumber('(415) 555-0100', MURPH)).toBe(true)
     expect(sameNumber(null, MURPH)).toBe(false)
   })
 
-  it('only the US and Canada are offered a number', () => {
-    expect(isPhoneCountry('US')).toBe(true)
-    expect(isPhoneCountry('ca')).toBe(true)
-    for (const other of ['GB', 'IE', 'DE', 'AU', '', null]) expect(isPhoneCountry(other), String(other)).toBe(false)
+  it('the US, Canada and (T-230, behind its switch) the UK are phone countries; nowhere else', () => {
+    for (const c of ['US', 'ca', 'GB']) expect(isPhoneCountry(c), c).toBe(true)
+    for (const other of ['IE', 'DE', 'AU', '', null]) expect(isPhoneCountry(other), String(other)).toBe(false)
   })
 })
 
 describe('T-229 which way a call goes', () => {
   it('Murph answers, with the caller\'s own number', () => {
     expect(route()).toEqual({ kind: 'murph', callerNumber: CALLER })
-    // forwarded by every option that keeps the business's own number
-    for (const mode of FORWARDING_MODES) expect(route({ line: line({ mode }) }).kind, mode).toBe('murph')
+    for (const rules of [KEEP_MISSED, { ...KEEP_MISSED, takes: ['all'] } as PhoneRules, OWN_ALL]) expect(route({ line: line({ rules }) }).kind).toBe('murph')
   })
 
   it('the caller\'s number is hidden when it arrives as the business\'s own number, or as nothing', () => {
@@ -60,23 +64,22 @@ describe('T-229 which way a call goes', () => {
     expect(route({ from: OWN })).toEqual({ kind: 'murph', callerNumber: null })
   })
 
-  it('"Only after hours": in opening hours the business\'s phone rings first; after them, Murph straight away', () => {
-    const afterHours = line({ mode: 'after_hours', ringPhone: MOBILE })
-    expect(route({ line: afterHours, openNow: true })).toEqual({ kind: 'ring_first', phone: MOBILE })
+  it('after opening hours: in opening hours the business\'s other phone rings first; after them, Murph straight away', () => {
+    const afterHours = line({ rules: KEEP_AFTER_HOURS, ringPhone: MOBILE })
+    expect(route({ line: afterHours, openNow: true })).toEqual({ kind: 'ring_first', phone: MOBILE, seconds: 18 })
     expect(route({ line: afterHours, openNow: false }).kind).toBe('murph')
   })
 
-  it('"Ring my phone first, then Murph" always rings first; "Murph answers straight away" never does', () => {
-    expect(route({ line: line({ mode: 'ring_first', ringPhone: MOBILE }) })).toEqual({ kind: 'ring_first', phone: MOBILE })
-    expect(route({ line: line({ mode: 'ring_first', ringPhone: MOBILE }), openNow: false }).kind).toBe('ring_first')
-    expect(route({ line: line({ mode: 'murph_first', ringPhone: MOBILE }) }).kind).toBe('murph')
-    for (const mode of ['unanswered', 'all'] as const) expect(ringsFirst(mode, { openNow: true, hasRingPhone: true }), mode).toBe(false)
+  it('the Murph number as the business number: its phone rings first unless Murph takes every call', () => {
+    expect(route({ line: line({ rules: OWN_RING_FIRST, ringPhone: MOBILE }) })).toEqual({ kind: 'ring_first', phone: MOBILE, seconds: 18 })
+    expect(route({ line: line({ rules: OWN_RING_FIRST, ringPhone: MOBILE }), openNow: true }).kind).toBe('ring_first')
+    expect(route({ line: line({ rules: OWN_ALL, ringPhone: MOBILE }) }).kind).toBe('murph')
   })
 
   it('a phone that would ring round in a loop is never rung: the Murph number, or the number that forwards to it', () => {
-    expect(route({ line: line({ mode: 'ring_first', ringPhone: MURPH }) }).kind).toBe('murph')
-    expect(route({ line: line({ mode: 'after_hours', ringPhone: OWN }), openNow: true }).kind).toBe('murph')
-    expect(route({ line: line({ mode: 'ring_first', ringPhone: null }) }).kind).toBe('murph')
+    expect(route({ line: line({ rules: OWN_RING_FIRST, ringPhone: MURPH }) }).kind).toBe('murph')
+    expect(route({ line: line({ rules: KEEP_AFTER_HOURS, ringPhone: OWN }), openNow: true }).kind).toBe('murph')
+    expect(route({ line: line({ rules: OWN_RING_FIRST, ringPhone: null }) }).kind).toBe('murph')
   })
 
   it('Murph off, or the number released: a short line and the call ends; no minutes: the caller leaves their reason', () => {
@@ -85,7 +88,7 @@ describe('T-229 which way a call goes', () => {
     expect(route({ line: null }).kind).toBe('not_taking')
     expect(route({ minutesLeft: false }).kind).toBe('no_minutes')
     // the business's own phone is not rung when there are no minutes either: the business set Murph to take these calls
-    expect(route({ minutesLeft: false, line: line({ mode: 'ring_first', ringPhone: MOBILE }) }).kind).toBe('no_minutes')
+    expect(route({ minutesLeft: false, line: line({ rules: OWN_RING_FIRST, ringPhone: MOBILE }) }).kind).toBe('no_minutes')
   })
 
   it('after the ring, only an answered call is the business\'s', () => {
@@ -115,33 +118,7 @@ describe('T-229 "Test it"', () => {
   })
 })
 
-describe('T-229 the forwarding codes', () => {
-  it('each company\'s code carries the Murph number in the form it wants', () => {
-    const code = (id: string, kind: 'unanswered' | 'all') => carrierCode(CARRIERS.find((c) => c.id === id)![kind].on, MURPH)
-    expect(code('att', 'unanswered')).toBe('**004*14155550100#')
-    expect(code('tmobile', 'all')).toBe('**21*14155550100#')
-    expect(code('verizon', 'unanswered')).toBe('*714155550100')
-    expect(code('verizon', 'all')).toBe('*724155550100')
-    expect(code('bell', 'unanswered')).toBe('*924155550100')
-    expect(code('telus', 'all')).toBe('*724155550100')
-  })
-
-  it('the six companies the ticket names, three in each country; every one has an off code', () => {
-    expect(CARRIERS.map((c) => c.name)).toEqual(['AT&T', 'Verizon', 'T-Mobile', 'Rogers', 'Bell', 'Telus'])
-    expect(CARRIERS.filter((c) => c.country === 'US')).toHaveLength(3)
-    for (const c of CARRIERS) for (const kind of ['unanswered', 'all'] as const) expect(c[kind].off, `${c.id} ${kind}`).toMatch(/^[*#]/)
-  })
-
-  it('each option asks the phone company for the forwarding it needs; the two Murph-number options need none', () => {
-    expect(forwardingOf('unanswered')).toBe('unanswered')
-    expect(forwardingOf('all')).toBe('all')
-    expect(forwardingOf('after_hours')).toBe('all')
-    expect(forwardingOf('ring_first')).toBeNull()
-    expect(forwardingOf('murph_first')).toBeNull()
-    for (const mode of PHONE_MODES) expect(PHONE_MODE_WORDS[mode].label.length, mode).toBeGreaterThan(3)
-    expect(PHONE_MODE_WORDS.unanswered.label).toBe("Calls I don't answer")
-  })
-})
+// T-230: the forwarding codes moved to one data file per company (phone-carriers.ts); phone-t230 tests them
 
 describe('T-229 the call\'s ticket and Twilio\'s signature', () => {
   const SECRET = 'a-test-secret-of-enough-length-000000'
