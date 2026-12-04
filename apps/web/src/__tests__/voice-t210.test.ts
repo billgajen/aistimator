@@ -51,7 +51,8 @@ describe('T-210 get_estimate writes nothing', () => {
     // T-224 (B1): and an eighth, typical-store.ts, keeps a service's typical price on the service's own row, for a
     // call that is handed a database to keep it in. The test page's session route hands `openCall` none (checked
     // below), so the test page still writes nothing.
-    const writers = ['call-state.ts', 'calls.ts', 'handover-store.ts', 'knowledge-store.ts', 'notify.ts', 'questions.ts', 'settings.ts', 'timeline.ts', 'typical-store.ts'].map((f) => `${VOICE_DIR}/${f}`)
+    // T-229: begin-call.ts (the start route's steps, shared with the phone line) and call-back.ts (the call-back form's record, shared with the phone's no-minutes line) write what the routes wrote before
+    const writers = ['begin-call.ts', 'call-back.ts', 'call-state.ts', 'calls.ts', 'handover-store.ts', 'knowledge-store.ts', 'notify.ts', 'questions.ts', 'settings.ts', 'timeline.ts', 'typical-store.ts'].map((f) => `${VOICE_DIR}/${f}`)
     expect(code(ROUTES[0]!)).not.toMatch(/\n\s+db,\n|keepOnService|typical-store/)
     for (const file of [...ROUTES, PAGE, 'apps/web/src/components/voice-test/VoiceTest.tsx']) expect(code(file), file).not.toMatch(/call-state/)
     for (const file of [...VOICE_FILES.filter((f) => !writers.includes(f)), ...ROUTES, PAGE, 'apps/web/src/components/voice-test/VoiceTest.tsx']) {

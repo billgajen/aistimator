@@ -311,12 +311,12 @@ describe('T-189 item 4: data processing in the Terms', () => {
     expect(workerSettings).toContain('GEMINI_API_KEY')
     for (const p of SUB_PROCESSORS) expect(p.in === 'worker' ? workerSettings : [...settings, ...optional], `${p.name}: ${p.setting}`).toContain(p.setting)
     // T-226: the free postcode lookup for the service-area distance (postcodes.io, Zippopotam.us)
-    expect(SUB_PROCESSORS.map((p) => p.name)).toEqual(['Supabase', 'Cloudflare', 'Vercel', 'Google', 'Anthropic', 'Postmark', 'DocRaptor', 'Upstash', 'Stripe', 'Sentry', 'OpenAI', 'Expo', 'postcodes.io', 'Zippopotam.us', 'Meta'])
+    expect(SUB_PROCESSORS.map((p) => p.name)).toEqual(['Supabase', 'Cloudflare', 'Vercel', 'Google', 'Anthropic', 'Postmark', 'DocRaptor', 'Upstash', 'Stripe', 'Sentry', 'OpenAI', 'Twilio', 'Expo', 'postcodes.io', 'Zippopotam.us', 'Meta'])
     // the other way round: every outside service with keys in that file is listed, or is named with the reason it is not
     const owner: Record<string, string> = {
       SUPABASE: 'Supabase', UPSTASH: 'Upstash', R2: 'Cloudflare', CLOUDFLARE: 'Cloudflare', GEMINI: 'Google', DOCRAPTOR: 'DocRaptor',
       POSTMARK: 'Postmark', STRIPE: 'Stripe', WHATSAPP: 'Meta',
-      ANTHROPIC: 'Anthropic', OPENAI: 'OpenAI', EXPO: 'Expo', SENTRY: 'Sentry',
+      ANTHROPIC: 'Anthropic', OPENAI: 'OpenAI', EXPO: 'Expo', SENTRY: 'Sentry', TWILIO: 'Twilio', // T-229: the phone line
     }
     // T-199: the own-address host and the key its Worker sends are our own settings (the Worker runs on Cloudflare, already listed)
     const ours = /^(NEXT_PUBLIC_APP_URL|NEXT_PUBLIC_OWN_ADDRESS_HOST|ADDRESS_PROXY_KEY|NEXT_PUBLIC_COMPANY_NUMBER|SYNC_QUOTE_PROCESSING|CRON_SECRET|DEMO_DAILY_CAP|APP_STORE_URL|PLAY_STORE_URL|ALERT_EMAIL|SMS_TEST_MODE|NEXT_PUBLIC_TURNSTILE_SITE_KEY|TURNSTILE_SECRET_KEY|RATE_LIMIT.*)$/

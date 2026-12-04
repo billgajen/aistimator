@@ -59,6 +59,8 @@ AI reads the photos and the words of a request to work out the job's details and
 
 {{#live app}}Expo, only for a business that turns on notifications in the phone app: it carries the notification to that phone, through Apple's or Google's notification service. A notification can name a customer and an accepted price.{{/live}}
 
+Twilio, only for a business in the United States or Canada that takes a phone number for {{assistant}}: it holds the number and carries the caller's voice and number while the call lasts. No recording is kept.
+
 OpenAI would handle a call with {{assistant}} only if her voice were moved to that provider. Today calls run on Google.
 
 {{#soon whatsapp}}Meta is on the list too, only for a business that connects its WhatsApp number: it carries the WhatsApp messages to and from that number. Quotes inside WhatsApp are {{whatsapp.when}}, so this does not apply to your business today.{{/soon}}

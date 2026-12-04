@@ -15,7 +15,7 @@ import { clearConversation } from '@/components/help/ask-store'
 import { NeedsYouDot } from '@/components/quotes/NeedsYouDot'
 import { watchPageErrors } from '@/lib/help-context'
 import { useDashboardChanged, useDashboardPulse } from '@/components/dashboard/LivePulse'
-import { navIconClass, navItemClass } from '@/components/dashboard/nav-style'
+import { navIconClass, navItemClass, NAV_ICON_MARK } from '@/components/dashboard/nav-style'
 import { GetTheApp } from '@/components/stores/GetTheApp'
 
 /**
@@ -257,7 +257,7 @@ interface NavEntry {
   icon: React.ComponentType<{ className?: string }>
   /** An optional item: shown only when the business has it. Every other item is always shown. */
   optional?: OptionalItem
-  /** T-218: always marked out with the danger-light ground, until it is the selected item */
+  /** T-218, T-229: always marked out: its icon sits in a small filled accent circle (components/dashboard/nav-style.ts) */
   highlighted?: boolean
 }
 
@@ -365,7 +365,14 @@ function NavItem({ item, active, badge, onNavigate }: { item: NavEntry; active: 
       // T-218: one answer for every item, on the desktop panel and the phone menu (components/dashboard/nav-style.ts)
       className={navItemClass({ active, highlighted: item.highlighted })}
     >
-      <Icon className={navIconClass({ active, highlighted: item.highlighted })} />
+      {/* T-229: the highlighted item's icon sits in a small filled circle of the accent; nothing else of it differs */}
+      {item.highlighted ? (
+        <span className={NAV_ICON_MARK} data-testid="nav-mark">
+          <Icon className={navIconClass({ active, highlighted: item.highlighted })} />
+        </span>
+      ) : (
+        <Icon className={navIconClass({ active, highlighted: item.highlighted })} />
+      )}
       <span className="min-w-0 flex-1 truncate">{item.label}</span>
       {badge > 0 && (
         <span

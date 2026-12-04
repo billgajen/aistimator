@@ -174,7 +174,7 @@ describe('T-215 2: a direct price question', () => {
     expect(setupWords(null)).toEqual([])
     expect(ASSISTANT_PRICE_WORDS).toEqual({ full: 'Full estimates', typical: 'Typical prices only', off: 'No prices' })
     // kept as the call starts, beside what it cost us; passed to the business in words only
-    expect(code('apps/web/src/app/api/public/assistant/start/route.ts')).toContain('const setup = { prices: state.switches.prices, bookings: state.switches.bookings, canBook: Boolean(calendar?.saved), questions: state.switches.questions, advice: state.switches.advice, pace: state.pace }')
+    expect(code('apps/web/src/lib/assistant/begin-call.ts')).toContain('const setup = { prices: state.switches.prices, bookings: state.switches.bookings, canBook: Boolean(calendar?.saved), questions: state.switches.questions, advice: state.switches.advice, pace: state.pace }')
     const detail = code('apps/web/src/app/api/assistant/calls/[id]/route.ts')
     expect(detail).toContain('setupWords(')
     expect(detail).not.toMatch(/usd|tokens/)
@@ -447,7 +447,7 @@ describe('T-215 9: pace', () => {
     expect(paceOf('slower')).toBe('slower')
     for (const other of [null, undefined, '', 'fast', 7]) expect(paceOf(other)).toBe('normal')
     // it reaches her instructions from the business's own setting, and the migration only adds
-    expect(code('apps/web/src/app/api/public/assistant/start/route.ts')).toContain('pace: state.pace,')
+    expect(code('apps/web/src/lib/assistant/begin-call.ts')).toContain('pace: state.pace,')
     const migration = read('supabase/migrations/00000000000054_t215_assistant_pace.sql')
     expect(migration).toContain("ADD COLUMN IF NOT EXISTS speaking_pace TEXT NOT NULL DEFAULT 'normal'")
     expect(migration.replace(/--.*$/gm, '')).not.toMatch(/\bDROP\b|\bRENAME\b|ALTER COLUMN|\bDELETE\b|\bUPDATE\b/i)

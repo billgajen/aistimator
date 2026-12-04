@@ -15,6 +15,96 @@
 
 ## Issues & Resolutions
 
+### 2026-12-04: T-229 — Murph answers phone calls, US and Canada first (AD-189 to AD-194)
+
+**Deploy:** recorded below once made.
+
+**What changed.**
+- **Assistant Murph › Phone** (a third tab). A US or Canadian business on Starter or Pro presses **Get my Murph
+  number**: a local Twilio number, in the area code of the business's phone where one is free, otherwise anywhere in
+  its country. A business elsewhere sees "Phone calls are coming next"; a US/Canadian business with no plan is sent to
+  Billing. The tab shows the number with Copy, which calls go to Murph (KEEP your own number: "Calls I don't answer"
+  (default), "All calls", "Only after hours"; NO business number: "Ring my phone first, then Murph", "Murph answers
+  straight away"), the number customers call and the phone to ring, the forwarding steps (codes for AT&T, Verizon,
+  T-Mobile, Rogers, Bell, Telus; iPhone and Android; office systems: "keep original caller ID"; "ask your phone
+  provider"), how to turn forwarding off, and **Test it**.
+- **Get it live** shows the Murph number with Copy, for a business that has one.
+- **Calls** lists phone calls with web calls: a phone mark, the caller's number when no name was given, the same
+  status marks. Minutes are shared: phone + web, the plan's 30 / 120.
+- **Menu item** "Assistant Murph": no pink background; only the mic icon sits in a small filled circle in the
+  highlight colour (yellow, dark icon); the count badge stays (nav-style.ts, Docs/design/system.md).
+- **The call**: Twilio → `/api/phone/voice` (signed) → TwiML. Murph's calls run through `<Connect><Stream>` to the
+  worker (`/phone/stream`), which opens Gemini Live with a token the web app mints (`/api/internal/phone/start`,
+  the same `beginCall` as the web start route). Tools, referee, end report: the same public routes a web call uses.
+  Opening line on the phone: "Thanks for calling X. I'm Murph, X's AI assistant. Calls are transcribed for X."
+- **Daily job** `closures` pass `phone-numbers`: a number is released (Twilio DELETE, row kept 'released') when the
+  business's Starter/Pro subscription is no longer live (after the paid period: a cancelled-at-period-end plan stays
+  live until then) or its closed account is past deletion.
+- Migration 67: `phone_lines` (service-role only), `assistant_calls.placed_on` may be 'phone'.
+- Twilio is now on the sub-processor list (Terms, Privacy, Docs/help/13): only for a US/Canadian business that
+  takes a number.
+
+**AD-189: a phone call is the same call as a web call.** One `beginCall` (lib/assistant/begin-call.ts) opens both,
+with the same checks (assistant open, on, minutes, calls at once, nuisance blocking) and the same instructions, plus
+a phone variant (say the AI line first; ask for the number if it is hidden; read numbers back; no cards, so say the
+estimate). The caller's strikes are kept per salted hash of their number (`tel-<hmac>`), as the web keeps them per
+device. Minutes come from `assistant_calls.billed_seconds` for both. What the worker is sent leaves out prices, the
+guard and the instructions (they go to the engine through the token's setup).
+
+**AD-190: the phone runs on Gemini Live only.** The OpenAI engine is a WebRTC engine in the browser; the deployment
+switch (`AI_VOICE_ENGINE`) still chooses it for web calls, and a phone call ignores it. An OpenAI phone path (its
+Realtime API over a WebSocket from the worker) is in the v2 backlog.
+
+**AD-191: the worker carries sound, the web app decides.** The worker holds no Twilio or ticket key: the ticket
+(signed by the web app, names business, CallSid and caller number, 120 s life) is passed through and checked by the
+start route. μ-law 8 kHz is turned into 16 kHz PCM for the engine and her 24 kHz into μ-law. "Her sound" is timed
+by playout (8,000 bytes a second), not by when it was sent; barge-in sends Twilio `clear`. `cpu_ms = 300000` in
+wrangler.toml (both envs; Workers Paid) so a long call is never cut off by the CPU limit.
+
+**AD-192: hang-up mid-booking.** The caller hanging up ends the call at once. A tool already running is let finish
+(the booking is whole and in the notes); a tool not yet started is dropped (never confirmed to the caller). No half
+bookings (verify-t229 G: exactly one booking).
+
+**AD-193: "Test it" calls the business's own number FROM its Murph number.** Forwarded back to the Murph number,
+the call arrives with From = the Murph number when the business's phone keeps the original caller ID (ok), or with
+From = the business's own number when it hides it (hidden: "Your phone is hiding the caller's number" and the fix).
+No answer within 60 s: not reached. A call from the business's own number in normal use is treated as a hidden
+number: Murph asks for the caller's number.
+
+**AD-194: ringing first needs a phone that does not forward to Murph.** "Ring my phone first" and "Only after hours"
+ring the `ring_phone`; it may not be the Murph number, and in "Only after hours" it may not be the forwarded own
+number (that would ring round in a loop; the form says so). After a ring nobody picks up, the call goes to Murph and
+is never rung again. Opening hours are the calendar's saved availability; with none saved, weekdays 9 to 5 in the business's time
+zone (`HANDOVER.defaultHours`, as for handovers).
+
+**Minutes run out.** Before the call: a short line, `<Gather input="speech">` for the reason, and the business gets
+the caller's number and what they said (a "Call-back wanted (no minutes left)" entry, emailed like the web form's).
+If the minutes or the calls-at-once limit are reached as the stream opens, the live call is redirected to the same
+line. A call under way is never cut off.
+
+**Checks.** lint 0, typecheck 0, `pnpm build:web` 0, `pnpm build:worker` 0. verify-t229 72/72 (stand-in Twilio
+REST, Live socket, Postmark, Expo, Upstash on 8812; the script plays Twilio's webhooks and Media Stream; quick level
+`--only t229`, 1 min 14 s). New unit tests: phone-t229 (22), phone-audio-t229 (7). Part C timing, real model
+(GEMINI_API_KEY_TEST), local stand-in phone line (scripts/hardcore-test/real-call-t229.mts) vs web calls
+(real-call-t214.mts, which now also prints the time to her first sound), one warm-up each then 3 alternating pairs:
+first sound web 3.24 / 6.22 / 4.79 s, phone 4.01 / 3.18 / 3.15 s (from the call arriving); median reply web
+1.14 / 1.77 / 0.92 s, phone 0.98 / 1.03 / 0.97 s. Within the rule (10 % or 0.2 s). The phone figures leave out the
+real network between the carrier, Twilio and Cloudflare.
+
+**Tests that fail at HEAD (before T-229), left as they are:** assistant-t214 (a typed name in home-copy.ts),
+backlog-t189 and obs-t225 (GOOGLE_OAUTH_* / oauth2.googleapis.com from T-228 not in their provider lists),
+help-guide-t198 (/app/settings/calendar has no help page name), dashboard-simplify, guides-t208, marketing-t223,
+murph-t219, pages-t224, site-t187, start-t217, t221-headers. Proven on a clean worktree of 7ed9304.
+
+**Not proven.** A real call through Twilio (no account yet; one test call to the owner's own number when the owner
+says). Carrier forwarding codes, especially Canadian mobiles. Twilio's network delay. Buying a number in an area
+code (stand-in only).
+
+**v2 backlog.** The OpenAI engine on the phone; putting a caller through to the business live; numbers outside the
+US and Canada; SMS from the Murph number.
+
+---
+
 ### 2026-12-03: T-228 — Google Calendar, the subscribe link and a real calendar view (AD-185 to AD-188)
 
 **Deployed 4 Dec 2026, about 00:10 UTC:** backup ~/qolumns-backups/2026-12-04T00-02-36Z; migration 66 by `scripts/deploy-migration-66.sh` (rehearsed locally on a copy at 65 and at 66; on production Before/After matched: bookings fingerprint unchanged, table service-role only, 0 connections); worker 6f3d96b6 (`--env production`); web estimator-epsrsmmbz by `bash scripts/deploy-web.sh`, aliased to qolumns.com, IndexNow sent. Commit 3373435, not pushed. **Roll back:** web = promote estimator-erfe3n39u; worker = `wrangler rollback 2a77f29d-17ee-4492-904d-12437f992acf --env production`; migration 66 is additive and can stay. Production has no GOOGLE_OAUTH_* values yet, so Connect Google says it is not available (OWNER-TODO T-228). After the deploy: /, /gb (examples in £), /api/health 200; the Google routes 401 signed out; the refresh route 404 without the worker secret. Checks: lint 0, typecheck 0, both builds 0, verify-t228 36/36 (stand-in Google). Murph timing check, real model, old (0aa076a) vs new with Google connected to a 200 ms stand-in: reply after "book it" old 0.84 / 0.89 / 2.20 s, new 2.18 / 0.90 s (third new call stopped by the machine's low-memory guard); book_time old 478 / 889 / 746 ms, new 813 / 691 ms; every call made exactly 1 booking. Not proven within 10 % / 0.2 s (see the report).

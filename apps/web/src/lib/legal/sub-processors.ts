@@ -41,6 +41,8 @@ export const SUB_PROCESSORS: readonly SubProcessor[] = [
   { name: 'Stripe', does: 'payment for your own subscription, never your customers’ details', setting: 'STRIPE_SECRET_KEY' },
   { name: 'Sentry', does: 'technical reports of faults in our own software, with no photo or message in them and with email addresses and phone numbers removed', setting: 'SENTRY_DSN' },
   { name: 'OpenAI', does: 'hearing and answering the caller', setting: 'OPENAI_API_KEY', onlyFor: 'on a call with the AI assistant, if we move its voice to this provider' },
+  // T-229: phone calls to the AI assistant's own number travel through Twilio (the caller's voice and number)
+  { name: 'Twilio', does: 'phone calls to the AI assistant: the phone number, and the caller’s voice and number while the call lasts, with no recording kept', setting: 'TWILIO_ACCOUNT_SID', onlyFor: 'for a business in the United States or Canada that takes a phone number for its AI assistant' },
   { name: 'Expo', does: 'notifications to that phone, which can name a customer and an accepted price, delivered by Apple’s or Google’s notification service', setting: 'EXPO_ACCESS_TOKEN', onlyFor: 'for a business that turns on notifications in the mobile app' },
   // T-226: the free postcode lookup for the service-area distance. Keyless; POSTCODE_LOOKUP=off switches both off
   { name: 'postcodes.io', does: 'a postcode, and nothing else, to work out distance for the service area', setting: 'POSTCODE_LOOKUP', onlyFor: 'for a UK business that sets a distance for its service area' },
@@ -48,14 +50,11 @@ export const SUB_PROCESSORS: readonly SubProcessor[] = [
   { name: 'Meta', does: 'WhatsApp messages to and from that number', setting: 'WHATSAPP_APP_SECRET', onlyFor: 'for a business that connects its WhatsApp number' },
 ]
 
-const NOT_TWILIO = 'Text messages are not offered. A business that used them would connect its own Twilio account, which is its provider, not ours.'
-
 /**
  * Settings in .env.example that belong to an outside service which is NOT a
  * sub-processor of customers' data, with why. (The prefix of the setting.)
  */
 export const NOT_SUB_PROCESSORS: Readonly<Record<string, string>> = {
-  TWILIO: NOT_TWILIO,
   // T-226 (Meta ads addendum): Meta receives this as a company in its own right, not as our processor
   META_PIXEL: 'Measures our own advertising on our marketing pages. Meta receives it as a company in its own right, not as our processor, and it never sees a business’s customers (Privacy Policy, Advertising measurement).',
   META_CAPI: 'The same: our own advertising only.',
@@ -89,8 +88,8 @@ export const OUTBOUND_HOSTS: Readonly<Record<string, { provider: string } | { no
   'connect.facebook.net': { provider: 'Meta' },
   'facebook.com': { not: 'Links a person follows to Meta’s own pages: a business connecting WhatsApp, and Meta’s ad settings, which the Privacy Policy and the Cookies page point to (T-226).' },
   'wa.me': { not: 'A link a person taps to open WhatsApp; we send nothing to it.' },
-  'api.twilio.com': { not: NOT_TWILIO },
-  'twilio.com': { not: NOT_TWILIO },
+  'api.twilio.com': { provider: 'Twilio' },
+  'twilio.com': { provider: 'Twilio' },
   'api.indexnow.org': { not: 'Our own public pages’ addresses, for search engines.' },
   'apple.com': { not: 'A link to the app’s page in the App Store.' },
   'google.com': { not: 'A link to the app’s page in the Play store. (The AI models are on another address of Google’s, placed above.)' },

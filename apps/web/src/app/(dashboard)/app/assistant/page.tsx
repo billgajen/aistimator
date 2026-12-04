@@ -15,7 +15,7 @@ export default async function AssistantPage() {
   const { businessName } = await requireOpenAssistant()
   return (
     <div>
-      <PageHeader title={ASSISTANT_MENU_LABEL} description={`${ASSISTANT_NAME} answers your customers' calls on the web, in your prices.`} />
+      <PageHeader title={ASSISTANT_MENU_LABEL} description={`${ASSISTANT_NAME} answers your customers' calls on the web and on the phone, in your prices.`} />
       <AssistantHome businessName={businessName} />
     </div>
   )

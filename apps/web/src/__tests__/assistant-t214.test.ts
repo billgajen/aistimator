@@ -68,7 +68,10 @@ describe('T-214 the opening rule', () => {
     expect(code('apps/web/src/app/api/assistant/voice-preview/route.ts')).toContain('if (!assistantOpen(auth.tenantId))')
     expect(code('apps/web/src/lib/assistant/page-guard.ts')).toContain('if (!assistantOpen(profile.tenant_id as string)) notFound()')
     // a customer's routes: starting a call and asking for a call back both ask it; the others need a session only a started call has
-    for (const route of ['start', 'call-back']) expect(code(`apps/web/src/app/api/public/assistant/${route}/route.ts`), route).toContain('if (!assistantOpen(ctx.tenantId))')
+    // T-229: the start route's steps are lib/assistant/begin-call.ts, which the phone line uses too
+    expect(code('apps/web/src/app/api/public/assistant/start/route.ts')).toContain('await beginCall(db, {')
+    expect(code('apps/web/src/lib/assistant/begin-call.ts')).toContain('if (!assistantOpen(ctx.tenantId))')
+    expect(code('apps/web/src/app/api/public/assistant/call-back/route.ts')).toContain('if (!assistantOpen(ctx.tenantId))')
     for (const route of ['tool', 'progress']) expect(code(`apps/web/src/app/api/public/assistant/${route}/route.ts`), route).toContain('await sessionOf(body.session, secret,')
     // the loader reads nothing for a business she is not open for
     expect(code('apps/web/src/lib/assistant/settings.ts')).toContain('if (!tenantId || !assistantOpen(tenantId)) return null')
@@ -185,7 +188,7 @@ describe('T-214 minutes', () => {
 
   it('a call under way is never cut off for minutes: they are asked about only when a call STARTS', () => {
     for (const route of ['tool', 'progress', 'referee']) expect(code(`apps/web/src/app/api/public/assistant/${route}/route.ts`), route).not.toMatch(/minutes\.left|customerAvailability|no_minutes/)
-    const start = code('apps/web/src/app/api/public/assistant/start/route.ts')
+    const start = code('apps/web/src/lib/assistant/begin-call.ts') // T-229: the start route's steps
     expect(start).toContain('customerAvailability(state, ctx.placedOn)')
     // the 80% email goes once: the write that marks the month can be won by one caller
     // (two plain writes, never an `or`: an `or` on a write is also applied to the rows it returns)

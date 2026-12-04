@@ -21,6 +21,15 @@ import { card, h2, lengthOf, main, quiet, type PageState } from './parts'
  * three (New, Called back, Done), and it stays New until the business says otherwise.
  */
 
+/** T-229: the mark of a phone call (the words are for a screen reader: the mark is never the only sign, the number is shown too) */
+function PhoneGlyph() {
+  return (
+    <svg className="h-4 w-4 shrink-0 text-text-secondary" fill="none" viewBox="0 0 24 24" stroke="currentColor" role="img" aria-label="Phone call" data-testid="call-phone">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M2.25 6.75c0 8.284 6.716 15 15 15h2.25a2.25 2.25 0 002.25-2.25v-1.372c0-.516-.351-.966-.852-1.091l-4.423-1.106c-.44-.11-.902.055-1.173.417l-.97 1.293c-.282.376-.769.542-1.21.38a12.035 12.035 0 01-7.143-7.143c-.162-.441.004-.928.38-1.21l1.293-.97c.363-.271.527-.734.417-1.173L6.963 3.102a1.125 1.125 0 00-1.091-.852H4.5A2.25 2.25 0 002.25 4.5v2.25z" />
+    </svg>
+  )
+}
+
 interface CallDetail extends PortalCall {
   when: string
   contact: { name?: string; email?: string | null; phone?: string | null } | null
@@ -150,9 +159,13 @@ export function AssistantCalls({ state }: { state: PageState }) {
                   <div className="flex items-center gap-2 pr-3">
                     <button type="button" className="grid min-h-[44px] min-w-0 flex-1 grid-cols-1 items-center gap-x-4 gap-y-0.5 px-4 py-3 text-left hover:bg-surface sm:grid-cols-[8rem_minmax(0,1fr)_auto]" aria-expanded={open?.id === c.id} onClick={() => (open?.id === c.id ? setOpen(null) : openCall(c.id))} data-testid="call-row">
                       {/* when, and (on a phone) how long: each kept whole, so a narrow row breaks between them and never inside one */}
-                      <span className="figure order-2 text-xs text-text-muted sm:order-1"><span className="inline-block">{new Date(c.startedAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span> <span className="inline-block sm:hidden">· {c.kind === 'call_back_form' ? 'the form' : lengthOf(c.seconds)}</span></span>
+                      <span className="figure order-2 text-xs text-text-muted sm:order-1"><span className="inline-block">{new Date(c.startedAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span> <span className="inline-block sm:hidden">· {c.kind === 'call_back_form' ? (c.phone ? 'a message' : 'the form') : lengthOf(c.seconds)}</span></span>
                       <span className="order-1 min-w-0 sm:order-2">
-                        <span className="block truncate text-sm font-semibold text-text-primary">{c.caller}</span>
+                        {/* T-229: a call on the Murph number: a phone mark, and the number it came from */}
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          {c.phone && <PhoneGlyph />}
+                          <span className="block truncate text-sm font-semibold text-text-primary">{c.caller}</span>
+                        </span>
                         {c.handover && !c.live ? (
                           /* what was passed on: how urgent, and what to do, in one line */
                           <span className="mt-0.5 flex min-w-0 items-center gap-2" data-testid="call-handover" data-urgency={c.handover.urgency}>
@@ -163,7 +176,7 @@ export function AssistantCalls({ state }: { state: PageState }) {
                           <span className="block truncate text-xs text-text-secondary" data-testid="call-outcome">{c.outcomeWord}</span>
                         )}
                       </span>
-                      <span className="figure order-3 hidden text-right text-xs text-text-muted sm:block">{c.kind === 'call_back_form' ? 'the form' : lengthOf(c.seconds)}</span>
+                      <span className="figure order-3 hidden text-right text-xs text-text-muted sm:block">{c.kind === 'call_back_form' ? (c.phone ? 'a message' : 'the form') : lengthOf(c.seconds)}</span>
                     </button>
                     {c.live ? (
                       <span className="shrink-0 rounded-full bg-mist px-2.5 py-0.5 text-xs font-semibold text-text-secondary">On the call now</span>

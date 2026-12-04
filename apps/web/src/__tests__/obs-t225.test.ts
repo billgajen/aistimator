@@ -730,7 +730,7 @@ describe('E2: every company the code sends data to is on the list', () => {
     expect(outboundHostFamily('never-heard-of.example.net')).toBeUndefined()
     // every provider a host or a package points to exists, and every reason given is one of the written ones
     for (const placed of [...Object.values(OUTBOUND_HOSTS), ...Object.values(OUTBOUND_PACKAGES)]) if ('provider' in placed) expect(listed.has(placed.provider), placed.provider).toBe(true)
-    expect(Object.keys(NOT_SUB_PROCESSORS)).toEqual(expect.arrayContaining(['TWILIO', 'META_PIXEL', 'META_CAPI', 'INDEXNOW', 'OPS_ALERT']))
+    expect(Object.keys(NOT_SUB_PROCESSORS)).toEqual(expect.arrayContaining(['META_PIXEL', 'META_CAPI', 'INDEXNOW', 'OPS_ALERT']))
   })
 
   it('every provider reached through its own package (web app, worker, mobile app) is placed too', () => {

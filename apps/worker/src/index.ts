@@ -6,6 +6,7 @@
  * and updates quote status.
  */
 
+import { handlePhoneStream } from './phone/stream'
 import { refreshGoogleCalendars } from './calendar-refresh'
 import { createRateLimiter } from './rate-limiter'
 import { handleQuoteJob, MAX_RETRIES, type BusyState } from './queue-consumer'
@@ -52,6 +53,8 @@ export interface Env {
   UPSTASH_REDIS_URL?: string
   UPSTASH_REDIS_TOKEN?: string
   GEMINI_API_KEY?: string
+  /** T-229: local checks only (ignored in production): a stand-in for the Live API that phone calls open instead */
+  GEMINI_LIVE_URL?: string
   /** T-220: the tests' own model key (never set in production, and ignored there) */
   GEMINI_API_KEY_TEST?: string
   // T-135: Claude adapter (needed when a task is routed to anthropic:*).
@@ -202,6 +205,9 @@ const worker = {
   // HTTP handler (for health checks and manual triggers)
   async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     const url = new URL(request.url)
+
+    // T-229: a phone call's sound, from Twilio (Media Streams). Its ticket is checked by the web app.
+    if (url.pathname === '/phone/stream') return handlePhoneStream(request, env, ctx)
 
     // Health check endpoint
     if (url.pathname === '/health') {

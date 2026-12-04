@@ -1797,3 +1797,28 @@ All signed-in routes answer 404 for a business the calendar is not open for (`ca
 | `PATCH /api/calendar/bookings/:id` `{ action: 'keep' }` | Clears a booking's Google flag and writes its event back at the booked time. |
 | `DELETE /api/calendar/feed` | Turns the subscribe (ICS) link off; no new one is made. |
 | `POST /api/internal/calendar/google-refresh` | The worker's 5-minute timer, `Authorization: Bearer <CLOUDFLARE_WORKER_TOKEN>` (404 otherwise). `{ businesses, ok, flagged }`. |
+
+## T-229 — Murph on the phone (US and Canada)
+
+The signed-in routes answer 404 for a business the assistant is not open for (`assistantFor`). Twilio's webhooks answer
+404 unless `X-Twilio-Signature` checks out against `TWILIO_WEBHOOK_BASE_URL || NEXT_PUBLIC_APP_URL` + the path and
+query, with `TWILIO_AUTH_TOKEN`. They answer TwiML (`text/xml`); a fault of ours still answers TwiML (the short "not
+taking calls" line) and is logged with no number and no words.
+
+| Route | What |
+|---|---|
+| `GET /api/assistant/phone` | `PhoneView`: `{ offer: 'offered'\|'not_country'\|'plan'\|'not_set_up', country, businessPhone, line: { number, display, mode, ringPhone, ownNumber, test: { id, at, result: 'waiting'\|'ok'\|'hidden'\|'not_reached'\|'failed' } \| null } \| null, carriers: [{ id, name }] }`. A waiting test past 60 s reads `not_reached`. |
+| `POST /api/assistant/phone` `{ action: 'get_number' }` | Buys a local number (the business phone's area code, else anywhere in its country), points it at `/api/phone/voice`, keeps it. `403 NOT_OFFERED`, `409 ALREADY`, `502 NONE_FREE\|PROVIDER` (each with `phone: PhoneView`). Rate limit `phone_action` (cost-bearing). |
+| `POST /api/assistant/phone` `{ action: 'test' }` | Calls the business's own number FROM its Murph number (`Url` = `/api/phone/test-leg?test=<id>`, `StatusCallback` = `/api/phone/test-status?test=<id>`); the line's test is `waiting`. `409 TEST_NOT_STARTED` when there is no own number or the call could not be placed. Same rate limit. |
+| `PUT /api/assistant/phone` `{ mode?, ringPhone?, ownNumber? }` | Mode one of `unanswered`, `all`, `after_hours`, `ring_first`, `murph_first`. Numbers are US/Canadian, stored E.164. `400 VALIDATION_ERROR` with `field` when the ring phone is the Murph number, or the own number in `after_hours` (it would ring round in a loop), or a number is not one. `404 NO_NUMBER`. |
+| `POST /api/phone/voice` (Twilio) | A call to a Murph number. In order: a waiting test call (From = the Murph number → `ok`; From = the own number → `hidden`): a short line, hang up. Number released or Murph off: "not taking calls". No minutes: `<Gather input="speech">` asking for the reason, action `/api/phone/no-minutes?t=<ticket>`. Ring first (`ring_first`; `after_hours` within opening hours): `<Dial timeout=18 answerOnBridge callerId=<caller>>` the ring phone, action `/api/phone/after-dial`. Otherwise `<Connect><Stream url="<worker>/phone/stream"><Parameter name="ticket" value="<signed, 120 s>"/>`. |
+| `POST /api/phone/after-dial` (Twilio) | `DialCallStatus` `completed`: hang up (the business took it). Anything else: as `voice`, never ringing again. |
+| `POST /api/phone/no-minutes?t=<ticket>` (Twilio) | The ticket must be ours and its `CallSid` this call's. Records a `call_back_form` call (`placed_on: 'phone'`, the caller's number, "Said: …") and passes it on to the business; thanks the caller. |
+| `POST /api/phone/test-leg`, `POST /api/phone/test-status` (Twilio) | Our own leg of a test call (a pause, then hang up), and its end: a test still waiting when it ends is `not_reached` (`failed` when Twilio could not place it). |
+| `POST /api/internal/phone/start` `{ ticket }` | The worker, `Authorization: Bearer <CLOUDFLARE_WORKER_TOKEN>` (404 otherwise). Opens the call exactly as `/api/public/assistant/start` does (`beginCall`): the caller is counted by a salted hash of their number. Answers the start payload without prices, guard or instruction (`{ ok: true, callId, session, referee, token, model, limits, business, … }`), or `{ ok: false }` after redirecting the live call at Twilio (no minutes or too many calls at once → the no-minutes line; otherwise "not taking calls"). |
+| `WS <worker>/phone/stream` | Twilio Media Streams (8 kHz μ-law, 20 ms frames). On `start` the worker asks the start route with the ticket, opens Gemini Live with the token, and carries sound both ways (16 kHz up, 24 kHz down), `clear` on barge-in. Tools, referee and the end report go to the same public routes a web call uses (`/api/public/assistant/tool`, `/referee`, `/progress`). The end report adds `timing: { connectMs, turnMs[] }` (kept in `cost_json.timing`). |
+
+`assistant_calls.placed_on` may be `'phone'`; `contact_json.phone` is the caller's number (E.164) or null when it came
+through as the business's own. The calls list (`PortalCall`) adds `phone: boolean` and `callerNumber` (for reading).
+Daily job `closures` pass `phone-numbers`: releases (Twilio DELETE, row kept as `released`) the number of a business
+whose subscription is no longer live on Starter or Pro, or whose closed account is past its deletion date.

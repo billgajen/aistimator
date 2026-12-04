@@ -325,14 +325,16 @@ describe('T-218b the server: the two refusals told apart, and a log line that sa
     expect(refusalCodeOf('not_run')).toBe('HUMAN_CHECK_NOT_RUN')
     const start = read('apps/web/src/app/api/public/assistant/start/route.ts')
     expect(start).toContain('console.warn(refusalLogLine(verification, ctx.placedOn, body.checkNote))')
-    expect(start).toContain("return human === 'failed' ? fail(403, refusalCodeOf(human), HUMAN_CHECK_MESSAGE) : fail(403, refusalCodeOf(human), CHECK_NOT_RUN_MESSAGE, { callBack: true })")
+    // T-229: the check is the start route's hook into beginCall (lib/assistant/begin-call.ts), which turns a refusal into the answer
+    expect(start).toContain("return human === 'failed' ? { ok: false as const, status: 403, code: refusalCodeOf(human), message: HUMAN_CHECK_MESSAGE } : { ok: false as const, status: 403, code: refusalCodeOf(human), message: CHECK_NOT_RUN_MESSAGE, more: { callBack: true } }")
     // the line is made of fixed words: the address the request came from is not in it
     const helper = read('apps/web/src/lib/assistant/human-check.ts')
     expect(helper.slice(helper.indexOf('export function refusalLogLine'))).not.toMatch(/\bip\b|remoteIp|email|phone/i)
     // the private voice test logs nothing of a call (T-210's rule, held by its own tests): it is left as it was
     expect(read('apps/web/src/app/api/admin/voice-test/session/route.ts')).not.toContain('refusalLogLine')
     // a call still does not start without a passed check where the check is set up (T-215's rule stands)
-    expect(start).toContain('if (!mayStartCall(human)) {')
+    expect(start).toContain('if (mayStartCall(human)) return { ok: true as const, word: human }')
+    expect(read('apps/web/src/lib/assistant/begin-call.ts')).toMatch(/const human = await input\.humanCheck\(\)\s*if \(!human\.ok\) return human/)
   })
 })
 

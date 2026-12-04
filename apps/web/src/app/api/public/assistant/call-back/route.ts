@@ -1,9 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { ASSISTANT } from '@qolumns/shared'
 import { assistantOpen } from '@/lib/assistant-open'
-import { createCall, endCall } from '@/lib/assistant/calls'
+import { recordCallBack } from '@/lib/assistant/call-back'
 import { resolveContext } from '@/lib/assistant/context'
-import { passOn } from '@/lib/assistant/handover-store'
 import { readBody } from '@/lib/assistant/route-session'
 import { loadAssistant } from '@/lib/assistant/settings'
 import { checkRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
@@ -49,14 +48,8 @@ async function POST(request: NextRequest) {
     const reason = short(body.reason, ASSISTANT.answerLimit)
     const when = short(body.when, 160) || null
     const contact = { ...ctx.contact, phone: phone || null }
-    const callId = await createCall(db, { tenantId: ctx.tenantId, kind: 'call_back_form', placedOn: ctx.placedOn, quoteId: ctx.quoteId, contact })
-    await db
-      .from('assistant_calls')
-      .update({ events_json: [{ at: new Date().toISOString(), kind: 'call_back', text: reason || 'Asked for a call back.' }, ...(when ? [{ at: new Date().toISOString(), kind: 'preferred_time', text: when }] : [])], outcome: 'call_back', needs_action: true, notes_sent_at: new Date().toISOString() })
-      .eq('id', callId)
-      .eq('tenant_id', ctx.tenantId)
-    await endCall(db, ctx.tenantId, callId, { reason: 'form' })
-    const passed = await passOn(db, { tenantId: ctx.tenantId, callId, add: { kind: 'call_back', text: [reason || 'Asked for a call back.', when ? `Best time: ${when}.` : ''].filter(Boolean).join(' ') } })
+    // T-229: the same request as a phone caller's when no minutes are left (lib/assistant/call-back.ts)
+    const { passed } = await recordCallBack(db, { tenantId: ctx.tenantId, placedOn: ctx.placedOn, quoteId: ctx.quoteId, contact, reason, when })
     return NextResponse.json({ ok: true, ...(passed && { promise: passed.promise }) })
   } catch (error) {
     console.error('[Assistant] call-back failed:', error instanceof Error ? error.name : 'unknown error')

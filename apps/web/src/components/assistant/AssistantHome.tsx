@@ -8,6 +8,7 @@ import { hasKnowledge } from '@/lib/assistant/knowledge-rules'
 import { AssistantCalls } from './AssistantCalls'
 import { AssistantSetup, StepBar } from './AssistantSetup'
 import { KnowsSources, LearnedFacts } from './Knowledge'
+import { PhoneSettings } from './PhoneSettings'
 import { DoesPart, QuestionsPart, SoundsPart, StatusPart, TryPart } from './SettingsSections'
 import { Said, card, h2, main, quiet, teach, useAssistantPage, type PageState } from './parts'
 
@@ -171,6 +172,7 @@ export function AssistantHome({ businessName }: { businessName: string }) {
       <div role="tablist" aria-label={ASSISTANT_MENU_LABEL} className="-mt-3 mb-6 flex gap-6 border-b border-border">
         {tabButton('calls', 'Calls', page.calls.filter((c) => !c.live && c.status === 'new').length)}
         {tabButton('settings', 'Settings')}
+        {tabButton('phone', 'Phone')}
       </div>
 
       <div className="space-y-6">
@@ -189,6 +191,12 @@ export function AssistantHome({ businessName }: { businessName: string }) {
         {tab === 'calls' && (
           <div role="tabpanel" id="panel-calls" aria-labelledby="tab-calls">
             <AssistantCalls state={state} />
+          </div>
+        )}
+
+        {tab === 'phone' && (
+          <div role="tabpanel" id="panel-phone" aria-labelledby="tab-phone" data-testid="assistant-phone">
+            <PhoneSettings />
           </div>
         )}
 

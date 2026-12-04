@@ -97,10 +97,11 @@ Anything new she finds is not used until you confirm it. When a reading of your 
 ## What are the "Calls" and "Settings" tabs?
 <!-- id: assistant-tabs; page: /app/assistant -->
 
-After setup, the "{{assistant.menu}}" page has two tabs.
+After setup, the "{{assistant.menu}}" page has three tabs.
 
-- "Calls": every call, with who called, how long it was, what came of it and its status. Press a call to read her notes and the transcript.
+- "Calls": every call, on the web and on the phone, with who called, how long it was, what came of it and its status. A phone call has a phone mark and the caller's number. Press a call to read her notes and the transcript.
 - "Settings": whether she is on, your minutes, a button to call her yourself, what she knows, what she does and how she sounds.
+- "Phone": her own phone number, which calls she takes, and how to send them to her.
 
 The page opens on "Calls" once you have had at least one call, and on "Settings" before that. Your own test calls count.
 
@@ -154,7 +155,9 @@ It depends on your plan:
 
 A plan's minutes start again on the first day of each month. Each call is counted in steps of ten seconds, rounded up. Your own test calls are not counted.
 
-You get one email when most of the minutes are used. When they run out, a call that is under way is never cut off. After it, customers see "Request a call-back" where "Talk to {{assistant}}" was: they leave their number and what they need, and you are emailed.
+Phone calls and web calls use the same minutes.
+
+You get one email when most of the minutes are used. When they run out, a call that is under way is never cut off. After it, customers see "Request a call-back" where "Talk to {{assistant}}" was: they leave their number and what they need, and you are emailed. A phone caller hears a short message instead, says what they need, and you get their number and what they said.
 
 The "Settings" tab of the "{{assistant.menu}}" page and the "Billing" tab both show how many minutes are used.
 
@@ -322,12 +325,31 @@ If an estimate cannot be sent from a call, she tells the caller so, says someone
 
 A caller who hangs up before she finished is kept under "Unfinished", with what they had told her.
 
+## Can she answer my phone?
+<!-- id: assistant-phone; page: /app/assistant -->
+
+Yes, for a business in the United States or Canada on the {{plan.starter.name}} or {{plan.pro.name}} plan. Elsewhere the "Phone" tab says phone calls are coming next.
+
+On the "Phone" tab, press "Get my {{assistant}} number". You get a local number, in your area code where one is free. You keep your own number: your customers go on calling it, and you choose which calls go on to her:
+
+- "Calls I don't answer" (the default): a call you miss, or that comes while you are on another, goes to her.
+- "All calls": every call goes to her.
+- "Only after hours": in your opening hours (your availability in the calendar; weekdays 9 to 5 until you set it) we ring your phone first, and she answers if you do not pick up. Outside them, she answers.
+
+The tab shows how to turn on call forwarding: the code for your phone company, the steps on an iPhone or an Android phone, and what to ask for on an office phone system. Then press "Test it": we call your number and check the call reaches her with the caller's number. If it arrives showing your own number, the tab says "Your phone is hiding the caller's number" and how to fix it; until then she asks each caller for their number.
+
+No business number yet? Give out your {{assistant}} number instead (it is also on "Get it live"), and choose "Ring my phone first, then {{assistant}}" or "{{assistant}} answers straight away".
+
+To stop her answering your phone, turn call forwarding off: the tab shows the code. Your number is released when your plan ends or your account is closed.
+
+She does not put a caller through to you during a call. What needs you is passed on as a message, with the call's notes.
+
 ## Are calls recorded?
 <!-- id: assistant-recording; page: /app/assistant -->
 
 No. Calls are transcribed, and the sound is never kept.
 
-The transcript and her notes are kept for {{assistant.keepDays}} days and then deleted. Before a call starts, the customer is told that {{assistant}} is your AI assistant and that the call is transcribed so that you can follow up.
+The transcript and her notes are kept for {{assistant.keepDays}} days and then deleted. Before a call starts, the customer is told that {{assistant}} is your AI assistant and that the call is transcribed so that you can follow up. On the phone she says it herself as she answers.
 
 ## What is "Typical job" on a service?
 <!-- id: assistant-typical-job; page: /app/services -->

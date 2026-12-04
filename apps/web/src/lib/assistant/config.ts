@@ -10,21 +10,13 @@
  */
 
 import { ASSISTANT_NAME, assistantNotice } from '@qolumns/shared'
+import { CALL_LIMIT_SECONDS, LIVE_API_HOST, LIVE_API_VERSION } from './call-line'
+
+// T-229: the call's words, formats and Live API address are in call-line.ts (the worker imports them too)
+export { CALL_LIMIT_SECONDS, CONNECTED_NOTE, INPUT_MIME, INPUT_SAMPLE_RATE, LIVE_API_HOST, LIVE_API_VERSION, OUTPUT_SAMPLE_RATE, SILENT_NOTE, SILENT_SAY, WRAP_UP_NOTE, WRAP_UP_SECONDS, liveSocketUrl } from './call-line'
 
 /** Her name: the ONE shared constant (packages/shared/src/assistant.ts), passed on for the files here */
 export { ASSISTANT_NAME }
-
-/** A call is ended at this many seconds, whatever is being said */
-export const CALL_LIMIT_SECONDS = 8 * 60
-/** At this many seconds she is told that time is short */
-export const WRAP_UP_SECONDS = 6 * 60
-/** What she is told then (as a system note). Her instructions say what to do when she hears it. */
-export const WRAP_UP_NOTE = 'time is short: about two minutes are left on this call.'
-/** What she is told as the call connects, and when the caller has made no sound */
-export const CONNECTED_NOTE = 'the call has connected.'
-/** T-215: the check-in is one fixed question, never "I am waiting" */
-export const SILENT_SAY = 'Are you still there?'
-export const SILENT_NOTE = `the caller has been silent for a while. Ask "${SILENT_SAY}" and nothing else.`
 
 /** The two voice engines of the test page. The second is offered only when its key is set (AD-102). */
 export const ENGINES = ['gemini', 'openai'] as const
@@ -41,20 +33,6 @@ export const SESSION_LIFE_SECONDS = TOKEN_LIFE_SECONDS
 /** The business the picker opens on: the owner's test business. Any other is picked on the page. */
 export const DEFAULT_TEST_BUSINESS_ID = 'tnt_812592c3a48e37e482f56522'
 
-/** Microphone audio goes up as 16 kHz 16-bit PCM; hers comes down as 24 kHz 16-bit PCM */
-export const INPUT_SAMPLE_RATE = 16_000
-export const OUTPUT_SAMPLE_RATE = 24_000
-export const INPUT_MIME = `audio/pcm;rate=${INPUT_SAMPLE_RATE}`
-
-/**
- * Where the browser opens the call. An ephemeral token is accepted only by the "constrained"
- * service (the plain one answers "Permission denied", probed 27 Nov 2026), and only as this query
- * parameter: a browser cannot set a header on a WebSocket.
- */
-export const LIVE_API_HOST = 'generativelanguage.googleapis.com'
-export const LIVE_API_VERSION = 'v1beta'
-export const liveSocketUrl = (token: string) =>
-  `wss://${LIVE_API_HOST}/ws/google.ai.generativelanguage.${LIVE_API_VERSION}.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(token)}`
 export const LIVE_TOKEN_URL = `https://${LIVE_API_HOST}/${LIVE_API_VERSION}/auth_tokens`
 
 /** The page and its routes exist only while this is "true" (and only for a platform admin) */

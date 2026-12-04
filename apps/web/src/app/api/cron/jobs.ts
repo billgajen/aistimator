@@ -14,7 +14,7 @@
  * Order inside a job: what matters most, and what is quickest, first.
  */
 import type { CronJob } from '@/lib/cron-job'
-import { accountClosures, expiredExports } from './closures/pass'
+import { accountClosures, expiredExports, phoneReleases } from './closures/pass'
 import {
   abandonedCallNotes,
   bookingReminders,
@@ -57,7 +57,7 @@ export const CRON_JOBS = {
   whatsapp: { name: 'whatsapp', maxSeconds: 60, budgetMs: 40_000, passes: [whatsappRenewal, whatsappReleaseAlert] },
   // T-225, new (it was never part of the old job): closed accounts past their date are deleted. Anything else
   // account closing or the data copies need each day is one more pass in this list.
-  closures: { name: 'closures', maxSeconds: 60, budgetMs: 40_000, passes: [expiredExports, accountClosures] },
+  closures: { name: 'closures', maxSeconds: 60, budgetMs: 40_000, passes: [expiredExports, phoneReleases, accountClosures] },
 } as const satisfies Record<string, ScheduledJob>
 
 export type CronJobName = keyof typeof CRON_JOBS

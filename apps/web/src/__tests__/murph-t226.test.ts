@@ -172,7 +172,7 @@ describe('T-226 E2: "Let customers call Murph from their estimate", off by defau
     expect(read('apps/web/src/lib/quote-view.ts')).toContain("assistantForCustomer(supabase, quote.tenant_id, 'estimate')")
     expect(read('apps/web/src/lib/start-screen-server.ts')).toContain('assistantForCustomer(db, tenantId),')
     // and the server refuses an estimate-page call when it is off, whatever a page sends
-    expect(read('apps/web/src/app/api/public/assistant/start/route.ts')).toContain('const why = customerAvailability(state, ctx.placedOn)')
+    expect(read('apps/web/src/lib/assistant/begin-call.ts')).toContain('const why = customerAvailability(state, ctx.placedOn)')
   })
 
   it('the business turns it on in her Settings; the column is additive, off by default', () => {

@@ -58,7 +58,7 @@ export function StatusPart({ state }: { state: PageState }) {
       <div className="mt-5 border-t border-border pt-5">
         <Bar state={page.minutes} label={minutesLine(page.minutes)} />
         <p className="mt-2 text-xs text-text-muted">
-          A call is counted in steps of ten seconds. When the minutes run out a call under way is never cut off; after it, customers are offered a call back. <Link href="/app/settings/billing" className="font-semibold text-primary underline underline-offset-2">Your plan</Link>
+          Web calls and phone calls share these minutes, each counted in steps of ten seconds. When the minutes run out a call under way is never cut off; after it, customers are offered a call back, and a phone caller can leave their reason and number. <Link href="/app/settings/billing" className="font-semibold text-primary underline underline-offset-2">Your plan</Link>
         </p>
       </div>
     </>

@@ -279,7 +279,7 @@ describe('T-219 her tools: what she passes on, and what she then says', () => {
     // the owner's own test call is kept and shown, and nobody is emailed
     expect(actionsSource).toContain("const passed = await passOn(db, { tenantId, callId, test: kind !== 'customer', add })")
     // the "Request a call-back" form is a handover like any other
-    expect(read('apps/web/src/app/api/public/assistant/call-back/route.ts')).toContain("const passed = await passOn(db, { tenantId: ctx.tenantId, callId, add: { kind: 'call_back',")
+    expect(read('apps/web/src/lib/assistant/call-back.ts')).toContain("const passed = await passOn(db, { tenantId: input.tenantId, callId, add: { kind: 'call_back',") // T-229: shared with the phone line's no-minutes call back
   })
 })
 

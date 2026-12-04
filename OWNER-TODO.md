@@ -2,6 +2,8 @@
 
 ## Now (most important first; T-226, 2 Dec 2026)
 
+00. **T-229: open a Twilio account and set its two values** (steps in `## T-229` at the end). Until then the Phone
+   tab of Assistant Murph says phone calls are not set up yet; web calls are not affected.
 0. **T-228: create the Google OAuth client and set its two values** (steps in `## T-228` at the end). Until then
    Settings › Calendar says connecting Google is not available yet; everything else works.
 1. **Set `DOCRAPTOR_API_KEY` in Vercel, Production.** Customers get no PDF until it is set (a quote with no PDF
@@ -5765,3 +5767,37 @@ screen is already set up, in testing mode). Names only here; you paste the value
    Book a test visit: it appears in Google with the customer, phone, address and job.
 7. **Do not replace the client secret lightly:** the stored tokens are encrypted with a key made from it; a new secret
    means every business has to press Reconnect.
+
+## T-229 — Murph answers phone calls (US and Canada)
+
+Nothing here sends a call or buys a number by itself. Names only; the values come from Twilio.
+
+1. **Open a Twilio account** at twilio.com for **Billiom Limited**, product name **Qolumns**. Sign up with the
+   company's details; under "Account" › "General settings" set the friendly name to Qolumns.
+2. **Upgrade it from trial** (Billing › Upgrade, add a card and some balance, e.g. $20). A trial account plays a
+   "trial account" message on every call and can only call verified numbers, so phone calls would not work on it.
+3. **Copy two values** from the Console's home page (Account Info): **Account SID** and **Auth Token**.
+4. **Paste them into Vercel**, project `web`, Settings › Environment Variables, environment **Production**:
+   - `TWILIO_ACCOUNT_SID`
+   - `TWILIO_AUTH_TOKEN`
+
+   Then redeploy (`bash scripts/deploy-web.sh`, or Redeploy in Vercel). **The worker needs nothing new**: it already
+   has `APP_URL` and `CLOUDFLARE_WORKER_TOKEN`, and Vercel already has `CLOUDFLARE_WORKER_URL`.
+5. **Registration.** A US or Canadian *local* number used only for voice calls needs no A2P 10DLC registration (that
+   is for text messages, which Qolumns does not send). Optional, later: in Trust Hub, a **Primary Customer Profile**
+   for Billiom Limited, so the "Test it" calls Qolumns places carry a verified caller ID (SHAKEN/STIR). If Twilio asks
+   for an address when a Canadian number is bought, add the business's address in Console › Phone Numbers ›
+   Regulatory Compliance › Addresses.
+6. **Costs** (Twilio's list prices as of late 2026; check twilio.com/en-us/voice/pricing/us and /ca):
+   - a local number: about **$1.15 a month** each (US and Canada);
+   - a call coming in: about **$0.0085 a minute**;
+   - the call's sound sent to Murph (Media Streams): about **$0.004 a minute**;
+   - "Test it": one short outgoing call, about $0.014 a minute, and a forwarded call back in;
+   - the business's own phone company may charge for forwarding; Gemini Live is billed as for web calls.
+
+   A Pro business using all 120 minutes on the phone costs about $1.15 + 120 × $0.0125 ≈ **$2.65 a month** in Twilio.
+7. **The first real call**, when you say so: as your own test business (US, Starter or Pro), Assistant Murph › Phone
+   › Get my Murph number (this **buys a number**, about $1.15), then call it from your own phone. To try forwarding,
+   put your own mobile as "The number your customers call", dial the forwarding code shown, and press Test it.
+8. **Check**: the call is on the Calls tab with a phone mark and your number; the notes email arrives.
+

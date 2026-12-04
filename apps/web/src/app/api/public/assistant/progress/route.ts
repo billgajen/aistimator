@@ -74,9 +74,12 @@ async function POST(request: NextRequest) {
     // her manner: questions she repeated, turns that were not speech, and what set the ending off. Ours only.
     const q = (typeof end.quality === 'object' && end.quality !== null ? end.quality : {}) as { repeats?: unknown; blanks?: unknown; trigger?: unknown }
     const quality = { repeats: count(q.repeats), blanks: count(q.blanks), trigger: typeof q.trigger === 'string' ? q.trigger.slice(0, 40) : null }
+    // T-229: a phone call's own timing (the worker's): from the line opening to her first sound, and each turn's wait. Numbers only.
+    const t = (typeof end.timing === 'object' && end.timing !== null ? end.timing : null) as { connectMs?: unknown; turnMs?: unknown } | null
+    const timing = t ? { connectMs: count(t.connectMs) || null, turnMs: Array.isArray(t.turnMs) ? t.turnMs.slice(0, 200).map((ms) => (typeof ms === 'number' && Number.isFinite(ms) ? Math.round(ms) : null)) : [] } : null
     // T-216: and what each look-up took (written as the call went)
     const { setup, lookups } = (ended.cost_json ?? {}) as { setup?: unknown; lookups?: unknown }
-    await db.from('assistant_calls').update({ cost_json: { ...costOf(ended.engine, ended.model, ended.seconds, end), quality, ...(setup ? { setup } : {}), ...(Array.isArray(lookups) && lookups.length > 0 ? { lookups } : {}) } }).eq('id', ended.id).eq('tenant_id', ended.tenant_id)
+    await db.from('assistant_calls').update({ cost_json: { ...costOf(ended.engine, ended.model, ended.seconds, end), quality, ...(timing && { timing }), ...(setup ? { setup } : {}), ...(Array.isArray(lookups) && lookups.length > 0 ? { lookups } : {}) } }).eq('id', ended.id).eq('tenant_id', ended.tenant_id)
     await afterCall(db, ended)
     return NextResponse.json({ ok: true, ended: true })
   } catch (error) {

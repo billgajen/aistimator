@@ -397,6 +397,35 @@ export const SERVERS = {
     worker: false,
     devOnly: true,
   },
+  // T-229: Murph on the phone. The script's stand-in on port 8812 answers for Twilio's REST API (TWILIO_API_BASE_URL),
+  // the Live token and helper models (ASSISTANT_AI_BASE_URL), the Live socket the worker opens (GEMINI_LIVE_URL),
+  // Postmark, Expo and Upstash. The Twilio values are local test values that work nowhere; both apps honour the
+  // stand-ins only outside production. The script plays Twilio: signed webhooks (against TWILIO_WEBHOOK_BASE_URL)
+  // and the Media Stream to the worker.
+  t229: {
+    web: {
+      ...STANDARD_WEB,
+      ...MANY_CALLS,
+      ASSISTANT_OPEN: 'tnt_t229phoneus0000000000a,tnt_t229phoneuk0000000000a,tnt_t229phonefree00000000a',
+      CALENDAR_OPEN: 'tnt_t229phoneus0000000000a',
+      ASSISTANT_AI_BASE_URL: 'http://127.0.0.1:8812/ai',
+      AI_VOICE_ENGINE: 'gemini',
+      TWILIO_ACCOUNT_SID: 'ACt229local000000000000000000000',
+      TWILIO_AUTH_TOKEN: 'local-twilio-t229',
+      TWILIO_API_BASE_URL: 'http://127.0.0.1:8812/twilio',
+      TWILIO_WEBHOOK_BASE_URL: 'http://localhost:3000',
+      CLOUDFLARE_WORKER_URL: 'http://127.0.0.1:8787',
+      CLOUDFLARE_WORKER_TOKEN: 'local-worker-t229',
+      POSTMARK_API_TOKEN: 'local-postmark-t229',
+      POSTMARK_FROM_EMAIL: 'quotes@example.test',
+      POSTMARK_API_BASE_URL: 'http://127.0.0.1:8812/postmark',
+      EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8812/push',
+      UPSTASH_REDIS_REST_URL: 'http://127.0.0.1:8812/upstash',
+      UPSTASH_REDIS_REST_TOKEN: 'local-upstash-t229',
+    },
+    worker: { APP_URL: 'http://localhost:3000', CLOUDFLARE_WORKER_TOKEN: 'local-worker-t229', GEMINI_LIVE_URL: 'ws://127.0.0.1:8812/live', EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8812/push' },
+    devOnly: true,
+  },
 }
 
 /**
@@ -580,6 +609,7 @@ export const SCRIPTS = [
   // check at confirming, deleted/moved in Google flagged, a dead token ("reconnect", booking still works), the ICS link,
   // disconnect. No model is asked, nothing leaves this machine. Needs migration 66.
   { id: 't228', server: 't228', model: 'none', minutes: 5 },
+  { id: 't229', server: 't229', model: 'none', browser: true, minutes: 10 },
 ]
 
 /** Lint, typecheck and unit tests: every level runs these first */

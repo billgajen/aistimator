@@ -18,6 +18,7 @@ import { CALL_LIMIT_SECONDS, SESSION_LIFE_SECONDS, WRAP_UP_SECONDS, callNotice, 
 import type { GuardStatus } from './guard'
 import { VOICE_GUARD } from './guard-config'
 import { areaRule, buildBackendInstruction, buildInstruction, buildVoiceInstruction, type CallSetup } from './instructions'
+export type { PhoneSetup } from './instructions'
 import { LIVE_TUNING, mintLiveToken, slidingWindow } from './live-token'
 import { createLiveSession } from './openai-live'
 import { newTicket, signTicket } from './referee-ticket'

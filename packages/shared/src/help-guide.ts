@@ -196,9 +196,10 @@ export function guideText(entries: readonly HelpEntry[], pageNames: Readonly<Rec
  * T-220 raised it from 210,000: with the app live in both stores the guide's "live" answers are the longer
  * ones, and that ticket's own entries (getting the app, a visit moved on a call, the business phone, the
  * region) took the guide to about 216,000.
+ * T-229 raised it from 230,000: the phone number's entry and the lines it added took the guide just past it.
  * Past the budget the assistant is given only the entries that match the question (`selectEntries`).
  */
-export const HELP_GUIDE_BUDGET_CHARS = 230_000
+export const HELP_GUIDE_BUDGET_CHARS = 240_000
 
 const SMALL_WORDS = new Set(
   'the and for you your how what why when where can does did not are was with this that have has from into out get got one all any its our use using about there here will would should could them they then than but too very just also more most much many some such only own same over under after before again once each both few other which who whom whose been being were had having doing done make made need want'.split(

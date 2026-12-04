@@ -8,7 +8,7 @@
 import { unstable_noStore as noStore } from 'next/cache'
 import { NextResponse } from 'next/server'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { ASSISTANT, ASSISTANT_CALL_STATUS_WORDS, ASSISTANT_KNOWLEDGE, HANDOVER_KIND_WORDS, HANDOVER_URGENCY_WORDS, type HandoverKind, type HandoverUrgency, ASSISTANT_PACES, ASSISTANT_PACE_WORDS, ASSISTANT_PRICE_MODES, ASSISTANT_PRICE_WORDS, resolveVoiceEngine, type AssistantCallStatus, type AssistantPace, type AssistantPriceMode } from '@qolumns/shared'
+import { ASSISTANT, ASSISTANT_CALL_STATUS_WORDS, ASSISTANT_KNOWLEDGE, HANDOVER_KIND_WORDS, HANDOVER_URGENCY_WORDS, type HandoverKind, type HandoverUrgency, ASSISTANT_PACES, ASSISTANT_PACE_WORDS, ASSISTANT_PRICE_MODES, ASSISTANT_PRICE_WORDS, resolveVoiceEngine, type AssistantCallStatus, type AssistantPace, type AssistantPriceMode, phoneDisplay } from '@qolumns/shared'
 import { calendarOpen } from '@/lib/calendar-open'
 import { loadCalendar } from '@/lib/calendar/store'
 import { requireTenant } from '@/lib/auth-tenant'
@@ -54,6 +54,10 @@ export interface PortalCall {
   statusWord: string
   /** T-219: what she passed to the business from this call; null when nothing was */
   handover: PortalHandover | null
+  /** T-229: the call came in on the business's Murph number */
+  phone: boolean
+  /** T-229: the number it came from, as written for reading ("(415) 555-0100"); null when hidden or not a phone call */
+  callerNumber: string | null
 }
 
 /** T-219: a handover as the business reads it */
@@ -104,23 +108,27 @@ export function portalHandover(value: unknown): PortalHandover | null {
   }
 }
 
-export function portalCall(row: Pick<CallRow, 'id' | 'kind' | 'started_at' | 'seconds' | 'contact_json' | 'outcome' | 'needs_action' | 'made_quote_id' | 'quote_id' | 'status'> & Partial<Pick<CallRow, 'booking_id' | 'events_json' | 'business_status' | 'handover_json'>>): PortalCall {
+export function portalCall(row: Pick<CallRow, 'id' | 'kind' | 'started_at' | 'seconds' | 'contact_json' | 'outcome' | 'needs_action' | 'made_quote_id' | 'quote_id' | 'status'> & Partial<Pick<CallRow, 'booking_id' | 'events_json' | 'business_status' | 'handover_json' | 'placed_on'>>): PortalCall {
   const status = statusOf(row)
+  const phone = row.placed_on === 'phone'
+  const callerNumber = phone && row.contact_json?.phone ? phoneDisplay(row.contact_json.phone) : null
   const outcome = row.kind === 'call_back_form' ? 'call_back' : (row.outcome ?? (row.status === 'live' ? 'live' : 'talked'))
   return {
     id: row.id,
     kind: row.kind,
     startedAt: row.started_at,
     seconds: row.seconds,
-    caller: row.kind === 'owner_test' ? 'You (a test call)' : row.contact_json?.name?.trim() || 'A caller',
+    caller: row.kind === 'owner_test' ? 'You (a test call)' : row.contact_json?.name?.trim() || callerNumber || 'A caller',
     outcome,
-    outcomeWord: row.status === 'live' ? 'On the call now' : row.kind === 'call_back_form' ? 'Call-back wanted (the form)' : (OUTCOME_WORDS[outcome] ?? 'Call'),
+    outcomeWord: row.status === 'live' ? 'On the call now' : row.kind === 'call_back_form' ? (phone ? 'Call-back wanted (no minutes left)' : 'Call-back wanted (the form)') : (OUTCOME_WORDS[outcome] ?? 'Call'),
     needsAction: row.needs_action === true,
     quoteId: row.made_quote_id ?? row.quote_id,
     live: row.status === 'live',
     status,
     statusWord: ASSISTANT_CALL_STATUS_WORDS[status],
     handover: portalHandover(row.handover_json),
+    phone,
+    callerNumber,
   }
 }
 

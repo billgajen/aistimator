@@ -1,5 +1,6 @@
 'use client'
 
+import { MurphNumberCard } from '@/components/assistant/MurphNumberCard'
 import { useEffect, useState } from 'react'
 import { PageHeader } from '@/components/dashboard/EmptyState'
 import { quoteLinkUrl } from '@/lib/quote-link-url'
@@ -36,6 +37,8 @@ export function SharePageClient(props: {
   address?: AddressView | null
   /** T-227: WhatsApp quoting's mark for today ("Releasing 13 December", then "Coming soon") */
   whatsappMark: string
+  /** T-229: the business's Murph number, when it has one (to copy and give out) */
+  murphNumber?: string | null
 }) {
   const [tab, setTab] = useState<Tab>('link')
   useEffect(() => {
@@ -79,6 +82,7 @@ export function SharePageClient(props: {
       {tab === 'link' && (
         <div role="tabpanel" id="panel-link" aria-labelledby="tab-link" className="space-y-6">
           {address?.canChoose && <OwnAddressCard view={address} place="quote-link" onChosen={setAddress} />}
+          {props.murphNumber && <MurphNumberCard number={props.murphNumber} />}
 
           <QuoteLinkCard
             address={ownAddress}

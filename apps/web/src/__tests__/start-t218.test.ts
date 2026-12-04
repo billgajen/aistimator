@@ -3,6 +3,7 @@
  *   name     the earlier name is nowhere in the repo but the history (the CHANGELOG, old tickets)
  *   label    the menu label is built from her name
  *   menu     the item is always on the danger-light ground, until it is the selected item
+ *            (T-229: replaced by the owner: no ground; the icon sits in a small filled accent circle)
  *   rule     two of estimate, talk and visit make a start screen; "Ask about my quote" never does
  *   layout   large cards: 96 px and more, a 40 px mark, a bold 20 px title, a column of 560 px
  */
@@ -10,7 +11,7 @@ import { readFileSync, readdirSync, statSync } from 'fs'
 import { join, resolve } from 'path'
 import { describe, expect, it } from 'vitest'
 import { ASSISTANT_MENU_LABEL, ASSISTANT_NAME, QUOTE_TURN_COPY, assistantNotice, assistantPlanLine } from '@qolumns/shared'
-import { NAV_ICON_HIGHLIGHTED, NAV_ICON_REST, NAV_ICON_SELECTED, NAV_ITEM_HIGHLIGHTED, NAV_ITEM_REST, NAV_ITEM_SELECTED, NAV_ITEM_TOKENS, navIconClass, navItemClass } from '@/components/dashboard/nav-style'
+import { NAV_ICON_HIGHLIGHTED, NAV_ICON_MARK, NAV_ICON_MARK_TOKENS, NAV_ICON_REST, NAV_ICON_SELECTED, NAV_ITEM_REST, NAV_ITEM_SELECTED, NAV_ITEM_TOKENS, navIconClass, navItemClass } from '@/components/dashboard/nav-style'
 import { START_LAYOUT, START_PRESENCE, startLayout } from '@/components/embed/start-layout'
 import { contrastRatio } from '@/lib/color'
 import { ASK_WORDS, START_CHOICES, START_LINE, START_WORDS, hasStartScreen, isStartChoice, isStartPick, offersAsk, opensOnStart, startAnswer, startChoices } from '@/lib/start-screen'
@@ -71,25 +72,28 @@ describe('T-218 the menu item is "Assistant Murph"', () => {
     expect(layout).not.toContain('Assistant Murph')
   })
 
-  it('always on the danger-light ground; the standard selected style when it is the page on screen', () => {
-    expect(navItemClass({ active: false, highlighted: true })).toContain(NAV_ITEM_HIGHLIGHTED)
-    expect(NAV_ITEM_HIGHLIGHTED).toContain('bg-danger-light')
+  // T-229 (the owner's decision, 4 Dec 2026): no pink ground any more; only the mic icon sits in a small filled accent circle
+  it('drawn like every other item; only its icon is marked, in a small accent circle, selected or not', () => {
+    expect(navItemClass({ active: false, highlighted: true })).toBe(navItemClass({ active: false }))
+    expect(navItemClass({ active: false, highlighted: true })).not.toContain('danger')
     expect(navIconClass({ active: false, highlighted: true })).toContain(NAV_ICON_HIGHLIGHTED)
-    // selected wins: exactly what every other selected item has, and nothing of the highlight
+    expect(navIconClass({ active: true, highlighted: true })).toContain(NAV_ICON_HIGHLIGHTED)
+    expect(NAV_ICON_MARK).toContain('rounded-full')
+    expect(NAV_ICON_MARK).toContain('bg-accent')
+    // selected: exactly what every other selected item has
     const selected = navItemClass({ active: true, highlighted: true })
     expect(selected).toBe(navItemClass({ active: true }))
     expect(selected).toContain(NAV_ITEM_SELECTED)
-    expect(selected).not.toContain('danger')
-    expect(navIconClass({ active: true, highlighted: true })).toBe(navIconClass({ active: true }))
     expect(navIconClass({ active: true })).toContain(NAV_ICON_SELECTED)
     // every other item is as it was
     expect(navItemClass({ active: false })).toContain(NAV_ITEM_REST)
-    expect(navItemClass({ active: false })).not.toContain('danger')
     expect(navIconClass({ active: false })).toContain(NAV_ICON_REST)
-    // one component draws the item on the desktop panel and in the phone menu
+    // one component draws the item on the desktop panel and in the phone menu, and the circle only round the highlighted icon
     const layout = read('apps/web/src/app/(dashboard)/layout.tsx')
     expect(layout).toContain('className={navItemClass({ active, highlighted: item.highlighted })}')
     expect(layout.match(/navItemClass\(/g)).toHaveLength(1)
+    expect(layout).toContain('<span className={NAV_ICON_MARK} data-testid="nav-mark">')
+    expect(layout).not.toContain('danger-light')
   })
 
   it('text and icon are readable on it (4.5:1), from the tokens themselves; no new colour', () => {
@@ -99,9 +103,10 @@ describe('T-218 the menu item is "Assistant Murph"', () => {
       expect(contrastRatio(token(text), token(ground)), `${state} text`).toBeGreaterThanOrEqual(4.5)
       expect(contrastRatio(token(icon), token(ground)), `${state} icon`).toBeGreaterThanOrEqual(4.5)
     }
+    // T-229: the icon on its circle
+    expect(contrastRatio(token(NAV_ICON_MARK_TOKENS[0]), token(NAV_ICON_MARK_TOKENS[1])), 'icon on its circle').toBeGreaterThanOrEqual(4.5)
     // the classes are the tokens the test measured
-    expect(NAV_ITEM_HIGHLIGHTED).toBe('bg-danger-light text-text-primary font-semibold')
-    expect(NAV_ICON_HIGHLIGHTED).toBe('text-danger')
+    expect(NAV_ICON_HIGHLIGHTED).toBe('text-on-accent')
     expect(read('apps/web/src/components/dashboard/nav-style.ts')).not.toMatch(/#[0-9A-Fa-f]{3,6}\b/)
     // the count has its own ground, so it reads the same on both
     expect(read('apps/web/src/app/(dashboard)/layout.tsx')).toContain('className={`figure rounded-full px-2 py-0.5 text-xs font-semibold ${NEEDS_YOU_MARK}`}')

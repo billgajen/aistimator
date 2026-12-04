@@ -19,7 +19,7 @@ import { hasWords, heardText, spokenText } from './turn-rules'
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the admin client is not typed with the schema
 type Db = SupabaseClient<any, any, any>
 
-export type PlacedOn = 'estimate' | 'quote_link' | 'widget' | 'portal' | 'site'
+export type PlacedOn = 'estimate' | 'quote_link' | 'widget' | 'portal' | 'site' | 'phone'
 
 /** What one of her tools did, kept on the call for the notes and for the business */
 export type CallEventKind =

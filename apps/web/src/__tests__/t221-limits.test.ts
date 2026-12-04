@@ -36,7 +36,7 @@ afterEach(() => {
 
 describe('T-221 B11: what costs money is counted in the database when Upstash is off or does not answer', () => {
   it('the scopes: a call, a request for a quote, a chat turn, the AI setup routes', () => {
-    expect([...COST_BEARING_SCOPES].sort()).toEqual(['ai_setup', 'ai_setup_free_day', 'assistant_start', 'chat', 'quotes'])
+    expect([...COST_BEARING_SCOPES].sort()).toEqual(['ai_setup', 'ai_setup_free_day', 'assistant_start', 'chat', 'phone_action', 'quotes'])
   })
 
   it('Upstash not set up: a cost-bearing scope is counted by the fallback and refused past its limit; any other scope still goes ahead', async () => {

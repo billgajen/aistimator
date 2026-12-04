@@ -45,7 +45,8 @@ export function newFirst<T extends { status: AssistantCallStatus; startedAt: str
 /** How many of the listed calls are New: the number on the menu item. A call still under way is not counted. */
 export const countNew = (calls: ReadonlyArray<StatusRecord & { status?: string | null }>): number => calls.filter((call) => call.status !== 'live' && statusOf(call) === 'new').length
 
-export type AssistantTab = 'calls' | 'settings'
+/** T-229: and Phone, the Murph number */
+export type AssistantTab = 'calls' | 'settings' | 'phone'
 
 /**
  * Which tab the page opens on: Calls once the business has had at least one call (its own test
@@ -53,6 +54,6 @@ export type AssistantTab = 'calls' | 'settings'
  */
 export function defaultTab(calls: number, asked?: { tab?: string | null; call?: string | null }): AssistantTab {
   if (asked?.call) return 'calls'
-  if (asked?.tab === 'calls' || asked?.tab === 'settings') return asked.tab
+  if (asked?.tab === 'calls' || asked?.tab === 'settings' || asked?.tab === 'phone') return asked.tab
   return calls > 0 ? 'calls' : 'settings'
 }

@@ -101,6 +101,8 @@ p.on('response', async (res) => {
 })
 await p.goto(`${app}/q/${q.id}?token=${q.token}`, { waitUntil: 'networkidle' })
 const pressed = Date.now()
+// T-229: the press, on the page's own clock, for the time to her first sound (the phone line's connect time is measured the same way)
+const pressedAt = (await p.evaluate('performance.now()')) as number
 await p.click('[data-testid=talk-to-assistant]')
 await p.locator('[data-testid=call-end]').waitFor({ timeout: 30_000 })
 console.log(`connected ${((Date.now() - pressed) / 1000).toFixed(1)} s after the press`)
@@ -150,6 +152,8 @@ for (let i = 0; i < log.length; i++) {
   const nextLine = log.slice(i + 1).find(([, what]) => what === 'CALLER_START')
   if (answer && (!nextLine || answer[0] < nextLine[0])) delays.push((answer[0] - log[i]![0]) / 1000)
 }
+const firstSound = log.find(([, what]) => what.includes('speaking'))
+console.log(`first sound ${firstSound ? ((firstSound[0] - pressedAt) / 1000).toFixed(2) : '-'} s after the press`)
 console.log('delay before she answers, per line (s):', delays.map((d) => d.toFixed(2)).join(', '))
 const sorted = [...delays].sort((x, y) => x - y)
 console.log('median delay (s):', sorted.length ? sorted[Math.floor(sorted.length / 2)]!.toFixed(2) : 'none')

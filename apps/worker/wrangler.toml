@@ -15,6 +15,12 @@ bucket_name = "aistimator-assets"
 [observability]
 enabled = true
 
+# T-229: a phone call holds its WebSocket for up to eight minutes, turning the phone's sound into the
+# engine's and back. That is a few seconds of CPU a call; the ceiling is raised from the 30 s default so
+# a long call can never be cut off by it (Workers Paid). Every other request still uses far less.
+[limits]
+cpu_ms = 300000
+
 # Development environment variables
 [vars]
 ENVIRONMENT = "development"
@@ -103,6 +109,8 @@ max_batch_timeout = 5
 #   prices, a website or a document read), and SETUP_CALL_TIMEOUTS_MS ("6000,4000") shorter
 #   time limits for a job's two tries (T-222, verify-t222). The stand-in is asked even when
 #   AI_STAND_IN is "off".
+# - GEMINI_LIVE_URL  a stand-in for the Gemini Live socket a phone call opens (T-229, verify-t229).
+#   `npx wrangler dev --var GEMINI_LIVE_URL:ws://127.0.0.1:8812/live`
 #
 # Optional rate limit overrides:
 # - RATE_LIMIT_GLOBAL (default: 100)
@@ -121,6 +129,9 @@ crons = ["*/5 * * * *"]
 # Inherited from the top level; repeated so it is plain that production has it
 [env.production.observability]
 enabled = true
+
+[env.production.limits]
+cpu_ms = 300000
 
 [[env.production.r2_buckets]]
 binding = "ASSETS"

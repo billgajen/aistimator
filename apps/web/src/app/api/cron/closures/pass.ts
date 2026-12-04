@@ -7,6 +7,7 @@
 import { runAccountClosures } from '@/lib/account/closure'
 import { purgeExpiredExports } from '@/lib/account/export'
 import type { CronPass } from '@/lib/cron-job'
+import { releaseEndedLines } from '@/lib/phone/lines'
 
 /** Kept back from the job's time for the pass to finish what it has in hand */
 export const CLOSURES_RESERVE_MS = 5000
@@ -23,5 +24,16 @@ export const expiredExports: CronPass = {
   name: 'exports',
   async run({ supabase, timeLeftMs }) {
     return { ...(await purgeExpiredExports(supabase, { budgetMs: Math.max(1000, timeLeftMs() - CLOSURES_RESERVE_MS) })) }
+  },
+}
+
+/**
+ * T-229: Murph numbers whose business's plan has ended, or whose closed account is about to be
+ * deleted, are released at Twilio. Runs before the deletions, so a number is never left paid for.
+ */
+export const phoneReleases: CronPass = {
+  name: 'phone-numbers',
+  async run({ supabase }) {
+    return { ...(await releaseEndedLines(supabase)) }
   },
 }

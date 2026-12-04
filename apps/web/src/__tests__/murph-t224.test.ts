@@ -224,7 +224,7 @@ describe('T-224 B1: a typical price is kept on its service, with a fingerprint o
     const start = read('apps/web/src/lib/assistant/start.ts')
     expect(start).toContain("input.setup.prices === 'off' ? { given: [], missing: [] } : await typicalPricesFor(business, { price: previewPriceNow }")
     expect(start).not.toMatch(/await typicalPrices\(/)
-    for (const route of ['apps/web/src/app/api/public/assistant/start/route.ts', 'apps/web/src/app/api/public/assistant/demo/route.ts']) expect(read(route)).toMatch(/\n\s+db,\n/)
+    for (const route of ['apps/web/src/lib/assistant/begin-call.ts', 'apps/web/src/app/api/public/assistant/demo/route.ts']) expect(read(route)).toMatch(/\n\s+db,\n/)
     const save = read('apps/web/src/lib/assistant/after-save.ts')
     expect(save).toMatch(/afterResponse\(\s*\(async \(\) => \{[\s\S]*refreshTypicalPrices\(/)
     expect(save).not.toMatch(/await refreshTypicalPrices\(db, tenantId[^)]*\)\s*\n\s*\} catch/)

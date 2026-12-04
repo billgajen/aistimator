@@ -114,7 +114,7 @@ describe('T-221 B6: a booked visit is found, moved or cancelled only on a call f
     expect(buildInstruction(b, setup())).toContain(NO_VISIT_CHANGES_LINE)
     expect(NO_VISIT_CHANGES_LINE).toMatch(/request_person/)
     // the start route says which call it is, from what the request PROVED
-    expect(read('apps/web/src/app/api/public/assistant/start/route.ts')).toContain("canChangeVisits: ctx.kind === 'customer' && ctx.placedOn === 'estimate' && Boolean(ctx.quoteId)")
+    expect(read('apps/web/src/lib/assistant/begin-call.ts')).toContain("canChangeVisits: ctx.kind === 'customer' && ctx.placedOn === 'estimate' && Boolean(ctx.quoteId)")
   })
 })
 
@@ -234,11 +234,11 @@ describe('T-221 B8, B9: a call\'s start is one step in the database', () => {
     expect(fn).toMatch(/CASE WHEN status = 'ended' THEN billed_seconds\s+ELSE least\(p_call_seconds/)
     expect(fn).toContain("quote_id = p_quote_id AND kind = 'customer' AND started_at > v_now - interval '24 hours'")
     expect(fn.indexOf('INSERT INTO assistant_calls')).toBeGreaterThan(fn.indexOf("'quote_limit'"))
-    const route = read('apps/web/src/app/api/public/assistant/start/route.ts')
+    const route = read('apps/web/src/lib/assistant/begin-call.ts') // T-229: the start route's steps
     expect(route.indexOf('await sweepStaleCalls(db, ctx.tenantId)')).toBeLessThan(route.indexOf('await startCallRow(db,'))
     expect(route).not.toContain('createCall(')
     // a visitor is told only that a call cannot start now
-    expect(route).toMatch(/return fail\(409, 'UNAVAILABLE', "Calls aren't available right now", \{ callBack: true \}\)\s*\}\s*const callId = started\.id/)
+    expect(route).toMatch(/return \{ \.\.\.fail\(409, 'UNAVAILABLE', "Calls aren't available right now", \{ callBack: true \}\), why: started\.why === 'no_minutes' \? 'no_minutes' : 'busy' \}\s*\}\s*const callId = started\.id/)
   })
 })
 

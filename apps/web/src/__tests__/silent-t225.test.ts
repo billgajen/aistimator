@@ -529,7 +529,7 @@ const ALLOWED: Record<string, Array<{ code: string; why: string }>> = {
     { code: 'liveCall(db, tenantId, ticket.callId).catch(() => null)', why: 'a call that cannot be read is answered 401 "This call has ended" on the next line: said to the page, not dropped' },
     { code: "keep(db, tenantId, ticket.callId, 'referee', step.state).catch(() => false)", why: 'the referee\'s state also travels in the signed ticket handed back below; the row is its copy (another helper\'s file: listed in the T-225 notes as "should log")' },
   ],
-  'apps/web/src/app/api/public/assistant/start/route.ts': [
+  'apps/web/src/lib/assistant/begin-call.ts': [
     { code: 'loadCalendar(db, ctx.tenantId).catch(() => null)', why: 'no calendar read means `canBook: false`: she offers no visit times, and says the team will arrange it (another helper\'s file: listed in the T-225 notes as "should log")' },
   ],
   'apps/web/src/app/api/public/visits/[bookingId]/route.ts': [

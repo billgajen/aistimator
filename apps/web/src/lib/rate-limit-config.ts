@@ -100,6 +100,13 @@ export const RATE_LIMITS = {
     { seconds: MINUTE, perIp: 3, perKey: 20 },
     { seconds: HOUR, perIp: 10, perKey: 100 },
   ],
+  // T-229: the Phone tab's two paid actions (signed in; the key is the business): getting a Murph number
+  // (it is bought), and "Test it" (it places a call). A business needs a handful in a day.
+  phone_action: [
+    { seconds: MINUTE, perIp: 6, perKey: 6 },
+    { seconds: HOUR, perIp: 30, perKey: 20 },
+    { seconds: DAY, perIp: 60, perKey: 40 },
+  ],
   // T-216: teaching the assistant (signed in; the key is the business): reading its website, reading a
   // document, drawing facts. Each asks other servers or a model, so a setup's worth an hour is plenty.
   assistant_knowledge: [
@@ -169,7 +176,7 @@ export const RATE_LIMITS = {
  * a scope that only writes rows or signs an upload address (uploads, leads, the quote's actions)
  * does not, and stays open when Upstash does not answer.
  */
-export const COST_BEARING_SCOPES = ['quotes', 'chat', 'assistant_start', 'ai_setup', 'ai_setup_free_day'] as const satisfies ReadonlyArray<keyof typeof RATE_LIMITS>
+export const COST_BEARING_SCOPES = ['quotes', 'chat', 'assistant_start', 'ai_setup', 'ai_setup_free_day', 'phone_action'] as const satisfies ReadonlyArray<keyof typeof RATE_LIMITS>
 
 export type RateLimitScope = keyof typeof RATE_LIMITS
 

@@ -230,7 +230,7 @@ describe('checkRateLimit', () => {
   })
 
   it('T-221: what costs money is not let through when the store throws: the count is taken in the second store, and it decides', async () => {
-    expect([...COST_BEARING_SCOPES]).toEqual(['quotes', 'chat', 'assistant_start', 'ai_setup', 'ai_setup_free_day'])
+    expect([...COST_BEARING_SCOPES]).toEqual(['quotes', 'chat', 'assistant_start', 'ai_setup', 'ai_setup_free_day', 'phone_action']) // T-229: buying a number, placing a test call
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     setRateLimitStoreForTesting(downStore)

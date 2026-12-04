@@ -233,6 +233,8 @@ const BY_HAND_REAL_MODEL: Record<string, 'itself' | 'servers'> = {
   'scripts/hardcore-test/timing-t225.mts': 'servers',
   // T-226 (E): Murph's emergency, handover and re-price with the real model, asked directly (no server)
   'scripts/hardcore-test/murph-t226-live.mts': 'itself',
+  // T-229 (C): one real call on a stand-in phone line, through the local worker
+  'scripts/hardcore-test/real-call-t229.mts': 'servers',
 }
 
 /**
@@ -266,6 +268,8 @@ const ASKS_NO_MODEL = [
   'scripts/hardcore-test/t225/',
   // T-226's own check: its sections (no model is asked)
   'scripts/hardcore-test/t226/',
+  // T-229's own check: the small WebSocket server its stand-in plays the Live API with (no model is asked)
+  'scripts/hardcore-test/t229/',
   'scripts/hardcore-test/t201/',
   'scripts/hardcore-test/t202/',
   'scripts/hardcore-test/t209/',

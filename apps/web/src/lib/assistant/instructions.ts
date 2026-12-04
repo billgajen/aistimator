@@ -18,14 +18,26 @@
  */
 import { CUSTOMER_BANNED_WORDS, serviceAreaSentence } from '@qolumns/shared'
 import type { VoiceBusiness } from './business'
+import { SYSTEM_NOTE } from './call-line'
 import { ASSISTANT_NAME } from './config'
 import { emergencyLines, type EmergencyNumbers } from './emergency'
 import { currencyWord, moneyWords } from './money-words'
 import type { QuoteAnswer } from './quote-findings'
 import type { TypicalGiven, TypicalMissing } from './tools'
 
+/**
+ * T-229: a call that came in on the business's Murph number. `callerNumber` is the number the call
+ * came from (E.164), or null when it arrived as the business's own number (its phone hides the
+ * caller's): she then asks for the best number before the call ends.
+ */
+export interface PhoneSetup {
+  callerNumber: string | null
+}
+
 /** What the page knows about this call that the business's configuration does not say */
 export interface CallSetup {
+  /** T-229: the call is on the phone (no screen, no form: the caller's name is not known) */
+  phone?: PhoneSetup
   hasEmail: boolean
   hasPhone: boolean
   /** Test only: the town or city the business is based in; empty when not given */
@@ -91,9 +103,8 @@ export interface CallQuote {
   answers?: QuoteAnswer[]
 }
 
-/** Notes from the page begin with this, in square brackets. They are not the caller speaking. */
-export const SYSTEM_NOTE = 'System note'
-export const systemNote = (text: string) => `[${SYSTEM_NOTE}: ${text}]`
+// T-229: the system note's form is call-line.ts (the worker sends the same notes)
+export { SYSTEM_NOTE, systemNote } from './call-line'
 
 /**
  * Which of the service-area rules applies, and the lines she is given for it. A business that has
@@ -150,14 +161,16 @@ function serviceLines(s: VoiceBusiness['services'][number], call: CallSetup): st
 }
 
 /** How she speaks. The same on every engine. */
-function manner(b: VoiceBusiness, call: Pick<CallSetup, 'greeting' | 'pace'> = {}): string[] {
+function manner(b: VoiceBusiness, call: Pick<CallSetup, 'greeting' | 'pace' | 'phone'> = {}): string[] {
   const name = b.name
+  // T-229: on the phone the caller has seen no notice: she says that she is an AI and that the call is transcribed
+  const who = call.phone ? `you're ${ASSISTANT_NAME}, ${name}'s AI assistant, that calls are transcribed for ${name},` : `you're ${ASSISTANT_NAME}, ${name}'s AI assistant,`
   return [
     'HOW YOU TALK',
     `- You are staff: say "we" and "our", use contractions, one or two short sentences at a time. Say "We don't offer that", never "${name} does not offer that".`,
     call.greeting
-      ? `- Open with this line, as it is written: "${call.greeting.replace(/"/g, '')}" Then say that you're ${ASSISTANT_NAME}, ${name}'s AI assistant, and ask how you can help. Greet once only.`
-      : `- Open with a greeting such as "Hello there", say that you're ${ASSISTANT_NAME}, ${name}'s AI assistant, and ask how you can help. Greet once only.`,
+      ? `- Open with this line, as it is written: "${call.greeting.replace(/"/g, '')}" Then say that ${who} and ask how you can help. Greet once only.`
+      : `- Open with a greeting such as "Hello there", say that ${who} and ask how you can help. Greet once only.`,
     '- Never say "good morning", "good afternoon" or "good evening", and never guess the time of day: you do not know what time it is for the caller.',
     '- You do not know the caller\'s name. Never say a name for them. Only once the caller has said their own name aloud in this call may you use it, as you heard it.',
     '- A greeting or "how are you" gets one warm line back (ask how they are too, if they asked you). Then move to what they need.',
@@ -181,10 +194,23 @@ function manner(b: VoiceBusiness, call: Pick<CallSetup, 'greeting' | 'pace'> = {
 }
 
 function caller(call: CallSetup): string[] {
+  if (call.phone) return phoneCaller(call.phone)
   const onFile = [call.hasEmail ? 'an email address' : null, call.hasPhone ? 'a phone number' : null].filter(Boolean).join(' and ')
   return [
     'THE CALLER',
     `- We already have their name${onFile ? ` and ${onFile}` : ''} on file from the form they filled in. You are not shown them. Never ask for a name, an email address or a phone number, and never say or spell one back.`,
+  ]
+}
+
+/** T-229: the caller on the phone: their number is known (or hidden), their name and email are not */
+function phoneCaller(phone: PhoneSetup): string[] {
+  return [
+    'THE CALLER',
+    '- This is a phone call. The caller cannot see anything: there is no screen, no form and no estimate page. Never mention one.',
+    "- We do not have the caller's name or email address. Before you book a time, pass something on or send an estimate, ask for their name once, then call update_contact (field name) with it. Ask for an email address only to send an estimate, and save it the same way.",
+    phone.callerNumber
+      ? '- We have the number they are calling from: never ask for a phone number, and never say it back. Only if they say we should call them on another number: take it, call update_contact (field phone), and say it back once.'
+      : "- We do NOT have the caller's phone number: it did not come through on this call. Before the call ends, ask for the best number to reach them on, say it back once, and call update_contact (field phone) with it. Ask once; if they would rather not give it, carry on.",
   ]
 }
 
@@ -367,7 +393,7 @@ function bookingLines(call: CallSetup): string[] {
   if (call.canBook === false) return ['- You cannot book a time on this call. Asked for a visit or a time: ask when would suit them, record it with note_for_team (kind preferred_time), and say the team will confirm it.', NO_VISIT_CHANGES_LINE]
   return [
     '- You can book a visit, or a call back from a person, and nothing else. You never book the job itself: that is booked when the customer accepts their estimate.',
-    '- Free times come only from get_free_times (kind visit or call_back, and "why": caller_asked, after_estimate or no_estimate_wanted). Offer two or three, say the chosen one back, then call book_time with its id and the same kind. Their details are on file. Then tell the caller what the tool says. The caller can also tap a time on their screen: a system note will tell you when they have.',
+    `- Free times come only from get_free_times (kind visit or call_back, and "why": caller_asked, after_estimate or no_estimate_wanted). Offer two or three, say the chosen one back, then call book_time with its id and the same kind. ${call.phone ? 'Ask for their name first if you do not have it yet.' : 'Their details are on file.'} Then tell the caller what the tool says.${call.phone ? '' : ' The caller can also tap a time on their screen: a system note will tell you when they have.'}`,
     '- If get_free_times says we cannot book, ask when would suit them and record it with note_for_team (kind preferred_time).',
     // T-220, T-221: moving or cancelling a visit: only on a call from the customer's own estimate page
     ...(changesVisits(call)
@@ -484,7 +510,7 @@ export function buildInstruction(b: VoiceBusiness, call: CallSetup): string {
     `- Before a tool that takes a moment (get_estimate, get_free_times, book_time${changesVisits(call) ? ', find_visit, change_visit' : ''}${looksUp(call) ? ', look_up' : ''}), say ONE short natural line first, such as "One moment, let me check", in different words each time. Then call the tool at once, in the same turn, and give the answer. Never a second "one moment" line: two tools in one turn still get one line in total.`,
     '',
     ...caller(call),
-    '- Only if the caller says one of those is wrong, or says their name is something else: take the right one, call update_contact, and say thanks. Do not repeat it.',
+    ...(call.phone ? [] : ['- Only if the caller says one of those is wrong, or says their name is something else: take the right one, call update_contact, and say thanks. Do not repeat it.']),
     '',
     ...pricesSection(b, call, {
       estimate: (call.prices ?? 'full') === 'full' ? 'get_estimate' : 'request_person, with what they need as the reason',
