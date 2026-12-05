@@ -75,8 +75,8 @@ export const PAGE_WORDS = {
   terms: { title: `Terms of Service — ${PRODUCT_NAME}`, description: `The terms that govern your use of ${PRODUCT_NAME}.` },
   // T-226 (Meta ads addendum): every cookie and browser-storage item the site uses
   cookies: { title: `Cookies — ${PRODUCT_NAME}`, description: `Every cookie and browser-storage item ${PRODUCT_NAME} uses, what each does, how long it lasts, and how to change your choice.` },
-  // T-232: the partner programme's terms (Reditus)
-  affiliateTerms: { title: `Affiliate Terms — ${PRODUCT_NAME}`, description: `The terms for partners who refer businesses to ${PRODUCT_NAME} through Reditus: commission, payment and the rules.` },
+  // T-232: the partner programme's terms
+  affiliateTerms: { title: `Affiliate Terms — ${PRODUCT_NAME}`, description: `The terms for partners who refer businesses to ${PRODUCT_NAME}: commission, payment and the rules.` },
   getApp: { title: `Get the app — ${PRODUCT_NAME}`, description: `Opens the ${PRODUCT_NAME} app in the App Store or on Google Play.` },
   // the free offer in the site's own words, from the plan definitions: no number is typed here
   signup: { title: `Create your account — ${PRODUCT_NAME}`, description: `Create your ${PRODUCT_NAME} account. ${freeOfferLabel()}.` },

@@ -475,8 +475,7 @@ describe('T-189 item 6: where a new business came from', () => {
     // T-226 (Meta ads addendum): the details of the tab's own memory moved to the Cookies page's list
     expect(src('lib/legal/cookies.ts')).toMatch(/It holds nothing that identifies you and reaches us only if you sign up\./)
     // T-198 added what is sent to Help and to the help assistant; T-223 added page views and the sign-up question
-    // T-232: the Privacy Policy gained the partner programme
-    expect(privacy).toContain('Last updated: 5 December 2026')
+    expect(privacy).toContain('Last updated: 2 December 2026')
   })
 })
 

@@ -17,7 +17,6 @@ import { watchPageErrors } from '@/lib/help-context'
 import { useDashboardChanged, useDashboardPulse } from '@/components/dashboard/LivePulse'
 import { navIconClass, navItemClass, NAV_ICON_MARK } from '@/components/dashboard/nav-style'
 import { GetTheApp } from '@/components/stores/GetTheApp'
-import { ReditusJoined } from '@/components/marketing/ReditusJoined'
 
 /**
  * Dashboard shell — "the studio desk", panel edition.
@@ -195,8 +194,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
   return (
     <div className="min-h-screen bg-background">
-      {/* T-232: after a sign-up from a partner's link, tells Reditus once; nothing for anyone else */}
-      <ReditusJoined />
       {/* Mobile overlay */}
       {sidebarOpen && (
         <div

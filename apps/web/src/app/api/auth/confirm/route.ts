@@ -4,7 +4,6 @@ import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
 import type { AuthLinkType } from '@/lib/auth-flow'
 import { saveSignupSource } from '@/lib/signup-choices'
 import { jsonRoute } from '@/lib/api-route'
-import { JOINED_COOKIE, JOINED_MAX_AGE_SECONDS, joinedAllowed } from '@/lib/reditus-joined'
 
 export const dynamic = 'force-dynamic'
 
@@ -41,12 +40,7 @@ async function POST(request: Request) {
   // T-189: the business now exists (the database made it as the address was confirmed):
   // keep where it came from. Never stops the sign-in.
   if (kind === 'signup' && data.user) await saveSignupSource(data.user.id, data.user.user_metadata)
-  const done = to(AFTER[kind].ok)
-  // T-232: a sign-up from a partner's link: the dashboard tells Reditus once the business exists (lib/reditus-joined.ts)
-  if (kind === 'signup' && process.env.NEXT_PUBLIC_REDITUS_ID && joinedAllowed(request.headers.get('cookie') ?? '', request.headers.get('sec-gpc') === '1')) {
-    done.cookies.set(JOINED_COOKIE, '1', { path: '/', maxAge: JOINED_MAX_AGE_SECONDS, sameSite: 'lax', secure: new URL(request.url).protocol === 'https:' })
-  }
-  return done
+  return to(AFTER[kind].ok)
 }
 
 // T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)

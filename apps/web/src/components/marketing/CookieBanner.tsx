@@ -13,18 +13,6 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { OPEN_COOKIE_SETTINGS_EVENT, mustAskConsent, readConsent, saveConsent, type MarketingConsent } from '@/lib/cookie-consent'
 
-/** T-232: the marketing cookies there are to ask about (each is off without its id): the banner exists only when one is on */
-const PIXEL_ON = Boolean(process.env.NEXT_PUBLIC_META_PIXEL_ID)
-const REDITUS_ON = Boolean(process.env.NEXT_PUBLIC_REDITUS_ID)
-export const ASKS_CONSENT = PIXEL_ON || REDITUS_ON
-
-/** The banner's sentence, naming only what is on */
-export function bannerText(pixel: boolean = PIXEL_ON, reditus: boolean = REDITUS_ON): string {
-  if (pixel && reditus) return 'May we use cookies from Meta and from our partner programme (Reditus) to see whether our ads and partners bring people to us? Nothing is set unless you accept.'
-  if (reditus) return 'May we use a cookie from our partner programme (Reditus) to see whether a partner sent you to us? Nothing is set unless you accept.'
-  return COOKIE_BANNER.text
-}
-
 export const COOKIE_BANNER = {
   label: 'Cookie choice',
   text: 'May we use a Meta advertising cookie to see whether our ads work? Nothing is set unless you accept.',
@@ -66,7 +54,7 @@ export function CookieBanner() {
       data-testid="cookie-banner"
     >
       <p className="text-sm text-text-primary">
-        {bannerText()}{' '}
+        {COOKIE_BANNER.text}{' '}
         <Link href="/privacy#cookies" className="font-semibold text-primary underline underline-offset-2">{COOKIE_BANNER.more}</Link>
       </p>
       {current ? (
@@ -92,7 +80,7 @@ export function CookieBanner() {
  */
 export function CookieSettingsLink({ className = '' }: { className?: string }) {
   const [shown, setShown] = useState(false)
-  useEffect(() => setShown(ASKS_CONSENT && mustAskConsent()), [])
+  useEffect(() => setShown(Boolean(process.env.NEXT_PUBLIC_META_PIXEL_ID) && mustAskConsent()), [])
   if (!shown) return null
   return (
     <button

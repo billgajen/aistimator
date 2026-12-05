@@ -171,6 +171,16 @@ from quotes order by created_at desc limit 2;
 
 ---
 
+# What T-232b changed (5 December 2026)
+
+Reditus dropped (Docs/CHANGELOG.md, T-232b, AD-221). **Web only: no migration, no worker change**
+(`bash scripts/deploy-web.sh`). `NEXT_PUBLIC_REDITUS_ID` removed from Vercel Production before the deploy. Checkout, the
+Stripe customer, the confirm route, the cookie banner and the Privacy and Cookies pages are back to before T-232; the
+Affiliate Terms and the UK fixes stay. **Roll back:** promote estimator-hrm3aln27 (T-232, with Reditus: it was built with
+the id, so it would load Reditus again).
+
+---
+
 # What T-232 added (5 December 2026)
 
 Affiliate tracking (Reditus), the Affiliate Terms, small UK fixes (Docs/CHANGELOG.md, T-232). **Web only: no migration, no

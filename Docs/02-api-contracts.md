@@ -1831,18 +1831,8 @@ number (no live plan when it was given) is released from two days before its nex
 month it was given, or the month's last day) unless the business is then on Starter or Pro. A number we bought is
 deleted at Twilio; a spare one (`from_pool`) is only marked released and goes back to the spares.
 
-### T-232: affiliate tracking (Reditus)
+### T-232: UK registration fixes (affiliate tracking dropped in T-232b)
 
-- **`POST /api/auth/confirm`**, for a sign-up, also sets `q_joined=1` (10 minutes, path `/`) when
-  `NEXT_PUBLIC_REDITUS_ID` is set and the request carries Reditus's `_gr_id` cookie (the visitor came from a partner's
-  link), no `Sec-GPC: 1`, and the cookie choice allows marketing (`q_ask` not 1, or `q_consent=accepted`).
-- **`GET /api/tenant/joined`** (signed in) → `{ uid: <tenant id>, email: <sign-in email> | null }`, `no-store`.
-  Asked only by the dashboard (`ReditusJoined`) when `q_joined` is present; it removes the cookie, then loads
-  Reditus's script and calls `gr('initCustomer', id)` and `gr('track', 'conversion', { email, uid })` once.
-- **`POST /api/billing/checkout`**: a first purchase (no stored customer) gets a Stripe customer we make,
-  `customers.create({ email, metadata: { user_id: <tenant id>, tenant_id } })`, passed to Checkout as `customer`; one
-  this business already has (an abandoned checkout's, found by email and `metadata.user_id`) is used again. Any
-  failure: Checkout makes the customer from `customer_email` as before.
 - **`GET /api/assistant/phone/companies?q=`**: words that are a company number (6–8 digits, or 2 letters + 6 digits,
   spaces allowed) are looked up as `GET /company/{number}` (the profile; 404 → no match); anything else as before.
 - **`POST /api/assistant/phone` `register`**: a limited company's name must end in Limited, Ltd, PLC, LLP,

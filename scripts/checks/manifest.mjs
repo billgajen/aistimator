@@ -461,15 +461,6 @@ export const SERVERS = {
     worker: {},
     devOnly: true,
   },
-  // T-232: a build with a stand-in Reditus id (the browser answers Reditus's script address itself; nothing reaches it)
-  t232: {
-    web: {
-      ...STANDARD_WEB,
-      NEXT_PUBLIC_REDITUS_ID: 'a1b2c3d4-t232-4000-8000-000000000232',
-    },
-    worker: {},
-    devOnly: true,
-  },
 }
 
 /**
@@ -658,7 +649,7 @@ export const SCRIPTS = [
   // them, the UK path (switched on in its set); screenshots of the Phone and Settings tabs. Needs migration 68.
   { id: 't230', server: 't230', model: 'none', browser: true, minutes: 8 },
   { id: 't231', server: 't231', model: 'none', browser: true, minutes: 8 },
-  { id: 't232', server: 't232', model: 'none', browser: true, minutes: 6 },
+  { id: 't232', server: 'standard', model: 'none', browser: true, minutes: 3 },
 ]
 
 /** Lint, typecheck and unit tests: every level runs these first */

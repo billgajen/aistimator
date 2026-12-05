@@ -1,7 +1,7 @@
 /**
- * T-232: the affiliate programme (run on Reditus), its terms in one place. The Affiliate Terms page
- * (/affiliate-terms) prints these; the same figures are set in the Reditus dashboard by the owner, which is
- * what actually counts and pays commission. Change both together.
+ * T-232: the affiliate programme's terms in one place. The Affiliate Terms page (/affiliate-terms) prints
+ * these. The affiliate platform (not yet chosen, T-232b) must be set to the same figures:
+ * change both together.
  */
 export const AFFILIATE_TERMS_PATH = '/affiliate-terms'
 
@@ -14,6 +14,4 @@ export const AFFILIATE_PROGRAM = {
   cookieDays: 60,
   /** Paid out once the balance reaches this, in US dollars */
   payoutThresholdUsd: 50,
-  /** Where partners sign up, see their numbers and are paid */
-  platform: 'Reditus',
 } as const

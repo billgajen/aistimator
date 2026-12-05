@@ -15,6 +15,32 @@
 
 ## Issues & Resolutions
 
+### 2026-12-05: T-232b — Reditus dropped; Affiliate Terms name no platform (AD-221)
+
+**AD-221 (owner's decision): we are not using Reditus. The affiliate platform is still to be chosen.** This replaces
+AD-214, AD-216 and AD-217, and makes AD-215 moot. Removed from the code and from production (`estimator-hrm3aln27`, deployed
+earlier the same day):
+- the page-view script, its loader and its consent hook (`components/marketing/Reditus.tsx`), from SiteNav and the
+  sign-up page;
+- the sign-up conversion: `ReditusJoined` in the dashboard layout, `GET /api/tenant/joined`, `lib/reditus-joined.ts`,
+  and the `q_joined` cookie that `POST /api/auth/confirm` set;
+- the Stripe customer made on a first checkout (`customerForCheckout`, `metadata.user_id`). `lib/stripe.ts` and
+  `api/billing/checkout/route.ts` are byte for byte as before T-232 (`git diff d4beecf` is empty), and so is
+  `api/auth/confirm/route.ts`;
+- Reditus from the cookie banner (Meta only again, still shown to UK/EU visitors because of the pixel), the Privacy
+  Policy and the Cookies page (both back to their text and date of 2 December 2026), the sub-processor lists,
+  `.env.example`, and `NEXT_PUBLIC_REDITUS_ID` in Vercel Production;
+- the Reditus unit tests, and the `t232` check set and its stand-in id.
+
+Kept: `/affiliate-terms` (and the `/affiliatterms` redirect, the footer link), now "paid through our affiliate platform"
+with no platform named; `AFFILIATE_PROGRAM` lost its `platform` field. English law, monthly, 30% for 12 months, 60-day cookie,
+$50 threshold unchanged. The UK fixes (AD-219, AD-220, search by number) unchanged.
+
+Checks (quick level, this ticket only): lint 0, typecheck 0, build:web 0. Unit: the same 12 known files fail, nothing new.
+verify-t232 rewritten for the standard set: 25/25 in 24 s (no request to getreditus.com and no `_gr_id` on home,
+pricing, sign-up and the dashboard, with `?red=test`, asked and not asked; the route gone; the terms' figures, no platform
+named; the policies without Reditus).
+
 ### 2026-12-05: T-232 — Affiliate tracking (Reditus), Affiliate Terms, small UK fixes (AD-214 to AD-220)
 
 **A. Reditus.**

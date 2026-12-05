@@ -24,10 +24,10 @@ export default function CookiesPage() {
       <SiteNav />
       <section className="mx-auto max-w-3xl px-6 py-16">
         <h1 className="font-display text-4xl font-extrabold tracking-tight text-text-primary">Cookies</h1>
-        <p className="mt-3 text-sm text-text-muted">Last updated: 5 December 2026</p>
+        <p className="mt-3 text-sm text-text-muted">Last updated: 2 December 2026</p>
         <p className="mt-3 leading-relaxed text-text-secondary">
           These are the cookies and the browser storage {PRODUCT_NAME} uses, on our own site and in the dashboard. Most are needed for
-          the site to work. Meta’s advertising cookies, and our partner programme’s cookie for visitors from a partner’s link, are the only ones we use for marketing. The{' '}
+          the site to work. Meta’s advertising cookies are the only ones we use for advertising. The{' '}
           <Link href="/privacy#advertising" className={LINK}>
             Privacy Policy
           </Link>{' '}
