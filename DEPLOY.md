@@ -178,6 +178,11 @@ worker change** (`bash scripts/deploy-web.sh`). New setting: `NEXT_PUBLIC_REDITU
 before the deploy; without it nothing of Reditus loads and the banner shows only for the pixel). **Roll back:** promote
 the previous web deployment (estimator-jbkz923yr, the T-231 fix).
 
+**Deployed 2026-12-05 ~13:55 UTC:** web estimator-hrm3aln27 (NEXT_PUBLIC_REDITUS_ID set in Production first).
+Checked after: /affiliate-terms 200, /affiliatterms 308, footer link; https://qolumns.com/?red=test from the UK: the banner
+names Meta and Reditus, nothing from Reditus before a choice, after Accept v2.js and its page view (tr.getreditus.com),
+`_gr_id` on .qolumns.com for 60 days. The test sign-up is the owner's (OWNER-TODO T-232).
+
 ---
 
 # What T-231 added (5 December 2026)
