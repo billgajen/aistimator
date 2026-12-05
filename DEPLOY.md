@@ -179,6 +179,11 @@ Stripe customer, the confirm route, the cookie banner and the Privacy and Cookie
 Affiliate Terms and the UK fixes stay. **Roll back:** promote estimator-hrm3aln27 (T-232, with Reditus: it was built with
 the id, so it would load Reditus again).
 
+**Deployed 2026-12-05 ~14:50 UTC:** web estimator-7nsjr8cdc. Checked after, with ?red=test: a fresh headless Chromium
+on home, pricing and sign-up (accepting the banner, which names Meta only) and the owner's signed-in Chrome on the
+dashboard: no request to getreditus.com, no `_gr_id` or `q_joined` cookie, no `gr` on the page; /privacy and /cookies
+without Reditus; /affiliate-terms says "through our affiliate platform".
+
 ---
 
 # What T-232 added (5 December 2026)
