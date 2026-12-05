@@ -328,9 +328,11 @@ A caller who hangs up before she finished is kept under "Unfinished", with what 
 ## Can she answer my phone?
 <!-- id: assistant-phone; page: /app/assistant -->
 
-Yes, for a business in the United States or Canada: on the {{plan.starter.name}} or {{plan.pro.name}} plan, and on the free plan for a month. UK numbers come next; elsewhere the "Phone" tab says phone calls are coming next.
+Yes, for a business in the United States, Canada or the UK: on the {{plan.starter.name}} or {{plan.pro.name}} plan, and on the free plan for a month. Elsewhere the "Phone" tab says phone calls are coming next.
 
 On the "Phone" tab, press "Set up {{assistant}}'s phone line". You get a {{assistant}} number: a local one, in your area code where one is free. One number for each business.
+
+A UK business confirms its details first (see "Why does a UK business confirm its details first?").
 
 Then choose how customers reach you:
 
@@ -356,6 +358,26 @@ On the free plan, phone calls use your free {{assistant}} minutes, and the numbe
 To stop her answering your phone, turn call forwarding off: the tab shows the code. Your number is released when your plan ends or your account is closed.
 
 She does not put a caller through to you during a call. What needs you is passed on as a message, with the call's notes.
+
+## Why does a UK business confirm its details first?
+<!-- id: assistant-phone-uk; page: /app/assistant -->
+
+UK phone rules ask every business with a UK number to be registered with the phone company that provides it. We do it for you, and it is free.
+
+When you press "Set up {{assistant}}'s phone line", one short screen opens: "Confirm your business details". It is filled in from what we already have, and you can change anything.
+
+- "Limited company": type your company's name under "Find your company" and pick it. Its number and registered address from Companies House are filled in. If it is not there, press "Enter the details yourself".
+- "Sole trader or partnership": your trading name, your address, and your website if you have one. No company number is needed.
+
+Both also need the person authorised for the business: their name, their work email, and their own UK mobile (starting 07). Your {{assistant}} number, or any number we provide, cannot be used: the check needs a real person at your business.
+
+Press "Send for approval". The tab then says "Waiting for approval". A limited company is usually approved within minutes; it can take up to 3 working days. {{assistant}} keeps answering on your website and quote link meanwhile.
+
+When you are approved, you get your number and an email saying "Your {{assistant}} phone line is ready". From then on the "Phone" tab works as below.
+
+If your details are not approved, the tab and an email say why, in the phone company's words, and mark the detail to fix. Fix it and press "Send again for approval".
+
+A sole trader is sometimes asked for their identity instead. Only then, the tab asks for a photo ID (a passport or driving licence) and a proof of address from the last year (a utility bill, council tax bill or tenancy agreement), as PDF, JPG or PNG files up to 5 MB each. They go only to the phone company for this check, are kept privately, and are deleted once you are approved.
 
 ## Are calls recorded?
 <!-- id: assistant-recording; page: /app/assistant -->

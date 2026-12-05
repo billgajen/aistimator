@@ -131,8 +131,12 @@ try {
     check('a Canadian business is given the Canadian spare (Twilio\'s demonstration address counts as unused)', caGot.status === 200 && caGot.json?.line?.number === SPARE_CA && caGot.json?.trial === false, caGot.json?.line ?? caGot.json)
     const ukView = await phone(uk)
     check('with UK numbers switched on, a UK business is offered one, with a UK example number', ukView.json?.offer === 'offered' && ukView.json?.placeholder === '+44 7700 900123', ukView.json)
-    const ukGot = await phone(uk, 'POST', { action: 'get_number' })
-    check('it is given the UK spare, shown as +44 20 8432 5794', ukGot.status === 200 && ukGot.json?.line?.number === SPARE_GB && ukGot.json?.line?.display === '+44 20 8432 5794', ukGot.json?.line ?? ukGot.json)
+    // T-231: a UK number needs the business's own approved registration first (verify-t231 sends one); here it is approved already
+    check('T-231: without an approved registration a UK business is not given a number directly', (await phone(uk, 'POST', { action: 'get_number' })).status === 403)
+    await http('DELETE', `${cfg.supabaseUrl}/rest/v1/phone_registrations?tenant_id=eq.${UK}`, { headers: admin })
+    await sb.insert('phone_registrations', { tenant_id: UK, kind: 'company', end_user_type: 'business', status: 'approved', details_json: { kind: 'company', businessName: 'Harlow UK', companyNumber: '01234567', website: 'https://harlow-uk.example', line1: '12 High Street', line2: '', city: 'Leeds', postcode: 'LS1 4AB', firstName: 'Sam', lastName: 'Rivers', mobile: '+447700900123', email: 'sam@harlow-uk.example' }, bundle_sid: 'BUt230approved', address_sid: 'ADt230approved', emailed_status: 'ready' })
+    const ukGot = await phone(uk)
+    check('approved, it is given the UK spare, moved under its own registration, shown as +44 20 8432 5794', ukGot.status === 200 && ukGot.json?.line?.number === SPARE_GB && ukGot.json?.line?.display === '+44 20 8432 5794' && twilio.some((t) => t.path === '/IncomingPhoneNumbers/PNt230gb.json' && t.form.BundleSid === 'BUt230approved' && t.form.AddressSid === 'ADt230approved'), ukGot.json?.line ?? ukGot.json)
     check('still nothing bought', bought().length === 0)
   }
 

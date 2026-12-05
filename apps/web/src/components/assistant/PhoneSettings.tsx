@@ -9,6 +9,7 @@ import { CopyButton, NumberField, sendPhone } from './phone/bits'
 import { ForwardingCard } from './phone/ForwardingCard'
 import { HowItWorks } from './phone/HowItWorks'
 import { RulesCard } from './phone/RulesCard'
+import { IdUpload, UkConfirm, UkStatus, type IdFiles, type UkSend } from './phone/UkSetup'
 
 /**
  * T-229, T-230: Assistant Murph › Phone. Before a number: what it does, one button, and "How it works".
@@ -16,6 +17,8 @@ import { RulesCard } from './phone/RulesCard'
  * your Murph number), the path ("Keep your own number" or "Use your Murph number") with which calls
  * Murph takes, and "Send your calls to Murph" (your phone company's codes); then "Test it".
  * Where numbers are not offered yet: "Phone calls are coming next".
+ * T-231: a UK business registers first: the button opens "Confirm your business details", then the
+ * tab says where the approval stands (waiting, refused with the reason and the field to fix).
  */
 
 const TEST_WORDS: Record<string, { tone: string; title: string; body: string }> = {
@@ -31,6 +34,7 @@ const TEST_WORDS: Record<string, { tone: string; title: string; body: string }> 
   failed: { tone: 'bg-danger-light text-danger', title: 'The test call could not be made', body: 'Check your business number, then try again in a moment.' },
 }
 
+const FILES_FAILED = 'Your files could not be sent. Check your connection and try again.'
 const bigTitle = 'font-display text-2xl font-extrabold tracking-tight text-text-primary'
 const alert = 'mt-4 rounded-xl border border-danger-line bg-danger-light px-4 py-3 text-sm text-danger'
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })
@@ -40,6 +44,7 @@ export function PhoneSettings() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null)
+  const [ukOpen, setUkOpen] = useState(false)
 
   const take = useCallback((next: PhoneView | null) => {
     if (next) setView(next)
@@ -56,6 +61,53 @@ export function PhoneSettings() {
     const timer = setInterval(() => void sendPhone('GET').then((r) => r.view && setView(r.view)), 3000)
     return () => clearInterval(timer)
   }, [waiting])
+
+  // a UK registration waiting for approval: asked about every 30 seconds while the tab is open (the server asks the phone company at most once a minute)
+  const ukWaiting = view?.uk?.approval === 'pending' || view?.uk?.approval === 'approved'
+  useEffect(() => {
+    if (!ukWaiting) return
+    const timer = setInterval(() => void sendPhone('GET').then((r) => r.view && setView(r.view)), 30_000)
+    return () => clearInterval(timer)
+  }, [ukWaiting])
+
+  const ukSend: UkSend = async (body) => {
+    setBusy(true)
+    setError(null)
+    const r = await sendPhone('POST', body)
+    setBusy(false)
+    if (r.view) take(r.view)
+    if (!r.error) setUkOpen(false)
+    return { errors: r.errors, error: r.error }
+  }
+
+  const sendFiles = async (files: IdFiles) => {
+    setBusy(true)
+    setError(null)
+    const pairs = [
+      { kind: 'proof_of_identity', file: files.id, documentType: files.idType },
+      { kind: 'proof_of_address', file: files.address, documentType: files.addressType },
+    ]
+    try {
+      const asked = await fetch('/api/assistant/phone', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'id_upload', files: pairs.map((p) => ({ kind: p.kind, contentType: p.file.type, size: p.file.size })) }) })
+      const json = (await asked.json().catch(() => null)) as { uploads?: Array<{ kind: string; key: string; url: string; contentType: string }>; error?: { message?: string } } | null
+      if (!asked.ok || !json?.uploads) {
+        setError(json?.error?.message ?? FILES_FAILED)
+        setBusy(false)
+        return
+      }
+      for (const up of json.uploads) {
+        const file = pairs.find((p) => p.kind === up.kind)!.file
+        const put = await fetch(up.url, { method: 'PUT', headers: { 'Content-Type': up.contentType }, body: file })
+        if (!put.ok) throw new Error('upload')
+      }
+      const r = await sendPhone('POST', { action: 'send_id', files: json.uploads.map((u) => ({ kind: u.kind, key: u.key, contentType: u.contentType, documentType: pairs.find((p) => p.kind === u.kind)!.documentType })) })
+      if (r.view) take(r.view)
+      if (r.error) setError(r.error)
+    } catch {
+      setError(FILES_FAILED)
+    }
+    setBusy(false)
+  }
 
   const act = async (method: 'POST' | 'PUT', body: Record<string, unknown>) => {
     setBusy(true)
@@ -76,22 +128,39 @@ export function PhoneSettings() {
     return (
       <section className={card} aria-labelledby="phone-title" data-testid="phone-coming">
         <h2 id="phone-title" className={h2}>Phone calls are coming next</h2>
-        <p className="mt-1 text-sm text-text-secondary">{ASSISTANT_NAME} answers phone calls for businesses in the United States and Canada first. Your country is next. Until then she answers your customers on the web: from your website, your quote link and their estimates.</p>
+        <p className="mt-1 text-sm text-text-secondary">{ASSISTANT_NAME} answers phone calls for businesses in the United States, Canada and the UK first. Your country is next. Until then she answers your customers on the web: from your website, your quote link and their estimates.</p>
       </section>
     )
   }
 
   if (!view.line) {
+    const uk = view.offer === 'offered' ? view.uk : null
+    // T-231: a UK business confirms its details (the button opens the screen; a refusal opens it again to fix)
+    if (uk && !uk.needsId && (ukOpen || uk.approval === 'rejected')) {
+      return (
+        <div className="space-y-6">
+          {uk.approval === 'rejected' && <section className={card} aria-labelledby="phone-title" data-testid="phone-get"><h2 id="phone-title" className={bigTitle}>Let {ASSISTANT_NAME} answer your calls</h2><div className="mt-4"><UkStatus uk={uk} formOpen onFix={() => setUkOpen(true)} /></div></section>}
+          <UkConfirm uk={uk} busy={busy} send={ukSend} onCancel={uk.approval === 'none' ? () => setUkOpen(false) : null} />
+        </div>
+      )
+    }
     return (
       <section className={card} aria-labelledby="phone-title" data-testid="phone-get">
         <h2 id="phone-title" className={bigTitle}>Let {ASSISTANT_NAME} answer your calls</h2>
         <p className="mt-2 max-w-2xl text-sm text-text-secondary">Keep your current number and forward calls to {ASSISTANT_NAME}, or use a new {ASSISTANT_NAME} number as your business number. Either way you get a {ASSISTANT_NAME} number to start.</p>
         {error && <p role="alert" className={alert}>{error}</p>}
         <div className="mt-5">
-          {view.offer === 'offered' && (
+          {uk && uk.approval !== 'none' && (
             <>
-              <button type="button" className={main} disabled={busy} onClick={() => void act('POST', { action: 'get_number' })} data-testid="phone-get-number">{busy ? 'Setting it up…' : `Set up ${ASSISTANT_NAME}'s phone line`}</button>
+              <UkStatus uk={uk} formOpen={false} onFix={() => setUkOpen(true)} />
+              {uk.needsId && <IdUpload busy={busy} send={(files) => void sendFiles(files)} />}
+            </>
+          )}
+          {view.offer === 'offered' && (!uk || uk.approval === 'none') && (
+            <>
+              <button type="button" className={main} disabled={busy} onClick={() => (uk ? setUkOpen(true) : void act('POST', { action: 'get_number' }))} data-testid="phone-get-number">{busy ? 'Setting it up…' : `Set up ${ASSISTANT_NAME}'s phone line`}</button>
               <p className="mt-2 text-xs text-text-muted" data-testid="phone-offer-note">
+                {uk ? 'UK phone rules ask us to register your business first. One short screen, filled in for you; approval is free. ' : ''}
                 {view.trial
                   ? `On the free plan the number is yours for a month, and calls use your free ${ASSISTANT_NAME} minutes. Choose a plan to keep it.`
                   : `A local number, in your area code where one is free. Calls use your plan's ${ASSISTANT_NAME} minutes, shared with web calls.`}

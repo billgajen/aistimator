@@ -146,7 +146,7 @@ describe('T-225 D1: the daily job is several jobs', () => {
       calls: ['abandoned', 'unfinished'],
       whatsapp: ['renewal', 'release-alert'],
       // new in this ticket, never part of the old job
-      closures: ['exports', 'phone-numbers', 'accounts'], // T-229: a closed or cancelled business's number is released before the account goes
+      closures: ['exports', 'phone-registrations', 'phone-numbers', 'accounts'], // T-229: a closed or cancelled business's number is released before the account goes; T-231: UK registrations checked first
     })
     // what the old route called, the passes file calls: each once
     const source = read('apps/web/src/app/api/cron/passes.ts')
@@ -299,7 +299,7 @@ describe('T-225 D1: the daily job is several jobs', () => {
     const pass = read('apps/web/src/app/api/cron/closures/pass.ts')
     expect(pass).toContain("import { runAccountClosures } from '@/lib/account/closure'")
     expect(pass).toContain('await runAccountClosures(supabase, { budgetMs: Math.max(1000, timeLeftMs() - CLOSURES_RESERVE_MS) })')
-    expect(CRON_JOBS.closures.passes.map((one) => one.name)).toEqual(['exports', 'phone-numbers', 'accounts'])
+    expect(CRON_JOBS.closures.passes.map((one) => one.name)).toEqual(['exports', 'phone-registrations', 'phone-numbers', 'accounts'])
   })
 })
 

@@ -426,9 +426,9 @@ export const SERVERS = {
     worker: { APP_URL: 'http://localhost:3000', CLOUDFLARE_WORKER_TOKEN: 'local-worker-t229', GEMINI_LIVE_URL: 'ws://127.0.0.1:8812/live', EXPO_PUSH_BASE_URL: 'http://127.0.0.1:8812/push' },
     devOnly: true,
   },
-  // T-230: the Phone tab's numbers. A stand-in Twilio on 8813 holds three spare numbers (US, Canada, UK); UK
-  // numbers are switched ON here (PHONE_UK_OPEN with a stand-in bundle) so the UK path and its phone companies
-  // are seen; production keeps them off. No call is made, nothing is bought, no model is asked.
+  // T-230: the Phone tab's numbers. A stand-in Twilio on 8813 holds three spare numbers (US, Canada, UK). T-231: UK
+  // numbers are on everywhere; the UK business here is given an approved registration directly (verify-t231 sends
+  // one). No call is made, nothing is bought, no model is asked.
   t230: {
     web: {
       ...STANDARD_WEB,
@@ -437,9 +437,26 @@ export const SERVERS = {
       TWILIO_AUTH_TOKEN: 'local-twilio-t230',
       TWILIO_API_BASE_URL: 'http://127.0.0.1:8813/twilio',
       TWILIO_WEBHOOK_BASE_URL: 'http://localhost:3000',
-      PHONE_UK_OPEN: 'true',
-      TWILIO_GB_BUNDLE_SID: 'BUt230localstandin000000000000000',
-      TWILIO_GB_ADDRESS_SID: 'ADt230localstandin000000000000000',
+    },
+    worker: {},
+    devOnly: true,
+  },
+  // T-231: UK phone lines. Port 8814 plays Twilio (numbers, addresses and the Regulatory Compliance API), Companies
+  // House and the email service. A business's identity files go to the local storage bucket. No model is asked.
+  t231: {
+    web: {
+      ...STANDARD_WEB,
+      ASSISTANT_OPEN: 'tnt_t231ukco0000000000000a,tnt_t231uksole00000000000a,tnt_t231uklate00000000000a,tnt_t231de000000000000000a,tnt_t231us000000000000000a',
+      TWILIO_ACCOUNT_SID: 'ACt231local000000000000000000000',
+      TWILIO_AUTH_TOKEN: 'local-twilio-t231',
+      TWILIO_API_BASE_URL: 'http://127.0.0.1:8814/twilio',
+      TWILIO_WEBHOOK_BASE_URL: 'http://localhost:3000',
+      COMPANIES_HOUSE_API_KEY: 'local-ch-t231',
+      COMPANIES_HOUSE_API_BASE_URL: 'http://127.0.0.1:8814/companies',
+      POSTMARK_API_TOKEN: 'local-postmark-t231',
+      POSTMARK_FROM_EMAIL: 'quotes@example.test',
+      POSTMARK_API_BASE_URL: 'http://127.0.0.1:8814/postmark',
+      ALERT_EMAIL: 'alerts@example.test',
     },
     worker: {},
     devOnly: true,
@@ -631,6 +648,7 @@ export const SCRIPTS = [
   // T-230: spare numbers before buying, trial numbers and their release, the call rules and numbers as people type
   // them, the UK path (switched on in its set); screenshots of the Phone and Settings tabs. Needs migration 68.
   { id: 't230', server: 't230', model: 'none', browser: true, minutes: 8 },
+  { id: 't231', server: 't231', model: 'none', browser: true, minutes: 8 },
 ]
 
 /** Lint, typecheck and unit tests: every level runs these first */

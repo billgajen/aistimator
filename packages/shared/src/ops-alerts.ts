@@ -36,6 +36,8 @@ export type OpsAlertKind = 'quote_failed' | 'worker_error' | 'queue_backed_up' |
   | 'dead_letter'
   // T-225 (A3): a model the web app asked gave no answer, after one more try; nothing was guessed
   | 'ai_no_answer'
+  // T-231: a UK business's phone line: approved but no number given (or held back), or the UK rules asked for something we do not send
+  | 'phone_uk'
 
 /** One email per kind in this many seconds */
 export const OPS_ALERT_EVERY_SECONDS = 3600
@@ -73,6 +75,11 @@ const WORDS: Record<OpsAlertKind, { subject: string; what: string; look: string;
     subject: 'A model gave no answer',
     what: 'A model the web app asked gave no answer, after one more try. Nothing was guessed: what was done instead is below.',
     look: 'If it keeps happening, check the AI provider’s status and the key’s limits.',
+  },
+  phone_uk: {
+    subject: 'A UK phone line needs you',
+    what: 'A UK business’s registration for its Murph number was approved but no number was given (held back by PHONE_UK_HOLD, or none could be moved or bought), or the UK phone rules now ask for a detail we do not send.',
+    look: 'What happened and the business id are above. A held-back number is given once PHONE_UK_HOLD is removed (the daily job, or the business opening its Phone tab). For a rules change, read OWNER-TODO T-231.',
   },
   worker_error: {
     subject: 'The pricing worker hit an error',

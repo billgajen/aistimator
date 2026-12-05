@@ -102,6 +102,16 @@ export const RATE_LIMITS = {
   ],
   // T-229: the Phone tab's two paid actions (signed in; the key is the business): getting a Murph number
   // (it is bought), and "Test it" (it places a call). A business needs a handful in a day.
+  // T-231: a UK business's registration (sent for approval; free, but each makes records at the phone company), and
+  // "Find your company" (a search of the official register as the business types: its own limit is 600 in five minutes for us all)
+  phone_register: [
+    { seconds: MINUTE, perIp: 6, perKey: 6 },
+    { seconds: DAY, perIp: 30, perKey: 20 },
+  ],
+  company_search: [
+    { seconds: MINUTE, perIp: 30, perKey: 30 },
+    { seconds: DAY, perIp: 400, perKey: 300 },
+  ],
   phone_action: [
     { seconds: MINUTE, perIp: 6, perKey: 6 },
     { seconds: HOUR, perIp: 30, perKey: 20 },

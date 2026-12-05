@@ -8,6 +8,7 @@ import { runAccountClosures } from '@/lib/account/closure'
 import { purgeExpiredExports } from '@/lib/account/export'
 import type { CronPass } from '@/lib/cron-job'
 import { releaseEndedLines } from '@/lib/phone/lines'
+import { checkRegistrations } from '@/lib/phone/uk-register'
 
 /** Kept back from the job's time for the pass to finish what it has in hand */
 export const CLOSURES_RESERVE_MS = 5000
@@ -35,5 +36,16 @@ export const phoneReleases: CronPass = {
   name: 'phone-numbers',
   async run({ supabase }) {
     return { ...(await releaseEndedLines(supabase)) }
+  },
+}
+
+/**
+ * T-231: the daily fallback for UK registrations. Each still waiting is asked about (the phone
+ * company's status callback is the usual way); each approved without a number is given one.
+ */
+export const phoneRegistrations: CronPass = {
+  name: 'phone-registrations',
+  async run({ supabase }) {
+    return { ...(await checkRegistrations(supabase)) }
   },
 }

@@ -196,6 +196,7 @@ describe('every sender says who the email is for', () => {
     // T-225: the feedback route's work moved, unchanged, to this function (the route and the assistant both call it)
     'apps/web/src/lib/quote-feedback.ts': ['business'], // customer question
     'apps/web/src/lib/lead-hold.ts': ['business'], // new lead waiting
+    'apps/web/src/lib/phone/uk-register.ts': ['business'], // T-231: a UK phone line ready, or one detail to fix (one sender for both)
     'apps/web/src/lib/plan-limits.ts': ['business', 'business'], // two free quotes left (T-180); plan limit reached
     'apps/web/src/lib/billing-sync.ts': ['business'], // your payment didn't go through (T-180)
     'apps/web/src/lib/auth-flow.ts': ['business'], // T-173: confirm your email, reset your password, you already have an account

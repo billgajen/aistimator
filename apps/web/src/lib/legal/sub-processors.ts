@@ -42,7 +42,10 @@ export const SUB_PROCESSORS: readonly SubProcessor[] = [
   { name: 'Sentry', does: 'technical reports of faults in our own software, with no photo or message in them and with email addresses and phone numbers removed', setting: 'SENTRY_DSN' },
   { name: 'OpenAI', does: 'hearing and answering the caller', setting: 'OPENAI_API_KEY', onlyFor: 'on a call with the AI assistant, if we move its voice to this provider' },
   // T-229: phone calls to the AI assistant's own number travel through Twilio (the caller's voice and number)
-  { name: 'Twilio', does: 'phone calls to the AI assistant: the phone number, and the caller’s voice and number while the call lasts, with no recording kept', setting: 'TWILIO_ACCOUNT_SID', onlyFor: 'for a business in the United States or Canada that takes a phone number for its AI assistant' },
+  // T-231: also a UK business's registration for its number (UK phone rules): the details the rules ask for, and identity documents only if asked
+  { name: 'Twilio', does: 'phone calls to the AI assistant: the phone number, and the caller’s voice and number while the call lasts, with no recording kept; for a UK business, also what UK phone rules ask for to register it for the number: business name, company number, website, address, and an authorised person’s name, mobile and work email, and a sole trader’s photo ID and proof of address only if they are asked for', setting: 'TWILIO_ACCOUNT_SID', onlyFor: 'for a business in the United States, Canada or the UK that takes a phone number for its AI assistant' },
+  // T-231: the UK's official register of companies, searched by name when a UK business sets up its phone line
+  { name: 'Companies House', does: 'the company name typed, to find the company’s number and registered address on the official register', setting: 'COMPANIES_HOUSE_API_KEY', onlyFor: 'for a UK business that looks up its company when it sets up a phone line' },
   { name: 'Expo', does: 'notifications to that phone, which can name a customer and an accepted price, delivered by Apple’s or Google’s notification service', setting: 'EXPO_ACCESS_TOKEN', onlyFor: 'for a business that turns on notifications in the mobile app' },
   // T-226: the free postcode lookup for the service-area distance. Keyless; POSTCODE_LOOKUP=off switches both off
   { name: 'postcodes.io', does: 'a postcode, and nothing else, to work out distance for the service area', setting: 'POSTCODE_LOOKUP', onlyFor: 'for a UK business that sets a distance for its service area' },
@@ -90,6 +93,7 @@ export const OUTBOUND_HOSTS: Readonly<Record<string, { provider: string } | { no
   'wa.me': { not: 'A link a person taps to open WhatsApp; we send nothing to it.' },
   'api.twilio.com': { provider: 'Twilio' },
   'twilio.com': { provider: 'Twilio' },
+  'company-information.service.gov.uk': { provider: 'Companies House' },
   'api.indexnow.org': { not: 'Our own public pages’ addresses, for search engines.' },
   'apple.com': { not: 'A link to the app’s page in the App Store.' },
   'google.com': { not: 'A link to the app’s page in the Play store. (The AI models are on another address of Google’s, placed above.)' },

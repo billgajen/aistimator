@@ -71,13 +71,12 @@ export function lineForCall(row: LineRow): LineForCall {
 }
 
 /**
- * UK numbers wait for one answer from the provider: whether numbers held under our own approved UK
- * registration may be given to other businesses (T-230 D2; its documents point to each business that
- * uses a number being registered itself). Until the owner switches them on, the UK sees "coming
- * next". On: PHONE_UK_OPEN=true and TWILIO_GB_BUNDLE_SID (and TWILIO_GB_ADDRESS_SID) in the settings.
+ * T-231: UK numbers are open. Each UK business registers itself with the phone company first (its
+ * own approved registration, see uk-register.ts), and its number is held under that registration.
+ * PHONE_UK_OPEN=false closes them again ("coming next").
  */
 export function ukOpen(env: Env = process.env): boolean {
-  return env.PHONE_UK_OPEN?.trim() === 'true' && Boolean(env.TWILIO_GB_BUNDLE_SID?.trim())
+  return env.PHONE_UK_OPEN?.trim() !== 'false'
 }
 
 /** Whether a Murph number can be offered in a country on this server */
@@ -164,12 +163,14 @@ export function pickSpare(held: Array<{ number: string; sid: string; voiceUrl: s
  * in the business's area code where one is free, else anywhere in its country. A number bought here
  * and not stored (the write failed) is given up again; a spare one simply stays spare.
  */
-export async function getNumber(db: Db, tenantId: string, voiceUrl: string, env: Env = process.env): Promise<GetNumber> {
+export async function getNumber(db: Db, tenantId: string, voiceUrl: string, env: Env = process.env, gb: { bundleSid: string; addressSid: string } | null = null): Promise<GetNumber> {
   const existing = await loadLine(db, tenantId)
   if (existing?.status === 'active') return { ok: false, code: 'ALREADY', message: 'You already have a number.' }
   const { offer, country, businessPhone, trial } = await phoneOfferFor(db, tenantId, env)
   const config = twilioConfig(env)
   if (offer !== 'offered' || !config || !countryOpen(country, env)) return { ok: false, code: 'NOT_OFFERED', message: 'A number is not available for your account.' }
+  // T-231: a UK number is held under the business's own approved registration, and only then
+  if (country === 'GB' && !gb) return { ok: false, code: 'NOT_OFFERED', message: 'Confirm your business details first.' }
   const ownNumber = existing?.own_number ?? toE164(businessPhone ?? '', country)
   const area = numberAreaCode(ownNumber)
   const keep = async (number: string, sid: string, fromPool: boolean): Promise<LineRow | null> => {
@@ -182,12 +183,14 @@ export async function getNumber(db: Db, tenantId: string, voiceUrl: string, env:
     return data as LineRow
   }
   for (const spare of (await spareNumbers(db, config, country, voiceUrl, area)).slice(0, 2)) {
-    if (!(await pointNumber(config, spare.sid, voiceUrl))) continue
+    if (!(await pointNumber(config, spare.sid, voiceUrl, gb))) continue
     const line = await keep(spare.number, spare.sid, true)
     if (line) return { ok: true, line }
   }
-  const gb = country === 'GB' ? { bundleSid: env.TWILIO_GB_BUNDLE_SID?.trim() || null, addressSid: env.TWILIO_GB_ADDRESS_SID?.trim() || null } : null
-  let choices = area ? await availableNumbers(config, country, area) : []
+  // T-231: buying a UK number can be held back (PHONE_UK_BUY=off): only a spare one is then given
+  if (country === 'GB' && env.PHONE_UK_BUY?.trim() === 'off') return { ok: false, code: 'NONE_FREE', message: 'No number is free just now.' }
+  // a UK number in the business's area code, else in London
+  let choices = area ? await availableNumbers(config, country, area) : country === 'GB' ? await availableNumbers(config, country, '20') : []
   if (choices.length === 0) choices = await availableNumbers(config, country, null)
   if (choices.length === 0) return { ok: false, code: 'NONE_FREE', message: 'No number is free just now. Try again in a few minutes.' }
   for (const number of choices.slice(0, 3)) {

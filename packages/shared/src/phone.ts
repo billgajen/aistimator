@@ -13,6 +13,7 @@ import { PRODUCT_NAME } from './brand'
 export * from './phone-numbers'
 export * from './phone-rules'
 export * from './phone-carriers'
+export * from './phone-uk'
 
 /**
  * The countries a Murph number is offered in (the business's country, ISO 3166-1). Everywhere else:

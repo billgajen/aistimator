@@ -16,6 +16,8 @@ export const PHONE_PATHS = {
   noMinutes: '/api/phone/no-minutes',
   testLeg: '/api/phone/test-leg',
   testStatus: '/api/phone/test-status',
+  // T-231: where the phone company reports a UK registration's status
+  bundleStatus: '/api/phone/bundle-status',
 } as const
 
 export const phoneUrl = (path: string) => `${appUrl()}${path}`

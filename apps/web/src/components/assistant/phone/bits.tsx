@@ -10,13 +10,13 @@ import { field, quiet } from '../parts'
  * (it takes the number as people write it, and shows what was saved in the country's own way).
  */
 
-export type Sent = { view: PhoneView | null; error: string | null; field?: string }
+export type Sent = { view: PhoneView | null; error: string | null; field?: string; errors?: Record<string, string> }
 
 export async function sendPhone(method: 'GET' | 'POST' | 'PUT', body?: unknown): Promise<Sent> {
   try {
     const response = await fetch('/api/assistant/phone', { method, ...(body !== undefined && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) })
-    const json = (await response.json().catch(() => null)) as (PhoneView & { error?: { message?: string }; phone?: PhoneView; field?: string }) | null
-    if (!response.ok) return { view: json?.phone ?? null, error: json?.error?.message ?? 'That did not work. Try again.', field: json?.field }
+    const json = (await response.json().catch(() => null)) as (PhoneView & { error?: { message?: string }; phone?: PhoneView; field?: string; errors?: Record<string, string> }) | null
+    if (!response.ok) return { view: json?.phone ?? null, error: json?.error?.message ?? 'That did not work. Try again.', field: json?.field, errors: json?.errors }
     return { view: json, error: null }
   } catch {
     return { view: null, error: 'That did not work. Check your connection and try again.' }
