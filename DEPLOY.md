@@ -184,7 +184,7 @@ estimator-6vwg17rww (T-230); migration 69 can stay. **Deployed 5 Dec 2026, about
 unchanged fingerprint, calls 19, quotes 31; new table 1; row security on; no client can touch it); `PHONE_UK_HOLD=true`
 added to Production; web estimator-fpilx77ht, aliased to qolumns.com, IndexNow sent. After the deploy: /, /gb,
 /api/health 200; /api/assistant/phone and /api/assistant/phone/companies 401 signed out; /api/phone/bundle-status 404 for
-a registration that is not ours. **Fix deployed 5 Dec 2026, about 10:25 UTC (web only, estimator-jbkz923yr, commit c4c80bd; roll back = promote estimator-fpilx77ht):** the confirm screen sends what its fields show, a limited company's name must end in Limited or Ltd, addresses are made with AutoCorrectAddress=false (CHANGELOG "T-231 fix"). After it: /, /api/health 200; /api/assistant/phone 401 signed out; /api/phone/bundle-status 404 for a registration that is not ours.
+a registration that is not ours. **Fix deployed 5 Dec 2026, about 10:18 UTC (web only, estimator-jbkz923yr, commit c4c80bd; roll back = promote estimator-fpilx77ht):** the confirm screen sends what its fields show, a limited company's name must end in Limited or Ltd, addresses are made with AutoCorrectAddress=false (CHANGELOG "T-231 fix"). After it: /, /api/health 200; /api/assistant/phone 401 signed out; /api/phone/bundle-status 404 for a registration that is not ours.
 
 ---
 
