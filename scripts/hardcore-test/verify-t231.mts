@@ -132,7 +132,9 @@ const standIn = nodeHttp.createServer((req, res) => {
     }
     if (path === '/Addresses.json' && req.method === 'POST') {
       if (/nowhere/i.test(form.Street ?? '')) return send(400, { code: 21628, message: 'Address not found' })
-      return send(201, { sid: sid('AD') })
+      // like the real one, it "corrects" an address unless told not to: the town into the second line, as on production
+      const corrected = form.AutoCorrectAddress !== 'false'
+      return send(201, { sid: sid('AD'), customer_name: form.CustomerName, street: form.Street, street_secondary: corrected ? form.City : (form.StreetSecondary ?? null), city: form.City, region: form.Region, postal_code: form.PostalCode })
     }
     // Regulatory Compliance
     if (path === '/rc/Regulations') {
@@ -298,6 +300,10 @@ try {
     check('a number we hold is refused as the authorised person\'s mobile, saying why', ours.status === 400 && /number we provide/.test(ours.json?.errors?.mobile ?? ''), ours.json?.errors)
     const landline = await phone(co, 'POST', { action: 'register', details: details({ mobile: '020 7946 0123' }) })
     check('a landline is refused', landline.status === 400 && /UK mobile/.test(landline.json?.errors?.mobile ?? ''), landline.json?.errors)
+    const notLimited = await phone(co, 'POST', { action: 'register', details: details({ businessName: 'Harlow Test lim' }) })
+    check('a limited company\'s name must end in Limited or Ltd', notLimited.status === 400 && /“Limited” or “Ltd”/.test(notLimited.json?.errors?.businessName ?? ''), notLimited.json?.errors)
+    const tooLong = await phone(co, 'POST', { action: 'register', details: details({ businessName: `${'H'.repeat(118)} Limited` }) })
+    check('a name too long to send is refused, never cut', tooLong.status === 400 && /too long/.test(tooLong.json?.errors?.businessName ?? ''), tooLong.json?.errors)
     const missing = await phone(co, 'POST', { action: 'register', details: details({ companyNumber: '', postcode: 'nowhere', email: 'sam' }) })
     check('each wrong field says what is wrong', missing.status === 400 && Boolean(missing.json?.errors?.companyNumber && missing.json?.errors?.postcode && missing.json?.errors?.email), missing.json?.errors)
     check('nothing was sent for any of them', !since(n).some((a) => a.path.startsWith('/rc/EndUsers') || a.path === '/Addresses.json'))
@@ -408,11 +414,38 @@ try {
   }
 
   // -------------------------------------------------------------------------
-  section('F. No status callback: the tab and the daily job ask themselves')
+  section('F. No status callback: the tab and the daily job ask themselves (sent through the screen, the name in full)')
   {
-    const sent = await phone(late, 'POST', { action: 'register', details: details({ businessName: 'HARLOW LATE LIMITED', companyNumber: '07777777' }) })
+    // sent through the confirm screen, the name typed key by key and then filled the way a browser's autofill does
+    // (no event reaches the page): what is sent is what the field shows, in full, longer than the 64-character label
+    const LONG = 'Harlow Late Painting and Decorating Services of West Yorkshire Limited'
+    const n = asks.length
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' })
+    await ctx.addCookies(cookiesOf(late))
+    const page = await ctx.newPage()
+    await page.goto(`${app}/app/assistant?tab=phone`, { waitUntil: 'networkidle' })
+    await page.locator('[data-testid="phone-get-number"]').click()
+    await page.locator('[data-testid="uk-manual"]').click()
+    const fields: Record<string, string> = { companyNumber: '07777777', website: 'harlow-test.co.uk', line1: '12 High Street', line2: '5th Floor', city: 'Leeds', postcode: 'LS1 4AB', firstName: 'Sam', lastName: 'Rivers', mobile: '07700 900123', email: 'sam@harlow-test.co.uk' }
+    for (const [f, v] of Object.entries(fields)) await page.locator(`[data-testid="uk-${f}"]`).fill(v)
+    const name = page.locator('[data-testid="uk-businessName"]')
+    await name.fill('')
+    await name.pressSequentially('Harlow Late Ltd')
+    check('typed key by key, the field holds the whole name', (await name.inputValue()) === 'Harlow Late Ltd')
+    await name.evaluate((el, v) => Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el as HTMLInputElement, v), LONG)
+    await page.locator('[data-testid="uk-send"]').click()
+    await page.waitForSelector('[data-testid="uk-waiting"]', { timeout: 30_000 }).catch(() => undefined)
+    const endUser = since(n).find((a) => a.path === '/rc/EndUsers')
+    const attrs = JSON.parse(endUser?.form.Attributes ?? '{}')
+    const bundle = since(n).find((a) => a.path === '/rc/Bundles')
+    const addr = since(n).find((a) => a.path === '/Addresses.json' && a.method === 'POST')
+    check('the name sent is the one the field shows, whole: to the registration and its address', attrs.business_name === LONG && addr?.form.CustomerName === LONG, { name: attrs.business_name, address: addr?.form.CustomerName })
+    check('address line 2 is sent as typed, and the phone company is told not to "correct" the address', addr?.form.StreetSecondary === '5th Floor' && addr?.form.Street === '12 High Street' && addr?.form.City === 'Leeds' && addr?.form.AutoCorrectAddress === 'false', addr?.form)
+    check('only the label is cut to 64 characters', (bundle?.form.FriendlyName ?? '').length <= 64 && (endUser?.form.FriendlyName ?? '').length <= 64 && LONG.length > 64, bundle?.form.FriendlyName)
+    check('the waiting card names what was sent', (await page.locator('main').innerText()).includes(`for ${LONG}`))
+    await ctx.close()
     const row = await regOf(LATE)
-    check('sent', sent.status === 200 && row.status === 'pending')
+    check('sent', row.status === 'pending' && (row.details_json as Json)?.businessName === LONG)
     bundles.get(row.bundle_sid as string)!.status = 'twilio-rejected'
     await patch('phone_registrations', `tenant_id=eq.${LATE}`, { checked_at: new Date(Date.now() - 5 * 60_000).toISOString() })
     const v = await phone(late)
@@ -427,7 +460,7 @@ try {
     await patch('phone_registrations', `tenant_id=eq.${LATE}`, { checked_at: new Date(Date.now() - 2 * 3600_000).toISOString() })
     const job = await http('GET', `${app}/api/cron/closures`, { headers: { Authorization: 'Bearer local-cron-t153' }, timeoutMs: 120_000 })
     const line = await lineOf(LATE)
-    check('the daily job: approved, and a number given', job.status === 200 && (await regOf(LATE)).status === 'approved' && line.status === 'active' && line.number === available[1], { job: job.status, line })
+    check('the daily job: approved, and a number given', job.status === 200 && (await regOf(LATE)).status === 'approved' && line.status === 'active' && available.includes(line.number as string) && asks.some((a) => a.method === 'POST' && a.path === '/IncomingPhoneNumbers.json' && a.form.BundleSid === next.bundle_sid && a.form.PhoneNumber === line.number), { job: job.status, line })
   }
 } catch (error) {
   check('the script ran to the end', false, error instanceof Error ? error.message : String(error))

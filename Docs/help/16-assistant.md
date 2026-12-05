@@ -366,7 +366,7 @@ UK phone rules ask every business with a UK number to be registered with the pho
 
 When you press "Set up {{assistant}}'s phone line", one short screen opens: "Confirm your business details". It is filled in from what we already have, and you can change anything.
 
-- "Limited company": type your company's name under "Find your company" and pick it. Its number and registered address from Companies House are filled in. If it is not there, press "Enter the details yourself".
+- "Limited company": type your company's name under "Find your company" and pick it. Its number and registered address from Companies House are filled in. If it is not there, press "Enter the details yourself". The name must end in "Limited" or "Ltd", as registered.
 - "Sole trader or partnership": your trading name, your address, and your website if you have one. No company number is needed.
 
 Both also need the person authorised for the business: their name, their work email, and their own UK mobile (starting 07). Your {{assistant}} number, or any number we provide, cannot be used: the check needs a real person at your business.

@@ -122,8 +122,9 @@ export function askNumbers<T>(config: TwilioConfig, path: string, init: { method
 }
 
 /** T-231: an address, kept at the provider (a UK registration names one). Asked as the account's own resource. */
-export function createAddress(config: TwilioConfig, form: Record<string, string>, fetchImpl?: Fetch): Promise<Asked<{ sid?: string }>> {
-  return ask<{ sid?: string }>(config, '/Addresses.json', { method: 'POST', form }, fetchImpl)
+export type MadeAddress = { sid?: string; customer_name?: string; street?: string; street_secondary?: string | null; city?: string; region?: string; postal_code?: string }
+export function createAddress(config: TwilioConfig, form: Record<string, string>, fetchImpl?: Fetch): Promise<Asked<MadeAddress>> {
+  return ask<MadeAddress>(config, '/Addresses.json', { method: 'POST', form }, fetchImpl)
 }
 
 export async function releaseNumber(config: TwilioConfig, sid: string, fetchImpl?: Fetch): Promise<boolean> {

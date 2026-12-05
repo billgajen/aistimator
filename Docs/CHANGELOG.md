@@ -15,6 +15,39 @@
 
 ## Issues & Resolutions
 
+### 2026-12-05: T-231 fix — the Billiom registration: name and address line 2 (AD-212, AD-213)
+
+**What happened.** The first real registration (Billiom, bundle BU17fda13021b562bb05305616e955cbb2, sent 10:05:37 UTC)
+reached Twilio with the business name "Billiom lim" and, as the owner saw it at Twilio, address line 2 "London" instead of
+"5th Floor". The owner had seen "Billiom Limited" in the form.
+
+**What the record shows.** One send only (10:05:34, 200); the page had fetched once, at 09:42, so nothing reset the
+form. The business's stored name is "Billiom" (the form's start). The server stored, and sent, exactly what the browser
+posted: name "Billiom lim", line 2 "5th Floor". No code cuts the name: only the labels (FriendlyName, 64 characters) are
+cut. So: (1) the name: the browser posted less than the field showed. The likely gap is a value a browser fills in
+(autofill) that never reaches the page's own copy of the form. Not proven. (2) Line 2: we sent `StreetSecondary=5th
+Floor`; Twilio's address API "corrects" an address by default (`AutoCorrectAddress`, default true). That is the likely
+source of "London" (the town, which we also send as the region). Not proven: we hold no copy of what Twilio stored.
+
+**Resolution.**
+- The confirm screen sends what its fields SHOW (read from the form itself at "Send"), not the page's copy.
+- A field longer than we send is refused ("too long to send"), never cut. The labels alone stay cut at 64
+  (`bundleLabel`, and the address's FriendlyName); `business_name` and the address's `CustomerName` carry the whole name.
+- **AD-212: a limited company's name must end in "Limited" or "Ltd"** (any case, a full stop allowed), on the owner's
+  word. "PLC", "LLP" and the Welsh "Cyfyngedig"/"Cyf" are refused too until the owner says otherwise.
+- **AD-213: addresses are created with `AutoCorrectAddress=false`**: the address is kept as typed. If Twilio still holds
+  any field differently, the server logs the field names (never the values): "[PhoneUK] the provider holds the address
+  differently from what was sent: …".
+- verify-t230 deletes its approved registration at the end: left behind, verify-t231's daily job gave it a number first
+  and its last check failed. verify-t231's last check now asks for a number bought under LATE's own registration.
+
+**Checks.** typecheck 0, lint 0, build:web 0, build:worker 0; unit 143 files, the same 12 failing as before T-229;
+phone-t231 24 tests (5 new: Limited/Ltd, a long name whole with only the label cut, too long refused, line 2 and
+AutoCorrectAddress, changed fields named). verify-t231 85/85 (36 s): through the screen in a real browser, a name typed
+key by key, then a 70-character name filled without any event reaching the page, arrives whole at the stand-in (label
+≤ 64); line 2 "5th Floor" sent as StreetSecondary with AutoCorrectAddress=false (the stand-in moves the town into line 2
+unless told not to, as Twilio appeared to). verify-t230 83/83 (32 s).
+
 ### 2026-12-05: T-231 — UK phone lines: each UK business registers itself, with Companies House lookup (AD-204 to AD-211)
 
 **Deployed 5 Dec 2026, about 09:45 UTC:** backup ~/qolumns-backups/2026-12-05T09-38-26Z; migration 69 by `scripts/deploy-migration-69.sh` (rehearsed twice on a local copy at 68; on production Before/After matched: policies 106, businesses 11, numbers 2 with an unchanged fingerprint, calls 19, quotes 31; new table 1, row security on, no client can touch it); `PHONE_UK_HOLD=true` added to Vercel Production (an approved UK business is not given a number yet: the ticket's "do not buy a number" for the first real registration); web estimator-fpilx77ht by `bash scripts/deploy-web.sh`, aliased to qolumns.com, IndexNow sent. No worker change. Code commit 9db8aa6. **Roll back:** web = promote estimator-6vwg17rww (T-230); migration 69 is additive and can stay. After the deploy: /, /gb, /api/health 200; /api/assistant/phone and /api/assistant/phone/companies 401 signed out; /api/phone/bundle-status 404 for a registration that is not ours. `COMPANIES_HOUSE_API_KEY` is not set on production yet (OWNER-TODO T-231): the search is hidden there and the details are typed.

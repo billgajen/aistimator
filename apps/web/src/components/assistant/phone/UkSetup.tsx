@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { ASSISTANT_NAME, UK_FIELD_LABEL, phoneDisplay, UK_ID_MAX_BYTES, UK_ID_TYPES, UK_WAITING_LINE, type UkDetails, type UkField } from '@qolumns/shared'
+import { ASSISTANT_NAME, UK_FIELD_LABEL, UK_FIELDS, phoneDisplay, UK_ID_MAX_BYTES, UK_ID_TYPES, UK_WAITING_LINE, type UkDetails, type UkField } from '@qolumns/shared'
 import type { CompanyMatch } from '@/lib/phone/companies-house'
 import type { PhoneView } from '@/lib/phone/view'
 import { card, choice, field, link, main, quiet } from '../parts'
@@ -68,6 +68,7 @@ function Field(props: { id: UkField; details: UkDetails; set: (f: UkField, v: st
       </label>
       <input
         id={`uk-${props.id}`}
+        name={props.id}
         className={`${field} mt-1 ${props.id === 'mobile' || props.id === 'companyNumber' || props.id === 'postcode' ? 'figure' : ''}`}
         type={props.type ?? 'text'}
         inputMode={props.inputMode}
@@ -203,9 +204,17 @@ export function UkConfirm({ uk, busy, send, onCancel }: { uk: UkView; busy: bool
     setErrors({})
     setManual(true)
   }
-  const submit = async () => {
+  const submit = async (form: HTMLFormElement) => {
     setError(null)
-    const r = await send({ action: 'register', details })
+    // send what the fields show: a value a browser fills in (autofill) does not always reach the page's own copy
+    const shown = new FormData(form)
+    const sent: UkDetails = { ...details }
+    for (const f of UK_FIELDS) {
+      const v = shown.get(f)
+      if (typeof v === 'string') sent[f] = v
+    }
+    setDetails(sent)
+    const r = await send({ action: 'register', details: sent })
     if (r.errors) setErrors(r.errors)
     if (r.error && !r.errors) setError(r.error)
   }
@@ -235,7 +244,7 @@ export function UkConfirm({ uk, busy, send, onCancel }: { uk: UkView; busy: bool
           className="mt-5"
           onSubmit={(e) => {
             e.preventDefault()
-            void submit()
+            void submit(e.currentTarget)
           }}
           noValidate
           data-testid="uk-form"

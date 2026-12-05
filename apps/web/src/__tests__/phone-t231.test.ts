@@ -4,9 +4,9 @@
  * approval's statuses (waiting, approved, refused), and the mobile rule.
  */
 import { describe, expect, it } from 'vitest'
-import { approvalOf, checkUkDetails, companyNumberOf, mobileProblem, prefillUkDetails, refusalOf, splitUkAddress, ukMobileE164, ukPostcode } from '@qolumns/shared'
+import { approvalOf, checkUkDetails, endsAsLimited, companyNumberOf, mobileProblem, prefillUkDetails, refusalOf, splitUkAddress, ukMobileE164, ukPostcode } from '@qolumns/shared'
 import { companyOfItem } from '@/lib/phone/companies-house'
-import { businessAttributes, evaluationRefusal, individualAttributes, addressForm, regulationGaps, regulationOf, looksLike, type RegistrationRow } from '@/lib/phone/uk-register'
+import { businessAttributes, evaluationRefusal, individualAttributes, addressForm, addressChanges, bundleLabel, regulationGaps, regulationOf, looksLike, type RegistrationRow } from '@/lib/phone/uk-register'
 import { ukView } from '@/lib/phone/view'
 import { idFilesOf } from '@/lib/phone/uk-files'
 
@@ -137,5 +137,44 @@ describe('the mobile rule', () => {
     expect(mobileProblem('', OURS)).toMatch(/Enter/)
     expect(ukMobileE164('07624 123456')).toBe('+447624123456')
     expect(ukMobileE164('07012 345678')).toBeNull()
+  })
+})
+
+describe('the business name, in full', () => {
+  it('a limited company\'s name ends in Limited or Ltd; a sole trader\'s need not', () => {
+    for (const name of ['Billiom Limited', 'BILLIOM LIMITED', 'Billiom Ltd', 'Billiom Ltd.', 'billiom ltd']) expect(endsAsLimited(name)).toBe(true)
+    for (const name of ['Billiom', 'Billiom lim', 'Billiom Limited Partners', 'BilliomLtd']) expect(endsAsLimited(name)).toBe(false)
+    const short = checkUkDetails({ ...good, businessName: 'Billiom lim' }, OURS)
+    expect(short.ok ? '' : short.errors.businessName).toMatch(/ends in “Limited” or “Ltd”/)
+    expect(checkUkDetails({ ...good, kind: 'sole_trader', businessName: 'Harlow Decorating' }, OURS).ok).toBe(true)
+  })
+  it('a long name is sent whole; only the label is cut', () => {
+    const long = 'Harlow Painting and Decorating Services of West Yorkshire and the Dales Limited'
+    expect(long.length).toBeGreaterThan(64)
+    const checked = checkUkDetails({ ...good, businessName: long }, OURS)
+    const d = checked.ok ? checked.details : (null as never)
+    expect(d.businessName).toBe(long)
+    expect(businessAttributes(d).business_name).toBe(long)
+    expect(addressForm(d).CustomerName).toBe(long)
+    expect(bundleLabel(d).length).toBeLessThanOrEqual(64)
+  })
+  it('a value too long to send is refused, never cut', () => {
+    const tooLong = checkUkDetails({ ...good, businessName: `${'A'.repeat(118)} Limited` }, OURS)
+    expect(tooLong.ok ? '' : tooLong.errors.businessName).toMatch(/too long/)
+  })
+})
+
+describe('the address, as typed', () => {
+  it('line 2 goes as the second street line, and the provider is told not to correct it', () => {
+    const checked = checkUkDetails({ ...good, line2: '5th Floor', city: 'London', postcode: 'EC1A 1BB' }, OURS)
+    const d = checked.ok ? checked.details : (null as never)
+    const form = addressForm(d)
+    expect(form).toMatchObject({ Street: '12 High Street', StreetSecondary: '5th Floor', City: 'London', AutoCorrectAddress: 'false' })
+  })
+  it('a field the provider holds differently is named (never its value); one it leaves out is not', () => {
+    const sent = { CustomerName: 'X Ltd', Street: '1 A St', StreetSecondary: '5th Floor', City: 'London', Region: 'London', PostalCode: 'EC1A 1BB' }
+    expect(addressChanges(sent, { customer_name: 'X Ltd', street: '1 A St', street_secondary: 'London', city: 'London', region: 'London', postal_code: 'EC1A 1BB' })).toEqual(['StreetSecondary'])
+    expect(addressChanges(sent, { sid: 'AD1' })).toEqual([])
+    expect(addressChanges({ ...sent, StreetSecondary: '' }, { street_secondary: null })).toEqual([])
   })
 })

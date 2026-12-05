@@ -108,6 +108,12 @@ export function mobileProblem(value: unknown, ours: readonly string[]): string |
   return null
 }
 
+/** The longest each field may be; anything longer is refused, never cut */
+const UK_FIELD_MAX: Partial<Record<UkField, number>> = { website: 200, email: 254 }
+
+/** A limited company's registered name ends in "Limited" or "Ltd" (any case, a full stop allowed) */
+export const endsAsLimited = (name: string): boolean => /(?:^|\s)(?:limited|ltd)\.?$/i.test(name.trim())
+
 export type UkCheck = { ok: true; details: UkDetails } | { ok: false; errors: Partial<Record<UkField, string>> }
 
 /**
@@ -119,9 +125,15 @@ export function checkUkDetails(input: unknown, ours: readonly string[]): UkCheck
   const kind: UkBusinessKind = raw.kind === 'sole_trader' ? 'sole_trader' : 'company'
   const errors: Partial<Record<UkField, string>> = {}
   const d: UkDetails = { ...emptyUkDetails(kind) }
-  for (const field of UK_FIELDS) d[field] = clean(raw[field], field === 'website' ? 200 : field === 'email' ? 254 : 120)
+  for (const field of UK_FIELDS) {
+    // never cut short: a value longer than the phone company takes is refused, so what is sent is what was typed
+    const max = UK_FIELD_MAX[field] ?? 120
+    d[field] = clean(raw[field], Number.MAX_SAFE_INTEGER)
+    if (d[field].length > max) errors[field] = `This is too long to send: ${max} characters at most.`
+  }
 
   if (!d.businessName) errors.businessName = kind === 'company' ? 'Enter your company’s name.' : 'Enter your business’s trading name.'
+  else if (kind === 'company' && !errors.businessName && !endsAsLimited(d.businessName)) errors.businessName = 'A limited company’s name ends in “Limited” or “Ltd”, as registered at Companies House.'
   if (kind === 'company') {
     const number = companyNumberOf(d.companyNumber)
     if (!number) errors.companyNumber = 'Enter your 8-character company number, such as 01234567 or SC123456.'

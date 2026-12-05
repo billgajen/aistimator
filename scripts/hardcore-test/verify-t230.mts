@@ -138,6 +138,8 @@ try {
     const ukGot = await phone(uk)
     check('approved, it is given the UK spare, moved under its own registration, shown as +44 20 8432 5794', ukGot.status === 200 && ukGot.json?.line?.number === SPARE_GB && ukGot.json?.line?.display === '+44 20 8432 5794' && twilio.some((t) => t.path === '/IncomingPhoneNumbers/PNt230gb.json' && t.form.BundleSid === 'BUt230approved' && t.form.AddressSid === 'ADt230approved'), ukGot.json?.line ?? ukGot.json)
     check('still nothing bought', bought().length === 0)
+    // leave no approved registration behind: verify-t231's daily job would give it a number
+    await http('DELETE', `${cfg.supabaseUrl}/rest/v1/phone_registrations?tenant_id=eq.${UK}`, { headers: admin })
   }
 
   // -------------------------------------------------------------------------

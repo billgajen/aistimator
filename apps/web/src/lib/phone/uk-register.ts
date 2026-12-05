@@ -44,7 +44,7 @@ import { alertInBackground } from '@/lib/ops-alert'
 import { sendEmail } from '@/lib/postmark'
 import { deleteFromR2, readObject } from '@/lib/r2'
 import { getNumber, loadLine, phoneOfferFor } from './lines'
-import { askNumbers, createAddress, heldNumbers, twilioConfig, type TwilioConfig } from './twilio'
+import { askNumbers, createAddress, heldNumbers, twilioConfig, type MadeAddress, type TwilioConfig } from './twilio'
 import { lineReadyEmail, notApprovedEmail } from './uk-emails'
 import { PHONE_PATHS, phoneUrl, appUrl } from './webhook'
 
@@ -112,7 +112,7 @@ export const individualAttributes = (d: UkDetails): Record<string, string> => ({
 /** The address, as the provider's address resource takes it */
 export const addressForm = (d: UkDetails): Record<string, string> => ({
   CustomerName: d.businessName,
-  FriendlyName: d.businessName.slice(0, 64),
+  FriendlyName: d.businessName.slice(0, 64), // the label only; CustomerName carries the whole name
   Street: d.line1,
   ...(d.line2 && { StreetSecondary: d.line2 }),
   City: d.city,
@@ -120,9 +120,28 @@ export const addressForm = (d: UkDetails): Record<string, string> => ({
   Region: d.city,
   PostalCode: d.postcode,
   IsoCountry: 'GB',
+  // the provider "corrects" an address by default (it once moved the town into the second line): keep it as typed
+  AutoCorrectAddress: 'false',
 })
 
+/** The address fields the provider holds differently from what we sent: names only, never the values */
+export function addressChanges(sent: Record<string, string>, made: MadeAddress): string[] {
+  const pairs: Array<[string, string | null | undefined, string]> = [
+    ['CustomerName', made.customer_name, sent.CustomerName ?? ''],
+    ['Street', made.street, sent.Street ?? ''],
+    ['StreetSecondary', made.street_secondary, sent.StreetSecondary ?? ''],
+    ['City', made.city, sent.City ?? ''],
+    ['Region', made.region, sent.Region ?? ''],
+    ['PostalCode', made.postal_code, sent.PostalCode ?? ''],
+  ]
+  // a field the answer leaves out is not counted as changed
+  return pairs.filter(([, held, mine]) => held !== undefined && (held ?? '') !== mine).map(([name]) => name)
+}
+
 /** The attribute names we can fill: a regulation asking for any other cannot be sent until we know what it means */
+/** The label we give what we make at the provider: cut to its 64 characters. Only the label: the name itself is always sent whole */
+export const bundleLabel = (d: UkDetails): string => `${ASSISTANT_NAME} line: ${d.businessName}`.slice(0, 64)
+
 const KNOWN_FIELDS = new Set(['business_name', 'business_registration_identifier', 'business_registration_number', 'business_website', 'first_name', 'last_name', 'phone_number', 'email', 'business_identity', 'is_subassigned', 'comments'])
 
 /** Which attribute is which field of the form */
@@ -244,11 +263,16 @@ async function sendBundle(db: Db, tenantId: string, d: UkDetails, config: Twilio
     alertInBackground({ kind: 'phone_uk', details: { what: 'regulation changed', asks: gaps.join(', ').slice(0, 200) } })
     return { ok: false, status: 503, code: 'NOT_SET_UP', message: 'UK phone lines are paused for a change in the phone rules. We are on it; try again later.' }
   }
-  const name = `${ASSISTANT_NAME} line: ${d.businessName}`.slice(0, 64)
+  const name = bundleLabel(d)
   const endUser = sidOf(await askNumbers(config, '/EndUsers', { method: 'POST', form: { FriendlyName: name, Type: endUserType, Attributes: JSON.stringify(asPerson ? individualAttributes(d) : businessAttributes(d)) } }))
   if (!endUser) return PROVIDER_FAIL
-  const address = await createAddress(config, addressForm(d))
+  const addressSent = addressForm(d)
+  const address = await createAddress(config, addressSent)
   const addressSid = sidOf(address)
+  if (address.ok) {
+    const changed = addressChanges(addressSent, address.json)
+    if (changed.length) console.error('[PhoneUK] the provider holds the address differently from what was sent:', changed.join(', '))
+  }
   if (!addressSid) {
     // 21628/21629: the address could not be found or verified
     if (!address.ok && (address.code === 21628 || address.code === 21629 || address.status === 400)) {
