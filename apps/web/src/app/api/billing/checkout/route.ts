@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { requireTenant } from '@/lib/auth-tenant'
 import { createAdminClient } from '@/lib/supabase/server'
 import { getPlan, isFreeTestAccount, planCurrencyOf, stripePriceIdFor, stripePriceEnvKey, subscriptionLive, type PlanInterval } from '@qolumns/shared'
-import { getStripeClient, createCheckoutSession } from '@/lib/stripe'
+import { getStripeClient, createCheckoutSession, customerForCheckout, listCustomersByEmail } from '@/lib/stripe'
 import type { CreateCheckoutRequest, CreateCheckoutResponse } from '@qolumns/shared'
 import { jsonRoute } from '@/lib/api-route'
 
@@ -35,6 +35,8 @@ async function POST(request: Request) {
     const {
       data: { user },
     } = await supabase.auth.getUser()
+    // T-232: the customers with this email, asked for while the database is read (customerForCheckout below)
+    const listed = user?.email ? listCustomersByEmail(stripe, user.email) : null
 
     // T-134: plans come from the shared definitions; only offered plans are purchasable
     const plan = getPlan(body.planId)
@@ -66,6 +68,8 @@ async function POST(request: Request) {
     }
 
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
+    // T-232: a first purchase gets a customer we make, with the business's id (Reditus matches on it) and the email
+    const customerId = row?.stripe_customer_id ?? (await customerForCheckout(stripe, tenantId, user?.email ?? null, listed))
     const session = await createCheckoutSession(stripe, {
       priceId: stripePriceId,
       tenantId,
@@ -73,7 +77,7 @@ async function POST(request: Request) {
       // shows at once without waiting for the webhook
       successUrl: `${appUrl}/app/settings/billing?success=true&session_id={CHECKOUT_SESSION_ID}`,
       cancelUrl: `${appUrl}/app/settings/billing?canceled=true`,
-      customerId: row?.stripe_customer_id ?? null,
+      customerId,
       customerEmail: user?.email ?? null,
       // No plan has a trial (AD-047). If one ever does: once per business.
       trialDays: plan.trialDays && !row?.stripe_customer_id ? plan.trialDays : undefined,

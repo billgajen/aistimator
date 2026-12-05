@@ -14,7 +14,7 @@
 import Script from 'next/script'
 import { useEffect, useState } from 'react'
 import { CONSENT_CHANGED_EVENT, consentAllowsMarketing, mustAskConsent, readConsent } from '@/lib/cookie-consent'
-import { CookieBanner } from './CookieBanner'
+import { ASKS_CONSENT, CookieBanner } from './CookieBanner'
 
 type Fbq = (...args: unknown[]) => void
 declare global {
@@ -53,8 +53,8 @@ export function MetaPixel() {
     window.addEventListener(CONSENT_CHANGED_EVENT, check)
     return () => window.removeEventListener(CONSENT_CHANGED_EVENT, check)
   }, [])
-  // T-226: the banner exists only where there is a pixel to ask about
-  const banner = PIXEL_ID ? <CookieBanner /> : null
+  // T-226: the banner exists only where there is something to ask about (T-232: the pixel or Reditus)
+  const banner = ASKS_CONSENT ? <CookieBanner /> : null
   if (!allowed) return banner
   return (
     <>

@@ -111,16 +111,26 @@ export function mobileProblem(value: unknown, ours: readonly string[]): string |
 /** The longest each field may be; anything longer is refused, never cut */
 const UK_FIELD_MAX: Partial<Record<UkField, number>> = { website: 200, email: 254 }
 
-/** A limited company's registered name ends in "Limited" or "Ltd" (any case, a full stop allowed) */
-export const endsAsLimited = (name: string): boolean => /(?:^|\s)(?:limited|ltd)\.?$/i.test(name.trim())
+/**
+ * A limited company's registered name ends in one of the endings the UK allows: Limited, Ltd, PLC, LLP, or
+ * the Welsh Cyfyngedig or Cyf (any case, a full stop allowed). T-232 added PLC, LLP and the Welsh endings.
+ */
+export const LIMITED_ENDINGS = ['Limited', 'Ltd', 'PLC', 'LLP', 'Cyfyngedig', 'Cyf'] as const
+export const endsAsLimited = (name: string): boolean => /(?:^|\s)(?:limited|ltd|plc|llp|cyfyngedig|cyf)\.?$/i.test(name.trim())
+
+/** T-232: the business's website, or, when it has none, its quote page on our site (as a website address) */
+export function websiteOrQuotePage(website: string | null | undefined, quotePage: string | null | undefined): string {
+  const own = (website ?? '').trim()
+  return own || (quotePage ?? '').trim()
+}
 
 export type UkCheck = { ok: true; details: UkDetails } | { ok: false; errors: Partial<Record<UkField, string>> }
 
 /**
  * The details checked and written the standard way, or what is wrong with each field. A limited
- * company needs its company number and a website; a sole trader neither.
+ * company needs its company number and a website (T-232: its quote page when it has none); a sole trader neither.
  */
-export function checkUkDetails(input: unknown, ours: readonly string[]): UkCheck {
+export function checkUkDetails(input: unknown, ours: readonly string[], quotePage: string | null = null): UkCheck {
   const raw = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   const kind: UkBusinessKind = raw.kind === 'sole_trader' ? 'sole_trader' : 'company'
   const errors: Partial<Record<UkField, string>> = {}
@@ -133,13 +143,16 @@ export function checkUkDetails(input: unknown, ours: readonly string[]): UkCheck
   }
 
   if (!d.businessName) errors.businessName = kind === 'company' ? 'Enter your company’s name.' : 'Enter your business’s trading name.'
-  else if (kind === 'company' && !errors.businessName && !endsAsLimited(d.businessName)) errors.businessName = 'A limited company’s name ends in “Limited” or “Ltd”, as registered at Companies House.'
+  else if (kind === 'company' && !errors.businessName && !endsAsLimited(d.businessName)) errors.businessName = 'A limited company’s name ends in “Limited”, “Ltd”, “PLC”, “LLP”, “Cyfyngedig” or “Cyf”, as registered at Companies House.'
   if (kind === 'company') {
     const number = companyNumberOf(d.companyNumber)
     if (!number) errors.companyNumber = 'Enter your 8-character company number, such as 01234567 or SC123456.'
     else d.companyNumber = number
   } else d.companyNumber = ''
-  if (d.website || kind === 'company') {
+  // T-232: a business with no website is sent with its quote page on our site as its website (our own
+  // address: used as it is, never through the check for what a business types)
+  if (!d.website && quotePage) d.website = websiteOrQuotePage(d.website, quotePage)
+  else if (d.website || kind === 'company') {
     const site = websiteOf(d.website)
     if (!site) errors.website = kind === 'company' ? 'Enter your website, such as yourbusiness.co.uk.' : 'That website could not be read. Leave it empty if you have none.'
     else d.website = site

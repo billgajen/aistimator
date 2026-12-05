@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { SiteNav } from '@/components/marketing/SiteNav'
 import { SiteFooter } from '@/components/marketing/SiteFooter'
-import { ACCOUNT_DATA, ASK_KEEP_DAYS, ASSISTANT, ASSISTANT_NAME, PRODUCT_NAME, SUPPORT_EMAIL, operatorStatement, registeredOfficeLine, COOKIES_PATH } from '@qolumns/shared'
+import { ACCOUNT_DATA, ASK_KEEP_DAYS, ASSISTANT, ASSISTANT_NAME, PRODUCT_NAME, SUPPORT_EMAIL, operatorStatement, registeredOfficeLine, COOKIES_PATH, AFFILIATE_PROGRAM } from '@qolumns/shared'
 import { AD_OPT_OUTS } from '@/lib/legal/cookies'
 import { subProcessorSentence } from '@/lib/legal/sub-processors'
 import { pageMetadata } from '@/lib/marketing/site-pages'
@@ -63,7 +63,7 @@ const SECTIONS: Section[] = [
     // T-223: page views on the public pages, counted without a cookie (lib/page-views.ts)
     // T-226 (G): visitors from the UK, the EU/EEA and Switzerland are asked first
     // T-226 (Meta ads addendum): a summary here; every cookie and browser-storage item is on /cookies
-    body: `We use a few cookies and similar browser storage. Most are needed for the site to work: signing in to the dashboard, the check that tells people from bots, and remembering your cookie choice and the country your connection comes from. On our marketing pages and the sign-up page we also use Meta’s advertising cookies (see Advertising measurement); if you visit from the United Kingdom, the European Union, Iceland, Liechtenstein, Norway or Switzerland, they are set only if you choose Accept. We count page views on our public pages with ${PAGE_VIEWS_BY}, which sets no cookie and stores nothing in your browser.`,
+    body: `We use a few cookies and similar browser storage. Most are needed for the site to work: signing in to the dashboard, the check that tells people from bots, and remembering your cookie choice and the country your connection comes from. On our marketing pages and the sign-up page we also use Meta’s advertising cookies and, when you arrive from a partner’s link, our partner programme’s cookie (see Advertising measurement); if you visit from the United Kingdom, the European Union, Iceland, Liechtenstein, Norway or Switzerland, they are set only if you choose Accept. We count page views on our public pages with ${PAGE_VIEWS_BY}, which sets no cookie and stores nothing in your browser.`,
     link: { href: COOKIES_PATH, before: 'Our', label: 'Cookies page', after: 'lists each one: who sets it, what it is for, how long it lasts, and whether we ask first.' },
   },
   {
@@ -72,7 +72,7 @@ const SECTIONS: Section[] = [
     // T-226 (Meta ads addendum): what the code sends (lib/meta-capi.ts, components/marketing/MetaPixel.tsx, the
     // sign-up event route and the Stripe webhook's Subscribe event). Meta is a recipient in its own right, not
     // our processor, so it is here and not in the providers' list of section 5 (which the Terms also print).
-    body: `To see whether our ads work, we use the Meta Pixel and the Meta Conversions API on our own marketing pages and the sign-up page. Never in the dashboard, and never on the quote pages and forms our customers send to their customers. Meta receives: the pages of ours you visit, with your network address, the kind of browser and Meta’s own cookies; when you sign up, the sign-up event, with the email you sign up with only as a one-way hash, which cannot be turned back into the address; and when a business buys a plan, that event and its amount, with the billing email hashed in the same way. Meta receives this as a company in its own right, under its own privacy policy, not as a provider working for us: Meta Platforms Ireland Limited for people in the United Kingdom and the European Economic Area, and Meta Platforms, Inc. everywhere else. If you visit from the United Kingdom, the European Union, Iceland, Liechtenstein, Norway or Switzerland, we ask first: the Pixel is not loaded, and no Meta cookie is set, unless you choose Accept. "Accept" and "Reject" are offered side by side and your choice is kept for 180 days. For a business in those countries, its sign-up and its subscription are sent to Meta only if it accepted. Visitors from elsewhere are not asked.`,
+    body: `To see whether our ads work, we use the Meta Pixel and the Meta Conversions API on our own marketing pages and the sign-up page. Never in the dashboard, and never on the quote pages and forms our customers send to their customers. Meta receives: the pages of ours you visit, with your network address, the kind of browser and Meta’s own cookies; when you sign up, the sign-up event, with the email you sign up with only as a one-way hash, which cannot be turned back into the address; and when a business buys a plan, that event and its amount, with the billing email hashed in the same way. Meta receives this as a company in its own right, under its own privacy policy, not as a provider working for us: Meta Platforms Ireland Limited for people in the United Kingdom and the European Economic Area, and Meta Platforms, Inc. everywhere else. If you visit from the United Kingdom, the European Union, Iceland, Liechtenstein, Norway or Switzerland, we ask first: the Pixel is not loaded, and no Meta cookie is set, unless you choose Accept. "Accept" and "Reject" are offered side by side and your choice is kept for 180 days. For a business in those countries, its sign-up and its subscription are sent to Meta only if it accepted. Visitors from elsewhere are not asked. Our partner programme runs on Reditus. When you arrive from a partner’s link, Reditus’s script on our marketing pages and the sign-up page sets a cookie that remembers which partner sent you, for ${AFFILIATE_PROGRAM.cookieDays} days, and records the pages of ours you visit. If your business then signs up, the dashboard tells Reditus once, with your email and your account’s id, so the partner can be credited, and Reditus reads from our Stripe account what that business pays us, to work out the partner’s commission. It never receives anything of a business’s customers. The same choice applies: from the countries above, nothing is set or sent unless you choose Accept, and never when your browser sends Global Privacy Control.`,
     optOut: true,
   },
   {
@@ -90,7 +90,7 @@ export default function PrivacyPage() {
         <h1 className="font-display text-4xl font-extrabold tracking-tight text-text-primary">
           Privacy Policy
         </h1>
-        <p className="mt-3 text-sm text-text-muted">Last updated: 2 December 2026</p>
+        <p className="mt-3 text-sm text-text-muted">Last updated: 5 December 2026</p>
         {/* T-177: who runs the product. The company number comes from NEXT_PUBLIC_COMPANY_NUMBER. */}
         <p className="mt-3 leading-relaxed text-text-secondary" data-testid="operator">
           {operatorStatement(process.env.NEXT_PUBLIC_COMPANY_NUMBER)}{' '}

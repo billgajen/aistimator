@@ -96,6 +96,13 @@ const standIn = nodeHttp.createServer((req, res) => {
       mails.push(JSON.parse(raw.toString('utf8') || '{}'))
       return send(200, { ErrorCode: 0, Message: 'OK', MessageID: `m-${shortId()}` })
     }
+    // T-232: a company's profile, by its number (the name search does not find a number)
+    if (url.pathname.startsWith('/companies/company/')) {
+      companySearches++
+      if (req.headers.authorization !== `Basic ${Buffer.from('local-ch-t231:').toString('base64')}`) return send(401, {})
+      if (url.pathname !== '/companies/company/16175650') return send(404, { errors: [{ error: 'company-profile-not-found' }] })
+      return send(200, { company_name: 'HARLOW NUMBER LIMITED', company_number: '16175650', company_status: 'active', registered_office_address: { premises: '5th Floor', address_line_1: '1 Example Street', locality: 'London', postal_code: 'w1w 5pf' } })
+    }
     if (url.pathname.startsWith('/companies/search/companies')) {
       companySearches++
       if (req.headers.authorization !== `Basic ${Buffer.from('local-ch-t231:').toString('base64')}`) return send(401, {})
@@ -276,6 +283,12 @@ try {
     const short = await http('GET', `${app}/api/assistant/phone/companies?q=h`, { headers: co.cookie })
     check('one letter: nothing asked', short.status === 200 && (short.json?.matches as unknown[])?.length === 0 && companySearches === before)
     check('signed out: refused', (await http('GET', `${app}/api/assistant/phone/companies?q=harlow`)).status === 401)
+    // T-232: by its number
+    const byNumber = await http('GET', `${app}/api/assistant/phone/companies?q=${encodeURIComponent('1617 5650')}`, { headers: co.cookie })
+    const n = byNumber.json?.matches as Json[] | undefined
+    check('a company number finds the company (its profile): name, number, registered address', byNumber.status === 200 && n?.length === 1 && n[0]?.name === 'HARLOW NUMBER LIMITED' && n[0]?.number === '16175650' && (n[0]?.address as Json)?.line1 === '5th Floor' && (n[0]?.address as Json)?.postcode === 'W1W 5PF', n)
+    const none = await http('GET', `${app}/api/assistant/phone/companies?q=07000000`, { headers: co.cookie })
+    check('a number the register does not know: no match, not an error', none.status === 200 && (none.json?.matches as unknown[])?.length === 0, none.json)
   }
 
   // -------------------------------------------------------------------------
@@ -284,6 +297,7 @@ try {
     await page.locator('[data-testid="phone-get-number"]').click()
     await page.locator('[data-testid="uk-find-input"]').fill('harlow test')
   }, async (page, label) => {
+    check(`confirm, ${label}: the box says a company number works too`, /company number/.test(await page.locator('[data-testid="uk-find-hint"]').innerText()))
     check(`confirm, ${label}: the title, the two kinds of business, the results`, (await page.locator('#uk-title').innerText()) === 'Confirm your business details' && (await page.locator('[data-testid^="uk-kind-"]').count()) === 2 && (await page.locator('[data-testid^="uk-match-"]').count()) === 2)
     await page.locator('[data-testid="uk-match-01234567"]').click()
     check(`confirm, ${label}: picking one fills the number and the registered address, everything editable`, (await page.locator('[data-testid="uk-companyNumber"]').inputValue()) === '01234567' && (await page.locator('[data-testid="uk-line1"]').inputValue()) === '12 High Street' && (await page.locator('[data-testid="uk-firstName"]').inputValue()) === 'Sam' && (await page.locator('[data-testid="uk-businessName"]').isEditable()))
@@ -301,7 +315,7 @@ try {
     const landline = await phone(co, 'POST', { action: 'register', details: details({ mobile: '020 7946 0123' }) })
     check('a landline is refused', landline.status === 400 && /UK mobile/.test(landline.json?.errors?.mobile ?? ''), landline.json?.errors)
     const notLimited = await phone(co, 'POST', { action: 'register', details: details({ businessName: 'Harlow Test lim' }) })
-    check('a limited company\'s name must end in Limited or Ltd', notLimited.status === 400 && /“Limited” or “Ltd”/.test(notLimited.json?.errors?.businessName ?? ''), notLimited.json?.errors)
+    check('a limited company\'s name must end in Limited, Ltd, PLC, LLP, Cyfyngedig or Cyf', notLimited.status === 400 && /“Limited”, “Ltd”, “PLC”, “LLP”, “Cyfyngedig” or “Cyf”/.test(notLimited.json?.errors?.businessName ?? ''), notLimited.json?.errors)
     const tooLong = await phone(co, 'POST', { action: 'register', details: details({ businessName: `${'H'.repeat(118)} Limited` }) })
     check('a name too long to send is refused, never cut', tooLong.status === 400 && /too long/.test(tooLong.json?.errors?.businessName ?? ''), tooLong.json?.errors)
     const missing = await phone(co, 'POST', { action: 'register', details: details({ companyNumber: '', postcode: 'nowhere', email: 'sam' }) })
@@ -379,7 +393,7 @@ try {
     const sent = await phone(sole, 'POST', { action: 'register', details: details({ kind: 'sole_trader', businessName: 'Harlow Painting', companyNumber: '', website: '' }) })
     const endUser = since(n).find((a) => a.path === '/rc/EndUsers')
     const attrs = JSON.parse(endUser?.form.Attributes ?? '{}')
-    check('sent first as a business with no company number, saying why', sent.status === 200 && endUser?.form.Type === 'business' && attrs.business_registration_identifier === 'OTHER' && attrs.business_registration_number === undefined && attrs.business_website === undefined && /no company registration number/.test(attrs.comments ?? ''), attrs)
+    check('sent first as a business with no company number, saying why (T-232: no website, so its quote page)', sent.status === 200 && endUser?.form.Type === 'business' && attrs.business_registration_identifier === 'OTHER' && attrs.business_registration_number === undefined && /^http:\/\/localhost:3000\/quote\/t231-sole-/.test(attrs.business_website ?? '') && /no company registration number/.test(attrs.comments ?? ''), attrs)
     const row = await regOf(SOLE)
     check('no identity asked up front', sent.json?.uk?.needsId === false && since(n).every((a) => !a.multipart))
     await callback({ BundleSid: row.bundle_sid as string, Status: 'twilio-rejected', FailureReason: 'Proof of identity is required for a business without a registration number' })
@@ -454,7 +468,12 @@ try {
     await phone(late)
     check('asked at most once a minute', asks.filter((a) => a.method === 'GET' && a.path === `/rc/Bundles/${row.bundle_sid}`).length === asked)
     // sent again, then approved with no callback: the daily job finds it
-    h.expectOk('again', await phone(late, 'POST', { action: 'register', details: details({ businessName: 'HARLOW LATE LIMITED', companyNumber: '07777777', email: 'sam@harlow-late.co.uk' }) }))
+    // T-232: sent again with no website: its quote page on our site is sent as its website
+    const before = asks.length
+    h.expectOk('again', await phone(late, 'POST', { action: 'register', details: details({ businessName: 'HARLOW LATE LIMITED', companyNumber: '07777777', email: 'sam@harlow-late.co.uk', website: '' }) }))
+    const lateSlug = ((await rows('tenants', `id=eq.${LATE}&select=slug`))[0]?.slug ?? '') as string
+    const againAttrs = JSON.parse(since(before).find((a) => a.path === '/rc/EndUsers')?.form.Attributes ?? '{}')
+    check('no website: the business\'s quote page is sent as its website', Boolean(lateSlug) && againAttrs.business_website === `http://localhost:3000/quote/${lateSlug}`, againAttrs.business_website)
     const next = await regOf(LATE)
     bundles.get(next.bundle_sid as string)!.status = 'twilio-approved'
     await patch('phone_registrations', `tenant_id=eq.${LATE}`, { checked_at: new Date(Date.now() - 2 * 3600_000).toISOString() })

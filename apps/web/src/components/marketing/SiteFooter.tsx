@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { COOKIES_PATH, PRODUCT_NAME, SUPPORT_EMAIL, freeOfferLabel, operatorLine } from '@qolumns/shared'
+import { AFFILIATE_TERMS_PATH, COOKIES_PATH, PRODUCT_NAME, SUPPORT_EMAIL, freeOfferLabel, operatorLine } from '@qolumns/shared'
 import { Wordmark } from '@/components/brand/Wordmark'
 import { DATA_DELETION, FOOTER, SUPPORT_PAGE } from '@/lib/marketing/site-copy'
 import { templateTrades, tradeHref } from '@/lib/marketing/trades'
@@ -92,6 +92,7 @@ export function SiteFooter() {
               <p className={COLUMN_TITLE}>{FOOTER.columns.legal}</p>
               <ul className="mt-3 text-sm sm:space-y-2">
                 <li><Link href="/terms" className={FOOT_LINK}>{L.terms}</Link></li>
+                <li><Link href={AFFILIATE_TERMS_PATH} className={FOOT_LINK}>{L.affiliateTerms}</Link></li>
                 <li><Link href="/privacy" className={FOOT_LINK}>{L.privacy}</Link></li>
                 <li><Link href={COOKIES_PATH} className={FOOT_LINK}>{L.cookies}</Link></li>
                 <li><Link href={DATA_DELETION.href} className={FOOT_LINK}>{DATA_DELETION.label}</Link></li>

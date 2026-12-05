@@ -219,7 +219,8 @@ describe('G: the pixel waits for consent from visitors in the UK, the EU/EEA and
     const pixel = code(read('components/marketing/MetaPixel.tsx'))
     expect(pixel).toContain("navigator.globalPrivacyControl === true) return false")
     expect(pixel).toContain('return consentAllowsMarketing(mustAskConsent(), readConsent())')
-    expect(pixel).toContain('const banner = PIXEL_ID ? <CookieBanner /> : null')
+    // T-232: the banner is where there is something to ask about: the pixel or Reditus
+    expect(pixel).toContain('const banner = ASKS_CONSENT ? <CookieBanner /> : null')
     const banner = read('components/marketing/CookieBanner.tsx')
     // Accept and Reject with equal weight: the same class
     expect(banner).toContain("className={CHOICE} onClick={() => choose('accepted')}")

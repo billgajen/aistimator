@@ -20,7 +20,7 @@
  * every link of the web app already comes from.
  */
 import type { Metadata } from 'next'
-import { COOKIES_PATH, PRODUCT_NAME, SUPPORT_PATH, freeOfferLabel } from '@qolumns/shared'
+import { AFFILIATE_TERMS_PATH, COOKIES_PATH, PRODUCT_NAME, SUPPORT_PATH, freeOfferLabel } from '@qolumns/shared'
 import { FEATURES_META } from './features-copy'
 import { PAGE_META } from './home-copy'
 import { launched } from './launch'
@@ -75,6 +75,8 @@ export const PAGE_WORDS = {
   terms: { title: `Terms of Service — ${PRODUCT_NAME}`, description: `The terms that govern your use of ${PRODUCT_NAME}.` },
   // T-226 (Meta ads addendum): every cookie and browser-storage item the site uses
   cookies: { title: `Cookies — ${PRODUCT_NAME}`, description: `Every cookie and browser-storage item ${PRODUCT_NAME} uses, what each does, how long it lasts, and how to change your choice.` },
+  // T-232: the partner programme's terms (Reditus)
+  affiliateTerms: { title: `Affiliate Terms — ${PRODUCT_NAME}`, description: `The terms for partners who refer businesses to ${PRODUCT_NAME} through Reditus: commission, payment and the rules.` },
   getApp: { title: `Get the app — ${PRODUCT_NAME}`, description: `Opens the ${PRODUCT_NAME} app in the App Store or on Google Play.` },
   // the free offer in the site's own words, from the plan definitions: no number is typed here
   signup: { title: `Create your account — ${PRODUCT_NAME}`, description: `Create your ${PRODUCT_NAME} account. ${freeOfferLabel()}.` },
@@ -102,6 +104,7 @@ export function sitePages(env: Env = process.env): SitePage[] {
     page('/privacy', 'privacy/page.tsx', PAGE_WORDS.privacy.title, PAGE_WORDS.privacy.description),
     page('/terms', 'terms/page.tsx', PAGE_WORDS.terms.title, PAGE_WORDS.terms.description),
     page(COOKIES_PATH, 'cookies/page.tsx', PAGE_WORDS.cookies.title, PAGE_WORDS.cookies.description),
+    page(AFFILIATE_TERMS_PATH, 'affiliate-terms/page.tsx', PAGE_WORDS.affiliateTerms.title, PAGE_WORDS.affiliateTerms.description),
     { ...page(SIGNUP_PATH, '(auth)/signup/layout.tsx', PAGE_WORDS.signup.title, PAGE_WORDS.signup.description), sitemap: false },
   ]
 }

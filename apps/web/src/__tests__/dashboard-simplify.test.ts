@@ -267,6 +267,8 @@ describe('T-152: old URLs still work (the five-item menu was replaced by T-160)'
       '/app/quote-link': '/app/get-it-live',
       '/app/branding': '/app/settings/branding',
       '/app/billing': '/app/settings/billing',
+      // T-232: the Affiliate Terms' first-written address (a typo)
+      '/affiliatterms': '/affiliate-terms',
     })
     const app = 'apps/web/src/app/(dashboard)/app'
     for (const page of ['services', 'settings', 'settings/branding', 'settings/billing', 'settings/notifications', 'analytics', 'sms', 'whatsapp', 'get-it-live', 'quotes']) {

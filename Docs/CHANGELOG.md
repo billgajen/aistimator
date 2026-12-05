@@ -15,6 +15,62 @@
 
 ## Issues & Resolutions
 
+### 2026-12-05: T-232 — Affiliate tracking (Reditus), Affiliate Terms, small UK fixes (AD-214 to AD-220)
+
+**A. Reditus.**
+- `components/marketing/Reditus.tsx`: Reditus's loader (a queue, `gr.ce` = 60 days, `initCustomer` with
+  `NEXT_PUBLIC_REDITUS_ID`, one `pageview`) from `https://script.getreditus.com/v2.js`, added when the page is idle.
+  Rendered where the Meta Pixel is: SiteNav (every marketing page, the Affiliate Terms included) and the sign-up page.
+  Never the dashboard, a quote link, the website form or a customer's estimate. Off without the id.
+- **AD-214: Reditus follows the pixel's cookie rules (AD-172)**, on the owner's word, although Reditus's own docs say
+  no consent is needed: a visitor from the UK, the EU/EEA or Switzerland gets it only after "Accept"; nobody with Global
+  Privacy Control. The banner now appears when the pixel OR Reditus is on, and names what is on ("May we use cookies
+  from Meta and from our partner programme (Reditus) …"); "Cookie settings" likewise.
+- **AD-215: no Content-Security-Policy is added.** The ticket asked for `script-src script.getreditus.com` and `img-src
+  api.getreditus.com`, but the site has no script or image policy at all (only `frame-ancestors 'none'` on /app and
+  /admin, pinned by t221-headers and guides-t207): nothing blocks Reditus, and a policy naming only those hosts would
+  block every other script (Next.js, Turnstile, Stripe, the pixel). Also, the script sends its beacon to
+  `tr.getreditus.com` (read from v2.js), not `api.getreditus.com`. If a policy is ever added, it needs
+  `script-src https://script.getreditus.com` and `img-src https://tr.getreditus.com`.
+- **AD-216: the sign-up's conversion is sent once the business exists, from the dashboard.** The business (its id) is
+  made by the database when the email is confirmed, not at the sign-up form. So `POST /api/auth/confirm` sets
+  `q_joined` (10 min) only for a partner's visitor (Reditus's cookie is actually `_gr_id`, set on `.qolumns.com`) with
+  consent and no GPC; the dashboard's `ReditusJoined` sees it, removes it, asks `GET /api/tenant/joined` and sends
+  `gr('track','conversion',{ email, uid: <tenant id> })`. Everyone else: one cookie read, nothing loaded or asked.
+  Known gap: a person who confirms their email in another browser (a phone's mail app) has no `_gr_id` there and is not
+  credited by the browser event (Reditus may still match the Stripe customer by email).
+- **AD-217: a first purchase's Stripe customer is made by us**, `{ email, metadata: { user_id: <tenant id>, tenant_id } }`,
+  and passed to Checkout (Checkout cannot put metadata on a customer it makes; Reditus matches at customer creation).
+  The lookup of an earlier one by email runs while the route reads the database; the create is one Stripe call on a
+  business's first checkout only (~0.3 s, over the speed rule's 0.2 s: the owner may overrule). Fails open.
+- Privacy Policy section 9 and the Cookies page (`_gr_id`, `q_joined`) updated, dated 5 December 2026; Reditus is not a
+  sub-processor of customers' data (`NOT_SUB_PROCESSORS.NEXT_PUBLIC_REDITUS`, host `getreditus.com` placed).
+
+**B. Affiliate Terms** at `/affiliate-terms` (the ticket's `/affiliatterms` redirects there, 308), from Reditus's template
+v1.0 in plain English: Billiom Limited (company number from NEXT_PUBLIC_COMPANY_NUMBER, registered office), 30% of every
+payment for 12 months, 60-day cookie, paid in US dollars through Reditus monthly from $50, no self-referrals, no paid
+search on our name, no spam, termination and the template's buyout, liability capped at three months' commission.
+Figures in `AFFILIATE_PROGRAM` (packages/shared/src/affiliate.ts). In the page list (sitemap, llms.txt, IndexNow) and the
+footer's Legal column after Terms. **AD-218: English law, not the template's Dutch law** (Billiom Limited is English);
+payment "once a month" stands for the template's "up to 30 days".
+
+**C. UK fixes.**
+- **AD-219: a limited company's name may end in Limited, Ltd, PLC, LLP, Cyfyngedig or Cyf** (any case, a full stop
+  allowed): the Welsh endings and PLC/LLP added.
+- "Find your company" finds a company by its number (6–8 digits, or 2 letters + 6, spaces allowed) through the register's
+  profile (`GET /company/{number}`); the hint under the box says so.
+- **AD-220: no website → the quote page** (`<app>/quote/<slug>`) is sent as `business_website`, for a limited company
+  and a sole trader; our own address is used as it is (not through the check for typed websites). The confirm screen
+  shows it in the Website field, editable.
+
+**Checks (quick level, this ticket).** lint 0, typecheck 0, build:web 0 (`/affiliate-terms` static). Unit: 144 files, the
+same 12 failing as before T-229; t232.test.ts 28 tests (name endings, website fallback, the number search, when the
+sign-up is told, the loader, the banner's words, the Stripe customer); pins moved for the new page and footer link, the
+redirect, the policy dates, the banner's condition. verify-t232 40/40 (1 min 8 s; a build with a stand-in Reditus id,
+the browser answering Reditus's script address itself, its tracking address refused; screens of the Affiliate Terms and
+the banner, desktop and phone). verify-t231 90/90 (40 s; number lookup, hint, website fallback for a company and a
+sole trader).
+
 ### 2026-12-05: T-231 fix — the Billiom registration: name and address line 2 (AD-212, AD-213)
 
 **What happened.** The first real registration (Billiom, bundle BU17fda13021b562bb05305616e955cbb2, sent 10:05:37 UTC)

@@ -14,6 +14,8 @@ import { VISITOR_COUNTRY_COOKIE } from '@/lib/visitor-country'
 import { FIRST_VISIT_KEY } from '@/lib/signup-source'
 import { DEVICE_COOKIE, DEVICE_KEY } from '@/lib/assistant/config'
 import { PAGE_VIEWS_BY } from '@/lib/page-views'
+import { JOINED_COOKIE, JOINED_MAX_AGE_SECONDS, REDITUS_COOKIE } from '@/lib/reditus-joined'
+import { AFFILIATE_PROGRAM } from '@qolumns/shared'
 
 export type StorageKind = 'Cookie' | 'Browser storage (local)' | 'Browser storage (this tab)' | 'No cookie'
 
@@ -88,6 +90,16 @@ export const COOKIE_ITEMS: readonly CookieItem[] = [
     where: 'Our marketing pages and the sign-up page only',
     purpose: 'Meta’s advertising cookies: they let Meta tell us whether our ads lead to visits and sign-ups (see Advertising measurement in the Privacy Policy). _fbc is set only when you arrive from one of our ads.',
     lasts: '90 days',
+    consent: 'Yes, for visitors from the United Kingdom, the European Union, Iceland, Liechtenstein, Norway and Switzerland: set only after you choose Accept. Never set when your browser sends Global Privacy Control.',
+  },
+  {
+    // T-232: the partner programme (components/marketing/Reditus.tsx)
+    name: `${REDITUS_COOKIE}, ${JOINED_COOKIE}`,
+    kind: 'Cookie',
+    setBy: `Reditus (${REDITUS_COOKIE}) and us (${JOINED_COOKIE})`,
+    where: `Our marketing pages and the sign-up page; ${JOINED_COOKIE} for a few minutes after you confirm your email`,
+    purpose: `Our partner programme: ${REDITUS_COOKIE} is set only when you arrive from a partner’s link, and remembers which partner sent you, so they can be credited if your business signs up and pays us. ${JOINED_COOKIE} tells the dashboard to report that sign-up to Reditus once.`,
+    lasts: `${AFFILIATE_PROGRAM.cookieDays} days (${REDITUS_COOKIE}); ${Math.round(JOINED_MAX_AGE_SECONDS / 60)} minutes (${JOINED_COOKIE})`,
     consent: 'Yes, for visitors from the United Kingdom, the European Union, Iceland, Liechtenstein, Norway and Switzerland: set only after you choose Accept. Never set when your browser sends Global Privacy Control.',
   },
   {

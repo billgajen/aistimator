@@ -34,6 +34,8 @@ const nextConfig = {
       { source: '/app/quote-link', destination: '/app/get-it-live', permanent: false },
       { source: '/app/branding', destination: '/app/settings/branding', permanent: false },
       { source: '/app/billing', destination: '/app/settings/billing', permanent: false },
+      // T-232: the Affiliate Terms' address as first written (with a typo), in case it was given out
+      { source: '/affiliatterms', destination: '/affiliate-terms', permanent: true },
     ]
   },
   /**

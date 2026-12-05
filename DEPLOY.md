@@ -171,6 +171,15 @@ from quotes order by created_at desc limit 2;
 
 ---
 
+# What T-232 added (5 December 2026)
+
+Affiliate tracking (Reditus), the Affiliate Terms, small UK fixes (Docs/CHANGELOG.md, T-232). **Web only: no migration, no
+worker change** (`bash scripts/deploy-web.sh`). New setting: `NEXT_PUBLIC_REDITUS_ID` (public, read at build time: set it
+before the deploy; without it nothing of Reditus loads and the banner shows only for the pixel). **Roll back:** promote
+the previous web deployment (estimator-jbkz923yr, the T-231 fix).
+
+---
+
 # What T-231 added (5 December 2026)
 
 UK phone lines: each UK business registers itself, with Companies House lookup (Docs/CHANGELOG.md, T-231). **Order: back

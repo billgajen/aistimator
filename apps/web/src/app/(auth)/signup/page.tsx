@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Button } from '@/components/ui/Button'
 import { MetaPixel, trackMeta } from '@/components/marketing/MetaPixel'
+import { Reditus } from '@/components/marketing/Reditus'
 import { PageViews } from '@/components/marketing/PageViews'
 import { useTurnstile } from '@/components/embed/useTurnstile'
 import { AUTH_INPUT, AUTH_LABEL, AUTH_LINK, AuthError, Honeypot, postAuth } from '@/components/auth/auth-form'
@@ -137,6 +138,7 @@ export default function SignupPage() {
   return (
     <>
       <MetaPixel />
+      <Reditus />
       {/* T-223: page views, without a cookie. On this page only: log-in and the password pages share the layout, not this. */}
       <PageViews />
       <h1 className="mb-6 text-center font-display text-xl font-bold text-text-primary">Create your account</h1>

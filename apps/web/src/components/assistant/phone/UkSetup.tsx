@@ -115,12 +115,12 @@ function FindCompany({ onPick, onManual }: { onPick: (m: CompanyMatch) => void; 
   return (
     <div className="rounded-xl bg-surface p-4" data-testid="uk-find">
       <label htmlFor="uk-find-input" className="text-sm font-semibold text-text-primary">Find your company</label>
-      <input id="uk-find-input" className={`${field} mt-1`} type="search" autoComplete="organization" placeholder="Type your company’s name" value={words} onChange={(e) => setWords(e.target.value)} aria-describedby="uk-find-hint" data-testid="uk-find-input" />
-      <p id="uk-find-hint" className="mt-1 text-xs text-text-muted">From the official register, Companies House. Picking your company fills in its number and registered address.</p>
+      <input id="uk-find-input" className={`${field} mt-1`} type="search" autoComplete="organization" placeholder="Your company’s name or number" value={words} onChange={(e) => setWords(e.target.value)} aria-describedby="uk-find-hint" data-testid="uk-find-input" />
+      <p id="uk-find-hint" className="mt-1 text-xs text-text-muted" data-testid="uk-find-hint">Type your company’s name, or its company number, such as 01234567. From the official register, Companies House. Picking your company fills in its number and registered address.</p>
       <div aria-live="polite">
         {state === 'looking' && <p className="mt-3 text-sm text-text-secondary">Looking…</p>}
         {state === 'failed' && <p className="mt-3 text-sm text-danger">The register did not answer. Try again, or enter the details yourself.</p>}
-        {matches && state !== 'looking' && matches.length === 0 && <p className="mt-3 text-sm text-text-secondary">No open company by that name.</p>}
+        {matches && state !== 'looking' && matches.length === 0 && <p className="mt-3 text-sm text-text-secondary">No open company by that name or number.</p>}
         {matches && matches.length > 0 && (
           <ul className="mt-3 grid gap-2" data-testid="uk-matches">
             {matches.map((m) => (
@@ -257,7 +257,7 @@ export function UkConfirm({ uk, busy, send, onCancel }: { uk: UkView; busy: bool
             <div className="mt-3 grid gap-4 sm:grid-cols-2">
               <Field id="businessName" {...fieldProps} autoComplete="organization" hint={company ? 'As registered at Companies House.' : 'The name your customers know you by.'} wide={!company} />
               {company && <Field id="companyNumber" {...fieldProps} hint="8 characters, such as 01234567 or SC123456." />}
-              <Field id="website" {...fieldProps} type="url" inputMode="url" autoComplete="url" optional={!company} wide />
+              <Field id="website" {...fieldProps} type="url" inputMode="url" autoComplete="url" optional wide hint="No website? Your quote page on our site is used instead." />
               <Field id="line1" {...fieldProps} autoComplete="address-line1" hint={company ? 'Your registered office address.' : undefined} wide />
               <Field id="line2" {...fieldProps} autoComplete="address-line2" optional wide />
               <Field id="city" {...fieldProps} autoComplete="address-level2" />

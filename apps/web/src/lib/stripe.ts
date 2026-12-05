@@ -68,6 +68,41 @@ export function checkoutSessionParams(input: CheckoutInput): Stripe.Checkout.Ses
 }
 
 /**
+ * T-232: the Stripe customer for a business's first purchase, made by us (not by Checkout) so that it carries
+ * the business's id from the moment it exists: `metadata.user_id` is what Reditus (the affiliate programme)
+ * matches a sign-up's conversion on, and the email is always set (Reditus matches on it too). A customer an
+ * abandoned checkout left for this business is used again. Any failure: null, and Checkout makes the customer
+ * from the email as before (never blocks a purchase).
+ *
+ * `listed` is the customers with this email, asked for while the route reads the database (no extra wait).
+ */
+export async function customerForCheckout(
+  stripe: Stripe,
+  tenantId: string,
+  email: string | null,
+  listed: Promise<Stripe.ApiList<Stripe.Customer> | null> | null = email ? listCustomersByEmail(stripe, email) : null
+): Promise<string | null> {
+  if (!email) return null
+  try {
+    const before = (await listed)?.data.find((c) => c.metadata?.user_id === tenantId)
+    if (before) return before.id
+    const made = await stripe.customers.create({ email, metadata: { user_id: tenantId, tenant_id: tenantId } })
+    return made.id
+  } catch (error) {
+    console.warn('[Stripe] customer for checkout not made; Checkout will make it:', error instanceof Error ? error.name : 'unknown')
+    return null
+  }
+}
+
+export function listCustomersByEmail(stripe: Stripe, email: string): Promise<Stripe.ApiList<Stripe.Customer> | null> {
+  try {
+    return stripe.customers.list({ email, limit: 10 }).catch(() => null)
+  } catch {
+    return Promise.resolve(null)
+  }
+}
+
+/**
  * Create a Stripe Checkout session for a plan. A stored customer id that this
  * Stripe account does not know (one left from an old test account) is dropped
  * and Checkout makes a new customer.

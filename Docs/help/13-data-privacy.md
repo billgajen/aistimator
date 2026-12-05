@@ -59,7 +59,7 @@ AI reads the photos and the words of a request to work out the job's details and
 
 {{#live app}}Expo, only for a business that turns on notifications in the phone app: it carries the notification to that phone, through Apple's or Google's notification service. A notification can name a customer and an accepted price.{{/live}}
 
-Twilio, only for a business in the United States, Canada or the UK that takes a phone number for {{assistant}}: it holds the number and carries the caller's voice and number while the call lasts. No recording is kept. For a UK business it also gets the details UK phone rules ask for to register the business for its number: the business name, company number, website and address, and the name, mobile and work email of the person authorised for it. A sole trader's photo ID and proof of address are sent only if the phone company asks for them, and are deleted once approved.
+Twilio, only for a business in the United States, Canada or the UK that takes a phone number for {{assistant}}: it holds the number and carries the caller's voice and number while the call lasts. No recording is kept. For a UK business it also gets the details UK phone rules ask for to register the business for its number: the business name, company number, website and address, and the name, mobile and work email of the person authorised for it. A sole trader's photo ID and proof of address are sent only if the phone company asks for them, and are deleted once approved. If a business has no website, its quote page on our site is sent as its website.
 
 Companies House, only for a UK business that looks up its company when it sets up a phone line: it gets the company name typed, and gives back the company's number and registered address.
 

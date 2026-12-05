@@ -145,7 +145,7 @@ describe('the business name, in full', () => {
     for (const name of ['Billiom Limited', 'BILLIOM LIMITED', 'Billiom Ltd', 'Billiom Ltd.', 'billiom ltd']) expect(endsAsLimited(name)).toBe(true)
     for (const name of ['Billiom', 'Billiom lim', 'Billiom Limited Partners', 'BilliomLtd']) expect(endsAsLimited(name)).toBe(false)
     const short = checkUkDetails({ ...good, businessName: 'Billiom lim' }, OURS)
-    expect(short.ok ? '' : short.errors.businessName).toMatch(/ends in “Limited” or “Ltd”/)
+    expect(short.ok ? '' : short.errors.businessName).toMatch(/ends in “Limited”, “Ltd”, “PLC”, “LLP”, “Cyfyngedig” or “Cyf”/)
     expect(checkUkDetails({ ...good, kind: 'sole_trader', businessName: 'Harlow Decorating' }, OURS).ok).toBe(true)
   })
   it('a long name is sent whole; only the label is cut', () => {

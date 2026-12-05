@@ -5864,3 +5864,23 @@ and sent by us (as an ISV) when it presses "Set up Murph's phone line". Approval
    Twilio refuses the move, the code buys a new number instead (unless `PHONE_UK_BUY=off`).
 6. **Switching UK numbers off again:** `PHONE_UK_OPEN=false` in Vercel (Production), redeploy: UK businesses see "Phone
    calls are coming next"; registrations already made stay.
+
+## T-232 — Affiliate tracking (Reditus), Affiliate Terms, small UK fixes
+
+1. **Press "Refresh status" in Reditus** (Settings › Installation) after the test below. `NEXT_PUBLIC_REDITUS_ID`
+   (your customer id) is set in Vercel Production.
+2. **The test sign-up is yours** (it needs a password and the email link): in a browser, open
+   https://qolumns.com/?red=test, press "Accept" on the cookie banner if it shows (you are in the UK), then "Try it free",
+   sign up with a test email you can read, open the confirmation email IN THE SAME BROWSER and press "Confirm my
+   email". The first dashboard page sends the sign-up to Reditus. Then delete that test account (Settings › Close
+   account) if you do not want it.
+3. **Set the same figures in Reditus** as the Affiliate Terms say: 30% recurring for 12 months, cookie 60 days,
+   payout threshold $50, the Terms' address https://qolumns.com/affiliate-terms. Changing one means changing
+   `AFFILIATE_PROGRAM` (packages/shared/src/affiliate.ts) too.
+4. **Connect Stripe in Reditus** if it is not yet: Reditus works out commission from Stripe. A business's first
+   checkout now makes its Stripe customer with `metadata.user_id` = the business id, which is what the sign-up event's
+   `uid` is.
+5. **Have the Affiliate Terms read by a lawyer** if you want: written from Reditus's template, under English law.
+6. Decided for you (CHANGELOG T-232, overrule if you like): no CSP added (there is none to update); the conversion is
+   sent from the first dashboard page after the email is confirmed (the business does not exist before); Reditus
+   asks for consent like the pixel although Reditus says it need not.

@@ -47,6 +47,7 @@ import { getNumber, loadLine, phoneOfferFor } from './lines'
 import { askNumbers, createAddress, heldNumbers, twilioConfig, type MadeAddress, type TwilioConfig } from './twilio'
 import { lineReadyEmail, notApprovedEmail } from './uk-emails'
 import { PHONE_PATHS, phoneUrl, appUrl } from './webhook'
+import { quoteLinkUrl } from '@/lib/quote-link-url'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the admin client is not typed with the schema
 type Db = SupabaseClient<any, any, any>
@@ -336,6 +337,13 @@ async function dropOld(config: TwilioConfig, row: RegistrationRow | null) {
  * "Send for approval": the details checked (the mobile never a number we provide), then sent. A
  * business waiting already, approved, or with a number is refused (409).
  */
+/** T-232: the business's quote page on our site (its quote link), sent as its website when it has none; null without a slug */
+export async function quotePageOf(db: Db, tenantId: string, env: Env = process.env): Promise<string | null> {
+  const { data } = await db.from('tenants').select('slug').eq('id', tenantId).maybeSingle()
+  const slug = (data as { slug?: string | null } | null)?.slug
+  return slug ? quoteLinkUrl(env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000', slug) : null
+}
+
 export async function register(db: Db, tenantId: string, input: unknown, env: Env = process.env): Promise<Sent> {
   const [offer, line, old] = await Promise.all([phoneOfferFor(db, tenantId, env), loadLine(db, tenantId), loadRegistration(db, tenantId)])
   const config = twilioConfig(env)
@@ -343,7 +351,8 @@ export async function register(db: Db, tenantId: string, input: unknown, env: En
   if (line?.status === 'active') return { ok: false, status: 409, code: 'ALREADY', message: 'You already have a number.' }
   if (old?.status === 'pending') return { ok: false, status: 409, code: 'WAITING', message: 'Your details are already waiting for approval.' }
   if (old?.status === 'approved') return { ok: false, status: 409, code: 'APPROVED', message: 'Your business is already approved.' }
-  const checked = checkUkDetails(input, await numbersWeProvide(db, config))
+  const [ours, quotePage] = await Promise.all([numbersWeProvide(db, config), quotePageOf(db, tenantId, env)])
+  const checked = checkUkDetails(input, ours, quotePage)
   if (!checked.ok) return { ok: false, status: 400, code: 'VALIDATION_ERROR', message: 'Check the details marked below.', errors: checked.errors }
   await dropOld(config, old)
   return sendBundle(db, tenantId, checked.details, config, env, null)
