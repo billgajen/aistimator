@@ -5836,3 +5836,31 @@ Nothing here buys a number or makes a call by itself.
 5. **Try it on production, when you say so** (no purchase needed: the US spare is given first): as a US test business
    on the free plan, Assistant Murph › Phone › Set up Murph's phone line. The tab shows +1 571 520 6141, the trial date,
    the ticks and your phone company's codes. A test call to it is yours to make.
+
+## T-231 — UK phone lines: each UK business registers itself
+
+Supersedes T-230 point 1: no question for Twilio is needed. Each UK business now gets its own regulatory bundle, made
+and sent by us (as an ISV) when it presses "Set up Murph's phone line". Approval itself costs nothing.
+
+1. **Get the Companies House key (free), so "Find your company" appears.** Go to
+   developer.company-information.service.gov.uk, sign in or register, open "Your applications", "Create an
+   application", choose the **Live** environment, then "Create new key" of type **REST** (an "API key"; no
+   restrictions needed). Copy the key. In Vercel › estimator-web › Settings › Environment Variables (Production) add
+   `COMPANIES_HOUSE_API_KEY` = the key, then redeploy (`bash scripts/deploy-web.sh`). Until then UK businesses type their
+   company number and registered address themselves; everything else works.
+2. **`PHONE_UK_HOLD=true` is set on production.** It stops an approved UK business from being given a number (the
+   ticket's "do not buy a number" for the first real registration). While it is set, an approved business sees
+   "Your business is approved. We are setting up your number now" and you get an alert email ("A UK phone line needs
+   you"). **To start giving UK numbers:** remove `PHONE_UK_HOLD` in Vercel (Production) and redeploy. The next visit of
+   that business to its Phone tab, or the daily job, then gives it a number: first the spare +44 20 8432 5794 (moved
+   under its own registration, no cost), after that a new London or local number (about $1.15 a month each, bought
+   under its registration). To give spares only and never buy, set `PHONE_UK_BUY=off` instead.
+3. **The real registration for Billiom Limited** (company 16175650): see the T-231 report for the bundle id, its status
+   and how long approval took. It is in Twilio Console › Phone Numbers › Regulatory Compliance › Bundles.
+4. **Bundle notices from Twilio go to your ALERT_EMAIL address** (never to the business): Twilio emails there when a
+   bundle is approved or rejected. The business is told by us, in our words.
+5. **To check after the first approvals** (not provable without real ones): that a sole trader sent with no company
+   number is accepted or asked for identity, and that moving the spare UK number under a business's bundle works. If
+   Twilio refuses the move, the code buys a new number instead (unless `PHONE_UK_BUY=off`).
+6. **Switching UK numbers off again:** `PHONE_UK_OPEN=false` in Vercel (Production), redeploy: UK businesses see "Phone
+   calls are coming next"; registrations already made stay.

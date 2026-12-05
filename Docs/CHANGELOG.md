@@ -15,6 +15,96 @@
 
 ## Issues & Resolutions
 
+### 2026-12-05: T-231 — UK phone lines: each UK business registers itself, with Companies House lookup (AD-204 to AD-211)
+
+**Deployed 5 Dec 2026, about 09:45 UTC:** backup ~/qolumns-backups/2026-12-05T09-38-26Z; migration 69 by `scripts/deploy-migration-69.sh` (rehearsed twice on a local copy at 68; on production Before/After matched: policies 106, businesses 11, numbers 2 with an unchanged fingerprint, calls 19, quotes 31; new table 1, row security on, no client can touch it); `PHONE_UK_HOLD=true` added to Vercel Production (an approved UK business is not given a number yet: the ticket's "do not buy a number" for the first real registration); web estimator-fpilx77ht by `bash scripts/deploy-web.sh`, aliased to qolumns.com, IndexNow sent. No worker change. Code commit 9db8aa6. **Roll back:** web = promote estimator-6vwg17rww (T-230); migration 69 is additive and can stay. After the deploy: /, /gb, /api/health 200; /api/assistant/phone and /api/assistant/phone/companies 401 signed out; /api/phone/bundle-status 404 for a registration that is not ours. `COMPANIES_HOUSE_API_KEY` is not set on production yet (OWNER-TODO T-231): the search is hidden there and the details are typed.
+
+**What changed.**
+- **UK businesses get the phone line** instead of "Phone calls are coming next" (EU and the rest still "coming next";
+  `PHONE_UK_OPEN=false` closes the UK again). T-230's shared-bundle path (`TWILIO_GB_BUNDLE_SID`/`TWILIO_GB_ADDRESS_SID`)
+  is gone: each UK business has its own bundle.
+- **Nothing asked at sign-up.** "Set up Murph's phone line" opens one screen, "Confirm your business details", filled
+  from what we hold (business name, website, business phone when it is a UK mobile, address from the service-area base,
+  town; the signed-in person's name when it is a name, and their email), every field editable. "Limited company" /
+  "Sole trader or partnership" at the top.
+- **Find your company** (Companies House search, `COMPANIES_HOUSE_API_KEY`, server only): open companies with number and
+  registered address; picking one fills the name, number and address; "Enter the details yourself". No key: hidden.
+  5-minute cache per words; `company_search` limit per business.
+- **Sent for approval** (lib/phone/uk-register.ts): Twilio's GB local regulation read, end user, address, address
+  document, bundle with our status callback, item assignments, Twilio's own evaluation (a wrong field is shown at once,
+  nothing submitted), submitted. The tab: "Waiting for approval. Usually minutes for limited companies, up to 3 working
+  days otherwise. Murph keeps answering on your website and quote link meanwhile."
+- **Refused:** the reason in plain words on the field it names, the form open with "Send again for approval", an email
+  "one thing to fix" (once per refusal). Sent again as a new bundle; the refused one is deleted at Twilio.
+- **Approved:** a spare UK number we hold is moved under the business's bundle (`BundleSid` + `AddressSid`), else one is
+  bought under it (area code of the business phone, else London); email "Your Murph phone line is ready"; from then on
+  the T-230 Phone tab. Trials as T-230 (free plan: one trial number).
+- **Status:** Twilio's callback `/api/phone/bundle-status`; the tab while waiting (at most once a minute); the daily job
+  `closures` pass `phone-registrations`.
+- **Sole traders:** sent as a business with registration `OTHER` and no number first. Only if refused for identity (or for
+  the missing number): one upload card (photo ID: passport or other government photo ID; proof of address: utility bill,
+  council tax/tax letter, tenancy agreement or rent receipt; PDF/JPG/PNG ≤ 5 MB each), straight to private R2 under the
+  business's own folder, read back and checked by its first bytes, sent to Twilio as a person (`individual`), deleted from
+  R2 on approval (and with the account).
+- **Mobile rule:** the authorised person's mobile must be a UK mobile (07, not 070/076 except 07624) and not a number we
+  provide (any phone_lines number, any number held at Twilio), with a plain line saying why.
+- **Privacy:** only the fields Twilio asks for are stored (`phone_registrations.details_json`). Privacy/Terms (from the
+  sub-processor list) and Docs/help/13: Twilio now also for UK businesses, with what a UK registration sends; Companies
+  House added. Help: "Why does a UK business confirm its details first?".
+- Migration 69: `phone_registrations` (service role only, cascade with the business).
+
+**AD-204: one regulatory bundle per UK business, made by us as an ISV under our own account.** Twilio's UK rules make
+the business that uses the number the bundle's end user. The end user says so: `business_identity =
+INDEPENDENT_SOFTWARE_VENDOR` ("if your business uses this phone number in a product that you sell to your customers")
+and `is_subassigned = YES` ("an ISV assigns the phone number to their end customer"). Bundle notices go to ALERT_EMAIL,
+never to the business (they name Twilio).
+
+**AD-205: the regulation is read, not guessed.** At sending, `GET Regulations?IsoCountry=GB&NumberType=local&
+EndUserType=business|individual&IncludeConstraints=true` (kept an hour). A field we cannot fill, or a document type it
+does not accept, stops the sending (503 "paused for a change in the phone rules", owner alerted `phone_uk`). Fields
+built to, from Twilio's published GB regulation: business_name, business_registration_identifier (UK:CRN / OTHER),
+business_registration_number, business_website, first_name, last_name, phone_number (a reachable mobile, not from a
+CPaaS), email ("domain should match business name or website"), business_identity, is_subassigned, comments; one
+document, business_address (address_sids). No identity document for a business. A person: first/last name, email,
+phone; proof_of_identity and individual_address_info documents.
+
+**AD-206: a sole trader goes first as a business with no company number** (registration `OTHER`, a comment saying why,
+website only if given). Only a refusal that asks for identity, or for the missing registration number, opens the upload,
+and then it is sent again as a person. Not proven against Twilio: whether `OTHER` with no number is accepted.
+
+**AD-207: what Twilio says in a status callback is believed only when it is signed.** Unsigned, or JSON (Twilio's docs
+show both), only the bundle id is read and Twilio is asked itself (`GET Bundles/{sid}`, and for a refusal the last
+evaluation's reason). Unknown bundle: 404.
+
+**AD-208: a refused registration is sent again as a NEW bundle** (the old one deleted at Twilio, best effort). Twilio
+does not document setting a `twilio-rejected` bundle back to draft through the API.
+
+**AD-209: an approved business is given its number automatically: a spare first (moved under its bundle), else one
+bought.** Two switches: `PHONE_UK_HOLD=true` gives none (owner alerted, given when removed: the next tab visit or the
+daily job), `PHONE_UK_BUY=off` gives spares only. Production has `PHONE_UK_HOLD=true` for now.
+
+**AD-210: Twilio's refusal words are shown, with its name taken out** ("Twilio: the address is a PO Box" → "The address is
+a PO Box"; "Bundle" → "registration"), on the field the words name (company number, email, website, postcode, address,
+mobile, name), else above the form.
+
+**AD-211: Companies House is a sub-processor for a UK business that searches** (the words typed only). The key is server
+only; results are cached five minutes per words; 30 searches a minute and 300 a day a business (the register allows 600
+in five minutes across all of us).
+
+**Checks.** lint 0, typecheck 0 (one fault found and fixed: `URL` is not available in packages/shared), `pnpm build:web`
+0, `pnpm build:worker` 0. Web unit suite 143 files / 4259 tests: 12 files failing, exactly the 12 that failed before
+T-229 (left as they are); new failures met on the way were fixed (email-from list, a raw error text in PhoneSettings,
+the sub-processor lists in backlog-t189 and obs-t225, which still fail only for their old reasons). New unit tests
+phone-t231 (19): prefill and edit, Companies House mapping, limited/sole-trader paths, statuses, the mobile rule.
+verify-t231 78/78 at the quick level in its own set (`node scripts/checks/run.mjs quick --only t231 --sets t231`, 39 s;
+stand-in Twilio REST + Regulatory Compliance, Companies House and Postmark on 8814; identity files to the local storage
+bucket), with 6 screenshots (confirm with Companies House results, waiting, refused; desktop and phone). verify-t230
+re-run after its UK step changed: 83/83 (39 s). No worker change, so no timing run.
+
+**Not proven yet.** See the real registration below; a sole trader sent as `OTHER` with no number; the shape of Twilio's
+real status callback and whether it is signed; moving a held number to another bundle; buying under a business's
+bundle; the ID upload against Twilio's real upload address.
+
 ### 2026-12-04: T-230 — Assistant Murph: clearer Phone tab, UK numbers (behind a switch), trials, tidy Settings (AD-195 to AD-203)
 
 **Deployed 4 Dec 2026, about 22:05 UTC:** backup ~/qolumns-backups/2026-12-04T21-57-10Z; migration 68 by `scripts/deploy-migration-68.sh` (Before/After matched: policies 106, businesses 11, numbers 2 with an unchanged fingerprint, calls 18, quotes 31; new columns 4; no client can touch phone_lines); web estimator-6vwg17rww by `bash scripts/deploy-web.sh`, aliased to qolumns.com, IndexNow sent. No worker change. **Roll back:** web = promote estimator-ny9i166jt (T-229); migration 68 is additive and can stay. After the deploy: /, /gb, /api/health 200; /api/assistant/phone 401 signed out (GET and PUT); an unsigned /api/phone/voice 404. No number bought, no call made, nothing signed in was tried on production.

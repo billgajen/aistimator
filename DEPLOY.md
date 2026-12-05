@@ -171,6 +171,23 @@ from quotes order by created_at desc limit 2;
 
 ---
 
+# What T-231 added (5 December 2026)
+
+UK phone lines: each UK business registers itself, with Companies House lookup (Docs/CHANGELOG.md, T-231). **Order: back
+up, migration 69 (`bash scripts/deploy-migration-69.sh`, additive: the new table phone_registrations), then the web app
+(`bash scripts/deploy-web.sh`). No worker change.** The T-231 web app needs migration 69 (a UK business's Phone tab reads
+the table). Settings (names only): `COMPANIES_HOUSE_API_KEY` (optional: without it "Find your company" is hidden);
+`ALERT_EMAIL` must be set (a bundle names it for Twilio's notices); `PHONE_UK_HOLD`, `PHONE_UK_BUY`, `PHONE_UK_OPEN`
+(OWNER-TODO T-231). `TWILIO_GB_BUNDLE_SID` and `TWILIO_GB_ADDRESS_SID` are no longer read. **Roll back:** promote
+estimator-6vwg17rww (T-230); migration 69 can stay. **Deployed 5 Dec 2026, about 09:45 UTC:** backup
+~/qolumns-backups/2026-12-05T09-38-26Z; migration 69 (Before/After matched: policies 106, businesses 11, numbers 2 with an
+unchanged fingerprint, calls 19, quotes 31; new table 1; row security on; no client can touch it); `PHONE_UK_HOLD=true`
+added to Production; web estimator-fpilx77ht, aliased to qolumns.com, IndexNow sent. After the deploy: /, /gb,
+/api/health 200; /api/assistant/phone and /api/assistant/phone/companies 401 signed out; /api/phone/bundle-status 404 for
+a registration that is not ours.
+
+---
+
 # What T-230 added (4 December 2026)
 
 Phone tab, numbers by country, trial numbers, Settings in groups (Docs/CHANGELOG.md, T-230). **Order: back up, migration
