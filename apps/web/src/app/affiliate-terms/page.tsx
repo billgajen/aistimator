@@ -100,7 +100,7 @@ export default function AffiliateTermsPage() {
       <SiteNav />
       <section className="mx-auto max-w-3xl px-6 py-16" data-testid="affiliate-terms">
         <h1 className="font-display text-4xl font-extrabold tracking-tight text-text-primary">Affiliate Terms</h1>
-        <p className="mt-3 text-sm text-text-muted">Last updated: 5 December 2026</p>
+        <p className="mt-3 text-sm text-text-muted">Last updated: 6 December 2026</p>
         <p className="mt-3 leading-relaxed text-text-secondary" data-testid="operator">
           {operatorStatement(process.env.NEXT_PUBLIC_COMPANY_NUMBER)} {registeredOfficeLine()}
         </p>

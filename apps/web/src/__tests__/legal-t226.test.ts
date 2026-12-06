@@ -32,7 +32,8 @@ describe('the registered office and the addresses', () => {
       // in the same paragraph, right after the company number
       expect(office, page).toBeGreaterThan(statement)
       expect(src.slice(statement, office), page).not.toContain('</p>')
-      expect(src, page).toContain('Last updated: 2 December 2026')
+      // T-233: the Privacy Policy gained the partner programme (Affonso); the Terms are unchanged
+      expect(src, page).toContain(page.includes('privacy') ? 'Last updated: 6 December 2026' : 'Last updated: 2 December 2026')
     }
   })
 
@@ -109,7 +110,8 @@ describe('the Cookies page', () => {
     expect(page).toContain('pageMetadata(COOKIES_PATH)')
     expect(page).toContain('<SiteNav />')
     expect(page).toContain('<SiteFooter />')
-    expect(page).toContain('Last updated: 2 December 2026')
+    // T-233: the partner programme's cookies
+    expect(page).toContain('Last updated: 6 December 2026')
     expect(page).not.toContain("'use client'")
   })
 

@@ -1,8 +1,8 @@
-// T-232 (as changed by T-232b: Reditus dropped) — the Affiliate Terms page, and no affiliate tracking anywhere.
+// T-232 (as changed by T-232b: Reditus dropped; T-233: Affonso, 90 days) — the Affiliate Terms page, and no Reditus anywhere.
 // Runs against the standard set. No model is asked.
 //
 //   A  nothing asks getreditus.com and no _gr_id cookie is set, from a partner-style link (?red=test), on home, pricing,
-//      sign-up and the dashboard; the conversion route is gone
+//      sign-up and the dashboard
 //   B  the Affiliate Terms: the page, its figures, no platform named, the footer link, the old address redirects
 //   C  the screen of the Affiliate Terms (desktop and phone)
 //
@@ -60,7 +60,8 @@ try {
       check(`${who}: no _gr_id or q_joined cookie`, !(await ctx.cookies()).some((c: { name: string }) => c.name === '_gr_id' || c.name === 'q_joined'))
       await ctx.close()
     }
-    check('the sign-up conversion route is gone', (await http('GET', `${app}/api/tenant/joined`)).status === 404)
+    // T-233: the route is back, for Affonso's sign-up (verify-t233); signed out it answers nothing
+    check('the sign-up route (Affonso\'s since T-233) refuses a signed-out request', (await http('GET', `${app}/api/tenant/joined`)).status === 401)
   }
 
   // -------------------------------------------------------------------------
@@ -73,7 +74,8 @@ try {
       ['the operator and its office', /Billiom Limited[^.]*England and Wales/],
       ['the registered office', /5th Floor, 167-169 Great Portland Street, London W1W 5PF/],
       ['30% for 12 months', /30% of every payment[^.]*12 months/],
-      ['the 60-day cookie', /within 60 days of clicking your referral link/],
+      // T-233: 90 days, as Affonso's snippet sets it
+      ['the 90-day cookie', /within 90 days of clicking your referral link/],
       ['the $50 payout, monthly, through our affiliate platform', /through our affiliate platform, once a month, as soon as your balance reaches \$50/],
       ['no self-referrals', /self-referrals/],
       ['no paid search on our name', /search ads for “Qolumns”/],
@@ -86,7 +88,8 @@ try {
     const old = await fetch(`${app}/affiliatterms`, { redirect: 'manual' })
     check('the address as first written leads to it (permanently)', old.status === 308 && (old.headers.get('location') ?? '').endsWith('/affiliate-terms'), old.status)
     check('it is in the sitemap', (await http('GET', `${app}/sitemap.xml`)).text.includes('/affiliate-terms'))
-    for (const path of ['/privacy', '/cookies']) check(`${path} does not mention Reditus or a partner programme`, !/reditus|partner programme/i.test((await http('GET', `${app}${path}`)).text))
+    // T-233: they name the partner programme again, now Affonso (verify-t233)
+    for (const path of ['/privacy', '/cookies']) check(`${path} does not mention Reditus`, !/reditus/i.test((await http('GET', `${app}${path}`)).text))
   }
 
   // -------------------------------------------------------------------------

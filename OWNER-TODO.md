@@ -5873,3 +5873,31 @@ and sent by us (as an ISV) when it presses "Set up Murph's phone line". Approval
    tracking is a new ticket (cookie consent, Privacy and Cookies pages).
 2. **Cancel or close the Reditus account** if you opened one: nothing of ours talks to it any more.
 3. **Have the Affiliate Terms read by a lawyer** if you want: written from an affiliate-terms template, under English law.
+
+## T-233 — Affiliate tracking (Affonso)
+
+1. **Before the deploy: set `NEXT_PUBLIC_AFFONSO_ID`** in Vercel › estimator-web › Settings › Environment Variables
+   (Production) = `cmxc3lalr004iq5tweqjwv0d6` (the `data-affonso` value of Affonso's snippet). It is read when the app
+   is built, so set it first, then `bash scripts/deploy-web.sh`. Without it nothing of Affonso loads.
+2. **Connect Stripe in Affonso** (your Qolumns Stripe account only) if it is not yet. Every Checkout session and the
+   subscription it makes now carry `metadata.affonso_referral` (the partner's click id, empty for everyone else) and
+   `metadata.userId` (the business id, the same id the sign-up event sends as `externalUserId`).
+3. **The test is yours** (it needs a password and the email link). In a normal browser window:
+   1. open https://qolumns.com/?atp=test. **You are in the UK, so the cookie banner shows: press "Accept"**, or nothing
+      is set (the same rule as the Meta Pixel).
+   2. Check the cookie: DevTools › Application › Cookies › https://qolumns.com: `affonso_referral` is there. If it is
+      not, Affonso did not recognise `test` as a partner code: use a real partner link from your Affonso dashboard.
+   3. "Try it free", sign up with a test email you can read, and open the confirmation email **in the same browser**,
+      press "Confirm my email". The first dashboard page reports the sign-up to Affonso (its dashboard should show it).
+   4. Settings › Billing, pick a plan: Stripe Checkout opens. In Stripe (live mode) › Developers › Logs, the newest
+      `POST /v1/checkout/sessions` shows `metadata` and `subscription_data.metadata` with `affonso_referral` = the
+      cookie's value and `userId` = the business id. You do not need to pay; if you do, the subscription (Customers ›
+      the customer › its subscription › Metadata) shows the same. Then close the test account (Settings › Close
+      account) if you do not want it.
+4. **The Affiliate Terms now say 90 days** (they said 60), to match `data-cookie_duration="90"` in Affonso's snippet.
+   Set the same cookie length in Affonso's programme settings, and 30% recurring for 12 months, $50 payout. Changing
+   any of them means changing `AFFILIATE_PROGRAM` (packages/shared/src/affiliate.ts) too.
+5. Decided for you (CHANGELOG T-233, overrule if you like): Affonso waits for "Accept" from UK/EU visitors and never
+   runs with Global Privacy Control, as the pixel does; the script is on the marketing pages and sign-up page, and in
+   the dashboard only for the one sign-up call (never on quote pages or the website form); no CSP change (there is
+   none to update); the Affiliate Terms still say "our affiliate platform" rather than naming Affonso.

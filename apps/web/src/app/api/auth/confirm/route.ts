@@ -4,6 +4,7 @@ import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
 import type { AuthLinkType } from '@/lib/auth-flow'
 import { saveSignupSource } from '@/lib/signup-choices'
 import { jsonRoute } from '@/lib/api-route'
+import { AFFONSO_ID, JOINED_COOKIE, JOINED_MAX_AGE_SECONDS, joinedAllowed } from '@/lib/affonso'
 
 export const dynamic = 'force-dynamic'
 
@@ -40,7 +41,12 @@ async function POST(request: Request) {
   // T-189: the business now exists (the database made it as the address was confirmed):
   // keep where it came from. Never stops the sign-in.
   if (kind === 'signup' && data.user) await saveSignupSource(data.user.id, data.user.user_metadata)
-  return to(AFTER[kind].ok)
+  const done = to(AFTER[kind].ok)
+  // T-233: a sign-up from a partner's link: the dashboard tells Affonso once the business exists (lib/affonso.ts)
+  if (kind === 'signup' && AFFONSO_ID && joinedAllowed(request.headers.get('cookie') ?? '', request.headers.get('sec-gpc') === '1')) {
+    done.cookies.set(JOINED_COOKIE, '1', { path: '/', maxAge: JOINED_MAX_AGE_SECONDS, sameSite: 'lax', secure: new URL(request.url).protocol === 'https:' })
+  }
+  return done
 }
 
 // T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)

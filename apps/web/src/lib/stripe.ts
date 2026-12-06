@@ -12,6 +12,8 @@ import Stripe from 'stripe'
  *     payment method types, invoice settings, adaptive pricing);
  *   - the subscription's default card is never set through the API: the
  *     customer changes it in the portal.
+ * So Checkout is the only path that creates a subscription (T-233): a plan
+ * change in the portal keeps the same subscription and its metadata.
  * The SDK pins the API version, so what the webhook receives has the shapes
  * the SDK's types describe (the period is on the subscription's item, an
  * invoice's subscription is under `parent`).
@@ -46,6 +48,17 @@ export interface CheckoutInput {
   customerEmail?: string | null
   /** T-134: free-trial days. No plan has one (AD-047); the mechanism stays, driven by the plan data. */
   trialDays?: number
+  /** T-233: Affonso's click id (lib/affonso.ts), '' when the business did not come from a partner's link */
+  affonsoReferral?: string
+}
+
+/**
+ * T-233: what the session and its subscription carry: the business three ways, and, for Affonso, the
+ * partner's click id under exactly `affonso_referral` ('' when none; Stripe keeps it as '') and the
+ * business id as `userId`.
+ */
+export function checkoutMetadata(input: Pick<CheckoutInput, 'tenantId' | 'affonsoReferral'>): Record<string, string> {
+  return { tenant_id: input.tenantId, affonso_referral: input.affonsoReferral ?? '', userId: input.tenantId }
 }
 
 export function checkoutSessionParams(input: CheckoutInput): Stripe.Checkout.SessionCreateParams {
@@ -57,10 +70,10 @@ export function checkoutSessionParams(input: CheckoutInput): Stripe.Checkout.Ses
     ...(input.customerId ? { customer: input.customerId } : input.customerEmail ? { customer_email: input.customerEmail } : {}),
     // which business this is, three ways: the session, its metadata, and the subscription it creates
     client_reference_id: input.tenantId,
-    metadata: { tenant_id: input.tenantId },
+    metadata: checkoutMetadata(input),
     subscription_data: {
       ...(input.trialDays ? { trial_period_days: input.trialDays } : {}),
-      metadata: { tenant_id: input.tenantId },
+      metadata: checkoutMetadata(input),
     },
     success_url: input.successUrl,
     cancel_url: input.cancelUrl,

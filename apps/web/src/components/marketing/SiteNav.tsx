@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { MetaPixel } from './MetaPixel'
+import { Affonso } from './Affonso'
 import { FirstVisit } from './FirstVisit'
 import { PageViews } from './PageViews'
 import { MobileMenu } from './MobileMenu'
@@ -30,6 +31,8 @@ export function SiteNav() {
     <nav className="sticky top-0 z-40 border-b border-border bg-background" aria-label="Site">
       {/* T-144: marketing pages only (SiteNav is never rendered in the app or on quote pages) */}
       <MetaPixel />
+      {/* T-233: the affiliate programme's pixel, under the same cookie rules */}
+      <Affonso />
       {/* T-189: notes this tab's first visit, for the sign-up form to send. No cookie. */}
       <FirstVisit />
       {/* T-223: page views on the public pages only, counted without a cookie (this header is never in the app, the widget or a quote page) */}

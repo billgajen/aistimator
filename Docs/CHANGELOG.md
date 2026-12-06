@@ -90,6 +90,71 @@ that the uncommitted T-233 stayed out); worker 347205d9 deployed the same day (`
 Roll back: web = promote estimator-7nsjr8cdc; worker = `wrangler rollback d03de065-a578-4539-b6e2-dc794d489bfd --env
 production`.
 
+### 2026-12-06: T-233 — Affiliate tracking (Affonso) (AD-222 to AD-227)
+
+The owner chose Affonso as the affiliate platform (AD-221 left it open). Built on T-232's design for Reditus, which
+was removed in T-232b. **Web only: no migration, no worker change.** New setting `NEXT_PUBLIC_AFFONSO_ID` (Affonso's
+programme id, public, read at build time); without it nothing of Affonso loads.
+
+- `lib/affonso.ts`: the pixel (`https://cdn.affonso.io/js/pixel.min.js`, `data-affonso` = the id,
+  `data-cookie_duration` = `AFFILIATE_PROGRAM.cookieDays`) is added to `document.head` by script, `async` and `defer`,
+  once per page; the click id for Stripe (`affonsoReferral`); the mark for the dashboard (`q_joined`); the guarded
+  `Affonso.signup` call.
+- `components/marketing/Affonso.tsx` renders it where the Meta Pixel is: SiteNav (every marketing page, the Affiliate
+  Terms included) and the sign-up page. `AffonsoJoined` in the dashboard layout. A repo test (t233.test.ts) holds
+  that nothing else imports them, and that no page a business's customer sees renders SiteNav.
+- **AD-222: Affonso follows the pixel's cookie rules (AD-172), as Reditus did (AD-214).** A visitor from the UK, the
+  EU/EEA or Switzerland gets it only after "Accept"; nobody with Global Privacy Control. The banner names what is on
+  ("…cookies from Meta and from our partner programme (Affonso)…"); it and "Cookie settings" now appear when the pixel
+  OR Affonso is on (`ASKS_CONSENT`). Affonso's own consent mode (`data-requires-consent`) is not used: it still sends
+  the visit to Affonso before a choice, ours sends nothing. Consequence for the owner's test from the UK: press "Accept"
+  on the banner, or no cookie is set.
+- **AD-223: the sign-up is reported from the dashboard, once, after the email is confirmed** (the business, its id,
+  only exists then; AD-216's reasoning). `POST /api/auth/confirm` sets `q_joined` (10 min) only when the request has
+  `affonso_referral`, no `Sec-GPC: 1` and a cookie choice allowing marketing. The dashboard's `AffonsoJoined` sees it,
+  removes it first (so a failure never sends twice), asks `GET /api/tenant/joined` (back, now with the business name),
+  loads the pixel and, on its load, calls `window.Affonso.signup({ email, externalUserId: <tenant id>, name: <business
+  name> })`, skipped if `window.Affonso` is missing. Everyone else: one cookie read, nothing loaded or asked.
+  Known gap (as AD-216): a person who confirms the email in another browser (a phone's mail app) has no cookie there,
+  so the sign-up call is not made; Checkout, later, in the browser with the cookie, still carries the click id.
+- **AD-224: Checkout carries the click id.** `POST /api/billing/checkout` reads `affonso_referral` from the request
+  (`''` when missing, when not a plain value of at most 200 printable characters, or when the visitor's choices do not
+  allow tracking) and sends `metadata: { tenant_id, affonso_referral, userId: <tenant id> }` on the session AND in
+  `subscription_data.metadata` (`checkoutMetadata`, lib/stripe.ts). The key is always sent: the Stripe sandbox was asked
+  on 6 December 2026 and stores `affonso_referral: ""` as given (no error).
+- **AD-225: Checkout is the only path that creates a subscription, so no customer metadata is added.** Every Stripe
+  path, read: Checkout (`createCheckoutSession`, first purchase and a purchase after a plan ended, a stored customer
+  included) creates it; the portal's plan switch (`subscription_update`) changes the same subscription, whose metadata
+  stays; `billing/confirm`, `billing/pending`, `billing-sync`, `billing-reversals` only read or cancel; account closure
+  cancels. No Elements, no API-created subscription (Managed Payments forbids it, AD-062), no trial (AD-047), no
+  in-app purchase in the mobile app. t233.test.ts holds that `checkout.sessions.create` / `subscriptions.create`
+  appear only in lib/stripe.ts.
+- **AD-226: the cookie needs no work to cross subdomains.** Affonso's script sets `affonso_referral` on the widest
+  domain the browser accepts (it probes, read in pixel.min.js), so on `qolumns.com` itself; and the marketing pages,
+  sign-up, dashboard and checkout are all on that one host (`www.` and the other names redirect to it, t174). The
+  value is not carried through sign-up.
+- **AD-227: the referral cookie lasts 90 days, as Affonso's snippet sets it, and the Affiliate Terms say 90** (they
+  said 60): one figure, `AFFILIATE_PROGRAM.cookieDays`, prints in the terms and sets `data-cookie_duration`. Affiliate
+  Terms dated 6 December 2026. Their wording still says "our affiliate platform" (true; not renamed).
+- No Content-Security-Policy is changed: there is still none for scripts or connections (only `frame-ancestors 'none'`
+  on /app and /admin, AD-215's reasoning). If one is ever added it needs `script-src https://cdn.affonso.io` and
+  `connect-src https://api.affonso.io`.
+- Privacy Policy (sections 8 and 9: Affonso, what it gets, 90 days, the same choice) and the Cookies page
+  (`affonso_referral`, `affonso_data`, `affonso_visitor_id` in local storage, `q_joined`) dated 6 December 2026.
+  Affonso is not a sub-processor of customers' data (`NOT_SUB_PROCESSORS.AFFONSO`, host `affonso.io` placed). Help
+  "Do my customers get tracking cookies…" gained one line about the dashboard's one call.
+- The pixel also treats `?affonso=`, `?aff=`, `?via=` and `?ref=` as a partner code (read in pixel.min.js). None of our
+  own links uses them.
+
+**Checks (quick level, this ticket).** lint 0, typecheck 0. Unit: the same 12 known files fail, nothing new;
+t233.test.ts 14 tests; pins moved for the policy dates, the banner's condition and the Checkout metadata (billing-t180).
+verify-t233 (its own set `t233`, development server, stand-in id) 41/41 in 2 min 15 s, with `T233_REAL_PIXEL=1`: the
+real pixel from Affonso's CDN with Affonso's API stood in for reads our id and `?atp=`, sets `affonso_referral`, and
+sends `{ clickId, email, externalUserId, name }` from the dashboard; the whole chain in one browser (link → confirm →
+dashboard → Checkout) puts `affonso_referral` and `userId` on a sandbox Checkout session; Affonso blocked breaks
+nothing. verify-t232 updated (90 days; the route answers 401 signed out; the policies may name the partner programme)
+25/25.
+
 ### 2026-12-05: T-232b — Reditus dropped; Affiliate Terms name no platform (AD-221)
 
 **AD-221 (owner's decision): we are not using Reditus. The affiliate platform is still to be chosen.** This replaces

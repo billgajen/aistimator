@@ -13,6 +13,18 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { OPEN_COOKIE_SETTINGS_EVENT, mustAskConsent, readConsent, saveConsent, type MarketingConsent } from '@/lib/cookie-consent'
 
+/** T-233: the marketing cookies there are to ask about (each is off without its id): the banner exists only when one is on */
+const PIXEL_ON = Boolean(process.env.NEXT_PUBLIC_META_PIXEL_ID)
+const AFFONSO_ON = Boolean(process.env.NEXT_PUBLIC_AFFONSO_ID?.trim())
+export const ASKS_CONSENT = PIXEL_ON || AFFONSO_ON
+
+/** The banner's sentence, naming only what is on */
+export function bannerText(pixel: boolean = PIXEL_ON, affonso: boolean = AFFONSO_ON): string {
+  if (pixel && affonso) return 'May we use cookies from Meta and from our partner programme (Affonso) to see whether our ads and partners bring people to us? Nothing is set unless you accept.'
+  if (affonso) return 'May we use a cookie from our partner programme (Affonso) to see whether a partner sent you to us? Nothing is set unless you accept.'
+  return COOKIE_BANNER.text
+}
+
 export const COOKIE_BANNER = {
   label: 'Cookie choice',
   text: 'May we use a Meta advertising cookie to see whether our ads work? Nothing is set unless you accept.',
@@ -54,7 +66,7 @@ export function CookieBanner() {
       data-testid="cookie-banner"
     >
       <p className="text-sm text-text-primary">
-        {COOKIE_BANNER.text}{' '}
+        {bannerText()}{' '}
         <Link href="/privacy#cookies" className="font-semibold text-primary underline underline-offset-2">{COOKIE_BANNER.more}</Link>
       </p>
       {current ? (
@@ -75,12 +87,12 @@ export function CookieBanner() {
 }
 
 /**
- * The footer's "Cookie settings": shown only to a visitor who is asked (and only where there is a pixel),
+ * The footer's "Cookie settings": shown only to a visitor who is asked (and only where there is a pixel or Affonso),
  * it opens the banner again.
  */
 export function CookieSettingsLink({ className = '' }: { className?: string }) {
   const [shown, setShown] = useState(false)
-  useEffect(() => setShown(Boolean(process.env.NEXT_PUBLIC_META_PIXEL_ID) && mustAskConsent()), [])
+  useEffect(() => setShown(ASKS_CONSENT && mustAskConsent()), [])
   if (!shown) return null
   return (
     <button

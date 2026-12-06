@@ -1839,6 +1839,19 @@ deleted at Twilio; a spare one (`from_pool`) is only marked released and goes ba
   Cyfyngedig or Cyf (any case, a full stop allowed); a business with no website is sent with its quote page
   (`<NEXT_PUBLIC_APP_URL>/quote/<slug>`) as `business_website`, for a sole trader too.
 
+### T-233: affiliate tracking (Affonso)
+
+- **`POST /api/auth/confirm`**, for a sign-up, also sets `q_joined=1` (10 minutes, path `/`) when
+  `NEXT_PUBLIC_AFFONSO_ID` is set and the request carries Affonso's `affonso_referral` cookie (the visitor came from a
+  partner's link), no `Sec-GPC: 1`, and the cookie choice allows marketing (`q_ask` not 1, or `q_consent=accepted`).
+- **`GET /api/tenant/joined`** (signed in) → `{ uid: <tenant id>, email: <sign-in email> | null, name: <business name>
+  | null }`, `no-store`; 401 signed out. Asked only by the dashboard (`AffonsoJoined`) when `q_joined` is present; it
+  removes the cookie, loads Affonso's pixel and calls `window.Affonso.signup({ email, externalUserId: uid, name })` once.
+- **`POST /api/billing/checkout`**: the Checkout session's `metadata` and its `subscription_data.metadata` are
+  `{ tenant_id, affonso_referral, userId }`: `userId` = the tenant id; `affonso_referral` = the request's
+  `affonso_referral` cookie, or `''` when there is none, when it is not a plain value (at most 200 printable
+  characters), with `Sec-GPC: 1`, or when the visitor was asked about cookies and did not accept.
+
 ### T-234: Murph's answers in any unit, no zero price, the estimate by email
 
 - **`get_estimate`** (her tool, `POST /api/public/assistant/tool`): each answer is `{ questionId, value, confirmed? }`.

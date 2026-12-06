@@ -109,6 +109,7 @@ You are the one responsible for your customers' data, so the request comes to yo
 No advertising tracking runs on your quote pages, your request form or the dashboard. The Privacy Policy and the Cookies page say the advertising measurement is used only on {{product}}'s own public pages.
 
 - The dashboard uses only the cookies needed to keep you signed in.
+- If you signed up from a partner's link, the first dashboard page after you confirm your email tells our partner programme (Affonso) once, so the partner is credited. Nothing of your customers is sent.
 - When a customer sends a request, the check that tells people from bots may set one cookie from Cloudflare. It is used only for that.
 
 ## How is the data protected, and what happens if there is a breach?

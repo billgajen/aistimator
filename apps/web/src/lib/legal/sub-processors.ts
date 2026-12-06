@@ -61,6 +61,8 @@ export const NOT_SUB_PROCESSORS: Readonly<Record<string, string>> = {
   // T-226 (Meta ads addendum): Meta receives this as a company in its own right, not as our processor
   META_PIXEL: 'Measures our own advertising on our marketing pages. Meta receives it as a company in its own right, not as our processor, and it never sees a business’s customers (Privacy Policy, Advertising measurement).',
   META_CAPI: 'The same: our own advertising only.',
+  // T-233: the partner programme: a business's own sign-up, never its customers
+  AFFONSO: 'Our partner programme (Affonso): counts visits from a partner’s link and credits the partner when the business that came from it signs up and pays us. It gets that business’s email, name and account id, never anything of a business’s customers (Privacy Policy, Advertising measurement).',
   INDEXNOW: 'Tells search engines which of our own public pages changed: a page’s address and our key, nothing about anyone.',
   OPS_ALERT: 'The owner’s own alert address and chat webhook: an alert carries ids, counts and an error’s name, never a customer’s details.',
 }
@@ -91,6 +93,7 @@ export const OUTBOUND_HOSTS: Readonly<Record<string, { provider: string } | { no
   'connect.facebook.net': { provider: 'Meta' },
   'facebook.com': { not: 'Links a person follows to Meta’s own pages: a business connecting WhatsApp, and Meta’s ad settings, which the Privacy Policy and the Cookies page point to (T-226).' },
   'wa.me': { not: 'A link a person taps to open WhatsApp; we send nothing to it.' },
+  'affonso.io': { not: 'Our partner programme (T-233): its script on our marketing pages and sign-up page, and the one sign-up event from the dashboard; never a business’s customers.' },
   'api.twilio.com': { provider: 'Twilio' },
   'twilio.com': { provider: 'Twilio' },
   'company-information.service.gov.uk': { provider: 'Companies House' },

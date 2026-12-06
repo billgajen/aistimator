@@ -192,6 +192,16 @@ stayed out. It replaced d03de065 (T-229; T-230 to T-232 changed no worker code).
 
 ---
 
+# What T-233 added (6 December 2026)
+
+Affiliate tracking with Affonso (Docs/CHANGELOG.md, T-233, AD-222 to AD-227). **Web only: no migration, no worker
+change** (`bash scripts/deploy-web.sh`). New setting: `NEXT_PUBLIC_AFFONSO_ID` = the `data-affonso` value of Affonso's
+snippet (public; read at build time: set it in Vercel Production BEFORE the deploy; without it nothing of Affonso loads
+and the banner shows only for the pixel). **Roll back:** promote the previous web deployment (estimator-7nsjr8cdc,
+T-232b); then nothing loads Affonso, and Checkout sends only `tenant_id` again.
+
+---
+
 # What T-232b changed (5 December 2026)
 
 Reditus dropped (Docs/CHANGELOG.md, T-232b, AD-221). **Web only: no migration, no worker change**

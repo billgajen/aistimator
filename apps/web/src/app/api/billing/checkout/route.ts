@@ -5,6 +5,7 @@ import { getPlan, isFreeTestAccount, planCurrencyOf, stripePriceIdFor, stripePri
 import { getStripeClient, createCheckoutSession } from '@/lib/stripe'
 import type { CreateCheckoutRequest, CreateCheckoutResponse } from '@qolumns/shared'
 import { jsonRoute } from '@/lib/api-route'
+import { affonsoReferral } from '@/lib/affonso'
 
 export const dynamic = 'force-dynamic'
 
@@ -75,6 +76,8 @@ async function POST(request: Request) {
       cancelUrl: `${appUrl}/app/settings/billing?canceled=true`,
       customerId: row?.stripe_customer_id ?? null,
       customerEmail: user?.email ?? null,
+      // T-233: the partner's click id from Affonso's cookie ('' when none), for the commission
+      affonsoReferral: affonsoReferral(request.headers.get('cookie'), request.headers.get('sec-gpc') === '1'),
       // No plan has a trial (AD-047). If one ever does: once per business.
       trialDays: plan.trialDays && !row?.stripe_customer_id ? plan.trialDays : undefined,
     })

@@ -461,6 +461,16 @@ export const SERVERS = {
     worker: {},
     devOnly: true,
   },
+  // T-233: the web app with a stand-in Affonso id (the browser answers Affonso's script address itself; nothing reaches
+  // Affonso). Its script also makes two Checkout sessions in the Stripe sandbox of apps/web/.env.local and expires them.
+  t233: {
+    web: {
+      ...STANDARD_WEB,
+      NEXT_PUBLIC_AFFONSO_ID: 'cmxt233standin0000000000a',
+    },
+    worker: {},
+    devOnly: true,
+  },
 }
 
 /**
@@ -650,6 +660,7 @@ export const SCRIPTS = [
   { id: 't230', server: 't230', model: 'none', browser: true, minutes: 8 },
   { id: 't231', server: 't231', model: 'none', browser: true, minutes: 8 },
   { id: 't232', server: 'standard', model: 'none', browser: true, minutes: 3 },
+  { id: 't233', server: 't233', model: 'none', browser: true, minutes: 6 },
 ]
 
 /** Lint, typecheck and unit tests: every level runs these first */

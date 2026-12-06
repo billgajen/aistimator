@@ -194,8 +194,9 @@ describe('T-180: Checkout is a Managed Payments session (AD-062)', () => {
     expect(params.managed_payments).toEqual({ enabled: true })
     expect(params.line_items).toEqual([{ price: 'price_pro_m', quantity: 1 }])
     expect(params.client_reference_id).toBe('tnt_a')
-    expect(params.metadata).toEqual({ tenant_id: 'tnt_a' })
-    expect(params.subscription_data).toEqual({ metadata: { tenant_id: 'tnt_a' } }) // and no trial
+    // T-233: and Affonso's two keys, '' when the business did not come from a partner's link
+    expect(params.metadata).toEqual({ tenant_id: 'tnt_a', affonso_referral: '', userId: 'tnt_a' })
+    expect(params.subscription_data).toEqual({ metadata: { tenant_id: 'tnt_a', affonso_referral: '', userId: 'tnt_a' } }) // and no trial
     expect(params.customer_email).toBe('owner@example.com')
     expect(params.customer).toBeUndefined()
   })
