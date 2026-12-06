@@ -171,6 +171,21 @@ from quotes order by created_at desc limit 2;
 
 ---
 
+# What T-234 changed (6 December 2026)
+
+Murph phone call fixes from a real UK test call (Docs/CHANGELOG.md, T-234, AD-228 to AD-233): no zero or empty price,
+any unit through one shared converter, "I don't know", an unusual value checked once, the estimate by email waits for
+an address, a goodbye followed by a request or her line cut off does not end the call. **Web deploy, no migration, no new
+setting.** The worker has one change (`apps/worker/src/phone/call.ts`: her `end_call` is not acted on while her last line
+is cut off); it is NOT deployed yet and works only after a worker deploy. Everything else, the referee's goodbye rule and
+the `end_call` refusal while a send waits included, is in the web app. **Roll back:** promote estimator-7nsjr8cdc (T-232b).
+
+**Deployed 2026-12-06 ~19:22 UTC:** web estimator-3smz0vrj7 by `bash scripts/deploy-web.sh`, aliased to qolumns.com,
+IndexNow sent. Deployed from a clean worktree of commit 1ae33d4 (T-234 alone): the uncommitted T-233 (Affonso) was NOT
+deployed. Checked after: /, /privacy 200 (no Affonso text), /app/services 307 signed out, the tool route 401 without a call.
+
+---
+
 # What T-232b changed (5 December 2026)
 
 Reditus dropped (Docs/CHANGELOG.md, T-232b, AD-221). **Web only: no migration, no worker change**

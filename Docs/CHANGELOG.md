@@ -85,6 +85,10 @@ does not have the worker's cut-off guard on `end_call`; the referee rule covers 
 **Worker:** `apps/worker/src/phone/call.ts` changed (the cut-off guard). It takes effect only with a worker deploy;
 the web deploy alone carries everything else, the referee's goodbye rule and the `end_call` refusal included.
 
+**Deployed 2026-12-06:** web estimator-3smz0vrj7 (`bash scripts/deploy-web.sh`, from a clean worktree of 1ae33d4 so
+that the uncommitted T-233 stayed out); worker not deployed (its one change waits for a worker deploy). Roll back: promote
+estimator-7nsjr8cdc.
+
 ### 2026-12-05: T-232b — Reditus dropped; Affiliate Terms name no platform (AD-221)
 
 **AD-221 (owner's decision): we are not using Reditus. The affiliate platform is still to be chosen.** This replaces
