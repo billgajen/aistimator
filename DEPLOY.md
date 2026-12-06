@@ -197,8 +197,16 @@ stayed out. It replaced d03de065 (T-229; T-230 to T-232 changed no worker code).
 Affiliate tracking with Affonso (Docs/CHANGELOG.md, T-233, AD-222 to AD-227). **Web only: no migration, no worker
 change** (`bash scripts/deploy-web.sh`). New setting: `NEXT_PUBLIC_AFFONSO_ID` = the `data-affonso` value of Affonso's
 snippet (public; read at build time: set it in Vercel Production BEFORE the deploy; without it nothing of Affonso loads
-and the banner shows only for the pixel). **Roll back:** promote the previous web deployment (estimator-7nsjr8cdc,
-T-232b); then nothing loads Affonso, and Checkout sends only `tenant_id` again.
+and the banner shows only for the pixel). **Roll back:** promote the previous web deployment (estimator-3smz0vrj7,
+T-234, which has no Affonso); then nothing loads Affonso, and Checkout sends only `tenant_id` again.
+
+**Deployed 2026-12-06 ~20:51 UTC:** web estimator-d2u5nwd8n by `bash scripts/deploy-web.sh` from main at commit 98b6296,
+aliased to qolumns.com, IndexNow sent; `NEXT_PUBLIC_AFFONSO_ID` set in Vercel Production by the owner before it. No
+worker change. Checked after, with fresh headless Chromium on production (the banner showed, so the visitor was asked):
+on /?via=t233check and /signup, before a choice no request to affonso.io, no pixel tag, no `window.Affonso`, cookies only
+`q_cc` and `q_ask`; after "Accept" the pixel (cdn.affonso.io/js/pixel.min.js) loaded, `window.Affonso` existed and, from
+the partner link, `api.affonso.io/v1/track` was called; after "Reject", nothing from Affonso. The made-up partner code set
+no `affonso_referral` cookie (Affonso gives a click id only for a real partner link: the owner's test, OWNER-TODO T-233).
 
 ---
 

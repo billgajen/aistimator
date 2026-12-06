@@ -155,6 +155,10 @@ dashboard → Checkout) puts `affonso_referral` and `userId` on a sandbox Checko
 nothing. verify-t232 updated (90 days; the route answers 401 signed out; the policies may name the partner programme)
 25/25.
 
+**Deployed 2026-12-06:** web estimator-d2u5nwd8n (`bash scripts/deploy-web.sh`, commit 98b6296), no worker change.
+On production the Affonso pixel loads only after "Accept" on the banner, never before it or after "Reject" (DEPLOY.md).
+Roll back: promote estimator-3smz0vrj7 (T-234).
+
 ### 2026-12-05: T-232b — Reditus dropped; Affiliate Terms name no platform (AD-221)
 
 **AD-221 (owner's decision): we are not using Reditus. The affiliate platform is still to be chosen.** This replaces
