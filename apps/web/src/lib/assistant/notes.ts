@@ -48,6 +48,9 @@ export interface CallNotesDoc {
   written: boolean
 }
 
+/** T-234: what the notes and the call's card say in place of a price nobody gave */
+export const PRICE_TO_CONFIRM = 'To be confirmed by the team'
+
 export const NOTES_TIMEOUT_MS = 20_000
 /** T-225: with no answer after this long, the same request is sent once more beside the first (never past the limit above) */
 export const NOTES_SECOND_ASK_MS = 8_000
@@ -59,7 +62,11 @@ const line = (value: unknown, fallback: string): string => (typeof value === 'st
 /** What the call's own record says, whatever a model writes: prices given, what was booked and sent, what was asked for. Pure. */
 export function notesFromRecord(events: readonly CallEvent[], contact: CallContact | null, money: { currency: string; locale: string }): CallNotesDoc {
   const of = (...kinds: CallEvent['kind'][]) => events.filter((e) => kinds.includes(e.kind))
-  const prices = of('estimate').map((e) => `${e.text}: ${typeof e.data?.total === 'number' ? formatMoney(e.data.total, money.currency, money.locale) : 'a price was given'}`)
+  // T-234: a price of nothing is never written as one: "To be confirmed by the team"
+  const prices = of('estimate').map((e) => `${e.text}: ${e.data?.needsPrice !== true && typeof e.data?.total === 'number' && e.data.total > 0 ? formatMoney(e.data.total, money.currency, money.locale) : PRICE_TO_CONFIRM}`)
+  const needsPrice = of('estimate').some((e) => e.data?.needsPrice === true || !(typeof e.data?.total === 'number' && e.data.total > 0))
+  // T-234: the estimate was asked for by email, no address was captured, and nothing went
+  const emailNeeded = of('email_needed').length > 0 && of('estimate_sent').length === 0
   const done = [
     ...of('estimate_sent').map(
       (e) =>
@@ -85,6 +92,10 @@ export function notesFromRecord(events: readonly CallEvent[], contact: CallConta
         ? 'Call them back.'
         : of('message').length > 0
           ? 'Read their message and get back to them.'
+          : emailNeeded
+            ? 'Email address needed: they asked for the estimate by email. Call them to get it, then send it.'
+          : needsPrice
+            ? 'Work out their price and get back to them.'
           : waits
           ? 'Check the estimate and approve it.'
           : of('visit_booked').length > 0

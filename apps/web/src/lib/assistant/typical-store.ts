@@ -44,7 +44,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { assistantOpen } from '@/lib/assistant-open'
 import { previewPriceNow } from '@/lib/pricing-preview'
 import { TYPICAL_STORED_COLUMN, loadVoiceBusiness, type VoiceBusiness, type VoiceService } from './business'
-import { priceOut, typicalPrices, type ToolDeps, type TypicalGiven, type TypicalMissing } from './tools'
+import { priceOut, servicePriced, typicalPrices, type ToolDeps, type TypicalGiven, type TypicalMissing } from './tools'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the admin client is not typed with the schema
 type Db = SupabaseClient<any, any, any>
@@ -169,8 +169,9 @@ export async function typicalPricesFor(
   for (const service of services) {
     const kept = stored.get(service.id)
     if (kept) {
-      if (kept.ok) given.push(givenFrom(b, service, kept))
-      else missing.push({ serviceId: service.id, why: kept.why })
+      // T-234: a service with no working price is never given a typical price, whatever was stored for it before
+      if (kept.ok && servicePriced(service)) given.push(givenFrom(b, service, kept))
+      else missing.push({ serviceId: service.id, why: kept.ok ? 'no_price' : kept.why })
       continue
     }
     const one = { given: worked.given.find((g) => g.serviceId === service.id), missing: worked.missing.find((m) => m.serviceId === service.id) }

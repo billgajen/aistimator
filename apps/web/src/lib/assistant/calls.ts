@@ -39,6 +39,7 @@ export type CallEventKind =
   | 'preferred_time'
   | 'contact_corrected'
   | 'looked_up' // T-216: an answer she found in the business's own material, with its source
+  | 'email_needed' // T-234: the estimate was asked for by email, and there was no address yet
 
 export interface CallEvent {
   at: string
@@ -344,6 +345,8 @@ export function outcomeOf(events: readonly CallEvent[], transcript: readonly Tra
   if (has('visit_moved') || has('visit_cancelled')) return { outcome: 'visit_changed', needsAction: false }
   if (has('estimate_sent')) return { outcome: 'estimate_sent', needsAction: events.some((e) => e.kind === 'estimate_sent' && e.data?.waitsForApproval === true) }
   if (has('change_request')) return { outcome: 'change_request', needsAction: true }
+  // T-234: details taken for a service she could not price: the team prices it
+  if (events.some((e) => e.kind === 'estimate' && e.data?.needsPrice === true)) return { outcome: 'needs_price', needsAction: true }
   if (has('question')) return { outcome: 'question', needsAction: false }
   if (has('estimate')) return { outcome: 'estimate_given', needsAction: false }
   return { outcome: (transcript ?? []).some((line) => line.who === 'caller') ? 'talked' : 'no_answer', needsAction: false }
@@ -358,6 +361,7 @@ export const OUTCOME_WORDS: Record<string, string> = {
   visit_changed: 'Visit changed',
   estimate_sent: 'Estimate sent',
   change_request: 'Change asked for',
+  needs_price: 'Price needed',
   question: 'Asked a question',
   estimate_given: 'Price given',
   talked: 'Talked',

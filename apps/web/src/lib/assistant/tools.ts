@@ -42,8 +42,8 @@
  * (lib/assistant/handover-store.ts) and comes back with WHAT HAPPENS NEXT, worked out from the
  * business's own hours ("Someone from Harlow will call you back today"), which is what she says.
  */
-import { ASSISTANT_CALL_BACK_LINE, HANDOVER, formatMoney } from '@qolumns/shared'
-import type { WidgetField } from '@qolumns/shared'
+import { ASSISTANT_CALL_BACK_LINE, HANDOVER, formatMoney, hasWorkingPrice, pricedStepsOf, questionUnit, readSpokenQuantity, resolveRegionContext, type QuantityRegion, type QuantityTarget, type WorkingPriceRules } from '@qolumns/shared'
+import type { ExpectedSignalConfig, WidgetField } from '@qolumns/shared'
 import { checkContact } from '../contact-rules'
 import type { WorkerPreview } from '@/lib/pricing-preview'
 import { neededForAnEstimate, type VoiceBusiness, type VoiceService } from './business'
@@ -170,7 +170,16 @@ export const TOOLS: readonly ToolSpec[] = [
         answers: {
           type: 'array',
           description: "The caller's answers.",
-          items: { type: 'object', properties: { questionId: { ...text, description: 'Question or measurement id.' }, value: { ...text, description: 'For a choice, one of its values. For a number, digits only.' } }, required: ['questionId', 'value'] },
+          // T-234: what the caller said, unit and all: the server converts (packages/shared/src/spoken-quantity.ts)
+          items: {
+            type: 'object',
+            properties: {
+              questionId: { ...text, description: 'Question or measurement id.' },
+              value: { ...text, description: 'For a choice, one of its values. For a number or a size, exactly what the caller said, with their unit ("8 ft", "2.5 metres", "10 by 12 feet", "20"). Never convert or work it out yourself.' },
+              confirmed: { type: 'boolean', description: 'True only when you checked this value with the caller, as the tool asked, and they said yes.' },
+            },
+            required: ['questionId', 'value'],
+          },
         },
       },
       required: ['serviceId', 'answers'],
@@ -282,7 +291,7 @@ export function functionTools(with_: ToolsOffered = {}) {
   return offered(with_).map((tool) => ({ type: 'function', name: tool.name, description: tool.description, parameters: tool.parameters }))
 }
 
-export type ToolErrorCode = 'UNKNOWN_TOOL' | 'NOT_ON_THIS_CALL' | 'CALL_LIMIT' | 'INVALID_ARGUMENT' | 'UNKNOWN_SERVICE' | 'MISSING_ANSWERS' | 'NO_PRICE' | 'ESTIMATE_UNAVAILABLE' | 'UNKNOWN_SLOT' | 'MISSING_CONTACT' | 'NOTHING_TO_SEND' | 'UNKNOWN_VISIT' | 'NOT_CONFIRMED'
+export type ToolErrorCode = 'UNKNOWN_TOOL' | 'NOT_ON_THIS_CALL' | 'CALL_LIMIT' | 'INVALID_ARGUMENT' | 'UNKNOWN_SERVICE' | 'MISSING_ANSWERS' | 'NO_PRICE' | 'ESTIMATE_UNAVAILABLE' | 'UNKNOWN_SLOT' | 'MISSING_CONTACT' | 'NOTHING_TO_SEND' | 'UNKNOWN_VISIT' | 'NOT_CONFIRMED' | 'CHECK_VALUE' | 'SEND_PENDING'
 
 export interface EngineFiguresOut {
   currency: string
@@ -348,20 +357,49 @@ const NO = new Set(['no', 'n', 'false', 'nope'])
 /** T-224: the words taken as yes and as no, for the referee's short-turn rule (referee-skip.ts) */
 export const YES_NO_WORDS: ReadonlySet<string> = new Set([...YES, ...NO])
 
-function toNumber(value: unknown): number | null {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null
-  if (typeof value !== 'string' || !/^\s*-?\d[\d,]*(\.\d+)?\s*$/.test(value)) return null
-  const n = Number(value.replace(/,/g, ''))
-  return Number.isFinite(n) ? n : null
+/** T-234: the caller does not know, or wants the usual: said instead of an answer */
+export const DONT_KNOW = /^\s*(?:i\s+)?(?:don'?t know|do not know|dunno|not sure|no idea|unsure|unknown|can'?t say|n\/?a|whatever'?s? (?:standard|normal|usual)|(?:just )?(?:the )?(?:standard|normal|usual|typical|average)(?: one| size| height)?)\b[^]{0,40}$/i
+
+/** T-234: the business's unit system and gallon, for reading a size the caller says */
+export function quantityRegion(b: Pick<VoiceBusiness, 'region' | 'pricedWith'>): QuantityRegion {
+  const unitSystem = b.pricedWith?.unit_system
+  return { system: resolveRegionContext({ region: b.region, unit_system: typeof unitSystem === 'string' ? unitSystem : null }).unitSystem, ukGallon: b.region === 'GB' }
 }
 
-/** One answer in the form the request form sends it, or a line saying what is wrong with it */
-function readAnswer(field: Pick<WidgetField, 'fieldId' | 'type' | 'label' | 'options'>, value: unknown): Answer | string {
+/** T-234: what a number question asks for: its unit (its label's, else its signal's) and its usual range from the service's own configuration */
+export function quantityTarget(service: Pick<VoiceService, 'row'>, field: { fieldId: string; label: string; mapsToSignal?: string }, unit?: string | null): QuantityTarget {
+  const signals = ((service.row as { expected_signals?: ExpectedSignalConfig[] | null }).expected_signals ?? []) as ExpectedSignalConfig[]
+  const signal = signals.find((s) => s.signalKey === (field.mapsToSignal ?? field.fieldId))
+  const own = questionUnit(field.label, unit ?? signal?.unit ?? null)
+  const env = signal?.envelope
+  // the range is in the signal's unit: used only when the question asks in that same unit (or names none)
+  const sameUnit = !own || !signal?.unit || questionUnit('', own) === questionUnit('', signal.unit) || own === signal.unit
+  const bounds = env && Number.isFinite(env.absoluteMin) && Number.isFinite(env.absoluteMax) && env.absoluteMax > env.absoluteMin && sameUnit ? { min: env.absoluteMin, max: env.absoluteMax } : null
+  return { unit: own, bounds }
+}
+
+/** T-234: the service has a working price (packages/shared/src/working-price.ts): a service whose amounts are all 0 or empty has none */
+export function servicePriced(service: Pick<VoiceService, 'rules' | 'row'>): boolean {
+  if (!service.rules || typeof service.rules !== 'object') return false
+  const rules = service.rules as WorkingPriceRules & { workSteps?: unknown[] | null }
+  return hasWorkingPrice({ ...rules, workSteps: pricedStepsOf(service.row.work_steps as never, rules.workSteps as never) as WorkingPriceRules['workSteps'] })
+}
+
+type Read = (Answer & { size?: string }) | string | { check: string; answer: Answer }
+type NumberContext = { target: QuantityTarget; region: QuantityRegion; confirmed: boolean }
+
+/** One answer in the form the request form sends it, or a line saying what is wrong with it, or (T-234) a value to check once */
+function readAnswer(field: Pick<WidgetField, 'fieldId' | 'type' | 'label' | 'options'>, value: unknown, quantity?: NumberContext): Read {
   const options = field.options ?? []
   const pick = (given: string) => options.find((o) => String(o.value).toLowerCase() === given.toLowerCase() || String(o.label).toLowerCase() === given.toLowerCase())
   if (field.type === 'number') {
-    const n = toNumber(value)
-    return n === null || n < 0 || n > 1_000_000 ? `"${field.label}" needs a number. If the caller was vague, ask them for a number.` : { fieldId: field.fieldId, value: n }
+    // T-234: any unit the caller uses, converted into the question's own by the shared converter, never by her
+    const q = readSpokenQuantity(value, quantity?.target ?? {}, quantity?.region ?? { system: 'metric' })
+    if (!q.ok) return `"${field.label}": ${q.ask}`
+    if (q.value > 1_000_000) return `"${field.label}" needs a number. Ask the caller for it again; any unit is fine.`
+    if (q.check && !quantity?.confirmed) return { check: q.check, answer: { fieldId: field.fieldId, value: q.value } }
+    // a size given with a unit is said back as it is used (in the question's unit)
+    return { fieldId: field.fieldId, value: q.value, ...(q.unit && !q.bare && { size: `${q.value} ${q.unit}` }) }
   }
   if (field.type === 'boolean') {
     if (typeof value === 'boolean') return { fieldId: field.fieldId, value }
@@ -382,24 +420,49 @@ function readAnswer(field: Pick<WidgetField, 'fieldId' | 'type' | 'label' | 'opt
 }
 
 /** The caller's answers, checked against this service's own questions and measurements */
-export function readAnswers(service: VoiceService, given: unknown): { answers: Answer[] } | { error: ToolOutcome } {
+export function readAnswers(service: VoiceService, given: unknown, region: QuantityRegion = { system: 'metric' }): { answers: Answer[]; leftOut: string[]; sizes: string[] } | { error: ToolOutcome } {
   if (!Array.isArray(given) || given.length > 60) return { error: refuse('INVALID_ARGUMENT', 'answers must be a list of { questionId, value }.') }
   const answers = new Map<string, Answer>()
+  const leftOut: string[] = []
+  const sizes: string[] = []
+  // by question: a later answer to the same question replaces an earlier one, and its check
+  const checks = new Map<string, string | null>()
   for (const item of given) {
-    const entry = only(item, ['questionId', 'value'])
+    const entry = only(item, ['questionId', 'value', 'confirmed'])
     const id = entry ? shortText(entry.questionId, 120) : null
     if (!entry || !id) return { error: refuse('INVALID_ARGUMENT', 'Each answer needs a questionId and a value.') }
     const field = service.fields.find((f) => f.fieldId === id)
     const measurement = service.measurements.find((m) => m.id === id)
     if (!field && !measurement) return { error: refuse('INVALID_ARGUMENT', `"${id}" is not one of this service's questions. Use the ids in your instructions.`) }
-    const read = field ? readAnswer(field, entry.value) : readAnswer({ fieldId: id, type: 'number', label: measurement!.what }, entry.value)
-    if (typeof read === 'string') return { error: refuse('INVALID_ARGUMENT', read) }
-    answers.set(id, read)
+    const asked = field ?? { fieldId: id, type: 'number' as const, label: measurement!.what }
+    const quantity = asked.type === 'number' ? { target: quantityTarget(service, asked, measurement?.unit), region, confirmed: entry.confirmed === true } : undefined
+    const read = readAnswer(asked, entry.value, quantity)
+    if (typeof read === 'string') {
+      // T-234: "I don't know" (or "the standard one") is an answer too: an optional one is left out for the team; a needed one is asked once more
+      if (typeof entry.value === 'string' && DONT_KNOW.test(entry.value)) {
+        if (field && neededForAnEstimate(field)) return { error: refuse('MISSING_ANSWERS', `The caller does not know "${field.label}". Ask once more in different, plain words (a rough figure in any unit is fine). If they still do not know, record it with note_for_team (kind question), say the team will work it out with them, and move on.`) }
+        leftOut.push(asked.label)
+        continue
+      }
+      return { error: refuse('INVALID_ARGUMENT', read) }
+    }
+    if ('check' in read) {
+      checks.set(id, `${asked.label} (${id}): "${read.check}"`)
+      answers.set(id, read.answer)
+      continue
+    }
+    checks.set(id, null)
+    const { size, ...answer } = read
+    if (size) sizes.push(`${asked.label.replace(/\s*\([^)]*\)\s*[?:]?\s*$/, '')}: ${size}`)
+    answers.set(id, answer)
   }
+  // T-234: an unusual value is checked with the caller once, then sent again with confirmed true
+  const toCheck = [...checks.values()].filter((c): c is string => c !== null)
+  if (toCheck.length > 0) return { error: refuse('CHECK_VALUE', `Check this with the caller once before the estimate, in these words or very close: ${toCheck.join('; ')}. If they say yes, call get_estimate again with the same answers and confirmed true on that answer. If they give another value, use that.`) }
   // T-215: needed = required or needed for the price, as the request pipeline counts it
   const missing = service.fields.filter((f) => neededForAnEstimate(f) && !answers.has(f.fieldId))
   if (missing.length > 0) return { error: refuse('MISSING_ANSWERS', `Ask the caller first: ${missing.map((f) => f.label).join('; ')}.`) }
-  return { answers: [...answers.values()] }
+  return { answers: [...answers.values()], leftOut, sizes }
 }
 
 /** A price as she is given it: the figure, and the words to say */
@@ -417,12 +480,15 @@ async function getEstimate({ business: b, session }: ToolCall, args: unknown, de
   if (deps.allow?.estimates === false) return refuse('NO_PRICE', 'We do not give estimates on a call. Say the team will work one out and send it, and offer a call back.')
   const service = serviceOf(b, given.serviceId)
   if (!service) return refuse('UNKNOWN_SERVICE', "That is not one of our services. Use an id from your instructions.")
-  if (!service.rules) return refuse('NO_PRICE', 'This service has no prices set. Do not give a price: say the team will confirm it.')
-  const read = readAnswers(service, given.answers)
+  const read = readAnswers(service, given.answers, quantityRegion(b))
   if ('error' in read) return read.error
+  // T-234: a service with no working price (none set, or every amount 0) is never priced on a call: the team prices it
+  if (!servicePriced(service)) return noPrice(service, read.answers, session)
 
   const priced = await deps.price({ tenantId: b.id, service: service.row, rules: service.rules, fields: service.fields, answers: read.answers })
   if (!priced.success) return refuse('ESTIMATE_UNAVAILABLE', 'The estimate is not available right now. Do not give a price: say the team will confirm it.')
+  // T-234: a total of nothing is never said: "£0.00" is not a price
+  if (!(priced.total > 0)) return noPrice(service, read.answers, session)
   const total = priceOut(priced.total, priced.currency, b.locale)
   return {
     ok: true,
@@ -436,7 +502,35 @@ async function getEstimate({ business: b, session }: ToolCall, args: unknown, de
       ...(priced.taxAmount > 0 && { beforeTax: priceOut(priced.subtotal, priced.currency, b.locale), tax: { label: priced.taxLabel ?? 'Tax', ...priceOut(priced.taxAmount, priced.currency, b.locale) } }),
       lines: priced.lines.map((l) => ({ label: l.label, ...priceOut(l.amount, priced.currency, b.locale) })),
       ...(priced.unmeasured.length > 0 && { notInThisEstimate: priced.unmeasured.map((u) => u.name), notInThisEstimateWhy: 'These are priced from a size we measure. They are not in the total.' }),
+      ...(read.leftOut.length > 0 && { leftOut: read.leftOut, leftOutWhy: 'The caller did not know these. The team will check them.' }),
+      ...(read.sizes.length > 0 && { sizes: read.sizes }),
       status: 'An estimate. We will confirm it.',
+    },
+  }
+}
+
+/** T-234: the status of an estimate she could take the details for but give no price */
+export const NO_PRICE_STATUS = 'NO PRICE'
+export const NO_PRICE_WORDS = "I can't give you a price for that one on the phone. The team will work it out and confirm it with you."
+const usesPhotos = (service: Pick<VoiceService, 'row'>) => Number((service.row as { media_config?: { minPhotos?: number } | null }).media_config?.minPhotos ?? 0) > 0
+
+/**
+ * T-234: no price for this service on a call. She says no amount at all; the details are kept (`last`,
+ * so the estimate can still be sent: the request then waits for the business, priced by nobody), and
+ * the service is noted as needing a price (the notes say "To be confirmed by the team").
+ */
+function noPrice(service: VoiceService, answers: Answer[], session: ToolCall['session']): ToolOutcome {
+  const needsPrice = [...new Set([...(session.notes.needsPrice ?? []), service.name])].slice(-6)
+  return {
+    ok: true,
+    change: { notes: { ...session.notes, needsPrice, last: { serviceId: service.id, answers } } },
+    card: { type: 'done', title: 'Price to follow', text: 'The team will confirm the price.' },
+    result: {
+      service: service.name,
+      status: NO_PRICE_STATUS,
+      tellTheCaller: NO_PRICE_WORDS,
+      next: `Offer to have someone call them back with the price (request_person)${usesPhotos(service) ? ', and say the team may ask for a photo or two' : ''}. If they would rather have it by email, send_estimate: the team prices it and sends it.`,
+      doNot: 'Do not say any amount, a zero, "free" or "nothing".',
     },
   }
 }
@@ -467,6 +561,8 @@ export async function typicalPrices(b: VoiceBusiness, deps: ToolDeps, { most = 1
   const late = new Promise<null>((resolve) => setTimeout(() => resolve(null), withinMs))
   const found = await Promise.all(
     b.services.slice(0, most).map(async (service) => {
+      // T-234: no working price, no typical price (a minimum charge alone, or amounts of 0, is not one)
+      if (!servicePriced(service)) return { service, result: { ok: false as const, why: 'no_price' as const } }
       const result = await Promise.race([typicalPrice(service, (answers) => deps.price({ tenantId: b.id, service: service.row, rules: service.rules, fields: service.fields, answers })).catch(() => null), late])
       return { service, result }
     })
@@ -602,10 +698,20 @@ export const PHOTOS_LATER_WORDS = 'We may ask you for a photo or two before we c
 /** T-215: what she says when the estimate could not be sent: that it was not, and that a person will call */
 export const NOT_SENT_WORDS = "I'm sorry, I couldn't send that from this call. I'll ask someone to call you back with it."
 export const NOT_SENT_SORRY = "I'm sorry, I couldn't send that from this call."
+/** T-234: send_estimate's answer when there is no email address to send to yet */
+export const EMAIL_NEEDED_STATUS = 'EMAIL NEEDED'
 
 async function sendEstimate({ session }: ToolCall, args: unknown, deps: ToolDeps): Promise<ToolOutcome> {
   if (!only(args, [])) return refuse('INVALID_ARGUMENT', 'send_estimate takes no arguments. The email address is on file.')
-  if (session.notes.estimates.length === 0) return refuse('NOTHING_TO_SEND', 'No estimate has been given in this call yet. Give one first.')
+  if (session.notes.estimates.length === 0 && !(session.notes.needsPrice?.length && session.notes.last)) return refuse('NOTHING_TO_SEND', 'No estimate has been given in this call yet. Give one first.')
+  // T-234: no email address on file: ask for it, save it, then send. The call is not ended while this is open.
+  if (!session.notes.estimateSent && !session.contact.email) {
+    return {
+      ok: true,
+      change: { notes: { ...session.notes, sendPending: true } },
+      result: { status: EMAIL_NEEDED_STATUS, tellTheCaller: 'Ask for their email address. Say it back once to check it, then save it with update_contact (field email), then call send_estimate again.', doNot: 'Do not say it was sent, and do not end the call until it has gone or they would rather have a call back.' },
+    }
+  }
   if (deps.actions) {
     // once a call: the request is made, and saying "send it" again makes no second one
     if (session.notes.estimateSent) return { ok: true, result: { status: 'already sent', tellTheCaller: "That's already on its way to you." } }
@@ -625,12 +731,11 @@ async function sendEstimate({ session }: ToolCall, args: unknown, deps: ToolDeps
     }
     // the service asks for photos, and a call has none: she says so, so that being asked for one later is no surprise
     const words = sent.photosWanted ? `${SENT_WORDS[sent.how]} ${PHOTOS_LATER_WORDS}` : SENT_WORDS[sent.how]
-    return { ok: true, change: { notes: { ...session.notes, estimateSent: true } }, card: { type: 'done', title: sent.how === 'held' ? 'With the team' : 'Estimate on its way', text: words }, result: { status: sent.how === 'held' ? 'with the team to check' : 'sent', tellTheCaller: words } }
+    return { ok: true, change: { notes: { ...session.notes, estimateSent: true, sendPending: false } }, card: { type: 'done', title: sent.how === 'held' ? 'With the team' : 'Estimate on its way', text: words }, result: { status: sent.how === 'held' ? 'with the team to check' : 'sent', tellTheCaller: words } }
   }
-  const sent = session.notes.estimates.map((e) => `${e.service} ${e.total.toFixed(2)}`).join('; ')
+  const sent = [...session.notes.estimates.map((e) => `${e.service} ${e.total.toFixed(2)}`), ...(session.notes.needsPrice ?? []).map((n) => `${n} (price to be confirmed)`)].join('; ')
   // Nothing is sent: this is the test. The page shows what would have been.
-  if (!session.contact.email) return { ok: true, change: { notes: { ...session.notes, estimateSent: true } }, result: { status: 'passed to the team', tellTheCaller: "We'll send that over to you." }, wouldDo: `would pass the estimate to the team to send (no email address on file): ${sent}` }
-  return { ok: true, change: { notes: { ...session.notes, estimateSent: true } }, result: { status: 'sent', tellTheCaller: "I've emailed that to you." }, wouldDo: `would email the estimate to ${session.contact.email}: ${sent}` }
+  return { ok: true, change: { notes: { ...session.notes, estimateSent: true, sendPending: false } }, result: { status: 'sent', tellTheCaller: "I've emailed that to you." }, wouldDo: `would email the estimate to ${session.contact.email}: ${sent}` }
 }
 
 async function updateContact({ business: b, session }: ToolCall, args: unknown, deps: ToolDeps): Promise<ToolOutcome> {
@@ -648,7 +753,7 @@ async function updateContact({ business: b, session }: ToolCall, args: unknown, 
     ok: true,
     contact,
     change: { contact, notes: { ...session.notes, contactChanged: [...new Set<'name' | 'email' | 'phone'>([...session.notes.contactChanged, field])] } },
-    result: { status: 'updated', tellTheCaller: "Thanks, I've updated that.", doNot: 'Do not say the new value back.' },
+    result: { status: 'updated', tellTheCaller: "Thanks, I've updated that.", doNot: 'Do not say the new value back.', ...(field === 'email' && session.notes.sendPending && { next: 'Now call send_estimate: the caller is waiting for it.' }) },
     wouldDo: `contact corrected: ${field} is now ${contact[field] ?? ''}`,
   }
 }
@@ -767,10 +872,15 @@ async function lookUpTool(args: unknown, deps: ToolDeps): Promise<ToolOutcome> {
   return { ok: true, result: { found: false, tellTheCaller: TEAM_WILL_CONFIRM, ...(looked.recorded && { recorded: 'The question is recorded for the team. Do not record it again.' }) } }
 }
 
-function endCall(args: unknown): ToolOutcome {
+/** T-234: the reasons an ending may not wait for (the call must stop) */
+const ENDS_ANYWAY: readonly string[] = ['abusive', 'emergency', 'off_topic']
+
+function endCall(args: unknown, notes: CallNotes): ToolOutcome {
   const given = only(args, ['reason'])
   const reason = given?.reason
   if (!given || typeof reason !== 'string' || !(END_REASONS as readonly string[]).includes(reason)) return refuse('INVALID_ARGUMENT', `end_call needs a reason: ${END_REASONS.join(', ')}.`)
+  // T-234: the caller asked for the estimate by email and it has not gone: finish that first
+  if (notes.sendPending && !notes.estimateSent && !notes.callBack && !ENDS_ANYWAY.includes(reason)) return refuse('SEND_PENDING', 'The caller asked for the estimate by email and it has not gone. Ask for their email address and send it first. If they would rather not give one, offer a call back (request_person), then end the call.')
   // Nothing she could read out: whatever she says after this is not played (call-client.ts)
   return { ok: true, end: reason as EndReason, result: { ended: true } }
 }
@@ -782,6 +892,8 @@ export function notesForHer(notes: CallNotes): Record<string, unknown> | null {
   if (notes.visit) out.visitNoted = notes.visit
   if (notes.estimateSent) out.estimateEmailed = true
   if (notes.callBack) out.callBackAskedFor = true
+  if (notes.needsPrice?.length) out.priceToBeConfirmed = notes.needsPrice
+  if (notes.sendPending && !notes.estimateSent) out.emailAddressNeededToSend = true
   if (notes.message) out.messagePassedOn = true
   if (notes.contactChanged.length > 0) out.detailsCorrected = notes.contactChanged
   return Object.keys(out).length > 0 ? out : null
@@ -817,7 +929,7 @@ export async function runTool(call: ToolCall, name: unknown, args: unknown, deps
     case 'look_up':
       return lookUpTool(args, deps)
     case 'end_call':
-      return endCall(args)
+      return endCall(args, call.session.notes)
     default:
       return refuse('UNKNOWN_TOOL', 'There is no such tool.')
   }

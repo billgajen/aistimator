@@ -162,8 +162,31 @@ export const ASKED_AGAIN = /\b(sorry|pardon|say (that|it) again|repeat (that|it)
 const GOODBYE_WORDS =
   /\b(good ?bye|bye(-| )bye|bye for now|bye now|bye|see you( later| soon)?|talk (to you )?(soon|later)|speak (to you )?(soon|later)|take care|have a (great|good|nice|lovely|wonderful) (day|evening|afternoon|night|weekend|one)|that'?s (all|everything|it for (now|today))|that is (all|everything)|that will be all|that'?ll be all|nothing else|no,? (that'?s|that is) (all|everything|it)|i'?m (all )?(done|finished|set)|we'?re (all )?(done|finished|set)|all done|i have (all|everything) i need|i'?ve got (all|everything|what) i need(ed)?|got what i need(ed)?)\b/i
 
+/** Words that may follow a goodbye and ask for nothing ("bye, thanks a lot", "bye then, take care") */
+const AFTER_GOODBYE = /\b(thanks?( (you|a lot|very much|so much))?|thank you( (very|so) much)?|cheers|ta|then|now|again|for (now|today|everything|that|your help)|mate|love|all|bye|good ?bye|see you( later| soon)?|take care|have a (great|good|nice|lovely|wonderful) (day|evening|afternoon|night|weekend|one)|ok(ay)?|right|lovely|great|brilliant|perfect|oh|so|and)\b/gi
+
+/**
+ * T-234: a goodbye that a request follows is not a goodbye ("Bye. Send me an email."): the caller is
+ * still asking for something. Only words of thanks and leaving may come after it.
+ */
 export function clearGoodbye(turn: string): boolean {
-  return GOODBYE_WORDS.test(turn)
+  const all = [...turn.matchAll(new RegExp(GOODBYE_WORDS.source, 'gi'))]
+  const last = all[all.length - 1]
+  if (!last) return false
+  const after = turn.slice((last.index ?? 0) + last[0].length).replace(AFTER_GOODBYE, ' ')
+  return after.replace(/[^a-z0-9' ]/gi, ' ').trim().split(/\s+/).filter(Boolean).length < 2
+}
+
+/**
+ * T-234: her line stops part way ("To email you the estimate,"): it ends on a comma, a dash or a word
+ * with no full stop, question or exclamation mark. Her turn is not finished, so the call is not ended on it.
+ */
+/** T-234: what she is told when she asked to end the call on a line that stopped part way */
+export const CUT_OFF_NOTE = 'You stopped part way through a sentence. Finish what you were saying. The call has not ended.'
+
+export function endsCutOff(text: string): boolean {
+  const said = text.trim()
+  return hasWords(said) && !/[.!?…]["'”’)]*$/.test(said)
 }
 
 /** Her own question that asks only whether the caller is finished: answering it with a goodbye is a goodbye */
@@ -180,6 +203,8 @@ export function somethingOpen(earlier: ReadonlyArray<{ who: 'caller' | 'her'; te
   if (busy) return true
   const hers = [...earlier].reverse().find((line) => line.who === 'her' && hasWords(line.text))
   if (!hers) return false
+  // T-234: a line of hers that stopped part way is an unfinished turn
+  if (endsCutOff(hers.text)) return true
   const sentences = sentencesOf(hers.text)
   const last = sentences[sentences.length - 1] ?? ''
   return /\?\s*$/.test(last) && !ANYTHING_ELSE.test(last)

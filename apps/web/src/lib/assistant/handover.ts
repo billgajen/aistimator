@@ -171,7 +171,8 @@ interface EventLike {
 export function didFromEvents(events: readonly EventLike[], money: { currency: string; locale: string }): string[] {
   const out: string[] = []
   const priced = new Map<string, string>()
-  for (const e of events) if (e.kind === 'estimate') priced.set(e.text, typeof e.data?.total === 'number' ? `Priced ${e.text} at ${formatMoney(e.data.total, money.currency, money.locale)}` : `Gave a price for ${e.text}`)
+  // T-234: details taken with no price (none set, or the engine came to nothing) are never "priced at £0.00"
+  for (const e of events) if (e.kind === 'estimate') priced.set(e.text, e.data?.needsPrice !== true && typeof e.data?.total === 'number' && e.data.total > 0 ? `Priced ${e.text} at ${formatMoney(e.data.total, money.currency, money.locale)}` : `Took the details for ${e.text}: the price is to be confirmed by the team`)
   out.push(...priced.values())
   for (const e of events) {
     if (e.kind === 'estimate_sent') out.push(e.data?.how === 'held' ? `Made the estimate for ${e.text}: it is waiting for you to check and send` : `Emailed them the estimate for ${e.text}`)

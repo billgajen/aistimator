@@ -85,6 +85,8 @@ export const NOT_PRICED_LABEL = 'Not priced'
 export const NOT_PRICED_EXPLAINED = 'This service has no prices yet. Customers do not see it. Set its prices to switch it on.'
 
 /** What the business reads when it switches such a service on anyway */
+/** T-234: on the services page, for a service that is switched on with no prices */
+export const NOT_PRICED_ACTIVE_WARNING = "This service has no prices yet. Customers won't get a price for it."
 export const NOT_PRICED_SHOWN_EXPLAINED = 'Customers can ask for this service, but it has no prices: every request waits for you, and no price is sent until you set one.'
 
 /** Why the worker held a request for such a service (shown to the business on the quote) */

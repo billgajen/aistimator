@@ -385,7 +385,7 @@ describe('T-211 her tools: the business and the caller are the session\'s', () =
   it('an estimate is priced for the session\'s business, for one of its own services, and comes back in figures and in words', async () => {
     const price = vi.fn(async (_input: unknown) => priced({ subtotal: 450, taxAmount: 37.13, taxLabel: 'Sales tax', total: 487.13, unmeasured: [{ stepId: 's', name: 'Ceiling', rate: 2, unitLabel: 'sq ft' }] }))
     const outcome = await runTool(call(), 'get_estimate', { serviceId: 'svc_a', answers: [{ questionId: 'size', value: '1,250' }, { questionId: 'finish', value: 'premium' }, { questionId: 'rush', value: 'Yes' }, { questionId: 'measured_area', value: '400' }, { questionId: 'size', value: '40' }] }, { price })
-    expect(price.mock.calls[0]![0]).toEqual({ tenantId: 'tnt_one', service: { id: 'svc_a', name: 'Service A' }, rules: { baseFee: 0 }, fields: business().services[0]!.fields, answers: [{ fieldId: 'size', value: 40 }, { fieldId: 'finish', value: 'prem' }, { fieldId: 'rush', value: true }, { fieldId: 'measured_area', value: 400 }] })
+    expect(price.mock.calls[0]![0]).toEqual({ tenantId: 'tnt_one', service: { id: 'svc_a', name: 'Service A' }, rules: business().services[0]!.rules, fields: business().services[0]!.fields, answers: [{ fieldId: 'size', value: 40 }, { fieldId: 'finish', value: 'prem' }, { fieldId: 'rush', value: true }, { fieldId: 'measured_area', value: 400 }] })
     expect(outcome).toMatchObject({ ok: true, engine: { currency: 'USD', total: 487.13, subtotal: 450, taxAmount: 37.13, lines: [75, 375] } })
     expect(toolResponse(outcome, NO_NOTES)).toEqual({
       service: 'Service A', total: 487.13, sayTotal: 'four hundred and eighty-seven dollars and thirteen cents',
@@ -411,10 +411,12 @@ describe('T-211 her tools: the business and the caller are the session\'s', () =
     const ask = (answers: unknown) => refused('get_estimate', { serviceId: 'svc_a', answers })
     expect((await ask([{ questionId: 'not_a_question', value: '1' }])).message).toContain("is not one of this service's questions")
     // D2: a vague answer is not a number, and she is told to ask for one
-    expect((await ask([{ questionId: 'size', value: 'a couple' }])).message).toBe('"How large is it?" needs a number. If the caller was vague, ask them for a number.')
+    // T-234: any unit is fine; still no guess at "a couple"
+    expect((await ask([{ questionId: 'size', value: 'a couple' }])).message).toBe('"How large is it?": needs a number. Ask the caller for a number; any unit is fine.')
     expect((await ask([{ questionId: 'size', value: '40' }, { questionId: 'finish', value: 'Gold' }])).message).toBe('"Which finish?" must be one of: Standard, Premium.')
     expect(await ask([{ questionId: 'finish', value: 'std' }])).toMatchObject({ code: 'MISSING_ANSWERS', message: 'Ask the caller first: How large is it?.' })
-    expect((await refused('get_estimate', { serviceId: 'svc_b', answers: [] })).code).toBe('NO_PRICE')
+    // T-234: a service with no prices gives no price, and its details are taken for the team
+    expect(await runTool(call(), 'get_estimate', { serviceId: 'svc_b', answers: [] }, deps)).toMatchObject({ ok: true, result: { status: 'NO PRICE' } })
     expect((await refused('get_typical_price', { serviceId: 'svc_a' })).code).toBe('UNKNOWN_TOOL')
     expect((await refused('get_free_times', { fromDate: 'next Tuesday' })).message).toBe('fromDate must be a date as YYYY-MM-DD.')
     expect((await refused('book_time', { slot: '2026-11-28T08:00' })).code).toBe('UNKNOWN_SLOT')
@@ -461,7 +463,8 @@ describe('T-211 her tools: the business and the caller are the session\'s', () =
     expect(await runTool(call(), 'send_estimate', {}, deps)).toMatchObject({ ok: false, code: 'NOTHING_TO_SEND' })
     const given = { notes: { ...NO_NOTES, estimates: [{ service: 'Service A', total: 450, say: 'four hundred and fifty dollars' }] } }
     expect(await runTool(call({ session: given }), 'send_estimate', {}, deps)).toMatchObject({ ok: true, wouldDo: 'would email the estimate to dana@example.com: Service A 450.00', result: { tellTheCaller: "I've emailed that to you." }, change: { notes: { estimateSent: true } } })
-    expect(await runTool(call({ session: { ...given, contact: { name: 'Dana Reyes', email: null, phone: '(555) 201-3434' } } }), 'send_estimate', {}, deps)).toMatchObject({ ok: true, wouldDo: 'would pass the estimate to the team to send (no email address on file): Service A 450.00' })
+    // T-234: no email address on file: she asks for one first, and the call stays open until it has gone
+    expect(await runTool(call({ session: { ...given, contact: { name: 'Dana Reyes', email: null, phone: '(555) 201-3434' } } }), 'send_estimate', {}, deps)).toMatchObject({ ok: true, result: { status: 'EMAIL NEEDED' }, change: { notes: { sendPending: true } } })
   })
 
   it('E4: what her tools have answered goes back to her with every answer, so it outlives a trimmed memory', async () => {

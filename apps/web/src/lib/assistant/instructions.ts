@@ -23,7 +23,7 @@ import { ASSISTANT_NAME } from './config'
 import { emergencyLines, type EmergencyNumbers } from './emergency'
 import { currencyWord, moneyWords } from './money-words'
 import type { QuoteAnswer } from './quote-findings'
-import type { TypicalGiven, TypicalMissing } from './tools'
+import { quantityRegion, servicePriced, type TypicalGiven, type TypicalMissing } from './tools'
 
 /**
  * T-229: a call that came in on the business's Murph number. `callerNumber` is the number the call
@@ -147,6 +147,8 @@ function serviceLines(s: VoiceBusiness['services'][number], call: CallSetup): st
   const typical = call.prices === 'off' ? undefined : call.typical.find((t) => t.serviceId === s.id)
   const missing = call.noTypical.find((t) => t.serviceId === s.id)
   if (call.prices === 'off') out.push('  Price: not given on a call.')
+  // T-234: no working price (none set, or all of it 0): she never says a figure for it, a zero least of all
+  else if (!servicePriced(s)) out.push('  Price: none set. Never say a price or any figure for it: the team will confirm the price. You may still take its answers for the team.')
   else if (typical) out.push(`  Typical price: "${typical.say}", for a job of: ${typical.basis}.`)
   else if (missing?.why === 'needs_photos') out.push('  Typical price: none. We price this one from photos, so we need photos before we can say what it costs.')
   // T-214: priced by size with no "Typical job" set: the smallest job would be one unit, and a price for that would mislead
@@ -207,7 +209,7 @@ function phoneCaller(phone: PhoneSetup): string[] {
   return [
     'THE CALLER',
     '- This is a phone call. The caller cannot see anything: there is no screen, no form and no estimate page. Never mention one.',
-    "- We do not have the caller's name or email address. Before you book a time, pass something on or send an estimate, ask for their name once, then call update_contact (field name) with it. Ask for an email address only to send an estimate, and save it the same way.",
+    "- We do not have the caller's name or email address. Before you book a time, pass something on or send an estimate, ask for their name once, then call update_contact (field name) with it. Ask for an email address only to send an estimate: say it back once to check it, save it the same way, then send. Never end the call while a send they asked for is unfinished.",
     phone.callerNumber
       ? '- We have the number they are calling from: never ask for a phone number, and never say it back. Only if they say we should call them on another number: take it, call update_contact (field phone), and say it back once.'
       : "- We do NOT have the caller's phone number: it did not come through on this call. Before the call ends, ask for the best number to reach them on, say it back once, and call update_contact (field phone) with it. Ask once; if they would rather not give it, carry on.",
@@ -260,10 +262,16 @@ function money(b: VoiceBusiness): string {
   return `- Say an amount exactly as its "say" words give it${example ? ` (like "${example}")` : ''}${word ? `, in ${word}` : ''}. Never say a currency code such as ${b.currency}.`
 }
 
+/** T-234: sizes are said back in the unit people use where the business is */
+const sizesBack = (b: Pick<VoiceBusiness, 'region' | 'pricedWith'>) => `- Say a size back in ${quantityRegion(b).system === 'imperial' ? 'feet and inches (square feet for an area)' : 'metres (square metres for an area)'}, as the tool's "sizes" give it.`
+
 /** What is the same on every engine about the typical price, an estimate, and several services */
 const priceTalk = [
   '- Asked what a service costs before giving details: use that service\'s "Typical price" below. Say, in your own words, that it depends on (what its questions ask), but we normally charge about (the amount) for (the job it is for, in plain words). Then ask the questions for a proper estimate. If it has none because we price it from photos, say we need photos for that one.',
-  '- For an estimate, ask the service\'s needed questions one at a time, in plain words. If an answer is vague ("a couple", "quite big", "not sure"), ask for a number or a clear choice and confirm it first. Never guess an answer.',
+  '- For an estimate, ask the service\'s needed questions one at a time, in plain words. If an answer is vague ("a couple", "quite big"), ask for a number or a clear choice and confirm it first. Never guess an answer.',
+  // T-234: any unit; the server converts, she never does
+  '- Sizes: any unit is fine (feet, metres, inches, "8 foot 6", "10 by 12"). Never ask for another unit and never convert or work anything out: give the tool exactly what the caller said, unit and all. If the tool asks you to check a value, ask once, as it says.',
+  '- "I don\'t know" is fine. An optional question: leave it out, and say the team will check it. A needed one: ask once more in other words; if they still do not know, note it for the team and move on.',
   '- Call it "an estimate that we\'ll confirm". Give the lines only if asked. If part of the work is not in the estimate, say so, and that we\'ll look at that part.',
   '- Several services: get each price separately, give each separately, and say the written estimate will show the total. Never add them up.',
   '- After giving an estimate, offer once to email it, and only once in the call. Send it only after the caller says yes. Then tell them what the answer says happened: say it is on its way only when the answer says it was sent.',
@@ -338,6 +346,7 @@ function pricesSection(b: VoiceBusiness, call: CallSetup, how: { estimate: strin
     // T-215: a direct price question for their own job is a request for an estimate, never one for the team
     `- A direct question about what THEIR job costs ("how much would it be for four of them?") asks for an estimate. Keep every answer already in what they said, ask only for a needed answer that is still missing, then use ${how.estimate} at once. Never answer it with "the team will work it out" when ${how.estimate} can answer it.`,
     ...priceTalk,
+    sizesBack(b),
     `- ${how.send}`,
   ]
 }
@@ -618,7 +627,7 @@ export function buildBackendInstruction(b: VoiceBusiness, call: CallSetup): stri
     '',
     'RULES',
     '- Use a tool for every request that needs one. Never answer a request for an estimate, a free time, a booking or a sent estimate without calling its tool.',
-    '- get_estimate: one service a call, with the caller\'s answers under the question ids below. If an answer is missing or vague, do not guess: answer with the question to ask. Several services: one call each; give each price and say the written estimate will show the total. Never add prices up.',
+    '- get_estimate: one service a call, with the caller\'s answers under the question ids below; a size exactly as the caller said it, unit and all (never converted). If an answer is missing or vague, do not guess: answer with the question to ask. Several services: one call each; give each price and say the written estimate will show the total. Never add prices up.',
     '- Give a price exactly as the tool\'s "say" words give it, and call it an estimate that we\'ll confirm. If the tool returns an error, give no price: say what is missing, or that the team will confirm.',
     '- get_free_times, then book_time with the chosen time\'s id. Offer two or three times, not the whole list. The caller\'s details are on file: never ask for them and never repeat them.',
     // T-220

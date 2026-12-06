@@ -80,8 +80,9 @@ describe('T-224 B1: a typical price is kept on its service, with a fingerprint o
     const stored = withKept(b, kept)
     const a = stored.services[0]!
     const changes: Array<[string, VoiceBusiness, string]> = [
-      ['a price line', { ...stored, services: [{ ...a, row: { ...a.row, work_steps: [{ id: 'w', defaultCost: 80 }] } }, stored.services[1]!] }, 'build-1'],
-      ['its rules', { ...stored, services: [{ ...a, rules: { baseFee: 10 } }, stored.services[1]!] }, 'build-1'],
+      // T-234: each change still leaves the service a working price (a service with none gives no typical price)
+      ['a price line', { ...stored, services: [{ ...a, row: { ...a.row, work_steps: [{ id: 'w', costType: 'fixed', defaultCost: 80 }] } }, stored.services[1]!] }, 'build-1'],
+      ['its rules', { ...stored, services: [{ ...a, rules: { ...(a.rules as object), baseFee: 10 } }, stored.services[1]!] }, 'build-1'],
       ['a question', { ...stored, services: [{ ...a, fields: a.fields.map((f) => (f.fieldId === 'size' ? { ...f, label: 'How big?' } : f)) }, stored.services[1]!] }, 'build-1'],
       ['a choice of a question', { ...stored, services: [{ ...a, fields: a.fields.map((f) => (f.fieldId === 'finish' ? { ...f, options: [...(f.options ?? []), { value: 'lux', label: 'Luxury' }] } : f)) }, stored.services[1]!] }, 'build-1'],
       ['its typical job', { ...stored, services: [{ ...a, row: { ...a.row, typical_job_json: [{ fieldId: 'size', value: 4 }] } }, stored.services[1]!] }, 'build-1'],
@@ -169,7 +170,7 @@ describe('T-224 B1: a typical price is kept on its service, with a fingerprint o
         if (rows[id]) rows[id] = { ...rows[id], ...(asked.values as Record<string, unknown>) }
         return { data: null }
       }
-      if (asked.table === 'service_pricing_rules') return { data: [{ service_id: 'svc_a', rules_json: { baseFee: 0 } }] }
+      if (asked.table === 'service_pricing_rules') return { data: [{ service_id: 'svc_a', rules_json: { baseFee: 0, workSteps: [{ id: 'ws_a', name: 'Work', costType: 'fixed', defaultCost: 375 }] } }] }
       if (asked.table === 'widget_configs') return { data: [{ service_id: 'svc_a', config_json: { fields: business().services[0]!.fields } }] }
       return { data: null }
     })
@@ -395,7 +396,7 @@ describe('T-224 B4: the referee\'s model is not asked about a short, plainly har
     // the route gives a skipped turn the same rules, the same ticket and the same answer as a labelled one
     const route = read('apps/web/src/app/api/public/assistant/referee/route.ts')
     expect(route).toContain('const answer = skipsReferee(turn, earlier, call.state.referee, { foreign: body.foreign === true }) ? SKIPPED_ANSWER : await askReferee(refereePrompt(ticket.brief, turn, earlier))')
-    expect(route).toContain('const step = refereeStep(call.state.referee, answer.label, { turn, earlier, busy: body.busy === true, foreign: body.foreign === true })')
+    expect(route).toContain('const step = refereeStep(call.state.referee, answer.label, { turn, earlier, busy: body.busy === true || sendPending, foreign: body.foreign === true })')
     expect(route).toContain('return NextResponse.json({ label: answer.label, action: step.action, ticket: signTicket({ ...ticket, state: step.state }, secret), ms: answer.ms })')
   })
 

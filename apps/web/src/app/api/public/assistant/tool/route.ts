@@ -10,7 +10,7 @@ import { CALL_GUARD } from '@/lib/assistant/guard-config'
 import { guardStore } from '@/lib/assistant/guard-store'
 import { readBody, sessionOf } from '@/lib/assistant/route-session'
 import { kindOf, sessionSecret, type CallSession } from '@/lib/assistant/session'
-import { TOOL_NAMES, runTool, toolResponse, type ToolName, type ToolOutcome } from '@/lib/assistant/tools'
+import { EMAIL_NEEDED_STATUS, NO_PRICE_STATUS, TOOL_NAMES, runTool, toolResponse, type ToolName, type ToolOutcome } from '@/lib/assistant/tools'
 import { previewPriceNow } from '@/lib/pricing-preview'
 import { checkRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
 import { createAdminClient } from '@/lib/supabase/server'
@@ -101,7 +101,8 @@ async function POST(request: NextRequest) {
     }
     // what was counted and then refused (a missing answer, a time just taken) is given back; and so is an estimate
     // that could NOT be sent (T-215: asked again once it can be made, it goes: nothing was made the first time)
-    const notSent = counter === 'estimatesSent' && outcome.ok && outcome.result.status === 'NOT SENT'
+    // T-234: and one that waits for the caller's email address (nothing was made yet)
+    const notSent = counter === 'estimatesSent' && outcome.ok && (outcome.result.status === 'NOT SENT' || outcome.result.status === EMAIL_NEEDED_STATUS)
     if (counter && (!outcome.ok || notSent)) await release(db, session.tenantId, session.callId, counter)
     // T-220: what she did, kept for the platform's own page: the tool, when, whether it worked, the card it made
     await addTimelineTool(db, session.tenantId, session.callId, { name: String(body.name).slice(0, 40), ok: outcome.ok, ms: Date.now() - started, ...(outcome.ok ? { ...(outcome.card && { card: outcome.card.type }), ...(typeof outcome.result.status === 'string' && { status: outcome.result.status }) } : { code: outcome.code }) })
@@ -112,10 +113,19 @@ async function POST(request: NextRequest) {
     if (outcome.change?.notes) await keep(db, session.tenantId, session.callId, 'notes', next.notes)
     if (outcome.change?.contact) await keep(db, session.tenantId, session.callId, 'contact', next.contact)
     // a price given is kept on the call: the notes say what the engine said, not what was heard
-    if (body.name === 'get_estimate' && outcome.engine) {
-      await addEvent(db, session.tenantId, session.callId, { kind: 'estimate', text: String(outcome.result.service ?? ''), data: { total: outcome.engine.total, serviceId: next.notes.last?.serviceId, answers: next.notes.last?.answers } }).catch((error: unknown) => {
+    // T-234: and so are the details of one she could give no price for: the team is to price it ("To be confirmed by the team")
+    const needsPrice = body.name === 'get_estimate' && outcome.result.status === NO_PRICE_STATUS
+    if (body.name === 'get_estimate' && (outcome.engine || needsPrice)) {
+      await addEvent(db, session.tenantId, session.callId, { kind: 'estimate', text: String(outcome.result.service ?? ''), data: { total: outcome.engine ? outcome.engine.total : null, ...(needsPrice && { needsPrice: true }), serviceId: next.notes.last?.serviceId, answers: next.notes.last?.answers } }).catch((error: unknown) => {
         // T-225: said, by its name only: the after-call notes then lack this price (the call itself is not stopped)
         console.error("[Assistant] a call's estimate could not be kept on the call:", error instanceof Error ? error.name : 'unknown error')
+      })
+    }
+    // T-234: the estimate was asked for by email and there is no address yet: the notes say so if none is captured
+    if (body.name === 'send_estimate' && outcome.result.status === EMAIL_NEEDED_STATUS && !now.notes.sendPending) {
+      await addEvent(db, session.tenantId, session.callId, { kind: 'email_needed', text: now.notes.estimates.at(-1)?.service ?? now.notes.needsPrice?.at(-1) ?? 'the estimate' }).catch((error: unknown) => {
+        // T-225: said, by its name only: the notes then lack "Email address needed" (the call itself is not stopped)
+        console.error('[Assistant] an email-needed mark could not be kept on the call:', error instanceof Error ? error.name : 'unknown error')
       })
     }
     // An off-topic or abusive ending is a strike for the device and the address the call started from: one a call

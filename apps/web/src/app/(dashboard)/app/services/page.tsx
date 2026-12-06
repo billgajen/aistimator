@@ -19,7 +19,7 @@ import { PricingComposer } from '@/components/services/PricingComposer'
 import { DecideQuestion, type Decide } from '@/components/services/CompileReview'
 import { apiFetch } from '@/lib/api-fetch'
 import { useSetupJob } from '@/lib/use-setup-job'
-import { NOT_PRICED_LABEL, NOT_PRICED_SHOWN_EXPLAINED, cleanPricingSource, couldBeFlatPrice, hasWorkingPrice, markInfoOnly, matchProblems, priceByOption, readinessLabel, type PricingSource, type ServiceReadiness } from '@qolumns/shared'
+import { NOT_PRICED_ACTIVE_WARNING, NOT_PRICED_LABEL, NOT_PRICED_SHOWN_EXPLAINED, cleanPricingSource, couldBeFlatPrice, hasWorkingPrice, markInfoOnly, matchProblems, priceByOption, readinessLabel, type PricingSource, type ServiceReadiness } from '@qolumns/shared'
 import { draftAddonsToConfig } from '@/lib/draft-addons'
 import { PricingTest } from '@/components/services/PricingTest'
 import { PricingFlagsNote } from '@/components/services/PricingFlagsNote'
@@ -884,6 +884,12 @@ function ServicesList({ tabs }: { tabs: ReactNode }) {
                   {isAiDraft(service.draft_config) && <AIDraftBadge compact />}
                 </div>
                 {service.description && <p className="mt-0.5 truncate text-sm text-text-muted">{service.description}</p>}
+                {/* T-234: switched on with no prices: said plainly (a call, the form and WhatsApp give no price for it) */}
+                {service.active && (service as Listed).readiness?.state === 'not_priced' && (
+                  <p className="mt-1 text-sm font-medium text-tertiary" data-testid="service-no-prices">
+                    {NOT_PRICED_ACTIVE_WARNING}
+                  </p>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-text-secondary md:contents">
                 <span>

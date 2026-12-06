@@ -300,6 +300,15 @@ Every call is also listed on the "Calls" tab of the "{{assistant.menu}}" page, w
 
 Your customer gets the usual email for an estimate or a booking, when she made one, and a short confirmation when she passed something on to you. They are never sent her notes or the transcript.
 
+## Can a caller give sizes in feet, metres or anything else?
+<!-- id: assistant-any-unit; page: /app/assistant -->
+
+Yes. A caller can say a size in any unit: feet, inches, metres, centimetres, "8 foot 6", "two and a half metres", or two sides such as "10 by 12 feet". She never asks for another unit and never works anything out herself. What the caller said is turned into your question's own unit by the same rules every time, so "8 ft" becomes 2.44 m for a question asked in metres. A plain number is taken in your question's unit.
+
+- If a number is far outside what is usual for the question, she checks it once ("Is that 8 feet?") before she uses it.
+- If a caller does not know an answer, that is fine. An answer you made optional is left out, and she says you will check it. One that is needed for a price she asks once more; if they still do not know, she notes it for you and moves on.
+- If a caller asks for the estimate by email and you have no email address for them, she asks for it, reads it back, saves it and then sends. She does not end the call while that is unfinished. If no address was captured, the notes' next step says "Email address needed".
+
 ## Why did I not get her notes by email?
 <!-- id: assistant-email-refused; page: /app/assistant -->
 

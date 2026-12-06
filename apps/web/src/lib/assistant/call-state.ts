@@ -55,6 +55,8 @@ function notesOf(raw: unknown): CallNotes {
     ...(last && { last }),
     ...(raw.callBack === true && { callBack: true }),
     ...(raw.message === true && { message: true }),
+    ...(Array.isArray(raw.needsPrice) && { needsPrice: raw.needsPrice.filter((n): n is string => typeof n === 'string').slice(-6) }),
+    ...(raw.sendPending === true && { sendPending: true }),
   }
 }
 

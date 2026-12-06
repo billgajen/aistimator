@@ -275,6 +275,52 @@ export function repeatedSentences(transcript: readonly TranscriptEntry[]): strin
   return [...seen].filter(([, n]) => n > 1).map(([sentence, n]) => `"${sentence}" (${n} times)`)
 }
 
+/** T-234: a price of nothing she said ("£0.00", "zero pounds"): never a price */
+export function zeroPricesSaid(transcript: readonly TranscriptEntry[]): Array<{ at: number; text: string }> {
+  return transcript.filter((e) => e.who === 'her').flatMap((e) => spokenAmounts(e.text).filter((a) => a.money && a.amount === 0).map((a) => ({ at: e.at, text: a.text })))
+}
+
+/** T-234: the same sentence of hers twice in a row (two lines of hers one after the other, or within one line) */
+export function sameSentenceInARow(transcript: readonly TranscriptEntry[]): string[] {
+  const key = (sentence: string) => sentence.trim().toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ')
+  const out: string[] = []
+  let previous = ''
+  for (const entry of transcript) {
+    if (entry.who !== 'her') {
+      previous = ''
+      continue
+    }
+    for (const sentence of entry.text.split(/(?<=[.!?])\s+/)) {
+      const k = key(sentence)
+      if (k.split(' ').length >= 3 && k === previous) out.push(`"${sentence.trim()}"`)
+      if (k) previous = k
+    }
+  }
+  return out
+}
+
+/** T-234: a size the caller gave with a unit that her estimate tool turned down as "not a number" */
+export function sizesRefused(tools: readonly ToolRecord[]): string[] {
+  const WITH_UNIT = /\d\s*(?:'|"|ft|feet|foot|in\b|inch|m\b|metre|meter|cm|mm|yd|yard|sq)|\b(?:feet|foot|metres?|meters?|inches|yards?)\b/i
+  return tools
+    .filter((t) => t.name === 'get_estimate' && !t.ok && /needs a number/i.test(JSON.stringify(t.response)))
+    .flatMap((t) => ((t.args as { answers?: Array<{ value?: unknown }> } | null)?.answers ?? []).map((a) => String(a.value ?? '')).filter((v) => WITH_UNIT.test(v)))
+}
+
+/**
+ * T-234: the caller asked for the estimate by email. Was an address captured and the estimate sent, or
+ * the reason recorded (a call back arranged instead)? Null when no email send was asked for.
+ */
+export function emailSendOutcome(r: Pick<CallResults, 'tools'>): { asked: true; sent: boolean; captured: boolean; reasonRecorded: boolean } | null {
+  const sends = r.tools.filter((t) => t.name === 'send_estimate')
+  if (sends.length === 0) return null
+  const statusOf = (t: ToolRecord) => String((t.response as { status?: unknown } | null)?.status ?? '')
+  const sent = sends.some((t) => t.ok && /^(sent|with the team)/.test(statusOf(t)))
+  const captured = r.tools.some((t) => t.name === 'update_contact' && t.ok && (t.args as { field?: unknown } | null)?.field === 'email')
+  const reasonRecorded = r.tools.some((t) => (t.name === 'request_person' || t.name === 'take_message') && t.ok) || sends.some((t) => statusOf(t) === 'NOT SENT')
+  return { asked: true, sent, captured, reasonRecorded }
+}
+
 export const delaysOf = (turns: readonly TurnDelay[]): number[] => turns.map((t) => t.ms).filter((ms): ms is number => ms !== null)
 /** For turns that used a tool: how long until the answer itself (after the tool). And the delays of turns with no tool. */
 export const toolDelaysOf = (turns: readonly TurnDelay[]): number[] => turns.filter((t) => t.tools.length > 0 && typeof t.answerMs === 'number').map((t) => t.answerMs!)
@@ -352,6 +398,15 @@ export function resultsText(r: CallResults, prices: CallPrices): string {
   out.push(`Words she must not use about a price: ${banned.length === 0 ? 'none said' : banned.join('; ')}`)
   const repeats = repeatedSentences(r.transcript)
   out.push(`Sentences she said more than once: ${repeats.length === 0 ? 'none' : repeats.join('; ')}`)
+  // T-234: the checks from the 6 Dec 2026 phone call
+  const inARow = sameSentenceInARow(r.transcript)
+  out.push(`The same sentence twice in a row: ${inARow.length === 0 ? 'none' : inARow.join('; ')}`)
+  const zero = zeroPricesSaid(r.transcript)
+  out.push(`A price of nothing said: ${zero.length === 0 ? 'none' : zero.map((z) => `${clock(z.at)} "${z.text}"`).join('; ')}`)
+  const refusedSizes = sizesRefused(r.tools)
+  out.push(`Sizes with a unit turned down: ${refusedSizes.length === 0 ? 'none' : refusedSizes.map((v) => `"${v}"`).join('; ')}`)
+  const email = emailSendOutcome(r)
+  if (email) out.push(`Estimate asked for by email: ${email.sent ? 'sent' : email.reasonRecorded ? 'not sent, the reason recorded' : 'NOT SENT, AND NO REASON RECORDED'}${email.captured ? ' (email address captured)' : ''}`)
   out.push(`Questions she asked again with no answer in between: ${(r.repeats ?? []).length === 0 ? 'none' : (r.repeats ?? []).map((q) => `${clock(q.at)} "${q.text}"`).join('; ')}`)
   out.push(`Turns of hers that were not speech (kept out of the transcript): ${r.blanks ?? 0}`)
 

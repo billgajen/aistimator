@@ -40,6 +40,10 @@ export interface CallNotes {
   message?: boolean
   /** T-226: a change to the caller's estimate has been asked for in this call (a later one is said in a few words) */
   changes?: number
+  /** T-234: services she took the details for but could give no price (none set, or the engine came to nothing): the team prices them */
+  needsPrice?: string[]
+  /** T-234: the caller asked for the estimate by email and it has not gone yet (no email address on file): the call is not ended until it has, or a call back is arranged */
+  sendPending?: boolean
 }
 
 export const NO_NOTES: CallNotes = { estimates: [], visit: null, estimateSent: false, contactChanged: [] }

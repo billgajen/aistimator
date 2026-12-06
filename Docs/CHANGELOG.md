@@ -15,6 +15,76 @@
 
 ## Issues & Resolutions
 
+### 2026-12-06: T-234 — Murph phone call fixes, from a real UK test call (AD-228 to AD-233)
+
+A real UK call (6 Dec 2026, one business's "wallpaper" service) went wrong four ways. Read from the call's own record
+(read only): the service was active with `rules_json` `{baseFee: 0, workSteps: [], minimumCharge: 0}` and five optional
+questions, saved before T-222's "Not priced" rule. **What broke and why:**
+1. **She said "zero pounds".** `getEstimate` refused only a service with no rules at all (`!service.rules`); rules of
+   zeros went to the engine, which answered 0, and she said it. The notes then showed "Prices given: £0.00".
+2. **She refused "8 ft"** ("I need the wall height in metres", three times): `get_estimate` took digits only, and her
+   instructions said to ask for a number. The model could not convert (it is told never to work anything out).
+3. **"I don't know. Just a standard." got the same refusal twice in a row**, for an optional question.
+4. **The call ended while the caller asked for the estimate by email.** The caller said "Oh, thank you. Bye. Send me
+   the Send me an email."; `clearGoodbye` saw "bye" anywhere and nothing was open, so the referee ended the call; her
+   "To email you the estimate," was cut off and "Goodbye." followed. No email address was on file.
+
+**What changed** (web; one worker line, see below):
+- **AD-228: a zero or empty price is never said, written or shown.** `servicePriced` (tools.ts) is T-222's
+  `hasWorkingPrice` over the service's priced steps (a service whose amounts are all 0 or empty has no prices). With
+  none, or a total of 0 or less from the engine, `get_estimate` answers `status: "NO PRICE"` with no amount: she says
+  the team will confirm the price and offers a call back (and, for a service that takes photos, that the team may ask
+  for one). The answers are kept (`notes.last`), so the estimate can still be sent: the worker holds such a request
+  (T-222). The call's event is `estimate` with `needsPrice` and `total: null`; the notes, the card, the email and the
+  handover say "To be confirmed by the team" / "Took the details for X", never "£0.00" (also for an older event with
+  total 0); the outcome is `needs_price` ("Price needed", needs action), next step "Work out their price and get back
+  to them." No typical price for such a service, also not a stored one; her instructions say "Price: none set. Never
+  say a price or any figure for it". The services page says on the row of such a service that is switched on: "This
+  service has no prices yet. Customers won't get a price for it." (`NOT_PRICED_ACTIVE_WARNING`). The web form and
+  WhatsApp already followed the "Not priced" path (the worker's hold, T-222).
+- **AD-229: one deterministic converter for any unit, in packages/shared (`spoken-quantity.ts`).** `readSpokenQuantity`
+  reads digits and number words ("two and a half", "one hundred and twenty", "three point five"), mm/cm/m/in/ft/yd,
+  mixed forms (`8'6"`, "8 foot 6", "eight feet six inches", "2 m 50", only side by side), areas (sq m, m², sq ft, sq
+  yd, "square metres", "metres squared"), "W by L" / "W x L" (multiplied for an area; "which side?" for a length),
+  litres and gallons (UK gallon for a GB business), kg/lb/g/t; into the question's own unit (`questionUnit`: its
+  label's "(m)", "in metres", else its signal's unit). A bare number is in the question's unit; a question with no
+  unit takes the region's usual one. A spoken "in" before a word ("20 in the hall") is not inches. Used by her tools
+  (`get_estimate` now takes what the caller said, unit and all; its description and her instructions say so) and by
+  the request form's intake (`readNumberAnswers` in quote-intake.ts, so WhatsApp's link to the form too). Her result
+  carries `sizes` ("Height: 2.44 m"); she says sizes back in the region's usual unit and says any unit is fine.
+- **AD-230: "I don't know" is an answer.** For an optional question it is left out (`leftOut`, "the team will check
+  them"); for a needed one she is told to ask once more in other words, then note it for the team and move on.
+- **AD-231: an unusual value is checked once, from configuration.** The range is the service signal's
+  `envelope.absoluteMin/absoluteMax` (pack data) when the question asks in that unit, else a generic bound per kind
+  (1,000 m, 100,000 m², 1,000,000 L, 100,000 kg, a count of 10,000). Outside it, `CHECK_VALUE` gives her the one
+  question ("Is that 8 feet?" when the bare number fits read in the region's other unit, else "Just to check, 20?");
+  the answer sent again with `confirmed: true` is used as given. No trade word anywhere.
+- **AD-232: an estimate asked for by email waits for an address, and the call stays open for it.** `send_estimate`
+  with no email on file answers `EMAIL NEEDED` (nothing made; the call's one send is given back), sets
+  `notes.sendPending` and records `email_needed`. `update_contact` (email) then tells her to send. `end_call` is
+  refused (`SEND_PENDING`) while it is pending, unless a call back was arranged or the reason is abusive, emergency or
+  off topic; the referee treats a pending send like a running tool. The notes' next step says "Email address needed"
+  when none was captured and nothing went. In the owner's test mode (no actions) the same.
+- **AD-233: a goodbye followed by a request is not a goodbye, and her line cut off is an unfinished turn.**
+  `clearGoodbye` now needs nothing but thanks and leaving words after the last goodbye phrase ("Bye. Send me an
+  email." → check). `endsCutOff` (a line of hers ending without . ! ?) makes `somethingOpen` true for the referee; on
+  the phone the worker does not end on her `end_call` while her last line is cut off and tells her to finish
+  (`CUT_OFF_NOTE`). Of 144 lines of hers on production in the last ten days, 5 ended without a mark, all of them
+  really cut off.
+- Results (the test page's report, results.ts): `zeroPricesSaid`, `sameSentenceInARow`, `sizesRefused`,
+  `emailSendOutcome`, printed with the other price checks. t234.test.ts replays this call through them and the referee.
+- The voice fixture's "Service A" (`rules: { baseFee: 0 }`) was itself a service with no prices: it now has one price
+  line, so the tests that price it still mean a priced service. Pins moved in assistant-t215, murph-t224, t221-murph,
+  voice-t211, voice-t212 (the new referee line, the release of a send waiting for an address, the converter's
+  refusal, "no email → EMAIL NEEDED", the new instruction line).
+
+**Not done (v2 backlog):** a link a caller can be sent to add photos: no such link exists today (a held request's
+email has none), so she offers a call back and says the team may ask for photos. The browser call (`call-client.ts`)
+does not have the worker's cut-off guard on `end_call`; the referee rule covers it.
+
+**Worker:** `apps/worker/src/phone/call.ts` changed (the cut-off guard). It takes effect only with a worker deploy;
+the web deploy alone carries everything else, the referee's goodbye rule and the `end_call` refusal included.
+
 ### 2026-12-05: T-232b — Reditus dropped; Affiliate Terms name no platform (AD-221)
 
 **AD-221 (owner's decision): we are not using Reditus. The affiliate platform is still to be chosen.** This replaces

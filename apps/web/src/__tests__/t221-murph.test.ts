@@ -171,7 +171,8 @@ describe('T-221 B7: what has happened on a call is kept, and enforced, on the ca
     expect(route.indexOf('claim(db, session.tenantId, session.callId, counter)')).toBeLessThan(route.indexOf('await runTool('))
     expect(route).toContain('if (counter && (!outcome.ok || notSent)) await release(db, session.tenantId, session.callId, counter)')
     // an estimate that could not be sent made nothing: its count is given back, so it can go when asked again
-    expect(route).toContain("const notSent = counter === 'estimatesSent' && outcome.ok && outcome.result.status === 'NOT SENT'")
+    // T-234: and one that waits for the caller's email address
+    expect(route).toContain("const notSent = counter === 'estimatesSent' && outcome.ok && (outcome.result.status === 'NOT SENT' || outcome.result.status === EMAIL_NEEDED_STATUS)")
     expect(route).toContain("await keep(db, session.tenantId, session.callId, 'notes', next.notes)")
     // the quote a visit tool may act for is the ROW'S, and only a customer's call has one
     expect(route).toContain("const quoteId = kind === 'customer' && !demo ? call.quoteId : null")

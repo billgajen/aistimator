@@ -33,7 +33,7 @@ import { CALL_LIMIT_SECONDS, CONNECTED_NOTE, INPUT_MIME, SILENT_NOTE, WRAP_UP_NO
 import { emergencyNote, isEmergencyLine, type EmergencyNumbers } from '../../../web/src/lib/assistant/emergency'
 import type { EndReason, RefereeLabel } from '../../../web/src/lib/assistant/guard-config'
 import { ALREADY_STEERED, ALREADY_WARNED, CHECK_NOTE, CLOSING_NOTE, STEER_NOTE, WARN_NOTE, isFinalGoodbye, wholeSentences, type RefereeAction } from '../../../web/src/lib/assistant/referee'
-import { ASKED_AGAIN, hasWords, heardText, repeatedQuestion, sameLanguage, silenceDue, spokenText } from '../../../web/src/lib/assistant/turn-rules'
+import { ASKED_AGAIN, CUT_OFF_NOTE, endsCutOff, hasWords, heardText, repeatedQuestion, sameLanguage, silenceDue, spokenText } from '../../../web/src/lib/assistant/turn-rules'
 import { base64ToBytes, bytesToBase64, decodeMulaw, downsample24toMulaw, mulawMs, rms, upsample8to16 } from './audio'
 
 /** A piece of the caller's sound is their voice when it is this loud, or three times the line's own noise (the browser's numbers) */
@@ -525,7 +525,9 @@ export class PhoneCall {
     if (this.over) return
     if (!(call.id && this.cancelled.has(call.id))) this.toEngine({ toolResponse: { functionResponses: [{ id: call.id, name: call.name, response }] } })
     // Her own end_call is a second way to the same ending. Her goodbye came before it.
-    if (json?.end) this.endCall('her_end_call', json.end, false)
+    // T-234: never on a line of hers that stopped part way ("To email you the estimate,"): her turn is not finished
+    if (json?.end && endsCutOff(this.saidSinceCaller()[0] ?? '')) this.note(CUT_OFF_NOTE)
+    else if (json?.end) this.endCall('her_end_call', json.end, false)
   }
 
   // ---------- how a call ends ----------

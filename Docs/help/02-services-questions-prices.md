@@ -243,6 +243,8 @@ A service marked "Not priced" has no price yet. A minimum charge or a base fee a
 - Press "Set prices" on its row to open it at "Pricing Setup". Add a price line, or describe your prices, then press "Save and switch on" on "Test & Publish".
 - If the job really is one price for everyone, tick "This is one flat price for every job" on "Test & Publish" (or on the review). The service then has a price and can be switched on.
 - If you press "Enable" anyway, you are told what it means first: customers can ask for the service, but every request waits for you and no price is sent until you set one. On such a request you read "This service has no prices set, so no price was sent to the customer."
+- A service switched on without prices says so on its row: "This service has no prices yet. Customers won't get a price for it." A service whose prices are all 0 counts as having none.
+- {{assistant}} never gives a price for it on a call, a zero least of all. She takes the customer's answers, says you will confirm the price, and offers a call back. Her notes say "To be confirmed by the team", and the next step is to work out their price.
 
 ## Why does a question say it doesn't change the price?
 <!-- id: services-question-no-price; page: /app/services -->

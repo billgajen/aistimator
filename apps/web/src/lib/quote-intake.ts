@@ -19,7 +19,7 @@ import { markQuoteFailed } from '@/lib/failed-quote'
 import { validateServiceMatch } from '@/lib/ai/service-matcher'
 import type { MatchService } from '@/lib/ai/service-matcher'
 import { DESCRIPTION_FIELD, decideServiceMatch, requestHasOwnContent } from '@/lib/service-match'
-import { distanceOfTenant, getRegion, withServiceUnmatched, withinServiceArea } from '@qolumns/shared'
+import { distanceOfTenant, getRegion, readNumberAnswers, resolveRegionContext, withServiceUnmatched, withinServiceArea } from '@qolumns/shared'
 import { cleanCountryCode, countryOfMarket, postalOf } from '@qolumns/shared/src/countries'
 import { customerPointFor } from '@/lib/place-lookup'
 import type { ServiceSuggestion } from '@qolumns/shared'
@@ -104,7 +104,7 @@ export async function createQuoteSubmission(
   const { data: tenant, error: tenantError } = await supabase
     .from('tenants')
     .select(
-      'id, name, region, country, currency, tax_enabled, tax_label, tax_rate, service_area_mode, service_area_values, service_area_base_lat, service_area_base_lng, service_area_radius, service_area_radius_unit'
+      'id, name, region, country, currency, unit_system, tax_enabled, tax_label, tax_rate, service_area_mode, service_area_values, service_area_base_lat, service_area_base_lng, service_area_radius, service_area_radius_unit'
     )
     .eq('id', tenantId)
     .single()
@@ -272,6 +272,12 @@ export async function createQuoteSubmission(
       } else if (row.service_id === input.serviceId) {
         fieldsToValidate.push(...fields)
       }
+    }
+
+    // T-234: a number answer given in words or with a unit is read by the shared converter into the question's unit
+    if (input.job?.answers?.length) {
+      const t = tenant as { region?: string | null; unit_system?: string | null }
+      input.job.answers = readNumberAnswers(input.job.answers, fieldsToValidate, { system: resolveRegionContext(t).unitSystem, ukGallon: getRegion(t.region).code === 'GB' })
     }
 
     // Required fields OR criticalForPricing fields must be validated (dedupe by fieldId)

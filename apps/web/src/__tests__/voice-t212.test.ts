@@ -467,7 +467,7 @@ describe('T-212 B2: typical prices are worked out as the call opens, and are the
     expect(found.given).toEqual([{ serviceId: 'svc_a', service: 'Service A', currency: 'USD', total: 120, say: 'one hundred and twenty dollars', basis: 'How large is it: 1', lines: [120] }])
     // the second service has no prices set
     expect(found.missing).toEqual([{ serviceId: 'svc_b', why: 'no_price' }])
-    expect(engine.mock.calls[0]![0]).toEqual({ tenantId: 'tnt_one', service: { id: 'svc_a', name: 'Service A' }, rules: { baseFee: 0 }, fields: business().services[0]!.fields, answers: [{ fieldId: 'size', value: 1 }] })
+    expect(engine.mock.calls[0]![0]).toEqual({ tenantId: 'tnt_one', service: { id: 'svc_a', name: 'Service A' }, rules: business().services[0]!.rules, fields: business().services[0]!.fields, answers: [{ fieldId: 'size', value: 1 }] })
   })
 
   it('what is in her instructions is that total, word for word', async () => {
@@ -475,7 +475,8 @@ describe('T-212 B2: typical prices are worked out as the call opens, and are the
     const text = buildInstruction(business(), setup({ typical: found.given, noTypical: found.missing }))
     const engineTotal = (await engine({ answers: [{ fieldId: 'size', value: 1 }] })).success ? 120 : 0
     expect(text).toContain(`  Typical price: "${moneyWords(engineTotal, 'USD')}", for a job of: How large is it: 1.`)
-    expect(text).toContain('Service "Service B" (id svc_b)\n  Typical price: none to give. Ask the questions for an estimate.')
+    // T-234: a service with no prices: never a figure for it
+    expect(text).toContain('Service "Service B" (id svc_b)\n  Price: none set. Never say a price or any figure for it: the team will confirm the price.')
     expect(text).toContain('Asked what a service costs before giving details: use that service\'s "Typical price" below.')
     expect(text).toContain('A price comes only from a "Typical price" below or from get_estimate.')
     // no figure of hers: the amount appears only as the engine's words

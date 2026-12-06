@@ -42,7 +42,8 @@ export function business(over: Partial<VoiceBusiness> = {}): VoiceBusiness {
         measurements: [{ id: 'measured_area', what: 'Area read from photos', unit: 'sq ft' }],
         typicalJob: null,
         row: { id: 'svc_a', name: 'Service A' },
-        rules: { baseFee: 0 },
+        // T-234: one price line, so this is a service with a working price (a service with none gives no price on a call)
+        rules: { baseFee: 0, workSteps: [{ id: 'ws_a', name: 'Work', costType: 'fixed', defaultCost: 375 }] },
         fields: [
           { fieldId: 'size', type: 'number', label: 'How large is it?', required: true },
           { fieldId: 'finish', type: 'select', label: 'Which finish?', required: false, options: [{ value: 'std', label: 'Standard' }, { value: 'prem', label: 'Premium' }] },

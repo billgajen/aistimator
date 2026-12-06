@@ -263,7 +263,8 @@ describe('T-215 4: what ends a call as finished', () => {
     // T-221: a customer's call takes the referee's counts from the call's own row (an earlier ticket sent again
     // no longer starts them from nought); the platform's private test call still carries them in its ticket
     const said = '{ turn, earlier, busy: body.busy === true, foreign: body.foreign === true })'
-    expect(code('apps/web/src/app/api/public/assistant/referee/route.ts')).toContain(`refereeStep(call.state.referee, answer.label, ${said}`)
+    // T-234: a customer's call is also held open while an estimate asked for by email waits for an address
+    expect(code('apps/web/src/app/api/public/assistant/referee/route.ts')).toContain('refereeStep(call.state.referee, answer.label, { turn, earlier, busy: body.busy === true || sendPending, foreign: body.foreign === true })')
     expect(code('apps/web/src/app/api/public/assistant/referee/route.ts')).not.toContain('refereeStep(ticket.state')
     expect(code('apps/web/src/app/api/admin/voice-test/referee/route.ts')).toContain(`refereeStep(ticket.state, answer.label, ${said}`)
   })

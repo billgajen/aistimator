@@ -1838,3 +1838,29 @@ deleted at Twilio; a spare one (`from_pool`) is only marked released and goes ba
 - **`POST /api/assistant/phone` `register`**: a limited company's name must end in Limited, Ltd, PLC, LLP,
   Cyfyngedig or Cyf (any case, a full stop allowed); a business with no website is sent with its quote page
   (`<NEXT_PUBLIC_APP_URL>/quote/<slug>`) as `business_website`, for a sole trader too.
+
+### T-234: Murph's answers in any unit, no zero price, the estimate by email
+
+- **`get_estimate`** (her tool, `POST /api/public/assistant/tool`): each answer is `{ questionId, value, confirmed? }`.
+  For a number or a size, `value` is what the caller said, unit and all (`"8 ft"`, `"8'6\""`, `"two and a half
+  metres"`, `"10 by 12 feet"`, `"20"`). The server converts it into the question's own unit (its label's, "Height (m)",
+  else its signal's) with `readSpokenQuantity` (packages/shared/src/spoken-quantity.ts); a bare number is in the
+  question's unit. New refusals: `CHECK_VALUE` (a value outside the usual range: the service signal's
+  `envelope.absoluteMin/absoluteMax`, else a generic bound; the message holds the one question to ask, "Is that 8
+  feet?"; sent again with `confirmed: true` it is used as given); `MISSING_ANSWERS` also for a needed answer the caller
+  does not know. An optional answer the caller does not know is left out and named in the result's `leftOut`. The
+  result may carry `sizes` (`["Height: 2.44 m"]`): sizes given with a unit, as they were used.
+- **No price**: a service without a working price (`hasWorkingPrice`: none set, or every amount 0), or a total of 0
+  or less from the engine, answers `ok` with `status: "NO PRICE"`, `tellTheCaller`, `next` and no amount, no
+  `engine` and no `total`. It no longer refuses with `NO_PRICE` (that code is now only "estimates are switched off on
+  a call"). The call's event is `{ kind: "estimate", data: { total: null, needsPrice: true, serviceId, answers } }`;
+  the call's outcome is `needs_price` ("Price needed", needs action). No typical price is given for such a service.
+- **`send_estimate`** with no email address on file: `ok` with `status: "EMAIL NEEDED"` (nothing is made, the call's
+  one send is not used up); the call's notes get `sendPending`, and an event `email_needed`. `update_contact` (field
+  email) then answers with `next: "Now call send_estimate…"`. **`end_call`** is refused with `SEND_PENDING` while a send
+  is pending, unless a call back was arranged or the reason is abusive, emergency or off topic.
+- **`POST /api/public/assistant/referee`**: the same answer shape. A goodbye followed by a request ("Bye. Send me an
+  email.") is not a clear goodbye; her last line ending part way ("To email you the estimate,") or a pending send keeps
+  the call open (`check`, not `end`).
+- **The request form** (`/api/public/quotes` and `/api/app/quotes`, so WhatsApp's link too): a number answer sent as
+  text with words or a unit is read by the same converter into the question's unit before it is checked and stored.

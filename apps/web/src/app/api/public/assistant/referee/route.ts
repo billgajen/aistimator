@@ -55,7 +55,9 @@ async function POST(request: NextRequest) {
   // page is told to do and the ticket it is handed are exactly what that label leaves. Every other turn: the model.
   const answer = skipsReferee(turn, earlier, call.state.referee, { foreign: body.foreign === true }) ? SKIPPED_ANSWER : await askReferee(refereePrompt(ticket.brief, turn, earlier))
   // T-215: the rules are given the caller's own words and what came before them: a label alone ends nothing
-  const step = refereeStep(call.state.referee, answer.label, { turn, earlier, busy: body.busy === true, foreign: body.foreign === true })
+  // T-234: an estimate asked for by email that has not gone (no address yet) keeps the call open, as a tool running does
+  const sendPending = call.state.notes.sendPending === true && !call.state.notes.estimateSent && !call.state.notes.callBack
+  const step = refereeStep(call.state.referee, answer.label, { turn, earlier, busy: body.busy === true || sendPending, foreign: body.foreign === true })
   if (step.state !== call.state.referee) await keep(db, tenantId, ticket.callId, 'referee', step.state).catch(() => false)
   if (step.action.kind === 'end' && isStrike(step.action.reason)) await strikeOnce(guardStore(), ticket.callId, { deviceId: ticket.deviceId, ipHash: ticket.ipHash }, nowSeconds, CALL_GUARD)
   // a customer's page is told what to do, never what the label cost us

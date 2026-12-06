@@ -55,6 +55,7 @@ export * from './regions'
 // T-201: the one service-area rule (postcode list, county/state)
 export * from './service-area'
 export * from './units'
+export * from './spoken-quantity'
 export * from './format'
 export * from './checker'
 
