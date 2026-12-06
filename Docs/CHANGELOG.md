@@ -86,8 +86,9 @@ does not have the worker's cut-off guard on `end_call`; the referee rule covers 
 the web deploy alone carries everything else, the referee's goodbye rule and the `end_call` refusal included.
 
 **Deployed 2026-12-06:** web estimator-3smz0vrj7 (`bash scripts/deploy-web.sh`, from a clean worktree of 1ae33d4 so
-that the uncommitted T-233 stayed out); worker not deployed (its one change waits for a worker deploy). Roll back: promote
-estimator-7nsjr8cdc.
+that the uncommitted T-233 stayed out); worker 347205d9 deployed the same day (`npx wrangler deploy --env production`, from a clean worktree of 4809f3c).
+Roll back: web = promote estimator-7nsjr8cdc; worker = `wrangler rollback d03de065-a578-4539-b6e2-dc794d489bfd --env
+production`.
 
 ### 2026-12-05: T-232b — Reditus dropped; Affiliate Terms name no platform (AD-221)
 

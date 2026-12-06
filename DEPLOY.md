@@ -177,12 +177,18 @@ Murph phone call fixes from a real UK test call (Docs/CHANGELOG.md, T-234, AD-22
 any unit through one shared converter, "I don't know", an unusual value checked once, the estimate by email waits for
 an address, a goodbye followed by a request or her line cut off does not end the call. **Web deploy, no migration, no new
 setting.** The worker has one change (`apps/worker/src/phone/call.ts`: her `end_call` is not acted on while her last line
-is cut off); it is NOT deployed yet and works only after a worker deploy. Everything else, the referee's goodbye rule and
-the `end_call` refusal while a send waits included, is in the web app. **Roll back:** promote estimator-7nsjr8cdc (T-232b).
+is cut off); deployed separately, below. Everything else, the referee's goodbye rule and the `end_call` refusal while a
+send waits included, is in the web app. **Roll back:** web = promote estimator-7nsjr8cdc (T-232b); worker = `npx wrangler
+rollback d03de065-a578-4539-b6e2-dc794d489bfd --env production` (T-229).
 
 **Deployed 2026-12-06 ~19:22 UTC:** web estimator-3smz0vrj7 by `bash scripts/deploy-web.sh`, aliased to qolumns.com,
 IndexNow sent. Deployed from a clean worktree of commit 1ae33d4 (T-234 alone): the uncommitted T-233 (Affonso) was NOT
 deployed. Checked after: /, /privacy 200 (no Affonso text), /app/services 307 signed out, the tool route 401 without a call.
+
+**Worker deployed 2026-12-06 ~20:36 UTC:** 347205d9-5e91-4691-81f5-98b5cff1f73c (`cd apps/worker && npx wrangler deploy
+--env production`), from a clean worktree of commit 4809f3c (`pnpm install --frozen-lockfile`), so the uncommitted T-233
+stayed out. It replaced d03de065 (T-229; T-230 to T-232 changed no worker code). Checked after: the worker's /health 200,
+/ 401 without the token; qolumns.com/api/health 200.
 
 ---
 
