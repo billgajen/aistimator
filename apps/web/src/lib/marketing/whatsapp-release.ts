@@ -32,8 +32,10 @@ export const WHATSAPP_RELEASE_DATE = '2026-12-13'
  * The switch in the code: true once every business can connect a number. It is the `live` of the
  * WhatsApp plan line (lib/marketing/plan-claims.ts). Setting WHATSAPP_CONNECT_OPEN=all does the same
  * with no edit.
+ * T-235: true. WhatsApp went live on 6 December 2026 (Meta App Review approved, the app Live,
+ * WHATSAPP_CONNECT_OPEN=all in production); the site shows no mark and the owner's reminder never fires.
  */
-export const WHATSAPP_OPEN_IN_CODE = false
+export const WHATSAPP_OPEN_IN_CODE = true
 
 /** The owner is reminded from this many days before the date */
 export const RELEASE_ALERT_DAYS_BEFORE = 2

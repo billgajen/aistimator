@@ -616,6 +616,23 @@ export function lineCrossesBox(a: [number, number], b: [number, number], box: Pl
  * escaped name go in, so the string is safe to put in a page. `labels` (when asked) returns the label
  * boxes, for the tests.
  */
+/**
+ * T-235: one wall's label as SVG. The letter and its length are two separate <text> elements on either side
+ * of a split point: the letter ENDS at it (text-anchor end), the length STARTS a gap after it (text-anchor
+ * start). So they cannot overlap whatever the font's real widths, and in every renderer: react-native-svg
+ * (the mobile app) centred each <tspan> of a middle-anchored <text> on the same x, which drew the letter on
+ * top of the length ("1A.4 ft"). The split sits where the estimated box puts the end of the letter.
+ */
+export const LABEL_GAP = 0.6
+function labelMarkup(box: PlanLabelBox, size: number): string {
+  const [letter, ...rest] = box.text.split('  ')
+  const attrs = `y="${n(box.y)}" font-size="${size}" ${FONT} dominant-baseline="middle"`
+  const letterMark = (x: number, anchor: string) => `<text x="${n(x)}" ${attrs} text-anchor="${anchor}" fill="${PLAN_COLOR.letter}" font-weight="700">${esc(letter!)}</text>`
+  if (!rest.length) return letterMark(box.x, 'middle')
+  const split = box.x - box.w / 2 + textWidth(letter!, size)
+  return `${letterMark(split, 'end')}<text x="${n(split + size * LABEL_GAP)}" ${attrs} text-anchor="start" fill="${PLAN_COLOR.label}">${esc(rest.join(' '))}</text>`
+}
+
 export function floorPlanSvg(
   room: RoomScanRoom,
   system: UnitSystem,
@@ -701,10 +718,7 @@ export function floorPlanSvg(
       }
     }
     placed.push(chosen)
-    const [letter, ...rest] = chosen.text.split('  ')
-    labelMarks.push(
-      `<text x="${n(chosen.x)}" y="${n(chosen.y)}" font-size="${size}" ${FONT} text-anchor="middle" dominant-baseline="middle"><tspan fill="${PLAN_COLOR.letter}" font-weight="700">${esc(letter!)}</tspan>${rest.length ? `<tspan fill="${PLAN_COLOR.label}"> ${esc(rest.join(' '))}</tspan>` : ''}</text>`
-    )
+    labelMarks.push(labelMarkup(chosen, size))
   }
   if (opts.labels) opts.labels.push(...placed)
 

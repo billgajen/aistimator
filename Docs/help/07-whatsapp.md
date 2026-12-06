@@ -81,7 +81,7 @@ It depends on what your business can use.
 - On {{whatsapp.plans}}, and for a new business while it still has free quotes left, the page shows "Connect your WhatsApp number", a "Connect WhatsApp" button, and under it "Connect manually", for a business that has its own Meta app.
 - While you are on your free quotes, a small "{{freeStart.plan}}" tag sits beside the page's title, "WhatsApp".
 
-Once a number is connected, the page shows "Connected" with your number, "What happens next", "Try it" for a test message, and "Disconnect".
+Once a number is connected, the page shows "Connected" with your number, "What happens next", "Check your connection (optional)" for a test message, and "Disconnect". Customers don't need the test message: when a customer messages your number, {{product}} can reply to them.
 {{/live}}
 
 ## How do I connect my WhatsApp number?
@@ -97,7 +97,7 @@ Connect it on the "WhatsApp" page. It takes a few minutes. Your plan has to incl
 2. Press "Connect WhatsApp". Meta, the company behind WhatsApp, opens in a small window.
 3. In that window, sign in, choose your business and pick a number. You can use a new number, or the one you already use in the WhatsApp Business app, which keeps working there. Press Finish on the last screen.
 4. Back on the page you see "Connected" and your number. If the page says "One step left" with "Finish registering the number", press "Register the number". Enter the number's two-step PIN if it has one, otherwise leave the box empty.
-5. Under "Try it", first send "Hi" to your business number from your own phone. Then type your own mobile number, with country code, and press "Send a test message".
+5. If you like, check the connection: under "Check your connection (optional)", first send "Hi" to your business number from your own phone. Then type your own mobile number, with country code, and press "Send a test message". If Meta does not deliver it, the page says why.
 
 Use your business WhatsApp number. Do not connect a personal number: it can stop working in the normal WhatsApp app. You can close Meta's window at any point without changing anything.
 {{/live}}

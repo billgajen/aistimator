@@ -98,7 +98,12 @@ section('B. Several services, a corrected detail: the engine\'s figures, and not
   check('update_contact: the new value is shown to the page and she is told not to say it back', fixed.json?.ok === true && fixed.json?.contact?.email === 'dana@reyes.example' && fixed.json?.wouldDo === 'contact corrected: email is now dana@reyes.example' && (fixed.json?.response as { doNot?: string })?.doNot === 'Do not say the new value back.' && typeof fixed.json?.session === 'string', fixed.json)
   const stale = await tool(session, 'send_estimate', {})
   session = fixed.json?.session ?? session
-  const sent = await tool(session, 'send_estimate', {})
+  // T-235: an address taken on the call is read back first; it goes once the caller has said yes
+  const readBack = await tool(session, 'send_estimate', {})
+  check('send_estimate after a new email address: she reads it back first, and nothing is sent', readBack.json?.ok === true && (readBack.json?.response as { status?: string; tellTheCaller?: string })?.status === 'READ BACK FIRST' && /dana at reyes dot example/.test(String((readBack.json?.response as { tellTheCaller?: string })?.tellTheCaller)) && !readBack.json?.wouldDo, readBack.json)
+  session = readBack.json?.session ?? session
+  const sent = await tool(session, 'send_estimate', { confirmed: true })
+  session = sent.json?.session ?? session
   check('send_estimate: "would email" to the corrected address with the newest session, and to the old one with the older session', sent.json?.wouldDo === 'would email the estimate to dana@reyes.example: Exterior wall painting 7347.00; Exterior wall painting 1873.50' && String(stale.json?.wouldDo).startsWith('would email the estimate to dana.reyes@example.com:') && (sent.json?.response as { tellTheCaller?: string })?.tellTheCaller === "I've emailed that to you.", { sent: sent.json?.wouldDo, stale: stale.json?.wouldDo })
   const slot = testSlots({ timeZone: 'America/New_York', locale: 'en-US' }).slots[2]!
   const booked = await tool(session, 'book_time', { slot: slot.id })

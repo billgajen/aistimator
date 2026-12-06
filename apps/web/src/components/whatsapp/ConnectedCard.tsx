@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { PRODUCT_NAME } from '@qolumns/shared'
 import { PAYMENT_HELP_URL, nameReview, type ConnectionView, type LiveStatus } from '@/lib/whatsapp-state'
-import { NAME_REVIEW_DAYS, PAYMENT_NOTE, PAYMENT_NOTE_TITLE, TEST_MESSAGE_LINE, isMetaIssuedNumber } from '@/lib/whatsapp-copy'
+import { NAME_REVIEW_DAYS, PAYMENT_NOTE, PAYMENT_NOTE_TITLE, TEST_MESSAGE_LINE, TEST_SECTION_NOTE, TEST_SECTION_TITLE, isMetaIssuedNumber } from '@/lib/whatsapp-copy'
 import { ConnectWhatsApp, type ConnectSettings } from './ConnectWhatsApp'
 import { MessageTemplates } from './MessageTemplates'
 
@@ -143,14 +143,15 @@ export function ConnectedCard({
         await new Promise((resolve) => setTimeout(resolve, DELIVERY_CHECK_MS))
         if (!alive.current || latestTest.current !== messageId) return
         const seen = await fetch(`/api/whatsapp/send?messageId=${encodeURIComponent(messageId)}`)
-          .then(async (r) => (r.ok ? ((await r.json()) as { status?: string }) : null))
+          .then(async (r) => (r.ok ? ((await r.json()) as { status?: string; message?: string }) : null))
           .catch(() => null)
         if (seen?.status === 'delivered' || seen?.status === 'read') {
           setTestNote({ tone: 'ok', text: 'Delivered. The test message has arrived on that phone.' })
           return
         }
         if (seen?.status === 'failed') {
-          setTestNote({ tone: 'error', text: 'Meta did not deliver the message.' })
+          // T-235: the server's sentence for Meta's code (the same one the send gives when Meta refuses at once)
+          setTestNote({ tone: 'error', text: seen.message || 'Meta did not deliver the message.' })
           return
         }
       }
@@ -307,7 +308,10 @@ export function ConnectedCard({
       <MessageTemplates connection={config} />
 
       <section className="rounded-xl bg-surface p-6 shadow-warm">
-        <h3 className="text-lg font-medium text-text-primary">Try it</h3>
+        <h3 className="text-lg font-medium text-text-primary">{TEST_SECTION_TITLE}</h3>
+        <p className="mt-1 max-w-2xl text-sm text-text-secondary" data-testid="test-section-note">
+          {TEST_SECTION_NOTE}
+        </p>
         <p className="mt-1 max-w-2xl text-sm text-text-secondary" data-testid="test-message-line">
           {TEST_MESSAGE_LINE}
         </p>

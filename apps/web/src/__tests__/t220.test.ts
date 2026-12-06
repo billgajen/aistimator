@@ -39,7 +39,7 @@ import { generateBookingEmailHtml } from '@/lib/calendar/email-templates'
 import { dayLabel } from '@/lib/calendar/words'
 import { MURPH_HOME } from '@/lib/marketing/murph-copy'
 import { DEMO_CARD_TIMES, DEMO_MAX_SECONDS, demoAt, demoCallFor, demoCalls, demoCardShown, demoProblems, namesADate, type DemoCall } from '@/lib/marketing/murph-demo'
-import { COMING_SOON, PLAN_APP, PLAN_CHANNEL_LINES, UPCOMING, appAvailability, isLive, soonMark, upcomingFaq } from '@/lib/marketing/plan-claims'
+import { PLAN_APP, PLAN_CHANNEL_LINES, UPCOMING, appAvailability, isLive, soonMark, upcomingFaq } from '@/lib/marketing/plan-claims'
 import { sampleFormat, visitorRegion } from '@/lib/marketing/visitor-region'
 import { testModelKeys } from '../../../../scripts/checks/model-key.mjs'
 import { NOW, business, call, priced } from './voice-fixture'
@@ -145,9 +145,9 @@ describe('T-220 A: the app is in both stores', () => {
     for (const block of guide.match(/\{\{#live app\}\}[\s\S]*?\{\{\/live\}\}/g) ?? []) expect(block).not.toMatch(/\{\{soon\}\}|coming soon/i)
     // what is still to come keeps its mark, untouched
     // (T-223: WhatsApp's mark carries its release date until the day, and is "Coming soon" from it)
-    expect(isLive('whatsapp')).toBe(false)
-    expect(soonMark('whatsapp', new Date('2099-01-01T00:00:00Z'))).toBe(COMING_SOON)
-    expect(soonMark('whatsapp')).not.toBeNull()
+    // T-235: WhatsApp is live too, so it carries no mark either; the assistant's page keeps its own
+    expect(isLive('whatsapp')).toBe(true)
+    expect(soonMark('whatsapp', new Date('2099-01-01T00:00:00Z'))).toBeNull()
     expect(read(`${WEB}/app/murph/page.tsx`)).toContain('{COMING_SOON}')
   })
 

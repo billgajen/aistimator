@@ -6,6 +6,7 @@ import { META_ERROR } from '@/lib/whatsapp-graph'
 import { lastInboundAt, windowOpen } from '@/lib/whatsapp-window'
 import { accessRefusal, whatsappAccess } from '@/lib/whatsapp-access'
 import { jsonRoute } from '@/lib/api-route'
+import { deliveryFailureMessage, metaRefusal } from '@/lib/whatsapp-copy'
 
 export const dynamic = 'force-dynamic'
 
@@ -68,27 +69,11 @@ async function POST(request: Request) {
     )
 
     if (!result.success) {
-      if (result.errorCode === META_ERROR.PAYMENT) {
-        await admin.from('whatsapp_configs').update({ messages_ready_at: null }).eq('tenant_id', tenantId)
-        return NextResponse.json(
-          { error: { code: 'PAYMENT_NEEDED', message: 'Meta did not send it: the WhatsApp account needs a payment method. Add one in WhatsApp Manager, then try again.' } },
-          { status: 402 }
-        )
-      }
-      if (result.errorCode === META_ERROR.OUTSIDE_WINDOW) {
-        return NextResponse.json(
-          { error: { code: 'OUTSIDE_WINDOW', message: 'WhatsApp only lets a business message someone who has messaged it in the last 24 hours. Send any message from that phone to your number first, then try again.' } },
-          { status: 422 }
-        )
-      }
-      if (result.errorCode === META_ERROR.NAME_NOT_APPROVED) {
-        return NextResponse.json(
-          { error: { code: 'NAME_IN_REVIEW', message: 'Meta has not approved the name on this number yet, and does not let it send until it has. Nothing is broken: try again once the name is approved.' } },
-          { status: 422 }
-        )
-      }
-      if (result.errorCode === META_ERROR.TOKEN) {
-        return NextResponse.json({ error: { code: 'RECONNECT', message: 'The connection has expired or was removed. Reconnect WhatsApp, then try again.' } }, { status: 422 })
+      // T-235: the wording is one mapping (lib/whatsapp-copy.ts), shared with the delivery check below
+      const refusal = metaRefusal(result.errorCode)
+      if (refusal) {
+        if (result.errorCode === META_ERROR.PAYMENT) await admin.from('whatsapp_configs').update({ messages_ready_at: null }).eq('tenant_id', tenantId)
+        return NextResponse.json({ error: { code: refusal.code, message: refusal.message } }, { status: refusal.status })
       }
       return NextResponse.json({ error: { code: 'SEND_FAILED', message: 'Meta did not send the message. Check the number and try again.' } }, { status: 502 })
     }
@@ -141,6 +126,7 @@ async function POST(request: Request) {
  * GET /api/whatsapp/send?messageId=…
  * T-176: what became of a message this business sent: 'sent' (Meta accepted
  * it), 'delivered', 'read' or 'failed', as Meta's status webhook reported it.
+ * T-235: 'failed' comes with `errorCode` (Meta's, or null) and `message`, the plain sentence.
  * The business's own messages only (row-level security).
  */
 async function GET(request: Request) {
@@ -152,13 +138,19 @@ async function GET(request: Request) {
   }
   const { data } = await auth.supabase
     .from('whatsapp_messages')
-    .select('status')
+    .select('status, error_code')
     .eq('tenant_id', auth.tenantId)
     .eq('direction', 'outbound')
     .eq('wa_message_id', messageId)
     .limit(1)
-  const status = (data?.[0] as { status?: string } | undefined)?.status
+  const row = data?.[0] as { status?: string; error_code?: number | null } | undefined
+  const status = row?.status
   if (!status) return NextResponse.json({ error: { code: 'NOT_FOUND', message: 'No such message.' } }, { status: 404 })
+  // T-235: a failure carries Meta's code and the same plain sentence the send itself would have given
+  if (status === 'failed') {
+    const errorCode = typeof row?.error_code === 'number' ? row.error_code : null
+    return NextResponse.json({ status, errorCode, message: deliveryFailureMessage(errorCode) })
+  }
   return NextResponse.json({ status })
 }
 

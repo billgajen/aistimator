@@ -235,7 +235,7 @@ describe('T-194: the floor plan', () => {
 
   it('shows the same letters as the wall list, and marks doors and windows', () => {
     const letters = roomScanReport(scanOf(ownersArea(2)), 'imperial').rooms[0]!.walls.map((w) => w.letter)
-    for (const letter of letters) expect(svg).toContain(`font-weight="700">${letter}</tspan>`)
+    for (const letter of letters) expect(svg).toContain(`font-weight="700">${letter}</text>`)
     expect(svg).toContain('>Door<')
     expect(svg).toContain('>Window<')
   })

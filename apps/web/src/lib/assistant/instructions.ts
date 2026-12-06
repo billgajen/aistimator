@@ -209,7 +209,7 @@ function phoneCaller(phone: PhoneSetup): string[] {
   return [
     'THE CALLER',
     '- This is a phone call. The caller cannot see anything: there is no screen, no form and no estimate page. Never mention one.',
-    "- We do not have the caller's name or email address. Before you book a time, pass something on or send an estimate, ask for their name once, then call update_contact (field name) with it. Ask for an email address only to send an estimate: say it back once to check it, save it the same way, then send. Never end the call while a send they asked for is unfinished.",
+    "- We do not have the caller's name or email address. Before you book a time, pass something on or send an estimate, ask for their name once, then call update_contact (field name) with it. Ask for an email address only to send an estimate: save it the same way, then call send_estimate. It gives you the address to read back; it is sent only after they say it is right. Never end the call while a send they asked for is unfinished.",
     phone.callerNumber
       ? '- We have the number they are calling from: never ask for a phone number, and never say it back. Only if they say we should call them on another number: take it, call update_contact (field phone), and say it back once.'
       : "- We do NOT have the caller's phone number: it did not come through on this call. Before the call ends, ask for the best number to reach them on, say it back once, and call update_contact (field phone) with it. Ask once; if they would rather not give it, carry on.",

@@ -15,6 +15,61 @@
 
 ## Issues & Resolutions
 
+### 2026-12-06: T-235 — WhatsApp go-live polish: link preview, test-message errors, plan labels (AD-234 to AD-238)
+
+WhatsApp went live on 6 December 2026 (Meta App Review approved `whatsapp_business_messaging` and
+`whatsapp_business_management`, the app Live, `WHATSAPP_CONNECT_OPEN=all` in production). A full real test on the
+Bluum test business worked. Five things from it and from the T-234 call check. **Migration 70** (one nullable column).
+**What broke and why:**
+1. **An estimate link's preview in WhatsApp showed our logo (cropped) and our sales line.** `app/q/[quoteId]` had no
+   metadata, so it inherited the site's (`app/layout.tsx` description, `app/opengraph-image.png`).
+2. **A test message Meta accepted and then failed to deliver (131047) said only "Meta did not deliver the message."**
+   The plain sentences existed, but only for a refusal at send time; the webhook kept the status and dropped the code.
+3. **The mobile app's floor plan read "1A.4 ft".** The label was ONE middle-anchored `<text>` with two `<tspan>`s;
+   react-native-svg centres each `<tspan>` on the same x, so the letter landed inside the length. Browsers and
+   DocRaptor flowed them correctly, so only the app showed it.
+4. **Murph sent an estimate to an address she had not read back**, and **priced the same answers twice** (T-234 call
+   check: two `get_estimate` 0.8 s apart).
+
+**What changed:**
+- **AD-234: an estimate link previews as the business, never as us.** `generateMetadata` on the quote page
+  (`lib/quote-preview.ts`): "Your estimate from <name>", a neutral description, the business's logo (its lasting
+  address) or a plain name card (`/q/:id/preview-image`, `next/og`, no colours or marks of ours). The metadata uses
+  the page's own read through React `cache`: no extra lookup on the page. The card makes one small read, by id AND
+  token, while the link works. No token, a wrong or expired one: "Your estimate", nothing about any business. Every
+  image is set, so the site's social image is never inherited. noindex unchanged (layout.tsx).
+- **AD-235: one mapping from Meta's codes to plain words** (`metaRefusal` / `deliveryFailureMessage` in
+  `lib/whatsapp-copy.ts`), read by the send route and by the delivery check. The webhook stores a failed status's
+  code in `whatsapp_messages.error_code` (migration 70; a separate write, so the status never waits on it); the poll
+  returns `errorCode` and `message`; the card shows `message`. 131047 now ends "Send “Hi” from that phone to your
+  business number first, then try again within 24 hours." Unknown codes: the generic line plus the code.
+  "Try it" is now "Check your connection (optional)", with "Customers don’t need this. When a customer messages your
+  number, Qolumns can reply to them." (`TEST_SECTION_TITLE` / `TEST_SECTION_NOTE`).
+- **AD-236: a plan label is two `<text>` elements around a split point** (`labelMarkup` in
+  `packages/shared/src/room-scan-report.ts`): the letter ends at it (`text-anchor="end"`), the length starts 0.6 × the
+  font size after it (`text-anchor="start"`). They cannot overlap in any renderer, whatever the real glyph widths;
+  placement against walls and other labels is unchanged. Fixed once for the app, the dashboard card and the PDF.
+  **The mobile app needs a new build**: it has no over-the-air updates (`expo-updates` is not installed).
+- **AD-237: WhatsApp is live in the code** (`WHATSAPP_OPEN_IN_CODE = true`): no mark anywhere on any day, Pricing's
+  row a tick, Connect open to every business without the setting, and the release reminder never due. The pure date
+  functions stay (tested with `open` given). Tests that described the pre-launch state now describe the live one.
+- **AD-238: Murph reads an address taken on the call back before sending, and prices the same answers once.**
+  `update_contact` (email) marks `notes.emailToConfirm`; `send_estimate` then answers `READ BACK FIRST` with the
+  address spelled for speech ("sam dot carter at example dot com") and sends nothing until it is called with
+  `confirmed: true` (it keeps `sendPending`, so the call is not ended meanwhile). An address on file from the form is
+  never read back (she is not shown it). `get_estimate` keeps the last priced result by `[serviceId, answers]`
+  (`notes.lastPriced`, cleared by a no-price answer); the same again is answered from it with no engine call, no card
+  and no second estimate event. Her phone instruction now says: save the address, then send_estimate gives it to read
+  back.
+
+**Tests:** `t235.test.ts` (7). verify-t176 checks the failed status's code and sentence end to end; verify-t211
+checks the read-back. Pins updated: room-scan-t193/t194 (two text elements), voice-t211 (`send_estimate` takes
+`confirmed`), marketing-t170, marketing-t223, customer-pages-t171, settings-t201, site-t181, site-t187, t220
+(WhatsApp live).
+
+**Not done / v2 backlog:** the preview card is made per request (no stored copy); a business whose logo is very wide
+is shown as WhatsApp crops it.
+
 ### 2026-12-06: T-234 — Murph phone call fixes, from a real UK test call (AD-228 to AD-233)
 
 A real UK call (6 Dec 2026, one business's "wallpaper" service) went wrong four ways. Read from the call's own record

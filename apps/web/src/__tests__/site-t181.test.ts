@@ -57,7 +57,8 @@ describe('T-181: plan cards say what the business gets', () => {
     }
     // T-220: the app is live (every plan), and with it on-site quotes and the room scan (Pro)
     expect(planLines(starter!).filter((l) => l.live)).toHaveLength(3)
-    expect(planLines(pro!).filter((l) => l.live)).toHaveLength(7)
+    // T-235: and WhatsApp (Pro), live since 6 December 2026
+    expect(planLines(pro!).filter((l) => l.live)).toHaveLength(8)
   })
 
   it('no text-message line anywhere on the site; the plans themselves are unchanged', () => {

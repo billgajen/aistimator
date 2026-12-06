@@ -284,6 +284,10 @@ async function handleEntry(supabase: Admin, config: StoredConfig, whatsappConfig
     // T-176: Meta accepts a message and reports later that it was not delivered. The code only: never the number.
     if (status.status === 'failed') console.error(`[WhatsApp Webhook] Meta did not deliver a message: code ${status.errorCode ?? 'none'}`)
     await supabase.from('whatsapp_messages').update({ status: status.status }).eq('tenant_id', tenantId).eq('wa_message_id', status.messageId)
+    // T-235: and its code, so the page can say why (migration 70). A write of its own: the status above never waits on it.
+    if (status.status === 'failed' && status.errorCode !== null) {
+      await supabase.from('whatsapp_messages').update({ error_code: status.errorCode }).eq('tenant_id', tenantId).eq('wa_message_id', status.messageId)
+    }
   }
 }
 

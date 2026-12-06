@@ -90,8 +90,8 @@ for (const [label, ctx] of [['390 px', phone], ['1440 px', desk]] as const) {
   const feat = await p.locator('main').innerText()
   const goneFeat = ['Estimate page in your branding', 'Estimates expire automatically', 'Your dashboard shows which services win work and where requests stall.', 'Learns from your own corrections']
   // T-187: one section per thing a business cares about, each with its screen. T-220: the app and its room scan
-  // are live, so nine are live and one (quotes inside WhatsApp) is on the way
-  check(`${label} /features: ten sections with their screens; the text boxes and the "Learn" claim are gone`, (await p.locator('[data-testid=feature-section]').count()) === 10 && (await p.locator('[data-testid=feature-screen]').count()) === 10 && (await p.locator('[data-testid=feature-section][data-upcoming]').count()) === 1 && goneFeat.every((s) => !feat.includes(s)), goneFeat.filter((s) => feat.includes(s)))
+  // are live. T-235: quotes inside WhatsApp are live too, so none of the ten is on the way
+  check(`${label} /features: ten sections with their screens; the text boxes and the "Learn" claim are gone`, (await p.locator('[data-testid=feature-section]').count()) === 10 && (await p.locator('[data-testid=feature-screen]').count()) === 10 && (await p.locator('[data-testid=feature-section][data-upcoming]').count()) === 0 && goneFeat.every((s) => !feat.includes(s)), goneFeat.filter((s) => feat.includes(s)))
   const OLD_CLAIMS = /\bPDFs?\b|remind|price comparison|compare with similar|anonymi[sz]ed|every quantity was worked out|working visible/i
   const claimHits: string[] = []
   for (const route of ['/', '/features', '/pricing', '/trades', ...STRIP_PAGES.filter((r) => r !== '/')]) {

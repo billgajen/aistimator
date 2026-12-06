@@ -36,8 +36,8 @@ import { DESCRIPTION_UNDER, ROBOTS_AGENTS, ROBOTS_DISALLOW, SIGNUP_PATH, SOCIAL_
 import { SITE_CURRENCY, faqLd, ldJson, ldPrice, organizationLd, softwareLd, websiteLd } from '@/lib/marketing/structured-data'
 import { TRADES, tradeHref } from '@/lib/marketing/trades'
 import { RELEASE_ALERT_DAYS_BEFORE, WHATSAPP_OPEN_IN_CODE, WHATSAPP_RELEASE_DATE, daysToRelease, releaseAlertDue, releaseDay, releaseLabel, releasePhrase, whatsappOpenToAll } from '@/lib/marketing/whatsapp-release'
-import { RELEASE_ALERT_EVERY_SECONDS, RELEASE_ALERT_KIND, raiseReleaseAlert, releaseAlertEmail, releaseDistance, type ReleaseAlertDeps } from '@/lib/marketing/whatsapp-release-alert'
-import { WHATSAPP_SOON_COPY, whatsappConnectOpenFor, whatsappSoonCopy } from '@/lib/whatsapp-open'
+import { RELEASE_ALERT_EVERY_SECONDS, RELEASE_ALERT_KIND, raiseReleaseAlert, releaseAlertEmail, releaseDistance, sendReleaseAlert, type ReleaseAlertDeps } from '@/lib/marketing/whatsapp-release-alert'
+import { whatsappConnectOpenFor } from '@/lib/whatsapp-open'
 
 const SRC = join(__dirname, '..')
 const ROOT = join(SRC, '..', '..', '..')
@@ -128,10 +128,10 @@ describe('T-223 C: one date, and one pure function for WhatsApp’s mark', () =>
     expect(releasePhrase({ today: ON_THE_DAY, open: false, plain: COMING_SOON })).toBe('coming soon')
   })
 
-  it('C2: "open to every business" follows the switch in the code AND WHATSAPP_CONNECT_OPEN=all; a list of businesses is not everyone', () => {
-    expect(WHATSAPP_OPEN_IN_CODE).toBe(false)
-    expect(whatsappOpenToAll({})).toBe(false)
-    expect(whatsappOpenToAll({ WHATSAPP_CONNECT_OPEN: 'tnt_one,tnt_two' })).toBe(false)
+  it('C2 (T-235): WhatsApp is live in the code, so it is open to every business whatever WHATSAPP_CONNECT_OPEN says', () => {
+    expect(WHATSAPP_OPEN_IN_CODE).toBe(true)
+    expect(whatsappOpenToAll({})).toBe(true)
+    expect(whatsappOpenToAll({ WHATSAPP_CONNECT_OPEN: 'tnt_one,tnt_two' })).toBe(true)
     expect(whatsappOpenToAll({ WHATSAPP_CONNECT_OPEN: 'all' })).toBe(true)
     expect(whatsappOpenToAll({ WHATSAPP_CONNECT_OPEN: ' tnt_one , all ' })).toBe(true)
     // the plan line's live flag IS that answer, so the mark, Pricing's table, the help guide and the Connect button agree
@@ -140,86 +140,59 @@ describe('T-223 C: one date, and one pure function for WhatsApp’s mark', () =>
     expect(whatsappConnectOpenFor('tnt_x', { live: true, openFor: null, standIn: false })).toBe(true)
   })
 
-  it('C2: with the setting at "all" the mark goes by itself, everywhere that draws it', () => {
-    vi.useFakeTimers({ toFake: ['Date'], now: BEFORE })
-    expect(isLive('whatsapp')).toBe(false)
-    expect(soonMark('whatsapp')).toBe(DATED)
-    expect(renderToStaticMarkup(createElement(Soon, { of: 'whatsapp' }))).toContain(DATED)
-    vi.stubEnv('WHATSAPP_CONNECT_OPEN', 'all')
-    expect(isLive('whatsapp')).toBe(true)
-    expect(PLAN_CHANNEL_LINES.whatsapp.live).toBe(true)
-    expect(soonMark('whatsapp')).toBeNull()
-    expect(whatsappMark()).toBeNull()
-    expect(lineMark(PLAN_CHANNEL_LINES.whatsapp)).toBeNull()
-    expect(renderToStaticMarkup(createElement(Soon, { of: 'whatsapp' }))).toBe('')
-    expect(renderToStaticMarkup(createElement(Soon, { line: PLAN_CHANNEL_LINES.whatsapp }))).toBe('')
-    // Pricing's table: the row is a tick in its own group, and no group is left holding it as "to come"
-    const rows = compareGroups(sitePlans()).flatMap((group) => group.rows.map((row) => ({ group: group.id, ...row })))
-    const row = rows.find((entry) => entry.label === PLAN_CHANNEL_LINES.whatsapp.label)!
-    expect(row.group).toBe('reach')
-    expect(row.cells).toContain(true)
-    expect(row.cells.some((cell) => typeof cell === 'string')).toBe(false)
-    // Home's question no longer says it is still to come
-    expect(upcomingFaq()[0]!.a).not.toMatch(/coming soon|releasing/i)
-    // the help guide's flag follows
-    expect(helpFacts().live.whatsapp).toBe(true)
+  it('C2 (T-235): WhatsApp is live: no mark anywhere that draws one, on any day', () => {
+    for (const today of [BEFORE, AFTER]) {
+      vi.useFakeTimers({ toFake: ['Date'], now: today })
+      expect(isLive('whatsapp')).toBe(true)
+      expect(PLAN_CHANNEL_LINES.whatsapp.live).toBe(true)
+      expect(soonMark('whatsapp')).toBeNull()
+      expect(whatsappMark()).toBeNull()
+      expect(lineMark(PLAN_CHANNEL_LINES.whatsapp)).toBeNull()
+      expect(renderToStaticMarkup(createElement(Soon, { of: 'whatsapp' }))).toBe('')
+      expect(renderToStaticMarkup(createElement(Soon, { line: PLAN_CHANNEL_LINES.whatsapp }))).toBe('')
+      // Pricing's table: the row is a tick in its own group, and no group is left holding it as "to come"
+      const rows = compareGroups(sitePlans()).flatMap((group) => group.rows.map((row) => ({ group: group.id, ...row })))
+      const row = rows.find((entry) => entry.label === PLAN_CHANNEL_LINES.whatsapp.label)!
+      expect(row.group).toBe('reach')
+      expect(row.cells).toContain(true)
+      expect(row.cells.some((cell) => typeof cell === 'string')).toBe(false)
+      expect(upcomingFaq()[0]!.a).not.toMatch(/coming soon|releasing/i)
+      expect(helpFacts().live.whatsapp).toBe(true)
+      vi.useRealTimers()
+    }
   })
-
-  it('C1: every place that marks WhatsApp shows the date before it, and the plain mark from it', () => {
-    for (const [today, mark, phrase] of [
-      [BEFORE, DATED, `releasing on ${releaseDay()}`],
-      [AFTER, COMING_SOON, 'coming soon'],
-    ] as const) {
-      // the site's mark (Home's setup step, "Add it anywhere", Features) and a plan card's line
-      expect(soonMark('whatsapp', today)).toBe(mark)
-      expect(lineMark(PLAN_CHANNEL_LINES.whatsapp, today)).toBe(mark)
-      expect(whatsappMark(today)).toBe(mark)
-      expect(whatsappPhrase(today)).toBe(phrase)
-      // Pricing's compare table
-      const soon = compareGroups(sitePlans(), {}, today).find((group) => group.id === 'soon')!
-      const row = soon.rows.find((entry) => entry.label === PLAN_CHANNEL_LINES.whatsapp.label)!
-      expect(row.cells.filter((cell) => typeof cell === 'string')).toEqual([mark])
-      expect(isSoonMark(mark)).toBe(true)
-      // the dashboard's WhatsApp page (what /api/whatsapp/config sends it)
-      expect(whatsappSoonCopy(today)).toEqual({ ...WHATSAPP_SOON_COPY, mark })
-      // Home's question
-      expect(upcomingFaq(today)[0]!.a).toContain(`on your own business number, is ${phrase}.`)
-      // the help guide's two facts, and its plan list
-      const facts = helpFacts(offeredPlans(), today)
-      expect(facts.tokens['whatsapp.soon']).toBe(mark)
-      expect(facts.tokens['whatsapp.when']).toBe(phrase)
+  it('C1 (T-235): no place marks WhatsApp, before the old date or after it', () => {
+    for (const today of [BEFORE, AFTER]) {
+      expect(soonMark('whatsapp', today)).toBeNull()
+      expect(lineMark(PLAN_CHANNEL_LINES.whatsapp, today)).toBeNull()
+      expect(whatsappMark(today)).toBeNull()
+      expect(whatsappPhrase(today)).toBeNull()
+      expect(compareGroups(sitePlans(), {}, today).find((group) => group.id === 'soon')?.rows.some((entry) => entry.label === PLAN_CHANNEL_LINES.whatsapp.label) ?? false).toBe(false)
       const pro = offeredPlans().find((plan) => plan.channels.includes('whatsapp'))!
-      expect(planSentence(pro, today).includes(`(releasing on ${releaseDay()})`)).toBe(today === BEFORE)
+      const sentence = planSentence(pro, today)
+      expect(sentence).not.toMatch(/releasing/i)
+      // WhatsApp's line is with what is included today, not with what is to come
+      expect(sentence.split(`${COMING_SOON}:`)[0]).toContain(PLAN_CHANNEL_LINES.whatsapp.label)
     }
     expect(code('app/api/whatsapp/config/route.ts')).toContain('soon: whatsappSoonCopy(),')
     expect(code('app/pricing/page.tsx')).toContain('isSoonMark(cell)')
     expect(isSoonMark('50')).toBe(false)
   })
-
-  it('the help guide says WhatsApp’s own mark wherever it says when, and is built again when the mark changes', () => {
+  it('the help guide keeps WhatsApp’s date inside its own blocks, and (T-235) says no date or mark now it is live', () => {
     const pages = readdirSync(join(ROOT, 'Docs', 'help')).filter((file) => /^\d{2}-.*\.md$/.test(file))
-    let used = 0
     for (const file of pages) {
       const text = fromRoot(`Docs/help/${file}`)
-      // inside a {{#soon whatsapp}} block the plain {{soon}} is never used: it could not carry the date
       for (const block of text.match(/\{\{#soon whatsapp\}\}[\s\S]*?\{\{\/soon\}\}/g) ?? []) {
         expect(block.includes('{{soon}}'), `${file}: {{soon}} inside a WhatsApp block`).toBe(false)
-        if (/\{\{whatsapp\.(soon|when)\}\}/.test(block)) used++
       }
-      // and WhatsApp's tokens are never used outside one (they would say "soon" about something live)
       const outside = text.replace(/\{\{#soon whatsapp\}\}[\s\S]*?\{\{\/soon\}\}/g, '')
       expect(/\{\{whatsapp\.(soon|when)\}\}/.test(outside), `${file}: a WhatsApp date outside its block`).toBe(false)
     }
-    expect(used).toBeGreaterThan(10)
-    const before = helpGuide(undefined, BEFORE)
-    expect(before.entries.some((entry) => entry.body.includes(`releasing on ${releaseDay()}`))).toBe(true)
-    expect(helpGuide(undefined, BEFORE)).toBe(before) // built once while the mark is the same
-    const after = helpGuide(undefined, AFTER)
-    expect(after).not.toBe(before)
-    expect(after.entries.some((entry) => /releasing/i.test(entry.body))).toBe(false)
-    expect(after.entries.some((entry) => entry.body.includes(`marked "${COMING_SOON}"`))).toBe(true)
+    for (const today of [BEFORE, AFTER]) {
+      const guide = helpGuide(undefined, today)
+      expect(guide.entries.some((entry) => /releasing on/i.test(entry.body))).toBe(false)
+    }
   })
-
   it('every other "coming soon" is exactly what it was: only WhatsApp’s mark carries a date', () => {
     for (const today of [BEFORE, AFTER]) {
       const notLive = { label: 'Something else', live: false, found: '' }
@@ -251,6 +224,11 @@ describe('T-223 C3: the owner’s reminder, once a day', () => {
     expect(releaseAlertDue(ON_THE_DAY, false)).toBe(true)
     expect(releaseAlertDue(AFTER, false)).toBe(true)
     for (const today of [BEFORE, TWO_BEFORE, ON_THE_DAY, AFTER]) expect(releaseAlertDue(today, true)).toBe(false)
+  })
+
+  it('T-235: the release reminder no longer fires: with no setting at all, the daily job finds it not due on any day', async () => {
+    const neverAsked = {} as Parameters<typeof sendReleaseAlert>[0]
+    for (const today of [BEFORE, TWO_BEFORE, ON_THE_DAY, AFTER]) expect(await sendReleaseAlert(neverAsked, today, {})).toBe('not_due')
   })
 
   const deps = (over: Partial<ReleaseAlertDeps> = {}) => {
@@ -793,29 +771,18 @@ describe('T-223 D5: direct questions on Pricing, Features and the assistant’s 
     }
   })
 
-  it('WhatsApp: its release date comes from the one config value; nothing says it is live before it is', () => {
-    const live = /\b(now|already) (live|open|available)\b|\bis (live|open|available)\b|\bWhatsApp (is|are) (live|here|open|available)\b|\bconnect your (own )?(business )?(WhatsApp )?number (today|now)\b/i
-    for (const [today, phrase] of [
-      [BEFORE, `releasing on ${releaseDay()}`],
-      [TWO_BEFORE, `releasing on ${releaseDay()}`],
-      [ON_THE_DAY, 'coming soon'],
-      [AFTER, 'coming soon'],
-    ] as const) {
+  it('WhatsApp (T-235): the answers no longer say it is to come, and never name the old date', () => {
+    for (const today of [BEFORE, AFTER]) {
       const about = Object.values(sets(today))
         .flat()
         .filter((item) => /whatsapp/i.test(`${item.q} ${item.a}`))
       expect(about.length).toBeGreaterThanOrEqual(2) // Pricing and Features both answer it
       for (const item of about) {
-        expect(item.a, item.q).toContain(`is ${phrase}.`)
-        expect(item.a, item.q).not.toMatch(live)
-        // what does work today is said first, and it is the link
-        expect(item.a, item.q).toMatch(/^Yes, today, by link:/)
+        expect(item.a, item.q).not.toMatch(/releasing on|coming soon/i)
+        expect(item.a, item.q).not.toContain(releaseDay())
       }
     }
-    // a past date is never in an answer
-    for (const item of Object.values(sets(AFTER)).flat()) expect(item.a).not.toContain(releaseDay())
   })
-
   it('the assistant is never said to answer a phone: customers talk to her on the web', () => {
     // the owner's rule from T-219, word for word, on these answers too
     const claim = /\b(answers?|answering|pick(s|ing)? up|takes?) (your|the|my|every|a|all your) (business |own |office )?(phones?|phone calls?|phone line|line|number)\b|\bphone line\b|\banswer(s|ing)? (your |the )?phones?\b/i
@@ -877,18 +844,14 @@ describe('T-223 D6: /llms.txt is built from the same sources', () => {
     expect(shown).toContain('Murph is your always-on assistant')
   })
 
-  it('WhatsApp’s line follows the date and the switch, and never says it is live before it is', () => {
-    expect(llmsText(BEFORE, HIDDEN)).toContain(`${PLAN_CHANNEL_LINES.whatsapp.label}: releasing on ${releaseDay()}. It is not live today.`)
-    expect(llmsText(BEFORE, HIDDEN)).toContain(`(${DATED})`)
-    const after = llmsText(AFTER, HIDDEN)
-    expect(after).toContain(`${PLAN_CHANNEL_LINES.whatsapp.label}: coming soon. It is not live today.`)
-    expect(after).not.toContain(releaseDay())
-    vi.stubEnv('WHATSAPP_CONNECT_OPEN', 'all')
-    const open = llmsText(BEFORE, { ...HIDDEN, WHATSAPP_CONNECT_OPEN: 'all' })
-    expect(open).not.toContain('It is not live today.')
-    expect(open).not.toMatch(/releasing on/i)
+  it('WhatsApp’s line (T-235): live, so it never says it is not live, on any day', () => {
+    for (const today of [BEFORE, AFTER]) {
+      const text = llmsText(today, HIDDEN)
+      expect(text).not.toContain('It is not live today.')
+      expect(text).not.toMatch(/releasing on/i)
+      expect(text).not.toContain(`(${DATED})`)
+    }
   })
-
   it('the route answers plain text, built by that one function', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: BEFORE })
     const answer = llmsRoute()

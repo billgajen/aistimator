@@ -44,6 +44,10 @@ export interface CallNotes {
   needsPrice?: string[]
   /** T-234: the caller asked for the estimate by email and it has not gone yet (no email address on file): the call is not ended until it has, or a call back is arranged */
   sendPending?: boolean
+  /** T-235: an email address was taken on this call and has not been read back to the caller yet: send_estimate reads it back first */
+  emailToConfirm?: boolean
+  /** T-235: the last priced estimate, by its service and answers: the same answers again are answered from here, not the engine */
+  lastPriced?: { key: string; result: Record<string, unknown> } | null
 }
 
 export const NO_NOTES: CallNotes = { estimates: [], visit: null, estimateSent: false, contactChanged: [] }

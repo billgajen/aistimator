@@ -341,7 +341,7 @@ describe('T-211 her tools: the business and the caller are the session\'s', () =
     expect(gemini.find((d) => d.name === 'end_call')!.parameters).toEqual({ type: 'OBJECT', properties: { reason: { type: 'STRING', enum: ['finished', 'off_topic', 'abusive', 'silent', 'emergency'], description: expect.any(String) } }, required: ['reason'] })
     expect(open.find((d) => d.name === 'end_call')).toMatchObject({ type: 'function', parameters: { type: 'object', properties: { reason: { type: 'string', enum: ['finished', 'off_topic', 'abusive', 'silent', 'emergency'] } } } })
     const props = (name: string) => Object.keys(TOOLS.find((t) => t.name === name)!.parameters.properties)
-    expect(TOOL_NAMES.map(props)).toEqual([['serviceId', 'answers'], ['kind', 'fromDate', 'why'], ['slot', 'kind'], [], ['visit', 'action', 'slot', 'confirmed'], [], ['field', 'value'], ['reason', 'urgent', 'about', 'when'], ['message', 'about', 'when'], ['kind', 'text', 'needsAnswer'], ['question'], ['reason']])
+    expect(TOOL_NAMES.map(props)).toEqual([['serviceId', 'answers'], ['kind', 'fromDate', 'why'], ['slot', 'kind'], [], ['visit', 'action', 'slot', 'confirmed'], ['confirmed'], ['field', 'value'], ['reason', 'urgent', 'about', 'when'], ['message', 'about', 'when'], ['kind', 'text', 'needsAnswer'], ['question'], ['reason']])
   })
 
   it('no tool takes a business or a caller: an argument naming one is turned away, on every tool', async () => {

@@ -1335,6 +1335,10 @@ Steps 2 to 5 are `scripts/deploy-t174-settings.sh` (`--dry-run` shows what each 
 
 **Then, in this order:** business verification of the portfolio → App Review for the two permissions
 (`Docs/meta-app-review.md` has the two recordings and the answers) → switch the app to Live.
+- [x] Business verification of the portfolio: done.
+- [x] App Review: `whatsapp_business_messaging` and `whatsapp_business_management` approved.
+- [x] The app switched to **Live** (6 December 2026).
+- [x] `WHATSAPP_CONNECT_OPEN=all` set in Vercel (production), 6 December 2026 (T-235 also opens it in the code).
 
 ### 4. The first real run (after steps 2 and 3)
 
@@ -2270,7 +2274,7 @@ that cover these pages; all pass (two needed a count updated: 14 footer links, t
   - Business phone: [yours]. Business website: `https://qolumns.com`.
   - Data Protection Officer contact (name, email, address), if the form asks for one: [yours].
   - Verification documents (certificate of incorporation, or a bill at the registered address): [yours].
-- [ ] **Business verification** of the portfolio the app belongs to. Meta does not start App Review before it.
+- [x] **Business verification** of the portfolio the app belongs to. Meta does not start App Review before it. (done; App Review approved, app Live 6 December 2026)
 - [ ] **Two screen recordings, one per permission** (Meta does not accept one for both, or screenshots). The
   step-by-step for each is in `Docs/meta-app-review.md`. In short:
   - *Messaging:* signed out, sign in as the test business, open WhatsApp (shows Connected and the number),
@@ -5221,7 +5225,7 @@ queue, so please do it soon and tell me what you see.
 
 ### By 13 December
 
-- [ ] **Either open WhatsApp or move the date.** To open it: set `WHATSAPP_CONNECT_OPEN=all` in Vercel and
+- [x] **Either open WhatsApp or move the date.** Done: opened 6 December 2026 (T-235: open in the code, the reminder no longer fires). To open it: set `WHATSAPP_CONNECT_OPEN=all` in Vercel and
   deploy. The mark then goes everywhere by itself, Pricing's row becomes a tick and "Connect" opens. To move
   it: change `WHATSAPP_RELEASE_DATE` in `apps/web/src/lib/marketing/whatsapp-release.ts` (one line) and deploy.
   If you do neither, the site says "Coming soon" from 13 December (never a past date), and from 11 December
@@ -5901,3 +5905,18 @@ and sent by us (as an ISV) when it presses "Set up Murph's phone line". Approval
    runs with Global Privacy Control, as the pixel does; the script is on the marketing pages and sign-up page, and in
    the dashboard only for the one sign-up call (never on quote pages or the website form); no CSP change (there is
    none to update); the Affiliate Terms still say "our affiliate platform" rather than naming Affonso.
+
+## T-235 — WhatsApp go-live polish (6 December 2026)
+
+WhatsApp is live: Meta App Review approved both permissions, the app is Live, `WHATSAPP_CONNECT_OPEN=all` is set,
+and the code now says so too (`WHATSAPP_OPEN_IN_CODE = true`), so the setting can stay or go.
+
+- [ ] **A card in WhatsApp Manager is still needed for template messages** (the message a business starts, such as
+  "your estimate is ready" after 24 hours). Replies to customers who wrote first need no card for the first 1,000 a
+  month. WhatsApp Manager → Payment methods (the Bluum test business first).
+- [ ] **Send an estimate link in WhatsApp and look at the preview.** It should show "Your estimate from <your
+  business name>" and your logo (or a plain card with the name if you have no logo), never the Qolumns picture or
+  sales line. WhatsApp keeps a preview it has already made for a link, so try a new estimate's link.
+- [ ] **The mobile app's floor plan fix needs a new app build** (the app has no over-the-air updates). The web
+  dashboard and the PDF have it now.
+

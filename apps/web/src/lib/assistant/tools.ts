@@ -215,7 +215,7 @@ export const TOOLS: readonly ToolSpec[] = [
       required: ['visit', 'action', 'confirmed'],
     },
   },
-  { name: 'send_estimate', description: 'Email the caller the estimate just given.', parameters: { type: 'object', properties: {} } },
+  { name: 'send_estimate', description: 'Email the caller the estimate just given.', parameters: { type: 'object', properties: { confirmed: { type: 'boolean', description: 'Only when its answer told you to read the email address back: true once you have, and the caller said it is right.' } } } },
   { name: 'update_contact', description: 'Correct a detail the caller says is wrong.', parameters: { type: 'object', properties: { field: { type: 'string', enum: ['name', 'email', 'phone'] }, value: { ...text, description: 'The corrected value.' } }, required: ['field', 'value'] } },
   { name: 'request_person', description: 'Pass the caller to a person for a call back, or alert the team to an urgent problem.', parameters: { type: 'object', properties: { reason: { ...text, description: 'What the caller needs, in one sentence.' }, urgent: { type: 'boolean' }, about: { ...text, description: 'Its subject in a few words, such as "their estimate".' }, when: { type: 'string', enum: [...PASS_ON_WHEN], description: 'when_convenient only if the caller says there is no hurry. Otherwise leave it out.' } }, required: ['reason'] } },
   { name: 'take_message', description: 'Take a message for the team and pass it on: whenever the caller wants to leave a message, or asks you to tell the team something.', parameters: { type: 'object', properties: { message: { ...text, description: 'The message, in the caller\'s own meaning, in one or two sentences.' }, about: { ...text, description: 'Its subject in a few words, such as "their estimate".' }, when: { type: 'string', enum: [...PASS_ON_WHEN], description: 'when_convenient only if the caller says there is no hurry. Otherwise leave it out.' } }, required: ['message'] } },
@@ -484,28 +484,32 @@ async function getEstimate({ business: b, session }: ToolCall, args: unknown, de
   if ('error' in read) return read.error
   // T-234: a service with no working price (none set, or every amount 0) is never priced on a call: the team prices it
   if (!servicePriced(service)) return noPrice(service, read.answers, session)
+  // T-235: the same service and answers as the estimate just given: that estimate again, without asking the engine
+  const key = JSON.stringify([service.id, read.answers])
+  if (session.notes.lastPriced?.key === key) return { ok: true, result: session.notes.lastPriced.result }
 
   const priced = await deps.price({ tenantId: b.id, service: service.row, rules: service.rules, fields: service.fields, answers: read.answers })
   if (!priced.success) return refuse('ESTIMATE_UNAVAILABLE', 'The estimate is not available right now. Do not give a price: say the team will confirm it.')
   // T-234: a total of nothing is never said: "£0.00" is not a price
   if (!(priced.total > 0)) return noPrice(service, read.answers, session)
   const total = priceOut(priced.total, priced.currency, b.locale)
+  const result = {
+    service: service.name,
+    total: priced.total,
+    sayTotal: total.say,
+    ...(priced.taxAmount > 0 && { beforeTax: priceOut(priced.subtotal, priced.currency, b.locale), tax: { label: priced.taxLabel ?? 'Tax', ...priceOut(priced.taxAmount, priced.currency, b.locale) } }),
+    lines: priced.lines.map((l) => ({ label: l.label, ...priceOut(l.amount, priced.currency, b.locale) })),
+    ...(priced.unmeasured.length > 0 && { notInThisEstimate: priced.unmeasured.map((u) => u.name), notInThisEstimateWhy: 'These are priced from a size we measure. They are not in the total.' }),
+    ...(read.leftOut.length > 0 && { leftOut: read.leftOut, leftOutWhy: 'The caller did not know these. The team will check them.' }),
+    ...(read.sizes.length > 0 && { sizes: read.sizes }),
+    status: 'An estimate. We will confirm it.',
+  }
   return {
     ok: true,
     engine: { currency: priced.currency, total: priced.total, subtotal: priced.subtotal, taxAmount: priced.taxAmount, lines: priced.lines.map((l) => l.amount) },
-    change: { notes: { ...session.notes, estimates: keep(session.notes.estimates, { service: service.name, total: priced.total, say: total.say }, 6), last: { serviceId: service.id, answers: read.answers } } },
+    change: { notes: { ...session.notes, estimates: keep(session.notes.estimates, { service: service.name, total: priced.total, say: total.say }, 6), last: { serviceId: service.id, answers: read.answers }, lastPriced: { key, result } } },
     card: { type: 'estimate', service: service.name, currency: priced.currency, locale: b.locale, total: priced.total, lines: priced.lines.map((l) => ({ label: l.label, amount: l.amount })), note: 'An estimate. We will confirm it.' },
-    result: {
-      service: service.name,
-      total: priced.total,
-      sayTotal: total.say,
-      ...(priced.taxAmount > 0 && { beforeTax: priceOut(priced.subtotal, priced.currency, b.locale), tax: { label: priced.taxLabel ?? 'Tax', ...priceOut(priced.taxAmount, priced.currency, b.locale) } }),
-      lines: priced.lines.map((l) => ({ label: l.label, ...priceOut(l.amount, priced.currency, b.locale) })),
-      ...(priced.unmeasured.length > 0 && { notInThisEstimate: priced.unmeasured.map((u) => u.name), notInThisEstimateWhy: 'These are priced from a size we measure. They are not in the total.' }),
-      ...(read.leftOut.length > 0 && { leftOut: read.leftOut, leftOutWhy: 'The caller did not know these. The team will check them.' }),
-      ...(read.sizes.length > 0 && { sizes: read.sizes }),
-      status: 'An estimate. We will confirm it.',
-    },
+    result,
   }
 }
 
@@ -523,7 +527,7 @@ function noPrice(service: VoiceService, answers: Answer[], session: ToolCall['se
   const needsPrice = [...new Set([...(session.notes.needsPrice ?? []), service.name])].slice(-6)
   return {
     ok: true,
-    change: { notes: { ...session.notes, needsPrice, last: { serviceId: service.id, answers } } },
+    change: { notes: { ...session.notes, needsPrice, last: { serviceId: service.id, answers }, lastPriced: null } },
     card: { type: 'done', title: 'Price to follow', text: 'The team will confirm the price.' },
     result: {
       service: service.name,
@@ -700,18 +704,41 @@ export const NOT_SENT_WORDS = "I'm sorry, I couldn't send that from this call. I
 export const NOT_SENT_SORRY = "I'm sorry, I couldn't send that from this call."
 /** T-234: send_estimate's answer when there is no email address to send to yet */
 export const EMAIL_NEEDED_STATUS = 'EMAIL NEEDED'
+/** T-235: send_estimate's answer when the address was taken on this call and has not been read back yet */
+export const READ_BACK_STATUS = 'READ BACK FIRST'
+
+/** T-235: an email address as she says it: "sam dot carter at example dot com" */
+export function spokenEmail(email: string): string {
+  return email
+    .replace(/@/g, ' at ')
+    .replace(/\./g, ' dot ')
+    .replace(/_/g, ' underscore ')
+    .replace(/-/g, ' dash ')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
 
 async function sendEstimate({ session }: ToolCall, args: unknown, deps: ToolDeps): Promise<ToolOutcome> {
-  if (!only(args, [])) return refuse('INVALID_ARGUMENT', 'send_estimate takes no arguments. The email address is on file.')
+  const given = only(args, ['confirmed'])
+  if (!given) return refuse('INVALID_ARGUMENT', 'send_estimate takes confirmed only. The email address is on file.')
   if (session.notes.estimates.length === 0 && !(session.notes.needsPrice?.length && session.notes.last)) return refuse('NOTHING_TO_SEND', 'No estimate has been given in this call yet. Give one first.')
   // T-234: no email address on file: ask for it, save it, then send. The call is not ended while this is open.
   if (!session.notes.estimateSent && !session.contact.email) {
     return {
       ok: true,
       change: { notes: { ...session.notes, sendPending: true } },
-      result: { status: EMAIL_NEEDED_STATUS, tellTheCaller: 'Ask for their email address. Say it back once to check it, then save it with update_contact (field email), then call send_estimate again.', doNot: 'Do not say it was sent, and do not end the call until it has gone or they would rather have a call back.' },
+      result: { status: EMAIL_NEEDED_STATUS, tellTheCaller: 'Ask for their email address, save it with update_contact (field email), then call send_estimate again: its answer gives you the address to read back.', doNot: 'Do not say it was sent, and do not end the call until it has gone or they would rather have a call back.' },
     }
   }
+  // T-235: an address taken on this call is read back, and the caller says yes, before anything is sent
+  if (!session.notes.estimateSent && session.notes.emailToConfirm && given.confirmed !== true) {
+    return {
+      ok: true,
+      change: { notes: { ...session.notes, sendPending: true } },
+      result: { status: READ_BACK_STATUS, tellTheCaller: `Read the email address back once: "${spokenEmail(session.contact.email ?? '')}". Ask if that is right.`, next: 'When they say yes, call send_estimate with confirmed true. If they correct it, save it with update_contact (field email) first.', doNot: 'Do not say it was sent.' },
+    }
+  }
+  const readBackDone = session.notes.emailToConfirm ? { emailToConfirm: false } : {}
   if (deps.actions) {
     // once a call: the request is made, and saying "send it" again makes no second one
     if (session.notes.estimateSent) return { ok: true, result: { status: 'already sent', tellTheCaller: "That's already on its way to you." } }
@@ -731,11 +758,11 @@ async function sendEstimate({ session }: ToolCall, args: unknown, deps: ToolDeps
     }
     // the service asks for photos, and a call has none: she says so, so that being asked for one later is no surprise
     const words = sent.photosWanted ? `${SENT_WORDS[sent.how]} ${PHOTOS_LATER_WORDS}` : SENT_WORDS[sent.how]
-    return { ok: true, change: { notes: { ...session.notes, estimateSent: true, sendPending: false } }, card: { type: 'done', title: sent.how === 'held' ? 'With the team' : 'Estimate on its way', text: words }, result: { status: sent.how === 'held' ? 'with the team to check' : 'sent', tellTheCaller: words } }
+    return { ok: true, change: { notes: { ...session.notes, ...readBackDone, estimateSent: true, sendPending: false } }, card: { type: 'done', title: sent.how === 'held' ? 'With the team' : 'Estimate on its way', text: words }, result: { status: sent.how === 'held' ? 'with the team to check' : 'sent', tellTheCaller: words } }
   }
   const sent = [...session.notes.estimates.map((e) => `${e.service} ${e.total.toFixed(2)}`), ...(session.notes.needsPrice ?? []).map((n) => `${n} (price to be confirmed)`)].join('; ')
   // Nothing is sent: this is the test. The page shows what would have been.
-  return { ok: true, change: { notes: { ...session.notes, estimateSent: true, sendPending: false } }, result: { status: 'sent', tellTheCaller: "I've emailed that to you." }, wouldDo: `would email the estimate to ${session.contact.email}: ${sent}` }
+  return { ok: true, change: { notes: { ...session.notes, ...readBackDone, estimateSent: true, sendPending: false } }, result: { status: 'sent', tellTheCaller: "I've emailed that to you." }, wouldDo: `would email the estimate to ${session.contact.email}: ${sent}` }
 }
 
 async function updateContact({ business: b, session }: ToolCall, args: unknown, deps: ToolDeps): Promise<ToolOutcome> {
@@ -752,7 +779,7 @@ async function updateContact({ business: b, session }: ToolCall, args: unknown, 
   return {
     ok: true,
     contact,
-    change: { contact, notes: { ...session.notes, contactChanged: [...new Set<'name' | 'email' | 'phone'>([...session.notes.contactChanged, field])] } },
+    change: { contact, notes: { ...session.notes, contactChanged: [...new Set<'name' | 'email' | 'phone'>([...session.notes.contactChanged, field])], ...(field === 'email' && { emailToConfirm: true }) } },
     result: { status: 'updated', tellTheCaller: "Thanks, I've updated that.", doNot: 'Do not say the new value back.', ...(field === 'email' && session.notes.sendPending && { next: 'Now call send_estimate: the caller is waiting for it.' }) },
     wouldDo: `contact corrected: ${field} is now ${contact[field] ?? ''}`,
   }

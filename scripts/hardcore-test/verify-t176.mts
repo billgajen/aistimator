@@ -444,7 +444,10 @@ const cold = await sendTest(A, `+${phone}`)
 check('to a phone that has not written, Meta still accepts it, and the page is told it will probably not arrive', cold.ok && cold.json.windowOpen === false && sent.length === before + 1 && sent.at(-1)!.to === phone && sent.at(-1)!.token === accA.token, cold.json)
 check('what became of it can be read: accepted, not yet delivered', (await deliveryOf(A, cold.json.messageId)).json?.status === 'sent')
 await reports(accA, cold.json.messageId, phone, 'failed', 131047)
-check('when Meta reports it could not deliver, the page can read that', (await deliveryOf(A, cold.json.messageId)).json?.status === 'failed')
+const failedLater = (await deliveryOf(A, cold.json.messageId)).json
+check('when Meta reports it could not deliver, the page can read that', failedLater?.status === 'failed')
+// T-235: with Meta's code, and the same plain sentence the send gives when Meta refuses at once (6 December 2026)
+check('the failure carries Meta’s code and says what to do: send “Hi” from that phone first, then try again within 24 hours', failedLater?.errorCode === 131047 && /Send “Hi” from that phone to your business number first, then try again within 24 hours\./.test(String(failedLater?.message)), failedLater)
 
 check('a customer’s message arrives (signed) and is kept', (await says(accA, phone, 'See you at five then')) === 200)
 const warm = await sendTest(A, `+${phone}`)

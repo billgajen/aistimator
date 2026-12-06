@@ -1,6 +1,9 @@
+import { cache } from 'react'
+import type { Metadata } from 'next'
 import { unstable_noStore as noStore } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/server'
 import { readQuoteView } from '@/lib/quote-view'
+import { quotePreviewMetadata } from '@/lib/quote-preview'
 import { QuotePageClient, type QuoteFirstRead } from './QuotePageClient'
 import type { QuoteViewResponse } from '@qolumns/shared'
 
@@ -21,6 +24,8 @@ import type { QuoteViewResponse } from '@qolumns/shared'
  *   every request (`force-dynamic`, and nothing it reads is stored), which is also what makes the
  *   framework send it with `Cache-Control: private, no-cache, no-store`.
  * - `noindex` comes from layout.tsx beside this file (T-223), unchanged.
+ * - T-235: its own link preview (generateMetadata below, lib/quote-preview.ts): the business's name and logo,
+ *   from this same read. `cache` makes the metadata and the page share ONE read per request.
  */
 export const dynamic = 'force-dynamic'
 export const revalidate = 0
@@ -36,7 +41,7 @@ function tokenOf(value: string | string[] | undefined): string | null {
   return typeof first === 'string' && first ? first : null
 }
 
-async function firstRead(quoteId: string, token: string | null): Promise<QuoteFirstRead | null> {
+const firstRead = cache(async (quoteId: string, token: string | null): Promise<QuoteFirstRead | null> => {
   // the sentences are the page's own, word for word (QuotePageClient: "Missing access token", then the API's message)
   if (!token) return { error: 'Missing access token' }
   try {
@@ -48,6 +53,14 @@ async function firstRead(quoteId: string, token: string | null): Promise<QuoteFi
     console.error('[Quote page] the first read failed:', error instanceof Error ? error.name : 'unknown error')
     return null
   }
+})
+
+/** T-235: the link preview. The business only for a link that opens; otherwise "Your estimate" and nothing else. */
+export async function generateMetadata({ params, searchParams }: QuotePageProps): Promise<Metadata> {
+  const token = tokenOf(searchParams.token)
+  const read = await firstRead(params.quoteId, token)
+  const business = read && 'quote' in read ? read.quote.business : null
+  return quotePreviewMetadata(business?.name ? { name: business.name, logoUrl: business.logoUrl ?? null } : null, params.quoteId, token)
 }
 
 export default async function QuotePage({ params, searchParams }: QuotePageProps) {

@@ -80,8 +80,9 @@ describe('T-201 item 14: change password', () => {
 describe('T-201 item 21: the WhatsApp page, before connecting is open', () => {
   const closed = { live: false, openFor: undefined, standIn: false }
 
-  it('today WhatsApp quoting is not live, so a business that is not named cannot connect', () => {
-    expect(isLive('whatsapp')).toBe(false)
+  it('T-235: WhatsApp quoting is live in the code, so every business can connect; the flag alone decides it', () => {
+    expect(isLive('whatsapp')).toBe(true)
+    expect(whatsappConnectOpenFor('tnt_a', { ...closed, live: isLive('whatsapp') })).toBe(true)
     expect(whatsappConnectOpenFor('tnt_a', closed)).toBe(false)
   })
 

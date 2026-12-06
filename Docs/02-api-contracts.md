@@ -1877,3 +1877,25 @@ deleted at Twilio; a spare one (`from_pool`) is only marked released and goes ba
   the call open (`check`, not `end`).
 - **The request form** (`/api/public/quotes` and `/api/app/quotes`, so WhatsApp's link too): a number answer sent as
   text with words or a unit is read by the same converter into the question's unit before it is checked and stored.
+
+### T-235
+
+- **`GET /q/:quoteId?token=…` (the customer's estimate page)** now sends its own link-preview metadata: `<title>` and
+  `og:title` "Your estimate from <business name>", a neutral `description` (no price, no customer details), and
+  `og:image` / `twitter:image` = the business's logo (`/api/public/logo/<id>`) or, with no logo, the name card below.
+  With no token, a wrong one or one that has run out: "Your estimate" and the card with no name. Still `noindex`.
+- **`GET /q/:quoteId/preview-image?token=…`** (new, public): a 1200×630 PNG, a plain card with the business's name
+  for the quote's own token while the link works, otherwise "Your estimate". One small read; `Cache-Control:
+  private, max-age=3600`.
+- **`GET /api/whatsapp/send?messageId=…`**: a `failed` message now answers `{ status: 'failed', errorCode: number |
+  null, message: string }`. `message` is the same sentence `POST /api/whatsapp/send` gives when Meta refuses at once
+  (`metaRefusal` in `lib/whatsapp-copy.ts`; 131047: "… Send “Hi” from that phone to your business number first, then
+  try again within 24 hours."); an unknown code: "Meta did not deliver the message (code N)." Other statuses are
+  unchanged (`{ status }`).
+- **WhatsApp webhook**: a `failed` status also stores Meta's error code in `whatsapp_messages.error_code` (migration
+  70; the code only).
+- **Murph's `send_estimate`** takes one optional argument, `confirmed` (boolean). When the email address was given on
+  this call (`update_contact`, field email) and not yet read back, it answers `status: 'READ BACK FIRST'` with the
+  address to read back and sends nothing; with `confirmed: true` after the caller's yes, it sends.
+- **Murph's `get_estimate`** with the same service and answers as the estimate just priced answers the same result
+  without asking the pricing engine (no second estimate event, no card).

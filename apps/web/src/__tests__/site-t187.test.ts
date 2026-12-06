@@ -22,7 +22,7 @@ import { HOME_EXAMPLE_TRADE, appQuoteLines, marketingExample, twoServiceExample 
 import { FEATURE_SECTIONS } from '@/lib/marketing/features-copy'
 import { ADD_IT, CONTROL, FAQ, HERO_DEMO_FRAMES, HOME_FAQ_UPCOMING_AFTER, SETUP } from '@/lib/marketing/home-copy'
 import { COMING_SOON, PLAN_APP, PLAN_CHANNEL_LINES, PLAN_FEATURE_LINES, UPCOMING, appAvailability, isLive, planCards, soonMark, upcomingFaq, whatsappMark } from '@/lib/marketing/plan-claims'
-import { WHATSAPP_RELEASE_DATE, releaseDay } from '@/lib/marketing/whatsapp-release'
+import { WHATSAPP_RELEASE_DATE } from '@/lib/marketing/whatsapp-release'
 import { BILLING_NOTES, COMPARE, PRICING_FAQ, compareGroups } from '@/lib/marketing/pricing-copy'
 import { FOOTER } from '@/lib/marketing/site-copy'
 import { SCREEN_WORDS } from '@/lib/marketing/screen-words'
@@ -69,16 +69,14 @@ function whileLive<T>(line: { live: boolean }, check: () => T): T {
 // ---------------------------------------------------------------------------
 
 describe('T-187: what is not live yet is marked from one flag', () => {
-  it('today (T-220): quotes inside WhatsApp are not live and are marked "Coming soon"; the app and its room scan are live, and carry no mark', () => {
+  it('today (T-235): quotes inside WhatsApp, the app and its room scan are all live, and carry no mark', () => {
     expect(COMING_SOON).toBe('Coming soon')
-    // T-223: until its release date WhatsApp's mark carries the date; from the date onward it is "Coming soon" again
-    expect([isLive('whatsapp'), soonMark('whatsapp', AFTER_RELEASE)]).toEqual([false, 'Coming soon'])
-    expect(soonMark('whatsapp', BEFORE_RELEASE)).toBe(`Releasing ${releaseDay()}`)
-    expect(soonMark('whatsapp')).toBe(whatsappMark())
-    for (const key of ['app', 'roomScan'] as const) {
+    for (const key of ['whatsapp', 'app', 'roomScan'] as const) {
       expect(isLive(key), key).toBe(true)
       expect(soonMark(key), key).toBeNull()
     }
+    // the old release date no longer marks anything, before it or after it
+    expect([soonMark('whatsapp', BEFORE_RELEASE), soonMark('whatsapp', AFTER_RELEASE), whatsappMark()]).toEqual([null, null, null])
     expect(appAvailability()).toBe('On iPhone and Android')
   })
 
@@ -87,37 +85,32 @@ describe('T-187: what is not live yet is marked from one flag', () => {
     expect(whileLive(PLAN_CHANNEL_LINES.mobile_app, () => [isLive('app'), soonMark('app'), appAvailability()])).toEqual([true, null, 'On iPhone and Android'])
     expect(whileLive(PLAN_FEATURE_LINES.lidar_scanning!, () => [isLive('roomScan'), soonMark('roomScan')])).toEqual([true, null])
     // and it is back
-    expect([isLive('whatsapp'), isLive('app'), isLive('roomScan')]).toEqual([false, true, true])
+    expect([isLive('whatsapp'), isLive('app'), isLive('roomScan')]).toEqual([true, true, true])
     // T-199: the app's two lines (the app on every plan, on-site quotes in it) share that one flag
     expect(whileLive(PLAN_CHANNEL_LINES.mobile_app, () => PLAN_APP.live)).toBe(true)
     expect(PLAN_APP.live).toBe(true)
   })
 
-  it('setting the flag changes the plan card, Pricing’s table and the question, with no other edit', () => {
+  it('setting the flag changes the plan card and Pricing’s table, with no other edit', () => {
     const pro = () => planCards().find((c) => c.id === 'plan_us_pro')!
     const whatsapp = PLAN_CHANNEL_LINES.whatsapp.label
+    const ownAddress = PLAN_FEATURE_LINES.own_address!.label
     const soonRows = () => compareGroups().find((g) => g.id === 'soon')?.rows.map((r) => r.label) ?? []
     const reachRows = () => compareGroups().find((g) => g.id === 'reach')!.rows.map((r) => r.label)
-
-    expect(pro().lines.find((l) => l.label === whatsapp)!.live).toBe(false)
-    expect(soonRows()).toContain(whatsapp)
-    expect(reachRows()).not.toContain(whatsapp)
-    // T-223: "is releasing on <the date>." until the release date, "is coming soon." from it
-    expect(upcomingFaq(AFTER_RELEASE)[0]!.a).toMatch(/is coming soon\.$/)
-    expect(upcomingFaq(BEFORE_RELEASE)[0]!.a.endsWith(`is releasing on ${releaseDay()}.`)).toBe(true)
-
-    whileLive(PLAN_CHANNEL_LINES.whatsapp, () => {
-      expect(pro().lines.find((l) => l.label === whatsapp)!.live).toBe(true)
-      expect(soonRows()).not.toContain(whatsapp)
-      expect(reachRows()).toContain(whatsapp)
-      expect(compareGroups().find((g) => g.id === 'reach')!.rows.find((r) => r.label === whatsapp)!.cells).toEqual([false, true])
-      expect(upcomingFaq()[0]!.a).not.toMatch(/coming soon|releasing/i)
+    // T-235: WhatsApp is live: a tick in "Where customers reach you", and the question no longer says it is to come
+    expect(pro().lines.find((l) => l.label === whatsapp)!.live).toBe(true)
+    expect(soonRows()).not.toContain(whatsapp)
+    expect(reachRows()).toContain(whatsapp)
+    expect(compareGroups().find((g) => g.id === 'reach')!.rows.find((r) => r.label === whatsapp)!.cells).toEqual([false, true])
+    expect(upcomingFaq(BEFORE_RELEASE)[0]!.a).not.toMatch(/coming soon|releasing/i)
+    // the one line still to come moves the same way when its flag is set
+    expect(pro().lines.find((l) => l.label === ownAddress)!.live).toBe(false)
+    expect(soonRows()).toEqual([ownAddress])
+    whileLive(PLAN_FEATURE_LINES.own_address!, () => {
+      expect(pro().lines.find((l) => l.label === ownAddress)!.live).toBe(true)
+      // nothing left to come: the last group is not drawn
+      expect(compareGroups().map((g) => g.id)).toEqual(['quotes', 'reach', 'ai', 'brand'])
     })
-    // with both of Pro's channels and (T-193) its room scan live, the last group has nothing left and is not drawn
-    whileLive(PLAN_CHANNEL_LINES.whatsapp, () =>
-      // T-199: and its own address
-      whileLive(PLAN_CHANNEL_LINES.mobile_app, () => whileLive(PLAN_FEATURE_LINES.lidar_scanning!, () => whileLive(PLAN_FEATURE_LINES.own_address!, () => expect(compareGroups().map((g) => g.id)).toEqual(['quotes', 'reach', 'ai', 'brand']))))
-    )
   })
 
   it('every place that shows one of them draws the mark from the flag, and types neither the mark nor "soon"', () => {
@@ -229,13 +222,14 @@ describe('T-187: the plan cards, from the plan definitions and plan-claims', () 
     ])
     expect(pro!.buildsOn).toBe('Everything in Starter, plus')
     expect(pro!.lines.map((l) => [l.label, l.live])).toEqual([
+      // T-235: live since 6 December 2026, so first, with the live lines
+      ['Quotes inside WhatsApp, on your own business number', true],
       // T-199: starting a quote in the app is Pro's; the app itself is Starter's too, so it is not repeated here. T-220: live
       ['On-site quotes in the app: price a job while you are there', true],
       ['Estimates under your brand alone, with no badge of ours', true],
       ['See how your estimates compare with your final invoices', true],
       // T-193 (owner's decision): the room scan is on Pro. T-220: live with the app
       ['Measure a room by scanning it with your phone', true],
-      ['Quotes inside WhatsApp, on your own business number', false],
       // T-199: its own address, "Coming soon" until it is switched on
       ['Your own address: yourname.qolumns.com', false],
     ])
@@ -283,8 +277,7 @@ describe('T-187: Pricing’s compare table is built, in the owner’s five group
   it('what is not live is only in the last group, and is never a tick', () => {
     const soon = groups.find((g) => g.id === 'soon')!
     expect(soon.rows).toEqual([
-      // T-223: WhatsApp's cell is today's mark: its release date until the day, then "Coming soon" (never a tick)
-      { label: 'Quotes inside WhatsApp, on your own business number', cells: [false, whatsappMark()] },
+      // T-235: WhatsApp is live, so it is no longer here
       // T-220: the app, on-site quotes in it and the room scan are live: they are rows of "Where customers reach you" now
       { label: 'Your own address: yourname.qolumns.com', cells: [false, 'Coming soon'] },
     ])

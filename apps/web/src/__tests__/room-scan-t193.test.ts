@@ -184,9 +184,9 @@ describe('T-193: the floor plan', () => {
   it('top-down: every wall with its length beside it, the door and the window marked, a key', () => {
     expect(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg"')).toBe(true)
     expect(svg.match(new RegExp(`stroke="${PLAN_COLOR.wall}"`, 'g'))).toHaveLength(4)
-    // T-194: each wall's letter, then its length
-    expect(svg.match(/> 4 m</g)).toHaveLength(2)
-    expect(svg.match(/> 3 m</g)).toHaveLength(2)
+    // T-194: each wall's letter, then its length (T-235: as their own two text elements)
+    expect(svg.match(/>4 m</g)).toHaveLength(2)
+    expect(svg.match(/>3 m</g)).toHaveLength(2)
     expect(svg).toContain(`stroke="${PLAN_COLOR.door}"`)
     expect(svg).toContain(`stroke="${PLAN_COLOR.window}"`)
     expect(svg).toContain('>Door<')
@@ -194,7 +194,7 @@ describe('T-193: the floor plan', () => {
   })
 
   it('in the business’s units', () => {
-    expect(floorPlanSvg(knownRoom(), 'imperial')).toContain('> 13.1 ft<')
+    expect(floorPlanSvg(knownRoom(), 'imperial')).toContain('>13.1 ft<')
   })
 
   it('the room’s name is escaped, and only numbers go in otherwise', () => {
