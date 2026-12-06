@@ -171,6 +171,26 @@ from quotes order by created_at desc limit 2;
 
 ---
 
+# What T-235 changed (6 December 2026)
+
+WhatsApp go-live polish (Docs/CHANGELOG.md, T-235, AD-234 to AD-238): an estimate link previews as the business, a
+test message's delivery failure says why (one mapping of Meta's codes), the floor plan's letter and length never
+overlap, WhatsApp live in the code, Murph reads a new email address back before sending and prices the same answers
+once. **Migration 70, then the web app. No worker change** (its bundle is byte-for-byte the same as before).
+**Roll back:** web = promote estimator-d2u5nwd8n (T-233); migration 70 is additive (one nullable column) and can stay.
+The mobile app's floor plan fix needs a new app build (no over-the-air updates).
+
+**Deployed 2026-12-06 ~21:48 UTC:** backup ~/qolumns-backups/2026-12-06T21-14-47Z; migration 70 by
+`scripts/deploy-migration-70.sh`, run by the owner (rehearsed locally from 69 and again at 70; on production Before/After
+matched: policies 106, businesses 11, messages 15 with an unchanged fingerprint, quotes 33; new_column 0 → 1, integer,
+nullable, codes_kept 0); web estimator-iao3isq9m by `bash scripts/deploy-web.sh` from main at commit 43b1cb2, aliased to
+qolumns.com, IndexNow sent. Checked after: /q/<id> with no token answers "Your estimate", og:image = its own card, noindex;
+/q/<id>/preview-image 200 image/png (the first request, within a minute of the alias, was 404; every one after 200);
+/api/whatsapp/send?messageId= 401 signed out; /, /pricing, /features, /api/health 200; Pricing has no "Releasing 13
+December".
+
+---
+
 # What T-234 changed (6 December 2026)
 
 Murph phone call fixes from a real UK test call (Docs/CHANGELOG.md, T-234, AD-228 to AD-233): no zero or empty price,

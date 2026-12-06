@@ -70,6 +70,10 @@ checks the read-back. Pins updated: room-scan-t193/t194 (two text elements), voi
 **Not done / v2 backlog:** the preview card is made per request (no stored copy); a business whose logo is very wide
 is shown as WhatsApp crops it.
 
+**Deployed 2026-12-06:** migration 70 (run by the owner, `scripts/deploy-migration-70.sh`), then web
+estimator-iao3isq9m (`bash scripts/deploy-web.sh`, commit 43b1cb2). No worker change. Roll back: promote
+estimator-d2u5nwd8n; migration 70 can stay. The mobile app needs a new build for the floor plan fix.
+
 ### 2026-12-06: T-234 — Murph phone call fixes, from a real UK test call (AD-228 to AD-233)
 
 A real UK call (6 Dec 2026, one business's "wallpaper" service) went wrong four ways. Read from the call's own record
