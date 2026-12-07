@@ -171,6 +171,25 @@ from quotes order by created_at desc limit 2;
 
 ---
 
+# What T-236 changed (7 December 2026)
+
+What ad visitors do on our marketing pages (Docs/CHANGELOG.md, T-236, AD-239 to AD-242): a pixel PageView on every page
+change inside the site, `StartSignup` once a visit (browser and server, one event id), and named events for the page-view
+counter (`cta_click`, `video_play`/`video_half`/`video_end`). **Web only. No migration, no worker change.** Microsoft
+Clarity was built but NOT shipped (Home's INP more than 10% worse with it; local branch `t236-with-clarity`).
+**Roll back:** promote estimator-iao3isq9m (T-235).
+
+**Deployed 2026-12-07 ~14:23 UTC:** web estimator-jrmmswph1 by `bash scripts/deploy-web.sh` from main at commit fd775f7,
+aliased to qolumns.com, IndexNow sent. Checked after, in a browser that stood in for Meta's and Vercel's scripts and
+blocked our event route (so nothing reached Meta or Vercel), choice "accepted" (this machine is asked: q_ask=1):
+/pricing → /features (footer link) → the first main button → /signup gave 3 PageViews, ONE StartSignup to the pixel,
+one route request with the same id and no email, and `cta_click {cta: "hero"}` through the counter's filter; no Clarity.
+The counter's script on production is `/7c3dfbedb1cb5fde/script.js` (Vercel's project address, identical to
+`/_vercel/insights/script.js`), so Web Analytics is on. Route: StartSignup with Sec-GPC → `sent:false`; an event off the
+list → 400. /, /pricing, /features, /signup, /privacy, /cookies, /api/health 200.
+
+---
+
 # What T-235 changed (6 December 2026)
 
 WhatsApp go-live polish (Docs/CHANGELOG.md, T-235, AD-234 to AD-238): an estimate link previews as the business, a

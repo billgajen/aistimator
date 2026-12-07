@@ -78,6 +78,10 @@ page does not carry the guides' words.
 `@vercel/analytics`; a new named event goes in `SITE_EVENTS` with fixed values, never free text; a new sign-up link
 needs `data-cta`. The quick level gains one build (the t236 set).
 
+**Deployed 2026-12-07:** web estimator-jrmmswph1 (`bash scripts/deploy-web.sh`, commit fd775f7). No worker change, no
+migration. Roll back: promote estimator-iao3isq9m. Production's counter script is at Vercel's project address
+(`/7c3dfbedb1cb5fde/script.js`, the same script), not `/_vercel/insights/script.js`: a stand-in must match both.
+
 ### 2026-12-06: T-235 — WhatsApp go-live polish: link preview, test-message errors, plan labels (AD-234 to AD-238)
 
 WhatsApp went live on 6 December 2026 (Meta App Review approved `whatsapp_business_messaging` and
