@@ -171,6 +171,20 @@ from quotes order by created_at desc limit 2;
 
 ---
 
+# What T-237 changed (7 December 2026)
+
+Sign-up asks only Business name, Email and Password (Docs/CHANGELOG.md, T-237, AD-243). The server decides the country
+and currency (the request's country, the q_cc cookie, the browser's time zone, US) and passes them to handle_new_user as
+before. "How did you hear about us?" is gone from the form; old answers stay. **Web only. No migration, no worker
+change.** **Roll back:** promote estimator-jrmmswph1 (T-236).
+
+**Deployed 2026-12-07 ~20:21 UTC:** web estimator-bmx0jrdqk by `bash scripts/deploy-web.sh` from main at commit 29caad7,
+aliased to qolumns.com, IndexNow sent. Checked after (a phone-sized browser, nothing submitted): /signup shows
+Business name, Email, Password and "Create account", and no Country, Currency or "How did you hear about us?".
+/, /signup, /privacy, /api/health 200.
+
+---
+
 # What T-236 changed (7 December 2026)
 
 What ad visitors do on our marketing pages (Docs/CHANGELOG.md, T-236, AD-239 to AD-242): a pixel PageView on every page

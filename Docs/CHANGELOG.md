@@ -45,6 +45,9 @@ country the route gave back; A2 onwards, the database side, unchanged).
 **Constraints:** a country for a new business comes from the request, never from the body; a new sign-up field needs
 the owner's word (the point of this ticket is fewer).
 
+**Deployed 2026-12-07:** web estimator-bmx0jrdqk (`bash scripts/deploy-web.sh`, commit 29caad7). No worker change, no
+migration. Roll back: promote estimator-jrmmswph1.
+
 ### 2026-12-07: T-236 — What ad visitors do on our marketing pages: page changes, StartSignup, named events; Clarity held back (AD-239 to AD-242)
 
 Meta ads bring ~100 visits a day, mostly phones; 81% leave after one page and none had finished signing up, and we
