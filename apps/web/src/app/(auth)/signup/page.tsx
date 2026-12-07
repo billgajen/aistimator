@@ -10,27 +10,24 @@ import { SignupSignals } from '@/components/marketing/SignupSignals'
 import { useTurnstile } from '@/components/embed/useTurnstile'
 import { AUTH_INPUT, AUTH_LABEL, AUTH_LINK, AuthError, Honeypot, postAuth } from '@/components/auth/auth-form'
 import { readFirstVisit, rememberFirstVisit } from '@/lib/signup-source'
-import { HEARD_FROM_CHOICES, HEARD_FROM_QUESTION } from '@/lib/signup-heard'
 import { templateInQuery } from '@/lib/signup-template'
-import { CountryCurrencyFields, type CountryCurrencyValue } from '@/components/country/CountryCurrencyFields'
-import { readVisitorCountry } from '@/lib/visitor-country'
-import { startingCountry } from '@/lib/signup-country'
 import { signupMarketingConsent } from '@/lib/cookie-consent'
 
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
+
+/** T-237: the browser's time zone, the server's last guess at the country (no other place is sent) */
+function browserTimeZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined
+  } catch {
+    return undefined
+  }
+}
 
 export default function SignupPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [businessName, setBusinessName] = useState('')
-  // T-223: "How did you hear about us?": optional, nothing chosen to begin with
-  const [heardFrom, setHeardFrom] = useState('')
-  // T-226: where the business is and what it quotes in; preselected from the visitor's country, never forced
-  const [place, setPlace] = useState<CountryCurrencyValue>(() => {
-    const start = startingCountry({ visitorCountry: null, timeZone: null })
-    return { country: start.country, currency: start.currency }
-  })
-  const [placeTouched, setPlaceTouched] = useState(false)
   const [honeypot, setHoneypot] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
@@ -42,19 +39,6 @@ export default function SignupPage() {
   useEffect(() => {
     rememberFirstVisit()
   }, [])
-
-  // T-226 (A3): the visitor's country (the middleware's cookie), else the time zone, else the United States
-  useEffect(() => {
-    if (placeTouched) return
-    let zone: string | null = null
-    try {
-      zone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? null
-    } catch {
-      zone = null
-    }
-    const start = startingCountry({ visitorCountry: readVisitorCountry(), timeZone: zone })
-    setPlace({ country: start.country, currency: start.currency })
-  }, [placeTouched])
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -77,16 +61,14 @@ export default function SignupPage() {
         email,
         password,
         businessName,
-        country: place.country,
-        currency: place.currency,
+        // T-237: the form asks no country or currency: the server decides them, with this time zone as its last guess
+        timeZone: browserTimeZone(),
         // T-226 (G): the cookie choice of a UK/EU visitor (none for anyone else); kept on the business
         marketingConsent: signupMarketingConsent(),
         ...(plan && { plan }),
         ...(template && { template }),
         // T-189: how they found us, from this tab's first visit (no cookie)
         source: readFirstVisit() ?? undefined,
-        // T-223: the optional answer; left out when nothing was chosen
-        heardFrom: heardFrom || undefined,
         turnstileToken: turnstileToken || undefined,
         website: honeypot || undefined,
       })
@@ -103,7 +85,8 @@ export default function SignupPage() {
       fetch('/api/marketing/event', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ eventName: 'CompleteRegistration', eventId, email, pageUrl: window.location.href, country: place.country }),
+        // T-237: the country the server decided, for the consent check as before
+        body: JSON.stringify({ eventName: 'CompleteRegistration', eventId, email, pageUrl: window.location.href, country: typeof result.data?.country === 'string' ? result.data.country : undefined }),
       }).catch(() => undefined)
 
       // Show success message - user needs to verify email
@@ -197,33 +180,6 @@ export default function SignupPage() {
             placeholder="••••••••"
           />
           <p className="mt-1 text-xs text-text-muted">Minimum 8 characters</p>
-        </div>
-
-        {/* T-226: the business's country and currency (both changeable later in Settings) */}
-        <CountryCurrencyFields
-          idPrefix="signup"
-          value={place}
-          onChange={(next) => {
-            setPlaceTouched(true)
-            setPlace(next)
-          }}
-          labelClassName={AUTH_LABEL}
-          inputClassName={AUTH_INPUT}
-        />
-
-        {/* T-223: one optional question. The six choices are the server's own list (lib/signup-heard.ts). */}
-        <div>
-          <label htmlFor="heardFrom" className={AUTH_LABEL}>
-            {HEARD_FROM_QUESTION} <span className="font-normal text-text-muted">(optional)</span>
-          </label>
-          <select id="heardFrom" value={heardFrom} onChange={(e) => setHeardFrom(e.target.value)} className={AUTH_INPUT} data-testid="heard-from">
-            <option value="">Choose one</option>
-            {HEARD_FROM_CHOICES.map((choice) => (
-              <option key={choice.id} value={choice.id}>
-                {choice.label}
-              </option>
-            ))}
-          </select>
         </div>
 
         <Honeypot value={honeypot} onChange={setHoneypot} />

@@ -6,6 +6,7 @@
  */
 import { regionForTimeZone } from '@qolumns/shared'
 import { cleanCountryCode, countryCurrency, isCurrencyCode } from '@qolumns/shared/src/countries'
+import { cleanVisitorCountry, readVisitorCountry } from '@/lib/visitor-country'
 
 export const DEFAULT_SIGNUP_COUNTRY = 'US'
 
@@ -15,6 +16,18 @@ export function startingCountry(input: { visitorCountry?: string | null; timeZon
   const zone = regionForTimeZone(input.timeZone)
   if (zone) return { country: zone, currency: countryCurrency(zone), from: 'time-zone' }
   return { country: DEFAULT_SIGNUP_COUNTRY, currency: countryCurrency(DEFAULT_SIGNUP_COUNTRY), from: 'default' }
+}
+
+/**
+ * T-237: the sign-up's country and currency, decided by the server (the form no longer asks). The same order as
+ * `startingCountry`: the visitor's country from the request (Vercel's header), else the middleware's `q_cc` cookie,
+ * else the time zone the browser sent, else the United States. Anything the body says about a country is not read.
+ */
+export function signupPlace(input: { countryHeader?: string | null; cookieText?: string | null; timeZone?: unknown }): { country: string; currency: string } {
+  const visitorCountry = cleanVisitorCountry(input.countryHeader ?? null) ?? readVisitorCountry(input.cookieText ?? '')
+  const timeZone = typeof input.timeZone === 'string' ? input.timeZone.trim().slice(0, 64) : null
+  const { country, currency } = startingCountry({ visitorCountry, timeZone })
+  return { country, currency }
 }
 
 /** The server's reading of what the form sent: a real country and a real ISO 4217 currency, or nothing */

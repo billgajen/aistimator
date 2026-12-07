@@ -15,6 +15,36 @@
 
 ## Issues & Resolutions
 
+### 2026-12-07: T-237 — Sign-up asks three things: business name, email, password (AD-243)
+
+Ad visitors were not finishing sign-up, and the form had six fields. **This reverses T-223 E3's form question ("How did
+you hear about us?") and T-226 A3's form fields (Country, Currency), and keeps the server behaviour** (AD-161: the
+business's country and currency go in the account's metadata and `handle_new_user` makes the business from them). No
+migration, no trigger change, no worker change.
+**What changed:**
+- **AD-243: the server decides the sign-up's country and currency** (`signupPlace` in `lib/signup-country.ts`, which
+  reuses `startingCountry`): the request's `x-vercel-ip-country` (`cleanVisitorCountry`), else the `q_cc` cookie, else
+  the browser's time zone (`regionForTimeZone`, GB or US), else US; currency = `countryCurrency(country)`. The page
+  sends only `timeZone`; a `country` or `currency` in the body is ignored. A UK visitor still becomes GB / GBP and a US
+  visitor US / USD. The route answers `{ ok, country }`, and the page sends that country with Meta's
+  CompleteRegistration, so the consent rules are unchanged (`postAuth` now returns the route's answer as `data`).
+  Settings' country and currency are unchanged.
+- **The form**: Business name, Email, Password, Create account. `CountryCurrencyFields` (still used by Settings) and the
+  heard-from select are gone from it; nothing else on the page changed.
+- **"How did you hear about us?"**: the column, its guard trigger, `cleanHeardFrom`, the route's acceptance of
+  `heardFrom` and the admin Sign-ups page stay; the admin line is now shown only when there is an answer (no rows of
+  "Not answered"). `signup_source` (ad, campaign, first page) is untouched.
+- **Words**: the Privacy Policy (country and currency set from the connection's country or the time zone; older
+  answers to the question kept) and Help's Getting started (no "Country"/"Currency" on the form).
+
+**Checks:** `t237.test.ts` (3): the route with header GB → GB/GBP, US → US/USD, `q_cc` NL → NL/EUR, no header and
+Europe/London → GB/GBP, nothing → US/USD, a body country/currency ignored, the country given back; the form has three
+inputs and no select. Updated: signups-t223 (the page no longer asks; the Privacy sentence), verify-t223 (the question is
+gone), verify-t226 A1 (rewritten: the form's three fields, the request carries `timeZone` only, Meta's event carries the
+country the route gave back; A2 onwards, the database side, unchanged).
+**Constraints:** a country for a new business comes from the request, never from the body; a new sign-up field needs
+the owner's word (the point of this ticket is fewer).
+
 ### 2026-12-07: T-236 — What ad visitors do on our marketing pages: page changes, StartSignup, named events; Clarity held back (AD-239 to AD-242)
 
 Meta ads bring ~100 visits a day, mostly phones; 81% leave after one page and none had finished signing up, and we

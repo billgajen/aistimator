@@ -26,53 +26,40 @@ export async function run(h: Harness): Promise<void> {
   const { check, section, app } = h
 
   // =========================================================================
-  section('A1. The sign-up form starts on the visitor\'s country and currency (a browser)')
+  section('A1. The sign-up form asks no country or currency (T-237): the browser sends its time zone alone (a browser)')
   // =========================================================================
   {
     const browser = await openBrowser()
     try {
-      /** The sign-up form as a visitor from `country` (Vercel's header; none locally unless sent) in `timezoneId` sees it */
-      const form = async (country: string | null, timezoneId: string) => {
-        const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce', timezoneId, locale: 'en-GB', ...(country && { extraHTTPHeaders: { 'x-vercel-ip-country': country } }) })
-        const page = await ctx.newPage()
-        await page.goto(`${app}/signup`, { waitUntil: 'networkidle' })
-        await page.getByTestId('country-select').waitFor({ timeout: 30_000 })
-        await sleep(500) // the form reads the cookie once it is on the page
-        const read = async () => ({
-          country: (await page.getByTestId('country-select').inputValue()) as string,
-          currency: (await page.getByTestId('currency-select').inputValue()) as string,
-        })
-        return { ctx, page, read, cookie: (await ctx.cookies()).find((c: { name: string }) => c.name === 'q_cc')?.value ?? null }
-      }
-
-      const uk = await form('GB', 'America/Chicago')
-      const ukStart = await uk.read()
-      check('a visitor from the UK (Vercel says GB) finds the sign-up form on United Kingdom and pounds, even with a US time zone', ukStart.country === 'GB' && ukStart.currency === 'GBP', { ...ukStart, cookie: uk.cookie })
-      await uk.ctx.close()
-
-      const nl = await form('NL', 'Europe/Amsterdam')
-      const nlStart = await nl.read()
-      check('a visitor from the Netherlands finds it on Netherlands and euros', nlStart.country === 'NL' && nlStart.currency === 'EUR', { ...nlStart, cookie: nl.cookie })
-      const tags = await nl.page.evaluate(() => [document.querySelector('[data-testid="country-select"]')?.tagName ?? '', document.querySelector('[data-testid="currency-select"]')?.tagName ?? ''])
-      const countryCount = await nl.page.getByTestId('country-select').locator('option').count()
-      check('…the country and the currency are both lists to choose from (the currency is never typed), the country list has every country (over 200)', JSON.stringify(tags) === '["SELECT","SELECT"]' && countryCount > 200, { tags, countryCount })
-      await nl.page.getByTestId('country-select').selectOption('IE')
-      const ireland = await nl.read()
-      check('…choosing Ireland picks euros, and choosing Canada picks Canadian dollars', ireland.currency === 'EUR' && (await nl.page.getByTestId('country-select').selectOption('CA').then(() => nl.read())).currency === 'CAD', ireland)
-      await nl.page.getByTestId('currency-select').selectOption('USD')
-      const changed = await nl.read()
-      check('…and the currency can still be changed after that (Canada, US dollars)', changed.country === 'CA' && changed.currency === 'USD', changed)
-      await nl.ctx.close()
-
-      const zone = await form(null, 'Europe/London')
-      const zoneStart = await zone.read()
-      check('with no visitor country, a browser in the London time zone starts on United Kingdom and pounds', zoneStart.country === 'GB' && zoneStart.currency === 'GBP', { ...zoneStart, cookie: zone.cookie })
-      await zone.ctx.close()
-
-      const none = await form(null, 'Asia/Tokyo')
-      const noneStart = await none.read()
-      check('with no visitor country and a time zone that says nothing (Tokyo), it starts on United States and US dollars', noneStart.country === 'US' && noneStart.currency === 'USD', noneStart)
-      await none.ctx.close()
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', timezoneId: 'Europe/London', locale: 'en-GB', extraHTTPHeaders: { 'x-vercel-ip-country': 'GB' } })
+      const page = await ctx.newPage()
+      // the sign-up request is answered here, never sent on (it would email the address); it answers with a country,
+      // as the route does, so the Meta event's country can be read too
+      let posted: Record<string, unknown> | null = null
+      let event: Record<string, unknown> | null = null
+      await page.route('**/api/auth/signup', async (route) => {
+        posted = JSON.parse(route.request().postData() ?? '{}') as Record<string, unknown>
+        await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"country":"GB"}' })
+      })
+      await page.route('**/api/marketing/event', async (route) => {
+        const body = JSON.parse(route.request().postData() ?? '{}') as Record<string, unknown>
+        if (body.eventName === 'CompleteRegistration') event = body
+        await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"sent":false}' })
+      })
+      await page.goto(`${app}/signup`, { waitUntil: 'networkidle' })
+      const fields = await page.evaluate(() => [...document.querySelectorAll('form input:not([tabindex="-1"]), form select, form textarea')].filter((el) => !(el as HTMLElement).closest('[aria-hidden="true"]')).map((el) => el.id || el.getAttribute('name') || el.tagName))
+      check('the form has three fields: business name, email, password', JSON.stringify(fields) === '["businessName","email","password"]', fields)
+      check('…no country, currency or "How did you hear about us?"', (await page.getByTestId('country-select').count()) + (await page.getByTestId('currency-select').count()) + (await page.getByTestId('heard-from').count()) === 0 && !/How did you hear about us/.test(await page.locator('form').innerText()))
+      await page.locator('#businessName').fill('Harlow A1')
+      await page.locator('#email').fill(`owner+t226a1-${h.shortId()}@hardcore.test`)
+      await page.locator('#password').fill(`Hardcore-${h.shortId()}-Aa1!`)
+      await page.getByRole('button', { name: /create account/i }).click()
+      await page.getByTestId('signup-sent').waitFor({ timeout: 20_000 }).catch(() => undefined)
+      await sleep(500)
+      const sent = (posted ?? {}) as Record<string, unknown>
+      check('the request carries the browser\'s time zone and no country, currency or answer', sent.timeZone === 'Europe/London' && !('country' in sent) && !('currency' in sent) && !('heardFrom' in sent), sent && Object.keys(sent))
+      check('…and Meta\'s sign-up event carries the country the server gave back', (event as Record<string, unknown> | null)?.country === 'GB', event)
+      await ctx.close()
     } finally {
       await browser.close()
     }

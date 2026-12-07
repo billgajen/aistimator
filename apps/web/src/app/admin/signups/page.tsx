@@ -114,12 +114,15 @@ export default function AdminSignupsPage() {
                     <dt className="sr-only">Came from</dt>
                     <dd className="text-text-primary" data-testid="signup-source">{item.cameFrom}</dd>
                   </div>
-                  <div className="text-xs">
-                    <dt className="inline text-text-muted">{HEARD_FROM_QUESTION} </dt>
-                    <dd className={`inline ${item.heardFrom ? 'font-medium text-text-primary' : 'text-text-muted'}`} data-testid="signup-heard">
-                      {item.heardFrom ?? 'Not answered'}
-                    </dd>
-                  </div>
+                  {/* T-237: the form no longer asks, so the line is shown only for an older sign-up that answered */}
+                  {item.heardFrom && (
+                    <div className="text-xs">
+                      <dt className="inline text-text-muted">{HEARD_FROM_QUESTION} </dt>
+                      <dd className="inline font-medium text-text-primary" data-testid="signup-heard">
+                        {item.heardFrom}
+                      </dd>
+                    </div>
+                  )}
                 </dl>
 
                 <div className="min-w-0">

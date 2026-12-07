@@ -1899,3 +1899,16 @@ deleted at Twilio; a spare one (`from_pool`) is only marked released and goes ba
   address to read back and sends nothing; with `confirmed: true` after the caller's yes, it sends.
 - **Murph's `get_estimate`** with the same service and answers as the estimate just priced answers the same result
   without asking the pricing engine (no second estimate event, no card).
+
+### T-237: sign-up decides the country on the server
+
+- **`POST /api/auth/signup`** takes an optional `timeZone` (the browser's IANA time zone, e.g. `Europe/London`). The
+  form now sends `email`, `password`, `businessName`, `timeZone`, `marketingConsent`, and when present `plan`,
+  `template`, `source`, `turnstileToken`, `website`.
+- **`country` and `currency` in the body are no longer read** (they were T-226's form fields). The server decides them:
+  the request's `x-vercel-ip-country` (cleaned), else the `q_cc` cookie, else `timeZone` (GB or US only, as
+  `startingCountry`), else `US`; currency = the country's currency. They reach the new account's metadata (`country`,
+  `currency`) as before, so `handle_new_user` is unchanged.
+- The success answer is now `{ "ok": true, "country": "GB" }` (the decided country; the page sends it with Meta's
+  CompleteRegistration for its consent check). A tripped honeypot still answers `{ "ok": true }`.
+- `heardFrom` is still accepted and cleaned (T-223), but the form no longer sends it.

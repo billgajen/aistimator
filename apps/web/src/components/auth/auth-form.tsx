@@ -41,13 +41,16 @@ export function Honeypot({ value, onChange }: { value: string; onChange: (value:
 export interface AuthResult {
   ok: boolean
   message: string | null
+  /** T-237: the route's answer, when it succeeded */
+  data?: Record<string, unknown>
 }
 
 /** POST to an account route. A refusal comes back as its plain message; what was typed stays in the form. */
 export async function postAuth(path: string, body: Record<string, unknown>): Promise<AuthResult> {
   try {
     const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-    if (res.ok) return { ok: true, message: null }
+    // T-237: and what the route answered (the sign-up route gives back the country it decided)
+    if (res.ok) return { ok: true, message: null, data: ((await res.json().catch(() => null)) as Record<string, unknown> | null) ?? undefined }
     const json = (await res.json().catch(() => null)) as { error?: { message?: string } } | null
     return { ok: false, message: json?.error?.message || 'Something went wrong. Please try again.' }
   } catch {

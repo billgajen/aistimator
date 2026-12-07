@@ -12,7 +12,7 @@ Every request shows in your dashboard, where you can check the estimate and appr
 
 You sign up with your business name, your country, an email address and a password. No card is asked for.
 
-1. On the sign-up page, fill in "Business name", "Email" and "Password" (at least 8 characters). "Country" and "Currency" start on where you are; change them if needed.
+1. On the sign-up page, fill in "Business name", "Email" and "Password" (at least 8 characters). Your country and currency are set from where you are; change them later in Settings if needed.
 2. Press "Create account". The page changes to "Check your email".
 3. Open the email we sent and press "Confirm my email". The link works once, for one hour.
 4. On the page that opens, "Confirm your email", press "Confirm my email" again.
