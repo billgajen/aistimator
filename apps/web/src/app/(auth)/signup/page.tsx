@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button'
 import { MetaPixel, trackMeta } from '@/components/marketing/MetaPixel'
 import { Affonso } from '@/components/marketing/Affonso'
 import { PageViews } from '@/components/marketing/PageViews'
+import { SignupSignals } from '@/components/marketing/SignupSignals'
 import { useTurnstile } from '@/components/embed/useTurnstile'
 import { AUTH_INPUT, AUTH_LABEL, AUTH_LINK, AuthError, Honeypot, postAuth } from '@/components/auth/auth-form'
 import { readFirstVisit, rememberFirstVisit } from '@/lib/signup-source'
@@ -141,6 +142,8 @@ export default function SignupPage() {
       <Affonso />
       {/* T-223: page views, without a cookie. On this page only: log-in and the password pages share the layout, not this. */}
       <PageViews />
+      {/* T-236: StartSignup for the pixel as the page opens */}
+      <SignupSignals onSignupPage />
       <h1 className="mb-6 text-center font-display text-xl font-bold text-text-primary">Create your account</h1>
 
       <form onSubmit={handleSignup} className="space-y-4">

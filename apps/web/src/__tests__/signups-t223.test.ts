@@ -234,13 +234,14 @@ describe('T-223 E3: "How did you hear about us?" is optional, and one of six fix
     const privacy = read('app/privacy/page.tsx')
     expect(privacy).toMatch(/The sign-up page also asks “How did you hear about us\?”\. Answering is optional; if you do, we keep which of the six answers you picked\./)
     // T-226 (Meta ads addendum): the Privacy Policy keeps a summary; the details are the Cookies page's list
-    expect(privacy).toContain('We count page views on our public pages with ${PAGE_VIEWS_BY}, which sets no cookie and stores nothing in your browser.')
+    // T-236: and a few named presses and plays, from a fixed list
+    expect(privacy).toContain('We count page views on our public pages with ${PAGE_VIEWS_BY}, which sets no cookie and stores nothing in your browser, and with it a few presses and plays from a fixed list')
     const cookies = read('lib/legal/cookies.ts')
     expect(cookies).toContain('We count visits to our public pages (the marketing pages and the sign-up page) with ${PAGE_VIEWS_BY}. It sets no cookie and stores nothing in your browser.')
     expect(cookies).toMatch(/Page views are never counted in the dashboard, or on the quote pages and widgets our customers send to their customers\./)
     expect(PAGE_VIEWS_BY).toBe('Vercel Web Analytics')
     // T-233: the Privacy Policy gained the partner programme (Affonso)
-    expect(privacy).toContain('Last updated: 6 December 2026')
+    expect(privacy).toContain('Last updated: 7 December 2026')
   })
 })
 
@@ -552,8 +553,11 @@ describe('T-223 E1: page views on our public pages only, without a cookie', () =
 
   it('only the component itself brings the library in, and only the marketing header and the sign-up page mount the component', () => {
     expect(ALL.filter((file) => /@vercel\/analytics/.test(readFileSync(file, 'utf8'))).map(rel)).toEqual(['components/marketing/PageViews.tsx'])
-    const mounts = ALL.filter((file) => file !== COMPONENT && /<PageViews\b|marketing\/PageViews|\.\/PageViews/.test(readFileSync(file, 'utf8'))).map(rel).sort()
+    const mounts = ALL.filter((file) => file !== COMPONENT && /<PageViews\b/.test(readFileSync(file, 'utf8'))).map(rel).sort()
     expect(mounts).toEqual([SIGNUP, 'components/marketing/SiteNav.tsx'])
+    // T-236: two more bring in its named events (trackSiteEvent), and they are on marketing pages only (the walk below)
+    const users = ALL.filter((file) => file !== COMPONENT && /marketing\/PageViews|\.\/PageViews/.test(readFileSync(file, 'utf8'))).map(rel).sort()
+    expect(users).toEqual([SIGNUP, 'components/guide/WatchButton.tsx', 'components/marketing/SignupSignals.tsx', 'components/marketing/SiteNav.tsx'])
     expect(code(SIGNUP)).toContain('<PageViews />')
     expect(code('components/marketing/SiteNav.tsx')).toContain('<PageViews />')
     // the loader a business puts on its own website never has it

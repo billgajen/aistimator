@@ -63,7 +63,7 @@ export function SiteFooter() {
                 <li><Link href="/features" className={FOOT_LINK}>{L.features}</Link></li>
                 <li><Link href="/pricing" className={FOOT_LINK}>{L.pricing}</Link></li>
                 <li><Link href="/demo" className={FOOT_LINK}>{L.demo}</Link></li>
-                <li><Link href="/signup" className={FOOT_LINK}>{freeOfferLabel()}</Link></li>
+                <li><Link href="/signup" className={FOOT_LINK} data-cta="footer">{freeOfferLabel()}</Link></li>
               </ul>
             </div>
             <div className="col-span-2 sm:col-span-1" data-testid="footer-trades">

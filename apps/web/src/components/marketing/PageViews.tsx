@@ -10,12 +10,26 @@
  * (lib/page-views.ts drops everything else and cleans the address). A page view is sent while
  * this component is on the page; once the person moves to a page without it, nothing is sent.
  * Off on a laptop. The marker it leaves is hidden and is there for the checks to find.
+ *
+ * T-236: and the few named events of lib/page-views.ts (SITE_EVENTS), sent by `trackSiteEvent` from the same
+ * marketing pages. The library's filter (pageViewOnly) checks each one again before it leaves.
  */
 import { Analytics, type BeforeSendEvent } from '@vercel/analytics/next'
+import { track } from '@vercel/analytics'
 import { useEffect, useState } from 'react'
-import { pageViewOnly, pageViewsOn } from '@/lib/page-views'
+import { pageViewOnly, pageViewsOn, siteEvent, type SiteEventName, type SiteEventProps } from '@/lib/page-views'
 
 const beforeSend = (event: BeforeSendEvent) => pageViewOnly(event)
+
+/**
+ * T-236: one named event from the list, on a real address only. Nothing is sent where this component is not
+ * on the page (the library has nowhere to send it), and nothing off the list is sent anywhere.
+ */
+export function trackSiteEvent<N extends SiteEventName>(name: N, props: SiteEventProps<N>): void {
+  if (typeof window === 'undefined' || !pageViewsOn(window.location.hostname)) return
+  const allowed = siteEvent(name, props)
+  if (allowed) track(allowed.name, allowed.data)
+}
 
 export function PageViews() {
   const [on, setOn] = useState(false)

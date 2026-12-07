@@ -16,6 +16,7 @@ import { DEVICE_COOKIE, DEVICE_KEY } from '@/lib/assistant/config'
 import { PAGE_VIEWS_BY } from '@/lib/page-views'
 import { AFFONSO_DATA_COOKIE, AFFONSO_REFERRAL_COOKIE, AFFONSO_VISITOR_KEY, JOINED_COOKIE, JOINED_MAX_AGE_SECONDS } from '@/lib/affonso'
 import { AFFILIATE_PROGRAM } from '@qolumns/shared'
+import { START_SIGNUP_KEY } from '@/lib/start-signup'
 
 export type StorageKind = 'Cookie' | 'Browser storage (local)' | 'Browser storage (this tab)' | 'No cookie'
 
@@ -103,6 +104,16 @@ export const COOKIE_ITEMS: readonly CookieItem[] = [
     consent: 'Yes, for visitors from the United Kingdom, the European Union, Iceland, Liechtenstein, Norway and Switzerland: set only after you choose Accept. Never set when your browser sends Global Privacy Control.',
   },
   {
+    // T-236: StartSignup, once per visit (lib/start-signup.ts)
+    name: START_SIGNUP_KEY,
+    kind: 'Browser storage (this tab)',
+    setBy: 'Us',
+    where: 'Our marketing pages and the sign-up page',
+    purpose: 'Remembers that this visit already told Meta that you started signing up, so it is told once. A random number, nothing about you. Kept only where Meta’s cookies are allowed.',
+    lasts: 'Until you close the tab',
+    consent: 'Yes, for visitors from the United Kingdom, the European Union, Iceland, Liechtenstein, Norway and Switzerland: kept only after you choose Accept. Never kept when your browser sends Global Privacy Control.',
+  },
+  {
     name: `${DEVICE_COOKIE} and ${DEVICE_KEY}`,
     kind: 'Cookie',
     setBy: 'Us',
@@ -152,7 +163,7 @@ export const COOKIE_ITEMS: readonly CookieItem[] = [
     kind: 'No cookie',
     setBy: PAGE_VIEWS_BY,
     where: 'Our public pages (the marketing pages and the sign-up page)',
-    purpose: `We count visits to our public pages (the marketing pages and the sign-up page) with ${PAGE_VIEWS_BY}. It sets no cookie and stores nothing in your browser. For each page view it records the address of the page (with any campaign tags, and nothing else from the link), the page you came from, the kind of browser and device, and roughly where in the world the request came from. Visitors are told apart only by an anonymous code worked out from the request, which is discarded after a day. Page views are never counted in the dashboard, or on the quote pages and widgets our customers send to their customers.`,
+    purpose: `We count visits to our public pages (the marketing pages and the sign-up page) with ${PAGE_VIEWS_BY}. It sets no cookie and stores nothing in your browser. It also counts a few presses and plays: which sign-up button was pressed, and whether a video was started, watched half way or to the end, named from a fixed list and never with anything you type. For each page view it records the address of the page (with any campaign tags, and nothing else from the link), the page you came from, the kind of browser and device, and roughly where in the world the request came from. Visitors are told apart only by an anonymous code worked out from the request, which is discarded after a day. Page views are never counted in the dashboard, or on the quote pages and widgets our customers send to their customers.`,
     lasts: 'Nothing is stored in your browser',
     consent: 'No. Nothing is stored in your browser.',
   },

@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { MetaPixel } from './MetaPixel'
 import { Affonso } from './Affonso'
+import { SignupSignals } from './SignupSignals'
 import { FirstVisit } from './FirstVisit'
 import { PageViews } from './PageViews'
 import { MobileMenu } from './MobileMenu'
@@ -37,6 +38,8 @@ export function SiteNav() {
       <FirstVisit />
       {/* T-223: page views on the public pages only, counted without a cookie (this header is never in the app, the widget or a quote page) */}
       <PageViews />
+      {/* T-236: the sign-up button presses, and StartSignup for the pixel */}
+      <SignupSignals />
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:px-6 sm:py-4">
         <Link href="/" className="inline-flex min-h-[44px] items-center">
           <Wordmark height={28} />
@@ -62,6 +65,7 @@ export function SiteNav() {
           <Link
             href="/signup"
             className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-lg bg-primary px-4 py-2 text-center text-sm font-semibold text-white transition-colors hover:bg-primary-hover"
+            data-cta="nav"
             data-testid="nav-signup"
           >
             {HEADER_SHORT_CTA}

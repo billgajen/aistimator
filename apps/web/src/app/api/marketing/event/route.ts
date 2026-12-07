@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { checkPublicRateLimit, getClientIp, rateLimitedResponse } from '@/lib/rate-limit'
-import { metaConsentAllows, metaCookies, sendMetaEvent } from '@/lib/meta-capi'
+import { metaConsentAllows, metaCookies, sendMetaEvent, type MetaEventName } from '@/lib/meta-capi'
 import { readConsent } from '@/lib/cookie-consent'
 import { VISITOR_COUNTRY_HEADER, cleanVisitorCountry } from '@/lib/visitor-country'
 import { jsonRoute } from '@/lib/api-route'
@@ -10,8 +10,13 @@ import { jsonRoute } from '@/lib/api-route'
  * event (Conversions API), for events that happen client-side (signup).
  * Only whitelisted events; rate limited; the email is hashed before it
  * leaves the server and is never logged.
+ *
+ * T-236: and StartSignup (a main sign-up button pressed, or the sign-up page opened), under the same checks.
+ * It carries no email: one given with it is ignored. Neither event's body is logged.
  */
-const ALLOWED = new Set(['CompleteRegistration'])
+const ALLOWED: ReadonlySet<string> = new Set<MetaEventName>(['CompleteRegistration', 'StartSignup'])
+/** The events that may carry the sign-up email (hashed before it leaves) */
+const WITH_EMAIL: ReadonlySet<string> = new Set<MetaEventName>(['CompleteRegistration'])
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const EVENT_ID = /^[A-Za-z0-9_-]{8,64}$/
 
@@ -42,9 +47,9 @@ async function POST(request: Request) {
   }
   const { fbp, fbc } = metaCookies(cookieHeader)
   const result = await sendMetaEvent({
-    eventName: 'CompleteRegistration',
+    eventName: body.eventName as MetaEventName,
     eventId: body.eventId,
-    email: body.email && EMAIL.test(body.email) ? body.email : null,
+    email: WITH_EMAIL.has(body.eventName) && typeof body.email === 'string' && EMAIL.test(body.email) ? body.email : null,
     clientIp: ip,
     userAgent: request.headers.get('user-agent'),
     fbp,

@@ -5906,6 +5906,21 @@ and sent by us (as an ISV) when it presses "Set up Murph's phone line". Approval
    the dashboard only for the one sign-up call (never on quote pages or the website form); no CSP change (there is
    none to update); the Affiliate Terms still say "our affiliate platform" rather than naming Affonso.
 
+## T-236 — What ad visitors do on our marketing pages (7 December 2026)
+
+The pixel now counts each page a visitor moves to and sends `StartSignup` once a visit (browser and server, one id);
+the page-view counter shows sign-up button presses and guide video plays.
+
+- [ ] **In Meta Events Manager, confirm `StartSignup` arrives from both browser and server, deduplicated**, after one
+  real visit from a US phone (press "Start free", or open /signup). Don't sign up on production. Then you can make it
+  a custom conversion for the ads.
+- [ ] **Vercel Web Analytics → Events**: `cta_click` and `video_play` / `video_half` / `video_end` appear there
+  (custom events need the Pro plan).
+- [ ] **Decide about Microsoft Clarity.** It was built but NOT shipped: with Clarity running, Home's tap
+  responsiveness (INP) on a phone profile was more than 10% worse (median 40 → 48 ms over 20 runs; Pricing unchanged).
+  The full version is kept on the local branch `t236-with-clarity`. Shipping it needs your word, then a Clarity
+  project, `NEXT_PUBLIC_CLARITY_PROJECT_ID` in Vercel Production and Masking set to "Strict".
+
 ## T-235 — WhatsApp go-live polish (6 December 2026)
 
 WhatsApp is live: Meta App Review approved both permissions, the app is Live, `WHATSAPP_CONNECT_OPEN=all` is set,

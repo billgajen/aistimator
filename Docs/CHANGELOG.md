@@ -15,6 +15,69 @@
 
 ## Issues & Resolutions
 
+### 2026-12-07: T-236 — What ad visitors do on our marketing pages: page changes, StartSignup, named events; Clarity held back (AD-239 to AD-242)
+
+Meta ads bring ~100 visits a day, mostly phones; 81% leave after one page and none had finished signing up, and we
+could not see where they drop off. Marketing pages only (SiteNav pages, TradeLanding pages, the sign-up page), as before.
+No migration, no worker change, no page design or copy change (the Privacy Policy and Cookies list excepted).
+**What was missing and why:**
+1. **The pixel saw one page per visit.** Its snippet fires `PageView` once, on the document's load; a `<Link>` loads
+   no new document, so a move to /signup was never seen by Meta.
+2. **Nothing said a visitor started signing up**, short of finishing (CompleteRegistration).
+3. **The page-view counter dropped every custom event** (`pageViewOnly`, T-223), on purpose, so button presses and
+   video plays were invisible.
+
+**What changed:**
+- **AD-239: a PageView for each page change, never two for the first page** (`components/marketing/MetaPixel.tsx`).
+  The snippet notes the path it counted (`window.__qolumnsPixelPath`) and says it is ready (`qolumns:pixel-ready`); the
+  component watches `usePathname()` and fires `PageView` only when the pixel is there and the path differs from the
+  last one counted (`pageChangeCounts`). A global, not a ref: SiteNav is per page, so the component remounts on
+  every move. GPC, consent and no id: as before (`trackingAllowed`, now exported).
+- **AD-240: `StartSignup`, a custom event, once per visit, browser and server with one id** (`lib/start-signup.ts`,
+  `components/marketing/SignupSignals.tsx`, mounted by SiteNav and the sign-up page). Whichever comes first: a press of
+  a sign-up link (`data-cta`: "main" on a page's own buttons, "nav", "menu", "footer"), or the sign-up page opening
+  (and an "Accept" given there). The tab keeps the mark (`qolumns.start-signup`, sessionStorage), so a press and then
+  /signup, even after a reload, is one event. Only where the pixel itself may run; the mark is kept only then.
+  `trackMetaCustom` (`fbq('trackCustom', …, {eventID})`) waits for the pixel's script instead of dropping the event.
+  `/api/marketing/event` takes `StartSignup` (passes the event name through; was hard-coded `CompleteRegistration`),
+  with every consent, GPC and rate-limit check; it carries no email (one given is ignored); CompleteRegistration
+  unchanged. The id is made with `getRandomValues` (randomUUID exists only on secure pages).
+- **AD-241: the page-view counter lets through a fixed list of named events** (`SITE_EVENTS` in `lib/page-views.ts`):
+  `cta_click {cta: hero|closing|nav|menu|footer}` and `video_play`/`video_half`/`video_end {video: <guide id>}`. One
+  property each, values from fixed lists, nothing typed and no address. Vercel's script hands a custom event to
+  `beforeSend` as `{type:'event', url, payload:{name, data}}` (read from the served script): `pageViewOnly` drops an
+  unknown name or a value off the list, removes any property the list does not name, and still cleans the address.
+  `trackSiteEvent` (in `components/marketing/PageViews.tsx`, still the only file that imports the library) checks the
+  list again and is off on localhost. Of a page's `data-cta="main"` buttons the first is the hero's, any other the
+  closing one. Videos: `WatchButton` (marketing only; the dashboard's guide links do not use it), once a page each,
+  from `useGuide`'s `progress` (`videoMoments`). Custom events show on Vercel's Pro plan.
+- **AD-242: Microsoft Clarity was built and NOT shipped: Home's tap responsiveness got more than 10% worse.** The
+  owner's rule for this ticket: measure INP on a phone profile with Clarity off and on, and do not ship it if it gets
+  more than 10% worse. Measured on the built app (390×844 touch, CPU 4× slower; the menu opened and shut twice and six
+  FAQ answers opened and shut; Clarity's real recorder, clarity-js 0.8.78, its uploads answered on this machine; runs
+  alternated). Home: median INP 48 → 52 ms over 8 runs each, 40 → 44 ms over 12, **40 → 48 ms (+20%) over all 20**;
+  the average tap unchanged (35 ms both); the worst tap of a run is what moves, by one 8 ms step. Pricing: 40 → 40 ms.
+  So it is held back. The full version (gated like the pixel, loaded after load plus idle or the first scroll/tap and
+  then from an idle callback, `consentv2` analytics yes / ads no, the sign-up form masked, banner, cookie list,
+  Privacy Policy and providers list naming it) is the local branch **`t236-with-clarity`** (commit b319958, not
+  pushed). main names Clarity nowhere, and the legal pages say nothing about it.
+  The measuring script (not in the repo): a Playwright run per mode, `PerformanceObserver('event')`, worst interaction
+  per run.
+**Checks:** `t236.test.ts` (9): the allow-list (listed pass, unknown and off-list drop, extra properties removed;
+the video list equals the guides' own), the route (StartSignup accepted without email; GPC and consent hold it back
+like CompleteRegistration, which is unchanged), once per visit, pixel gating (GPC, asked without Accept, US), and a
+source-tree walk: no tracking file of ours is reached by the dashboard, admin, widget, quote pages or the API, and no
+file names Clarity. `verify-t236` (set `t236`: its own BUILD with a stand-in pixel id; the browser maps a
+non-localhost name to this machine, since the counter is off on localhost, and answers the pixel and Vercel's script
+with recording stand-ins; Playwright tries the LAST added matching route first, so blocks are added before
+stand-ins; a `page.evaluate` with named functions fails under tsx (`__name`), so those are strings). Updated: signups-t223 (the mounts, the privacy sentence), the "Last
+updated" date in four tests, pages-t224's `next/navigation` mock (`usePathname`).
+`lib/page-views.ts` lists the video ids itself (`VIDEO_IDS`, a type-only import of `GuideId`) so every marketing
+page does not carry the guides' words.
+**Constraints:** a new tracking file must be added to t236's walk; `PageViews.tsx` stays the only importer of
+`@vercel/analytics`; a new named event goes in `SITE_EVENTS` with fixed values, never free text; a new sign-up link
+needs `data-cta`. The quick level gains one build (the t236 set).
+
 ### 2026-12-06: T-235 — WhatsApp go-live polish: link preview, test-message errors, plan labels (AD-234 to AD-238)
 
 WhatsApp went live on 6 December 2026 (Meta App Review approved `whatsapp_business_messaging` and

@@ -101,7 +101,8 @@ vi.mock('@/lib/rate-limit', async (actual) => ({
     return state.rate
   },
 }))
-vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(`token=${state.token}`) }))
+// T-236: the pixel also watches the path (a PageView on each page change)
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(`token=${state.token}`), usePathname: () => '/' }))
 vi.mock('next/cache', () => ({ unstable_noStore: () => undefined }))
 vi.mock('@supabase/ssr', () => ({
   createServerClient: () => {

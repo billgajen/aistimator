@@ -471,6 +471,16 @@ export const SERVERS = {
     worker: {},
     devOnly: true,
   },
+  // T-236: the BUILT web app with a stand-in id for the Meta Pixel (a public setting, fixed at build time, so this set
+  // has its own build). The browser answers the pixel's script and Vercel's analytics script itself: nothing reaches
+  // Meta or Vercel. No worker: only marketing pages and one route are asked.
+  t236: {
+    web: {
+      ...STANDARD_WEB,
+      NEXT_PUBLIC_META_PIXEL_ID: '236000000000001',
+    },
+    worker: false,
+  },
 }
 
 /**
@@ -661,6 +671,9 @@ export const SCRIPTS = [
   { id: 't231', server: 't231', model: 'none', browser: true, minutes: 8 },
   { id: 't232', server: 'standard', model: 'none', browser: true, minutes: 3 },
   { id: 't233', server: 't233', model: 'none', browser: true, minutes: 6 },
+  // T-236: page changes and StartSignup for the pixel, the named events of the page-view counter (buttons, guide
+  // video), consent, GPC, and never on the log-in or a quote page. No model is asked.
+  { id: 't236', server: 't236', model: 'none', browser: true, minutes: 8 },
 ]
 
 /** Lint, typecheck and unit tests: every level runs these first */

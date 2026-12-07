@@ -1,7 +1,10 @@
 'use client'
 
+import { useRef } from 'react'
 import { GUIDE_COPY, guideLength, type GuideId } from '@/lib/guides'
 import { WATCH_BUTTON } from '@/lib/marketing/cta'
+import { videoMoments } from '@/lib/page-views'
+import { trackSiteEvent } from '@/components/marketing/PageViews'
 import { useGuide } from './useGuide'
 
 /**
@@ -18,9 +21,21 @@ import { useGuide } from './useGuide'
  *
  * It is a button followed by a (closed) dialog, so it belongs in a row or a
  * block, never inside a paragraph.
+ *
+ * T-236: marketing pages only, so it tells the page-view counter (never the
+ * visitor's browser) each video's first play, half way and end, once a page.
  */
 export function WatchButton({ id, words, className = '' }: { id: GuideId; words: string; className?: string }) {
-  const { guide, opener, show, dialog } = useGuide(id)
+  const counted = useRef(new Set<string>())
+  const { guide, opener, show, dialog } = useGuide(id, {
+    progress: (currentTime, duration) => {
+      for (const moment of videoMoments(currentTime, duration)) {
+        if (counted.current.has(moment)) continue
+        counted.current.add(moment)
+        trackSiteEvent(moment, { video: id })
+      }
+    },
+  })
   const length = guideLength(guide.seconds)
   return (
     <>

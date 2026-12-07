@@ -141,6 +141,7 @@ export function MobileMenu({ defaultOpen = false, links = NAV_LINKS }: { default
               onClick={() => onLink('/signup')}
               className="flex min-h-[48px] w-full items-center justify-center rounded-lg bg-primary px-6 py-3 text-center text-sm font-semibold text-white transition-colors hover:bg-primary-hover"
               data-testid="site-menu-signup"
+              data-cta="menu"
             >
               {freeOfferLabel()}
             </Link>

@@ -13,7 +13,8 @@
 import { createHash } from 'node:crypto'
 import { needsCookieConsent } from '@qolumns/shared/src/countries'
 
-export type MetaEventName = 'CompleteRegistration' | 'Subscribe' | 'StartTrial' | 'Lead'
+// T-236: StartSignup, a custom event: a visitor pressed a main sign-up button or opened the sign-up page
+export type MetaEventName = 'CompleteRegistration' | 'Subscribe' | 'StartTrial' | 'Lead' | 'StartSignup'
 
 export interface MetaEventInput {
   eventName: MetaEventName
