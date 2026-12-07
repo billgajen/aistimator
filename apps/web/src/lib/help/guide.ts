@@ -144,6 +144,7 @@ export const HELP_PAGE_NAMES: Record<string, string> = {
   '/app/settings/billing': 'Billing',
   '/app/settings/branding': 'Branding',
   '/app/settings/notifications': 'Notifications',
+  '/app/settings/calendar': 'Calendar',
   '/app/onboarding': 'Setup',
 }
 

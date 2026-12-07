@@ -1912,3 +1912,21 @@ deleted at Twilio; a spare one (`from_pool`) is only marked released and goes ba
 - The success answer is now `{ "ok": true, "country": "GB" }` (the decided country; the page sends it with Meta's
   CompleteRegistration for its consent check). A tripped honeypot still answers `{ "ok": true }`.
 - `heardFrom` is still accepted and cleaned (T-223), but the form no longer sends it.
+
+### T-238: clicks on partners' outreach links (`?p=<code>`)
+
+- **`POST /api/marketing/partner-click`** (sent by our own pages with `navigator.sendBeacon`, a text body):
+  `{ "code": "<4-6 of a-hjkmnp-z2-9>", "page": "/pricing" }`. Writes one row of `partner_clicks` (code, path, time).
+  Answers `204` whether or not it wrote (a robot's user agent, another site's `Origin`, over the `partnerClick` limit,
+  a failed write); `400` for a body that is not a click. Nothing about the visitor is stored.
+- **`GET /api/partner-clicks?since=<ISO 8601 UTC>`** for the partners pipeline. `Authorization: Bearer
+  <PARTNER_CLICKS_TOKEN>` (constant-time compare). Wrong or missing token `401`; missing or bad `since` (not a date and
+  time ending `Z` or `+00:00`) `400`; no token set on the server `503`; any other method `405`. Always
+  `Cache-Control: no-store`. No pagination.
+  ```json
+  { "until": "2026-12-07T21:00:00.123Z",
+    "clicks": [ { "code": "k7m2pq", "first_clicked_at": "2026-12-01T09:12:03.004Z", "last_clicked_at": "2026-12-07T20:41:10.551Z", "count": 3 } ] }
+  ```
+  `clicks`: every code with at least one click at or after `since` and before `until` (the database's time when it
+  answered: use it as the next `since`); `first_clicked_at`, `last_clicked_at` and `count` are of all time. Times are
+  UTC, millisecond precision.

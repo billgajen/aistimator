@@ -704,8 +704,13 @@ describe('E2: every company the code sends data to is on the list', () => {
     const files = [...roots.flatMap((root) => walk(join(ROOT, root), (file) => /\.(ts|tsx|js|mjs)$/.test(file))), join(ROOT, 'scripts/indexnow-ping.mjs'), join(ROOT, 'apps/web/public/widget.js')].filter((file) => existsSync(file))
     expect(files.length).toBeGreaterThan(800)
     const found = new Map<string, string>()
+    // T-230: the carriers' data cites, for each carrier, the page its forwarding codes came from (`source: '…'`): a
+    // citation a person may read, never an address the code calls. That file asks nothing of anyone (proved here).
+    const CITATIONS = join(ROOT, 'packages/shared/src/phone-carriers.ts')
+    expect(readFileSync(CITATIONS, 'utf8')).not.toMatch(/\bfetch\(|XMLHttpRequest|WebSocket/)
     for (const file of files) {
-      for (const match of readFileSync(file, 'utf8').matchAll(/(?:https?|wss?):\/\/([A-Za-z0-9.-]+\.[a-z]{2,})/g)) {
+      const text = file === CITATIONS ? readFileSync(file, 'utf8').replace(/source: '[^']*'/g, "source: ''") : readFileSync(file, 'utf8')
+      for (const match of text.matchAll(/(?:https?|wss?):\/\/([A-Za-z0-9.-]+\.[a-z]{2,})/g)) {
         const host = match[1]!.toLowerCase()
         if (!found.has(host)) found.set(host, relative(ROOT, file))
       }

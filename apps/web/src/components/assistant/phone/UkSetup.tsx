@@ -8,7 +8,7 @@ import { card, choice, field, link, main, quiet } from '../parts'
 
 /**
  * T-231: a UK business's phone line, before it has a number. The UK phone regulator's rules mean a
- * business registers itself before it can use a UK number, so "Set up Murph's phone line" opens one
+ * business registers itself before it can use a UK number, so "Set up <the assistant>'s phone line" opens one
  * short screen, "Confirm your business details", filled in from what we already hold. A limited
  * company finds itself on the register (Companies House) and its number and registered address are
  * filled in. Then: waiting for approval, refused (with the reason, the field to fix, and the upload
@@ -270,7 +270,7 @@ export function UkConfirm({ uk, busy, send, onCancel }: { uk: UkView; busy: bool
             <div className="mt-3 grid gap-4 sm:grid-cols-2">
               <Field id="firstName" {...fieldProps} autoComplete="given-name" />
               <Field id="lastName" {...fieldProps} autoComplete="family-name" />
-              <Field id="mobile" {...fieldProps} type="tel" inputMode="tel" autoComplete="tel" hint="Their own UK mobile, starting 07. Not your Murph number." />
+              <Field id="mobile" {...fieldProps} type="tel" inputMode="tel" autoComplete="tel" hint={`Their own UK mobile, starting 07. Not your ${ASSISTANT_NAME} number.`} />
               <Field id="email" {...fieldProps} type="email" inputMode="email" autoComplete="email" />
             </div>
           </fieldset>

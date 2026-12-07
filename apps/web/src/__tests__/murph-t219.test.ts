@@ -179,7 +179,7 @@ describe('T-219 the site says nothing of her until she is open to every business
     // the time picker under her section needs the calendar launched too
     expect(home).toMatch(/\{launched\('calendar'\) && \(\s*<div[^>]*data-testid="murph-pick-time">/)
     // T-220b: her section is straight after "Set up in minutes", and before "Add it anywhere" (and so before the plans)
-    const order = ['{HERO.headline}</h1>', 'data-testid="hero"', 'data-testid="statistics"', 'data-testid="notices"', 'data-testid="control"', 'data-testid="setup"', '<section id={MURPH_SECTION_ID}', 'data-testid="add-it-section"', 'data-testid="plans"'].map((mark) => home.indexOf(mark))
+    const order = ['{hero.headline}</h1>', 'data-testid="hero"', 'data-testid="statistics"', 'data-testid="notices"', 'data-testid="control"', 'data-testid="setup"', '<section id={MURPH_SECTION_ID}', 'data-testid="add-it-section"', 'data-testid="plans"'].map((mark) => home.indexOf(mark))
     expect(order.every((place) => place > 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     // still two yellow buttons on Home, and none added by her section

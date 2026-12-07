@@ -7,7 +7,7 @@
  * words, no "exact", no confirmed-quote-in-seconds. Statistics are quoted as
  * their sources state them, each with its link.
  */
-import { FREE_ALLOWANCE, PRODUCT_NAME, freeOfferLabel } from '@qolumns/shared'
+import { ASSISTANT_NAME, FREE_ALLOWANCE, PRODUCT_NAME, freeOfferLabel } from '@qolumns/shared'
 import { says } from './ai-claims'
 
 /**
@@ -64,7 +64,7 @@ export const HERO_VARIANTS = {
   },
   '10pm': {
     headline: 'People visit your website at 10pm. Who answers them?',
-    subline: 'Instant estimates, and Murph answers questions and books visits, day and night.',
+    subline: `Instant estimates, and ${ASSISTANT_NAME} answers questions and books visits, day and night.`,
   },
   'no-website': {
     headline: 'No website? You can still give instant prices.',

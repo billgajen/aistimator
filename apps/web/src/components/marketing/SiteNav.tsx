@@ -4,6 +4,7 @@ import { Affonso } from './Affonso'
 import { SignupSignals } from './SignupSignals'
 import { FirstVisit } from './FirstVisit'
 import { PageViews } from './PageViews'
+import { PartnerClick } from './PartnerClick'
 import { MobileMenu } from './MobileMenu'
 import { HEADER_SHORT_CTA, navLinks } from '@/lib/marketing/nav'
 import { launched } from '@/lib/marketing/launch'
@@ -40,6 +41,8 @@ export function SiteNav() {
       <PageViews />
       {/* T-236: the sign-up button presses, and StartSignup for the pixel */}
       <SignupSignals />
+      {/* T-238: a partner's outreach link (?p=): the click, sent by the browser after load; then a clean address */}
+      <PartnerClick />
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-3 sm:px-6 sm:py-4">
         <Link href="/" className="inline-flex min-h-[44px] items-center">
           <Wordmark height={28} />

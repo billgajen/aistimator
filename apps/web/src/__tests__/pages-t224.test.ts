@@ -204,7 +204,7 @@ describe('T-224 C1: which paths have their session looked up', () => {
     const addresses = [...new Set(appAddresses())].sort()
     // (the walk found the app: this many addresses at least, some of each kind)
     expect(addresses.length).toBeGreaterThan(180)
-    const publicApi = ['/api/public', '/api/webhooks', '/api/cron', '/api/internal', '/api/marketing']
+    const publicApi = ['/api/public', '/api/webhooks', '/api/cron', '/api/internal', '/api/marketing', '/api/partner-clicks']
     const under = (path: string, root: string) => path === root || path.startsWith(`${root}/`)
     const expected = (path: string) =>
       under(path, '/app') || under(path, '/setup') || under(path, '/admin') || ['/login', '/signup', '/forgot-password', '/reset-password'].includes(path) || (under(path, '/api') && !publicApi.some((root) => under(path, root)))
@@ -310,7 +310,8 @@ describe('T-224 C1: the middleware itself', () => {
     // is rewritten to its pounds twin (the only rewrite; pages-t226.test.ts holds it)
     expect(source.indexOf('quotePageLimit(')).toBeLessThan(source.indexOf('if (!checksSession(pathname)) {'))
     expect(source.indexOf('if (!checksSession(pathname)) {')).toBeLessThan(source.indexOf('createServerClient('))
-    expect(source.match(/NextResponse\.rewrite/g)).toHaveLength(1)
+    // (3 Dec: and the second, /?h=<key> to Home's prebuilt twin for a Meta ad; t221-headers holds that both carry Home's headers)
+    expect(source.match(/NextResponse\.rewrite/g)).toHaveLength(2)
     expect(source).not.toMatch(/headers\.get\('host'\)|nextUrl\.host/)
   })
 })

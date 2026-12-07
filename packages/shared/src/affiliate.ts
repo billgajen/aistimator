@@ -4,6 +4,8 @@
  * change both together. T-233: the cookie's days are also the pixel's `data-cookie_duration` (lib/affonso.ts).
  */
 export const AFFILIATE_TERMS_PATH = '/affiliate-terms'
+/** T-238: the partner programme's own site (Affonso), linked from the footer beside the Affiliate Terms */
+export const PARTNERS_SITE_URL = 'https://qolumnspartners.affonso.io'
 
 export const AFFILIATE_PROGRAM = {
   /** Share of what a referred business pays us, on every payment */

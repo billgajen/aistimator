@@ -29,7 +29,8 @@ const JOBS: Record<string, string[]> = {
   'typical-prices': ['fill'],
   calls: ['abandoned', 'unfinished'],
   whatsapp: ['renewal', 'release-alert'],
-  closures: ['exports', 'accounts'],
+  // T-229 and T-231 added the phone passes (numbers released before deletions; UK registrations checked)
+  closures: ['exports', 'phone-registrations', 'phone-numbers', 'accounts'],
 }
 const OLD_KEYS = ['expired', 'remindersSent', 'remindersFailed', 'demoDeleted', 'uploadsDeleted', 'countersEmptied', 'whatsapp']
 const REPLACED_BY = ['expiry', 'reminders', 'cleanup', 'typical-prices', 'whatsapp', 'calls', 'rereads'].map((job) => `/api/cron/${job}`)

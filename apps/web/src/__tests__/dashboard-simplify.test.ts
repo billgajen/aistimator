@@ -277,8 +277,8 @@ describe('T-152: old URLs still work (the five-item menu was replaced by T-160)'
     for (const moved of Object.keys(redirects)) expect(existsSync(join(ROOT, app, moved.replace('/app/', ''), 'page.tsx'))).toBe(false)
   })
 
-  it('Settings tabs: Business, Branding, Billing, Notifications', () => {
-    expect(SETTINGS_TABS.map((t) => t.label)).toEqual(['Business', 'Branding', 'Billing', 'Notifications'])
+  it('Settings tabs: Business, Branding, Billing, Notifications (and Calendar, T-228, shown when the calendar is open)', () => {
+    expect(SETTINGS_TABS.map((t) => t.label)).toEqual(['Business', 'Branding', 'Billing', 'Notifications', 'Calendar'])
   })
 
   it('Stripe returns and emails point at the new billing URL', () => {

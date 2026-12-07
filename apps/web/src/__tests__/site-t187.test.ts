@@ -394,7 +394,8 @@ describe('T-187: Home', () => {
     const perRoom = appQuoteLines()[0]!
     expect([perRoom.name, perRoom.rate, perRoom.quantity, perRoom.unit]).toEqual(['Walls & ceilings', 375, 3, 'room'])
     expect(CONTROL.sentence[0]!.words).toBe('$375 per room,')
-    expect(home).toContain('const demo = marketingExample()')
+    // (T-226: the example's money is the page's plan currency; the trade is still the default, painting)
+    expect(home).toContain('const demo = marketingExample(undefined, currency)')
   })
 
   it('the third card: "Approve & send" is pressed, the card changes to its sent state, and the run stays under six seconds', () => {

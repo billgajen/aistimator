@@ -65,6 +65,8 @@ export const NOT_SUB_PROCESSORS: Readonly<Record<string, string>> = {
   AFFONSO: 'Our partner programme (Affonso): counts visits from a partner’s link and credits the partner when the business that came from it signs up and pays us. It gets that business’s email, name and account id, never anything of a business’s customers (Privacy Policy, Advertising measurement).',
   INDEXNOW: 'Tells search engines which of our own public pages changed: a page’s address and our key, nothing about anyone.',
   OPS_ALERT: 'The owner’s own alert address and chat webhook: an alert carries ids, counts and an error’s name, never a customer’s details.',
+  // T-228 (placed by T-238): a business's own Google Calendar
+  GOOGLE_OAUTH: 'A business’s own Google Calendar, which the business chooses to connect (T-228): its busy times are read and its bookings written there at the business’s request, in the business’s own Google account.',
 }
 
 /**
@@ -98,6 +100,10 @@ export const OUTBOUND_HOSTS: Readonly<Record<string, { provider: string } | { no
   'twilio.com': { provider: 'Twilio' },
   'company-information.service.gov.uk': { provider: 'Companies House' },
   'api.indexnow.org': { not: 'Our own public pages’ addresses, for search engines.' },
+  // T-228 (placed by T-238): the business's own Google Calendar, connected by the business (NOT_SUB_PROCESSORS.GOOGLE_OAUTH)
+  'accounts.google.com': { not: 'Where a business signs in to Google to connect its own calendar (T-228).' },
+  'oauth2.googleapis.com': { not: 'Google’s sign-in for a business’s own calendar, connected by the business (T-228).' },
+  'www.googleapis.com': { not: 'A business’s own Google Calendar, connected by the business: its busy times read, its bookings written (T-228).' },
   'apple.com': { not: 'A link to the app’s page in the App Store.' },
   'google.com': { not: 'A link to the app’s page in the Play store. (The AI models are on another address of Google’s, placed above.)' },
   'achrnews.com': { not: 'A source cited on a marketing page.' },

@@ -173,6 +173,13 @@ export const RATE_LIMITS = {
   ai_setup_free_day: [{ seconds: DAY, perIp: 1000, perKey: 60 }],
   // T-221: a customer's photo or document, opened from their estimate page with its link token (the key is the file)
   public_asset: [{ seconds: MINUTE, perIp: 120, perKey: 120 }],
+  // T-238: a click on a partner's outreach link (?p=<code>), sent by the browser (the key is the code). Over the limit
+  // the click is not written (the page is unaffected): one network address cannot fill a partner's count, and no
+  // script can fill the table. The address is only counted here (for at most an hour), never kept with the click.
+  partnerClick: [
+    { seconds: MINUTE, perIp: 5, perKey: 300 },
+    { seconds: HOUR, perIp: 20, perKey: 5000 },
+  ],
 } as const satisfies Record<string, readonly LimitWindow[]>
 
 /**

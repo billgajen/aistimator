@@ -25,6 +25,8 @@ export const FOOTER = {
     contact: 'Contact us',
     terms: 'Terms of service',
     affiliateTerms: 'Affiliate terms',
+    /** T-238: the partner programme's site (PARTNERS_SITE_URL) */
+    partners: 'Partners',
     privacy: 'Privacy policy',
     /** T-226: the Cookies page, next to the Privacy Policy */
     cookies: 'Cookies',

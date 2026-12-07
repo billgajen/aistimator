@@ -30,7 +30,7 @@ export function underRoute(pathname: string, route: string): boolean {
  * to the signed-in dashboard or the app and keeps its session check, so a new API family is checked until
  * it is named here.
  */
-const SESSION_FREE_API = ['/api/public', '/api/webhooks', '/api/cron', '/api/internal', '/api/marketing']
+const SESSION_FREE_API = ['/api/public', '/api/webhooks', '/api/cron', '/api/internal', '/api/marketing', '/api/partner-clicks']
 
 /**
  * T-224 (C1): does this path need the session looked up (and its cookie refreshed) before it is served?

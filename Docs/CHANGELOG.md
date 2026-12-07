@@ -15,6 +15,61 @@
 
 ## Issues & Resolutions
 
+### 2026-12-07: T-238 — Clicks on partners' outreach links, for the partners pipeline (AD-244 to AD-246)
+
+The owner's partner outreach links carry `?p=<code>`. The partners pipeline needs, per code, how many people opened
+one and when. Built to the owner's contract (the pipeline depends on it); a first server-side design (the middleware
+recording the page request and redirecting to a clean address) was replaced before anything shipped.
+**What changed:**
+- **AD-244: the browser records the click, never the server's answer to the page.** Mail scanners (Safe Links,
+  Mimecast, Proofpoint) fetch every link in a message before anyone clicks; a server-side count would be theirs.
+  `PartnerClick` (in `SiteNav`, so every marketing page, and on the sign-up page) waits for the load event, then sends
+  `{ code, page }` with `navigator.sendBeacon` to `POST /api/marketing/partner-click`, then removes `p` with
+  `history.replaceState(history.state, …)` (Next 14.1+ keeps the router in step). No cookie, no local storage, every
+  failure silent. Skipped: a code not matching `^[a-hjkmnp-z2-9]{4,6}$`, a robot's user agent, `navigator.webdriver`.
+  The canonical address never had the query in it (`pageMetadata`), so it stays `https://qolumns.com/`.
+- **The route** checks again (robot user agent, another site's Origin, the code, the path), counts against
+  `partnerClick` (5 a minute and 20 an hour per network address, the address only in Upstash for that hour), and
+  writes `partner_clicks` (code, landing_page, clicked_at = the database's now()). Always 204; 400 for a non-click.
+- **AD-245: `GET /api/partner-clicks?since=`** with `PARTNER_CLICKS_TOKEN` (`sameSecret`, constant time): `{ until,
+  clicks: [{ code, first_clicked_at, last_clicked_at, count }] }`, every code with a click in `[since, until)`, its
+  figures of all time; computed by `partner_clicks_since()` in one statement so `until` is the database's clock.
+  401 / 400 / 503 (no token set) / 405; no-store; no pagination. Session-free in the middleware (`SESSION_FREE_API`).
+- **Migration 71** (additive): `partner_clicks` (row security on, no grant to anon or authenticated; the code's shape
+  and a path-only page are database checks) and `partner_clicks_since(timestamptz)` (execute for service_role only).
+  `scripts/deploy-migration-71.sh`, rehearsed twice on the local database (refuses unless production is at 70 or 71).
+- **Footer**: "Partners" (`PARTNERS_SITE_URL`, https://qolumnspartners.affonso.io) after "Affiliate terms".
+  **Privacy Policy**: one line on the code in partner outreach links (no cookie, no IP address kept with it).
+- **AD-246: the twelve failing web test files and their causes** (all failing since earlier tickets):
+  - real slips fixed in the code: the assistant's name typed in four user-facing strings (now `ASSISTANT_NAME`); the
+    Calendar settings page had no name in Help's page names; Home's two Meta-ad twins (`/h/[h]`, `/gb/h/[h]`) were in
+    no page list (now in `NOT_MARKETING`, as `/gb`); Google Calendar's addresses and its OAuth setting (T-228) were
+    placed nowhere: placed as **not our processor** (a business's own calendar, connected by the business) in
+    `NOT_SUB_PROCESSORS` / `OUTBOUND_HOSTS`, which no public text reads (**the owner to confirm**; adding Google
+    Calendar to `SUB_PROCESSORS` would change the Terms and Privacy text); a code comment named a real website;
+  - expectations brought up to date with changes made on purpose: the Calendar settings tab (T-228), Home's hero from
+    `hero` (3 Dec), the example's currency (T-226), the booking engine's read beside the Google check (T-228), the
+    second middleware rewrite (3 Dec; `t221-headers` now also proves each ad twin carries Home's headers);
+  - carrier forwarding-code citations (`source:` in `phone-carriers.ts`) are treated as citations, and the test proves
+    that file fetches nothing.
+
+- **The three failing verify scripts**, each an expectation left behind by a change made on purpose: `verify-t165`
+  counts 30 footer links (Affiliate terms, T-232; Partners, T-238; all still 44 px); `verify-t201` expects WhatsApp's
+  "Coming soon" link to say "Go to Get it live" (T-227's rename); `verify-t225` expects the closures job's four passes
+  (exports, phone-registrations, phone-numbers, accounts: T-229 and T-231 added the phone ones).
+
+**Checks:** `t238.test.ts` (16), `verify-t238` (33 checks, set `standard`, needs migration 71), the unit suites with no
+failing file. The settings test lists `PARTNER_CLICKS_TOKEN` as our own. Quick level for t165, t201, t223, t225,
+t226, t236, t238: all pass. **Full level** (63 min 21 s, real model): 80 of 88. `verify-t177` failed on the Privacy
+Policy's date (moved to 7 December by T-236, which did not run the full level): fixed, 100/100 alone. **Seven failed in
+areas this ticket did not touch, and were left for a ticket of their own:** t180 (Stripe sandbox renewal in pounds; it
+fails on its own, T-222), t213 and t217 (the bookings list became T-228's calendar view; t217 also compares the embed
+form's markup with a copy taken in T-217, 10 characters apart), t214 and t216 (the assistant portal's Settings tab
+words and a call row's name width), t220 (WhatsApp's "On the way" mark, gone since T-235), t229 (a UK business is now
+offered a number after T-231's registration). The last full run before this was T-225's.
+**Constraints:** never count a partner click from a server-side request; a code's shape is the contract (change it with
+the pipeline); `partner_clicks` holds nothing about the visitor.
+
 ### 2026-12-07: T-237 — Sign-up asks three things: business name, email, password (AD-243)
 
 Ad visitors were not finishing sign-up, and the form had six fields. **This reverses T-223 E3's form question ("How did

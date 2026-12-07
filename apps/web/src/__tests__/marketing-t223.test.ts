@@ -494,6 +494,8 @@ const NOT_MARKETING: Record<string, string> = {
   // T-226 (B4): the pounds twins of Home and Pricing. The middleware rewrites a UK visitor to them; their
   // canonical address is Home's and Pricing's (pageMetadata('/'), pageMetadata('/pricing')), so they are not pages of their own
   '/gb': 'Home in pounds for a UK visitor, reached only by the middleware’s rewrite of /',
+  '/h/[h]': 'Home with the hero of a Meta ad (/?h=<key>), reached only by the middleware’s rewrite of /; its canonical address is Home’s',
+  '/gb/h/[h]': 'The same in pounds for a UK visitor',
   '/pricing/gb': 'Pricing in pounds for a UK visitor, reached only by the middleware’s rewrite of /pricing',
 }
 

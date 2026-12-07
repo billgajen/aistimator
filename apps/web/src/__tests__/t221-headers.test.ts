@@ -13,6 +13,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { addressRoute } from '@qolumns/shared'
 import { GUIDES } from '@/lib/guides'
+import { HERO_KEYS } from '@/lib/marketing/home-copy'
 
 const WEB = join(__dirname, '../..')
 /** Next's own copy of path-to-regexp (it ships no types for it) */
@@ -112,11 +113,12 @@ describe('T-221 headers', () => {
     const middleware = readFileSync(join(WEB, 'src/middleware.ts'), 'utf8')
     // T-226 (B4): one rewrite only, a UK visitor's Home and Pricing to their pounds twins, and each twin
     // carries exactly the headers of the page that was asked for
-    expect(middleware.match(/NextResponse\.rewrite/g)).toHaveLength(1)
+    // 3 Dec: and the second, /?h=<key> to Home's prebuilt twin for that Meta ad (app/h/[h], app/gb/h/[h])
+    expect(middleware.match(/NextResponse\.rewrite/g)).toHaveLength(2)
     expect(middleware).toContain("PLAN_PRICE_PAGES: Readonly<Record<string, string>> = { '/': '/gb', '/pricing': '/pricing/gb' }")
     const all = await rules()
     const applied = (path: string) => JSON.stringify(all.filter((rule) => matcher(rule.source).test(path)).map((rule) => rule.headers))
-    for (const [from, to] of [['/', '/gb'], ['/pricing', '/pricing/gb']] as const) expect(applied(to), to).toBe(applied(from))
+    for (const [from, to] of [['/', '/gb'], ['/pricing', '/pricing/gb'], ...HERO_KEYS.flatMap((key) => [['/', `/h/${key}`], ['/', `/gb/h/${key}`]])] as const) expect(applied(to), to).toBe(applied(from))
     expect(middleware).not.toContain('x-middleware-rewrite')
     // T-227: one rewrite in the config, /widget.js to the file it was renamed to; Next matches headers on the path
     // asked, so /widget.js is given its own rule, and it is exactly the rule of the file it serves

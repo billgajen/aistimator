@@ -26,6 +26,7 @@
  * no address nothing is claimed and nothing is sent.
  */
 import { PRODUCT_NAME } from './brand'
+import { ASSISTANT_NAME } from './assistant'
 import { emailShell } from './email-shell'
 import { productLogoRow } from './product-logo'
 
@@ -78,7 +79,7 @@ const WORDS: Record<OpsAlertKind, { subject: string; what: string; look: string;
   },
   phone_uk: {
     subject: 'A UK phone line needs you',
-    what: 'A UK business’s registration for its Murph number was approved but no number was given (held back by PHONE_UK_HOLD, or none could be moved or bought), or the UK phone rules now ask for a detail we do not send.',
+    what: `A UK business’s registration for its ${ASSISTANT_NAME} number was approved but no number was given (held back by PHONE_UK_HOLD, or none could be moved or bought), or the UK phone rules now ask for a detail we do not send.`,
     look: 'What happened and the business id are above. A held-back number is given once PHONE_UK_HOLD is removed (the daily job, or the business opening its Phone tab). For a rules change, read OWNER-TODO T-231.',
   },
   worker_error: {

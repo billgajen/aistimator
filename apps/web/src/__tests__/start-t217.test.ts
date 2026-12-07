@@ -202,7 +202,9 @@ describe('T-217 a visit booked without an estimate', () => {
     // the route writes no booking itself: the window is found again by the engine and the database refuses an overlap
     expect(route).not.toMatch(/\.from\('bookings'\)\s*\.(insert|update|upsert)/)
     const store = code('apps/web/src/lib/calendar/store.ts')
-    expect(store).toContain("const window = findFreeWindow(await engineInput(db, state, { needed: request.needed, now: request.now, forBusiness: request.forBusiness }), request.window)")
+    // (T-228: the engine's input is read beside the live Google Calendar check, then the window is found in it)
+    expect(store).toContain('engineInput(db, state, { needed: request.needed, now: request.now, forBusiness: request.forBusiness })')
+    expect(store).toContain('const window = findFreeWindow(input, request.window)')
     expect(store).toContain("await db.rpc('calendar_book', {")
     expect(read('supabase/migrations/00000000000052_t213_calendar.sql')).toContain('CONSTRAINT bookings_no_overlap EXCLUDE USING gist')
     // the business a visit is for is the one behind the form's key, and only when it offers visits

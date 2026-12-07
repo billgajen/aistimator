@@ -50,7 +50,8 @@ describe('T-208 item 1: the hero is as it was before T-207', () => {
   })
 
   it('headline, text, the buttons, the small line, then the three frames: nothing between them', () => {
-    const order = ['{HERO.headline}</h1>', '{HERO.subline}</p>', 'data-testid="hero-signup"', 'data-testid="hero-demo"', '<WatchButton id="hero"', '{HERO.smallLine}</p>', '<HeroDemo'].map((mark) => page.indexOf(mark))
+    // (3 Dec: the headline and its line come from the hero chosen for the page, `hero`, so a Meta ad's twin can change them)
+    const order = ['{hero.headline}</h1>', '{hero.subline}</p>', 'data-testid="hero-signup"', 'data-testid="hero-demo"', '<WatchButton id="hero"', '{HERO.smallLine}</p>', '<HeroDemo'].map((mark) => page.indexOf(mark))
     expect(order.every((at) => at > 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     expect(page).toMatch(/\{HERO\.smallLine\}<\/p>\s*<\/div>\s*<div className="mt-10 lg:mt-12">\s*<HeroDemo/)

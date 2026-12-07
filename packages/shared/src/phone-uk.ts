@@ -1,13 +1,14 @@
 /**
  * T-231: a UK business's details for its phone line's approval. The UK phone regulator's rules
  * make the business that uses a UK number register itself with the phone company that provides it,
- * so before a UK business gets a Murph number we send its details for approval. Pure and
+ * so before a UK business gets an assistant number we send its details for approval. Pure and
  * client-safe: what the "Confirm your business details" screen starts from, how each field is
  * checked, and how an approval's status and a refusal's reason read.
  *
- * Asked only when a UK business presses "Set up Murph's phone line"; nothing at sign-up.
+ * Asked only when a UK business presses "Set up <the assistant>'s phone line"; nothing at sign-up.
  */
 import { ukE164 } from './phone-numbers'
+import { ASSISTANT_NAME } from './assistant'
 
 /** "Limited company" (a company number at Companies House) or "Sole trader or partnership" (none) */
 export type UkBusinessKind = 'company' | 'sole_trader'
@@ -80,7 +81,7 @@ export function ukMobileE164(value: unknown): string | null {
   return n
 }
 
-/** A website as people write it ("billiom.co.uk", "https://www.billiom.co.uk/") with https://, or null */
+/** A website as people write it ("example.com", "https://www.example.com/") with https://, or null */
 export function websiteOf(value: unknown): string | null {
   const v = clean(value, 200)
   if (!v) return null
@@ -96,7 +97,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /**
  * Why a mobile cannot be the authorised person's, or null when it can: a UK mobile that is not a
- * number we provide (a Murph number, or any number we hold). `ours`: the numbers we hold, E.164.
+ * number we provide (the assistant's number, or any number we hold). `ours`: the numbers we hold, E.164.
  */
 export function mobileProblem(value: unknown, ours: readonly string[]): string | null {
   if (!clean(value)) return 'Enter the authorised person’s mobile.'
@@ -104,7 +105,7 @@ export function mobileProblem(value: unknown, ours: readonly string[]): string |
   if (!any) return 'That number could not be read. Enter a UK mobile, such as 07700 900123.'
   const mobile = ukMobileE164(value)
   if (!mobile) return 'This must be a UK mobile number (starting 07), not a landline.'
-  if (ours.includes(mobile)) return 'This is a number we provide, such as your Murph number. Use the authorised person’s own mobile: the approval needs a real person at your business.'
+  if (ours.includes(mobile)) return `This is a number we provide, such as your ${ASSISTANT_NAME} number. Use the authorised person’s own mobile: the approval needs a real person at your business.`
   return null
 }
 
