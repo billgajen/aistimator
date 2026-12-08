@@ -13,16 +13,13 @@
  *
  * No server module here: the browser's component and the routes share it.
  */
+export { looksLikeRobot } from './robots'
 
 export const PARTNER_PARAM = 'p'
 export const PARTNER_CODE = /^[a-hjkmnp-z2-9]{4,6}$/
 /** Where the browser sends the click */
 export const PARTNER_CLICK_ROUTE = '/api/marketing/partner-click'
 const PATH_MAX = 200
-
-/** Robots and scanners that open pages: crawlers, link previews, mail-link checkers, headless browsers */
-const NOT_A_PERSON =
-  /bot|crawl|spider|slurp|facebookexternalhit|facebookcatalog|meta-externalagent|whatsapp|telegram|slack|discord|skype|linkedin|pinterest|embedly|preview|headless|lighthouse|phantom|puppeteer|playwright|selenium|scanner|proofpoint|mimecast|barracuda|safelinks|python-requests|curl\/|wget|go-http-client|okhttp|java\//i
 
 export function cleanPartnerCode(value: unknown): string | null {
   return typeof value === 'string' && PARTNER_CODE.test(value) ? value : null
@@ -32,11 +29,6 @@ export function cleanPartnerCode(value: unknown): string | null {
 export function cleanLandingPage(value: unknown): string | null {
   if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || /[?#\s]/.test(value) || value.length > PATH_MAX) return null
   return value
-}
-
-/** An obvious robot: by its user agent, or a browser driven by a program (`navigator.webdriver`) */
-export function looksLikeRobot(userAgent: string | null | undefined, webdriver = false): boolean {
-  return webdriver || !userAgent || NOT_A_PERSON.test(userAgent)
 }
 
 /** The address without `p` (every other part kept), or null when it has none */

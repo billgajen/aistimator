@@ -5906,6 +5906,19 @@ and sent by us (as an ISV) when it presses "Set up Murph's phone line". Approval
    the dashboard only for the one sign-up call (never on quote pages or the website form); no CSP change (there is
    none to update); the Affiliate Terms still say "our affiliate platform" rather than naming Affonso.
 
+## T-239 — Meta's sign-up events only from real sign-ups (8 December 2026)
+
+CompleteRegistration now means "a new account confirmed its email" (sent once, by the server, at the confirmation;
+the dashboard's pixel sends the same id). StartSignup: one per visitor per 30 minutes, from our own pages, people only.
+
+- [ ] **Watch Meta Events Manager for 48 hours after the deploy (until about 10 December).** Every CompleteRegistration
+  should match a newly CONFIRMED user in Supabase (Authentication → Users: `email_confirmed_at` in the same hour; the
+  user's app metadata holds `meta_registration`). A sign-up whose email was never confirmed, or a repeat sign-up with
+  an existing address, must show nothing. Accounts from the UK/EU without "Accept", or with Global Privacy Control,
+  show nothing by design.
+- [ ] **StartSignup**: no more bursts of server-only events from desktop; each should come with a browser half (Events
+  Manager shows "Browser • Server" deduplicated) and at most one per visitor per half hour.
+
 ## T-236 — What ad visitors do on our marketing pages (7 December 2026)
 
 The pixel now counts each page a visitor moves to and sends `StartSignup` once a visit (browser and server, one id);

@@ -176,6 +176,9 @@ export const RATE_LIMITS = {
   // T-238: a click on a partner's outreach link (?p=<code>), sent by the browser (the key is the code). Over the limit
   // the click is not written (the page is unaffected): one network address cannot fill a partner's count, and no
   // script can fill the table. The address is only counted here (for at most an hour), never kept with the click.
+  // T-239: Meta's StartSignup from one network address (the key is the event): one per 30 minutes. Over it nothing
+  // is sent to Meta and the page is answered as usual.
+  start_signup: [{ seconds: 30 * MINUTE, perIp: 1, perKey: 1_000_000 }],
   partnerClick: [
     { seconds: MINUTE, perIp: 5, perKey: 300 },
     { seconds: HOUR, perIp: 20, perKey: 5000 },

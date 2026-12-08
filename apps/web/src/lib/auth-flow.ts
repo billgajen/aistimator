@@ -15,6 +15,7 @@
  * the email could not be sent.
  */
 import { MARKETING_CONSENT_METADATA_KEY } from '@/lib/cookie-consent'
+import { REGISTRATION_EVENT_KEY } from '@/lib/meta-registration'
 import type { SignupSource } from '@/lib/signup-source'
 import { HEARD_FROM_METADATA_KEY, type HeardFrom } from '@/lib/signup-heard'
 import { TEMPLATE_METADATA_KEY } from '@/lib/signup-template'
@@ -95,6 +96,8 @@ export async function startSignup(input: {
   place?: { country: string; currency: string } | null
   /** T-226 (G): the marketing-cookie choice made on the sign-up page, already cleaned */
   marketingConsent?: 'accepted' | 'rejected' | null
+  /** T-239: the id of Meta's CompleteRegistration, made by the route; stored only if the account is new */
+  metaEventId?: string | null
   /** T-225: the template picked on the site, already cleaned by the route (an id's shape, or nothing) */
   selectedTemplate?: string | null
   /** T-189: the first-visit source, already cleaned by the route */
@@ -116,6 +119,8 @@ export async function startSignup(input: {
         // T-226: read by the database's handle_new_user (migration 65): country, market, currency, plan currency
         ...(input.place && { country: input.place.country, currency: input.place.currency }),
         ...(input.marketingConsent && { [MARKETING_CONSENT_METADATA_KEY]: input.marketingConsent }),
+        // T-239: sent to Meta once, at the first confirmation (lib/meta-registration.ts); an existing address keeps nothing
+        ...(input.metaEventId && { [REGISTRATION_EVENT_KEY]: input.metaEventId }),
         ...(input.selectedTemplate && { [TEMPLATE_METADATA_KEY]: input.selectedTemplate }),
         ...(input.signupSource && { signup_source: input.signupSource }),
         ...(input.heardFrom && { [HEARD_FROM_METADATA_KEY]: input.heardFrom }),

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Button } from '@/components/ui/Button'
-import { MetaPixel, trackMeta } from '@/components/marketing/MetaPixel'
+import { MetaPixel } from '@/components/marketing/MetaPixel'
 import { Affonso } from '@/components/marketing/Affonso'
 import { PageViews } from '@/components/marketing/PageViews'
 import { SignupSignals } from '@/components/marketing/SignupSignals'
@@ -79,16 +79,8 @@ export default function SignupPage() {
         return
       }
 
-      // T-144: one CompleteRegistration, sent by the Pixel and the
-      // Conversions API with the same id (Meta deduplicates). No-op unless configured.
-      const eventId = crypto.randomUUID().replace(/-/g, '')
-      trackMeta('CompleteRegistration', {}, eventId)
-      fetch('/api/marketing/event', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        // T-237: the country the server decided, for the consent check as before
-        body: JSON.stringify({ eventName: 'CompleteRegistration', eventId, email, pageUrl: window.location.href, country: typeof result.data?.country === 'string' ? result.data.country : undefined }),
-      }).catch(() => undefined)
+      // T-239: no CompleteRegistration here: the answer is the same for an address that already has an account.
+      // It is sent once a NEW account's email is confirmed (lib/meta-registration.ts, lib/meta-registered.ts).
 
       // Show success message - user needs to verify email
       setSuccess(true)

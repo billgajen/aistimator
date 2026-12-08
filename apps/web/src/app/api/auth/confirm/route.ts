@@ -4,7 +4,9 @@ import { checkRateLimit, getClientIp } from '@/lib/rate-limit'
 import type { AuthLinkType } from '@/lib/auth-flow'
 import { saveSignupSource } from '@/lib/signup-choices'
 import { jsonRoute } from '@/lib/api-route'
-import { AFFONSO_ID, JOINED_COOKIE, JOINED_MAX_AGE_SECONDS, joinedAllowed } from '@/lib/affonso'
+import { AFFONSO_ID, JOINED_COOKIE, JOINED_MAX_AGE_SECONDS, joinedAllowed, trackingAllowedBy } from '@/lib/affonso'
+import { reportRegistration } from '@/lib/meta-registration'
+import { REGISTERED_COOKIE, REGISTERED_MAX_AGE_SECONDS } from '@/lib/meta-registered'
 
 export const dynamic = 'force-dynamic'
 
@@ -45,6 +47,15 @@ async function POST(request: Request) {
   // T-233: a sign-up from a partner's link: the dashboard tells Affonso once the business exists (lib/affonso.ts)
   if (kind === 'signup' && AFFONSO_ID && joinedAllowed(request.headers.get('cookie') ?? '', request.headers.get('sec-gpc') === '1')) {
     done.cookies.set(JOINED_COOKIE, '1', { path: '/', maxAge: JOINED_MAX_AGE_SECONDS, sameSite: 'lax', secure: new URL(request.url).protocol === 'https:' })
+  }
+  // T-239: Meta's CompleteRegistration, once, for a new account's first confirmation (lib/meta-registration.ts);
+  // when this browser may run the pixel, the dashboard fires its half with the same id
+  if (kind === 'signup' && data.user) {
+    const eventId = reportRegistration(request, data.user)
+    const cookies = request.headers.get('cookie') ?? ''
+    if (eventId && process.env.NEXT_PUBLIC_META_PIXEL_ID && trackingAllowedBy(cookies, request.headers.get('sec-gpc') === '1')) {
+      done.cookies.set(REGISTERED_COOKIE, eventId, { path: '/', maxAge: REGISTERED_MAX_AGE_SECONDS, sameSite: 'lax', secure: new URL(request.url).protocol === 'https:' })
+    }
   }
   return done
 }

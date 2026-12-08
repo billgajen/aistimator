@@ -15,7 +15,7 @@
 import { useEffect } from 'react'
 import { CONSENT_CHANGED_EVENT } from '@/lib/cookie-consent'
 import { pageViewAddress } from '@/lib/page-views'
-import { START_SIGNUP_EVENT, claimStartSignup, ctaOf } from '@/lib/start-signup'
+import { START_SIGNUP_EVENT, claimStartSignup, ctaOf, startSignupPending } from '@/lib/start-signup'
 import { trackMetaCustom, trackingAllowed } from './MetaPixel'
 import { trackSiteEvent } from './PageViews'
 
@@ -33,7 +33,8 @@ function newEventId(): string {
 }
 
 function startSignup(): void {
-  if (!trackingAllowed()) return
+  // T-239: not again within 30 minutes of the last one (the route's cookie), in any tab
+  if (!trackingAllowed() || startSignupPending(document.cookie)) return
   const eventId = claimStartSignup(tabStore(), newEventId)
   if (!eventId) return
   trackMetaCustom(START_SIGNUP_EVENT, {}, eventId)

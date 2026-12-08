@@ -223,7 +223,8 @@ try {
   section('G. The route')
   {
     const post = (body: Record<string, unknown>, headers: Record<string, string> = {}) =>
-      fetch(`${app}/api/marketing/event`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': `198.51.100.${Math.floor(Math.random() * 200) + 1}`, ...headers }, body: JSON.stringify(body) })
+      // T-239: from our own page, in a person's browser (the route drops scripts, robots and other sites)
+      fetch(`${app}/api/marketing/event`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': `198.51.100.${Math.floor(Math.random() * 200) + 1}`, origin: app, 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1', ...headers }, body: JSON.stringify(body) })
     const ok = await post({ eventName: 'StartSignup', eventId: 'a1b2c3d4e5f6a7b8' })
     check('StartSignup is accepted', ok.status === 200 && ((await ok.json()) as { ok?: boolean }).ok === true)
     const gpc = await post({ eventName: 'StartSignup', eventId: 'a1b2c3d4e5f6a7b9' }, { 'sec-gpc': '1' })

@@ -11,6 +11,8 @@
  */
 export const START_SIGNUP_KEY = 'qolumns.start-signup'
 export const START_SIGNUP_EVENT = 'StartSignup'
+// T-239: the 30-minute window, shared with the event route (which must not bring in this file)
+export { START_SIGNUP_COOKIE, START_SIGNUP_WINDOW_SECONDS, startSignupPending } from './start-signup-window'
 
 export type SignupCta = 'hero' | 'closing' | 'nav' | 'menu' | 'footer'
 

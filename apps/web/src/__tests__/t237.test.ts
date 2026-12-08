@@ -61,22 +61,22 @@ describe('T-237: the server decides the country and currency', () => {
     expect((await signUp({ 'x-vercel-ip-country': 'XX' }, { timeZone: 'Asia/Tokyo' })).place).toBe('US/USD')
   })
 
-  it('a country or currency in the body is not read; the decided country is given back for Meta\'s consent check', async () => {
+  it('a country or currency in the body is not read (T-239: the answer is { ok: true } alone)', async () => {
     const sent = await signUp({ 'x-vercel-ip-country': 'GB' }, { country: 'US', currency: 'USD' })
     expect(sent.place).toBe('GB/GBP')
-    expect(sent.answer).toEqual({ ok: true, country: 'GB' })
+    expect(sent.answer).toEqual({ ok: true })
     expect((await signUp({}, { country: 'NL', currency: 'EUR' })).place).toBe('US/USD')
   })
 })
 
 describe('T-237: the form', () => {
-  it('has no country, currency or heard-from field; it sends the time zone and uses the country it is given back', () => {
+  it('has no country, currency or heard-from field; it sends the time zone (T-239: and no Meta sign-up event)', () => {
     const page = readFileSync(join(SRC, 'app/(auth)/signup/page.tsx'), 'utf8')
     expect(page).not.toMatch(/CountryCurrencyFields|heardFrom|HEARD_FROM|country-select|currency-select|heard-from/)
     expect(page.match(/<input\b/g)).toHaveLength(3)
     expect(page).not.toMatch(/<select\b/)
     expect(page).toContain('timeZone: browserTimeZone()')
-    expect(page).toContain("country: typeof result.data?.country === 'string' ? result.data.country : undefined")
+    expect(page).not.toMatch(/CompleteRegistration'|\/api\/marketing\/event/)
     // the admin list shows the answer only when there is one
     expect(readFileSync(join(SRC, 'app/admin/signups/page.tsx'), 'utf8')).not.toContain('Not answered')
   })

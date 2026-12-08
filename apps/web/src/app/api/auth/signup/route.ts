@@ -10,6 +10,7 @@ import { signupPlace } from '@/lib/signup-country'
 import { VISITOR_COUNTRY_HEADER } from '@/lib/visitor-country'
 import { cleanMarketingConsent } from '@/lib/cookie-consent'
 import { jsonRoute } from '@/lib/api-route'
+import { newRegistrationEventId } from '@/lib/meta-registration'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,6 +24,9 @@ export const dynamic = 'force-dynamic'
  * (`signupPlace`: the request's country, the `q_cc` cookie, the browser's time zone, the United States) and given
  * back as `country`, which the page sends with Meta's sign-up event for its consent check. A country or currency
  * in the body is not read.
+ *
+ * T-239: the answer is `{ ok: true }` alone, the same for a new address and one that already has an account (no
+ * country, no event id). Meta's CompleteRegistration is sent at the first confirmation instead, never from here.
  */
 async function POST(request: Request) {
   const body = await readJson(request)
@@ -64,6 +68,8 @@ async function POST(request: Request) {
     place,
     // T-226 (G): 'accepted' | 'rejected' from a UK/EU visitor's cookie choice, or nothing
     marketingConsent: cleanMarketingConsent(body.marketingConsent),
+    // T-239: the id of Meta's CompleteRegistration, sent at the first confirmation; none under Global Privacy Control
+    metaEventId: request.headers.get('sec-gpc') === '1' ? null : newRegistrationEventId(),
     // T-225: the template picked on the site, as an id of the right shape; setup checks that it is one
     selectedTemplate: cleanTemplateId(body.template),
     // T-189: how they found us (campaign tags, the site they came from, the first page), cleaned here
@@ -77,7 +83,8 @@ async function POST(request: Request) {
       ? authError(503, 'EMAIL_NOT_SENT', EMAIL_NOT_SENT_MESSAGE)
       : authError(500, 'SIGNUP_FAILED', 'We could not create the account just now. Please try again.')
   }
-  return NextResponse.json({ ok: true, country: place.country })
+  // T-239: the same answer for a new address and one that has an account (and for the honeypot): nothing more
+  return NextResponse.json({ ok: true })
 }
 
 // T-222: every outcome of this route is JSON, a thrown error included (lib/api-route.ts)

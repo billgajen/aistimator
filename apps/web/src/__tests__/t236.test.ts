@@ -1,7 +1,7 @@
 /**
  * T-236: what ad visitors do on our marketing pages. By the ticket's checks:
  *   - the page-view counter's allow-list: listed names with listed values pass, anything else is dropped;
- *   - StartSignup on /api/marketing/event: accepted, and held back by GPC and consent like CompleteRegistration,
+ *   - StartSignup on /api/marketing/event: accepted, and held back by GPC and consent (T-239: CompleteRegistration is refused there),
  *     which is unchanged;
  *   - StartSignup once per visit (a button press, then the sign-up page);
  *   - the pixel: off with GPC, off without consent where it is asked, on in the US (Microsoft Clarity was built,
@@ -20,6 +20,8 @@ import { VISITOR_COUNTRY_HEADER } from '@/lib/visitor-country'
 const sent = vi.hoisted(() => [] as Array<Record<string, unknown>>)
 vi.mock('@/lib/rate-limit', () => ({
   checkPublicRateLimit: async () => ({ allowed: true }),
+  // T-239: the 30-minute limit per address is t239's to test; here every address is new
+  checkRateLimit: async () => ({ allowed: true }),
   getClientIp: () => '203.0.113.9',
   rateLimitedResponse: () => new Response(null, { status: 429 }),
 }))
@@ -72,28 +74,29 @@ describe('T-236 StartSignup on /api/marketing/event', () => {
   })
   const post = async (body: Record<string, unknown>, headers: Record<string, string> = {}) => {
     const { POST } = await import('@/app/api/marketing/event/route')
-    const response = await POST(new Request('https://example.test/api/marketing/event', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) }))
+    // T-239: from our own page, in a person's browser
+    const response = await POST(new Request('https://example.test/api/marketing/event', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://example.test', 'user-agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/604.1', ...headers }, body: JSON.stringify(body) }))
     return { status: response.status, json: (await response.json()) as { sent?: boolean } }
   }
   const ID = 'a1b2c3d4e5f6a7b8'
 
-  it('accepted, sent under its own name and with no email; CompleteRegistration as before', async () => {
+  it('accepted, sent under its own name and with no email; CompleteRegistration refused (T-239)', async () => {
     expect(await post({ eventName: 'StartSignup', eventId: ID, email: 'someone@example.com', pageUrl: 'https://example.test/signup' })).toEqual({ status: 200, json: { ok: true, sent: true } })
     expect(sent[0]).toMatchObject({ eventName: 'StartSignup', eventId: ID, email: null })
-    await post({ eventName: 'CompleteRegistration', eventId: ID, email: 'someone@example.com' })
-    expect(sent[1]).toMatchObject({ eventName: 'CompleteRegistration', eventId: ID, email: 'someone@example.com' })
+    expect((await post({ eventName: 'CompleteRegistration', eventId: ID, email: 'someone@example.com' })).status).toBe(400)
+    expect(sent).toHaveLength(1)
     expect((await post({ eventName: 'Lead', eventId: ID })).status).toBe(400)
   })
 
-  it('held back like CompleteRegistration: GPC anywhere, and no Accept from a country that is asked', async () => {
-    for (const eventName of ['StartSignup', 'CompleteRegistration']) {
+  it('held back: GPC anywhere, and no Accept from a country that is asked', async () => {
+    for (const eventName of ['StartSignup']) {
       expect((await post({ eventName, eventId: ID }, { 'sec-gpc': '1' })).json.sent).toBe(false)
       expect((await post({ eventName, eventId: ID }, { [VISITOR_COUNTRY_HEADER]: 'GB' })).json.sent).toBe(false)
       expect((await post({ eventName, eventId: ID }, { [VISITOR_COUNTRY_HEADER]: 'GB', cookie: `${CONSENT_COOKIE}=rejected` })).json.sent).toBe(false)
       expect((await post({ eventName, eventId: ID }, { [VISITOR_COUNTRY_HEADER]: 'GB', cookie: `${CONSENT_COOKIE}=accepted` })).json.sent).toBe(true)
       expect((await post({ eventName, eventId: ID }, { [VISITOR_COUNTRY_HEADER]: 'US' })).json.sent).toBe(true)
     }
-    expect(sent).toHaveLength(4)
+    expect(sent).toHaveLength(2)
   })
 })
 
@@ -116,7 +119,8 @@ describe('T-236 StartSignup once per visit', () => {
     const signals = read('components/marketing/SignupSignals.tsx')
     expect(signals).toContain("trackSiteEvent('cta_click', { cta })")
     expect(signals).toContain('trackMetaCustom(START_SIGNUP_EVENT, {}, eventId)')
-    expect(signals).toContain('if (!trackingAllowed()) return')
+    // T-239: and not within 30 minutes of the last one
+    expect(signals).toContain('if (!trackingAllowed() || startSignupPending(document.cookie)) return')
     expect(read('app/(auth)/signup/page.tsx')).toContain('<SignupSignals onSignupPage />')
     expect(read('components/marketing/SiteNav.tsx')).toContain('data-cta="nav"')
     expect(read('components/marketing/MobileMenu.tsx')).toContain('data-cta="menu"')

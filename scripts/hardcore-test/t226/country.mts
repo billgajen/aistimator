@@ -33,13 +33,13 @@ export async function run(h: Harness): Promise<void> {
     try {
       const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', timezoneId: 'Europe/London', locale: 'en-GB', extraHTTPHeaders: { 'x-vercel-ip-country': 'GB' } })
       const page = await ctx.newPage()
-      // the sign-up request is answered here, never sent on (it would email the address); it answers with a country,
-      // as the route does, so the Meta event's country can be read too
+      // the sign-up request is answered here, never sent on (it would email the address); T-239: it answers { ok: true }
+      // alone, as the route does, and the page sends Meta no sign-up event (that goes at the first confirmation)
       let posted: Record<string, unknown> | null = null
       let event: Record<string, unknown> | null = null
       await page.route('**/api/auth/signup', async (route) => {
         posted = JSON.parse(route.request().postData() ?? '{}') as Record<string, unknown>
-        await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true,"country":"GB"}' })
+        await route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' })
       })
       await page.route('**/api/marketing/event', async (route) => {
         const body = JSON.parse(route.request().postData() ?? '{}') as Record<string, unknown>
@@ -58,7 +58,7 @@ export async function run(h: Harness): Promise<void> {
       await sleep(500)
       const sent = (posted ?? {}) as Record<string, unknown>
       check('the request carries the browser\'s time zone and no country, currency or answer', sent.timeZone === 'Europe/London' && !('country' in sent) && !('currency' in sent) && !('heardFrom' in sent), sent && Object.keys(sent))
-      check('…and Meta\'s sign-up event carries the country the server gave back', (event as Record<string, unknown> | null)?.country === 'GB', event)
+      check('…and the page sends no CompleteRegistration (T-239: it goes once the new account is confirmed)', event === null, event)
       await ctx.close()
     } finally {
       await browser.close()

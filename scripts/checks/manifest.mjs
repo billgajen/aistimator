@@ -676,6 +676,8 @@ export const SCRIPTS = [
   // T-236: page changes and StartSignup for the pixel, the named events of the page-view counter (buttons, guide
   // video), consent, GPC, and never on the log-in or a quote page. No model is asked.
   { id: 't236', server: 't236', model: 'none', browser: true, minutes: 8 },
+  // T-239: Meta's sign-up events only from real sign-ups (the t236 set: its built app has a stand-in pixel id)
+  { id: 't239', server: 't236', model: 'none', browser: true, minutes: 4 },
   // T-238: a partner's outreach link (?p=): the click sent by the browser, the clean address, the pipeline's endpoint.
   // Needs migration 71.
   { id: 't238', server: 'standard', model: 'none', browser: true, minutes: 3 },

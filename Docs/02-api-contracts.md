@@ -1930,3 +1930,19 @@ deleted at Twilio; a spare one (`from_pool`) is only marked released and goes ba
   `clicks`: every code with at least one click at or after `since` and before `until` (the database's time when it
   answered: use it as the next `since`); `first_clicked_at`, `last_clicked_at` and `count` are of all time. Times are
   UTC, millisecond precision.
+
+### T-239: Meta's sign-up events only from real sign-ups
+
+- **`POST /api/auth/signup`** answers `{ "ok": true }` and nothing more on success, the same for a new address, one
+  that already has an account, and a tripped honeypot (T-237's `country` is gone). For a new address the account's
+  user metadata gets `signup_meta_event_id` (32 hex; none when the request has `Sec-GPC: 1`).
+- **`POST /api/auth/confirm`** (kind `signup`), the first time a new account is confirmed: claims it in app metadata
+  (`meta_registration: { at, allowed }`), then, if allowed, sends one server CompleteRegistration with the stored id
+  and sets `q_registered=<id>` (10 minutes, not HttpOnly) when the pixel is on and the browser's cookie choice allows
+  it. A claimed account sends nothing again. The redirect is unchanged (303 to `/app`).
+- **`POST /api/marketing/event`** takes `{ "eventName": "StartSignup", "eventId": "<8-64 of A-Za-z0-9_->", "pageUrl"? }`
+  only; any other `eventName` (CompleteRegistration included) is `400`. `200 { "ok": true, "sent": false }` and nothing
+  sent for: no or a robot's user agent, an Origin (or, without one, a Referer) that is not ours, the `q_started`
+  cookie, over `start_signup` (one per network address per 30 minutes), GPC, or no consent where it is asked. When
+  taken: `200 { "ok": true, "sent": <bool> }` and `Set-Cookie: q_started=1; Max-Age=1800`. Over the shared
+  `marketing` limit: `429` as before.

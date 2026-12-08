@@ -18,6 +18,7 @@ import { useDashboardChanged, useDashboardPulse } from '@/components/dashboard/L
 import { navIconClass, navItemClass, NAV_ICON_MARK } from '@/components/dashboard/nav-style'
 import { GetTheApp } from '@/components/stores/GetTheApp'
 import { AffonsoJoined } from '@/components/marketing/AffonsoJoined'
+import { MetaRegistered } from '@/components/marketing/MetaRegistered'
 
 /**
  * Dashboard shell — "the studio desk", panel edition.
@@ -197,6 +198,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     <div className="min-h-screen bg-background">
       {/* T-233: after a sign-up from a partner's link, tells Affonso once; nothing for anyone else */}
       <AffonsoJoined />
+      {/* T-239: after a new account's first confirmation, the pixel's CompleteRegistration once; nothing for anyone else */}
+      <MetaRegistered />
       {/* Mobile overlay */}
       {sidebarOpen && (
         <div

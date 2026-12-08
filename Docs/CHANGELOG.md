@@ -15,6 +15,61 @@
 
 ## Issues & Resolutions
 
+### 2026-12-08: T-239 — Meta's sign-up events come only from real sign-ups (AD-247 to AD-249)
+
+**What broke:** Events Manager showed more CompleteRegistration events than accounts made, and StartSignup in bursts
+from the server alone (desktop, no browser half). **Root causes:** (1) since T-144 the sign-up PAGE fired
+CompleteRegistration (pixel + `POST /api/marketing/event`) whenever `/api/auth/signup` answered ok, and the route
+answers ok for an address that already has an account too (on purpose: it must not tell who has one; T-237 kept
+that). So a repeat sign-up, an existing customer, or anyone posting to the route counted as a registration, before any
+email was confirmed. (2) `/api/marketing/event` took CompleteRegistration and StartSignup from anyone: no origin check,
+no robot check, no limit per visitor beyond the shared `marketing` rate limit, so a script or a crawler could make
+server-only events (T-236 added StartSignup to it).
+
+**What changed:**
+- **AD-247: CompleteRegistration means "a NEW account's email was confirmed", and only the server starts it.**
+  `POST /api/auth/signup` makes an event id (32 hex, `lib/meta-registration.ts`; none under `Sec-GPC: 1`) and
+  `startSignup` puts it in the new account's user metadata (`signup_meta_event_id`) beside the cookie choice. An
+  address that has an account gets `email_exists` from Supabase, so nothing is stored. The answer is now `{ ok: true }`
+  alone for every path (T-237's `country` was only for the page's event): byte for byte the same for a new and an
+  existing address. At the first confirmation `POST /api/auth/confirm` (kind signup) decides at once and answers;
+  after the answer (`afterResponse`, so the press waits for nothing more than before) it claims the account in its APP
+  metadata (`meta_registration: { at, allowed }`, which a user cannot edit) BEFORE anything is sent; a claim that fails
+  sends nothing, a claimed account never sends again (a second confirmation, a reload, a used link: the link is
+  single-use too). Then, if allowed, ONE server CompleteRegistration: the stored id, the email hashed, `_fbp` / `_fbc`
+  from the request, its address and browser. Allowed = T-226 G's rules unchanged: no Global Privacy Control on
+  the confirmation; a visitor (request country) and a business (stored country) in the UK, the EU/EEA or Switzerland
+  only with the stored "accepted".
+- **The browser half (as AD-223's `q_joined`):** when the event went, the pixel id is set and this browser's cookie
+  choice allows the pixel (`trackingAllowedBy`), the confirmation sets `q_registered=<id>` (10 min, readable by script).
+  The dashboard's `MetaRegistered` (beside `AffonsoJoined`) reads it, deletes it first, and only then, if the browser
+  allows the pixel, adds Meta's script with automatic events off and fires ONE `fbq('track','CompleteRegistration',{},
+  {eventID})`. No PageView: the dashboard is still not tracked. Everyone else: one cookie read, nothing loaded. Same
+  known gap as AD-216/AD-223: confirming in another browser (a phone's mail app) gives the server event only.
+- **AD-248: `/api/marketing/event` takes StartSignup only.** CompleteRegistration (and anything else) → 400, nothing
+  sent. A StartSignup is answered `200 { ok: true, sent: false }` and nothing goes to Meta when: no user agent or a
+  robot's (`lib/robots.ts`, now the ONE list shared with T-238's partner clicks, with meta-externalads /
+  meta-externalfetcher and common HTTP libraries added); not from our own pages (Origin, or Referer when Origin is
+  missing, must be `NEXT_PUBLIC_APP_URL`'s origin, `https://` + `APP_DOMAIN`, or the request's own origin); the
+  visitor's `q_started` cookie (30 min, set by the route when it takes one) is there; the new `start_signup` limit
+  (one per network address per 30 minutes, silent); GPC or no consent where asked (T-226 G, unchanged). The browser
+  half (`SignupSignals`) also skips both halves while `q_started` is there; the per-tab claim (T-236) stays.
+  `lib/start-signup-window.ts` holds the cookie rules so the route does not bring in a marketing file (t236's rule).
+- **AD-249: no migration.** The claim lives in Supabase Auth's app metadata, which only the service role writes.
+
+**Relation to other fixes:** T-144 made the page fire CompleteRegistration on the sign-up answer (now removed); T-226 G's
+consent rules are applied unchanged, at confirmation, from the choice stored at sign-up; T-236's StartSignup keeps its
+per-tab claim and gains the 30-minute cookie and limit; AD-223's dashboard-cookie pattern is reused for the pixel.
+Not changed: the page design and copy, the form, PageView, Vercel events, Affonso, Clarity (still not shipped).
+**Constraints:** never fire CompleteRegistration from a browser-callable route or the sign-up page; never let the
+sign-up answer differ for a new and an existing address; claim before sending.
+**Checks:** `t239.test.ts` (11), `t236.test.ts` and `t237.test.ts` updated to the new rules; `verify-t239` (24 checks,
+set `t236`: the built app with a stand-in pixel id; accounts made with the admin API carrying sign-up's metadata);
+`verify-t236` G sends Origin and a phone browser's user agent; `t226/country.mts` A1 expects no CompleteRegistration.
+Quick level t239 24/24, t236 36/36, t226 165/165. Unit suites: web 151 files (4344 tests) all pass, worker 1233.
+`pnpm build:web` passes. **Speed:** against a build of the live commit (070121a), /signup's own JavaScript is 4.11 →
+3.96 kB and every other page the same; the confirmation waits for nothing new (claim and send after the answer).
+
 ### 2026-12-07: T-238 — Clicks on partners' outreach links, for the partners pipeline (AD-244 to AD-246)
 
 The owner's partner outreach links carry `?p=<code>`. The partners pipeline needs, per code, how many people opened
