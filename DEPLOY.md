@@ -171,6 +171,23 @@ from quotes order by created_at desc limit 2;
 
 ---
 
+# What T-239 changed (8 December 2026)
+
+Meta's sign-up events come only from real sign-ups (Docs/CHANGELOG.md, T-239, AD-247 to AD-249). CompleteRegistration
+is sent once by the server at a new account's first email confirmation (and by the dashboard's pixel with the same
+id); the sign-up page and `/api/marketing/event` no longer send it, and the sign-up answer is `{ ok: true }` for every
+address. StartSignup: our own pages, people only, one per visitor and per address per 30 minutes. **Web only. No
+migration, no worker change.**
+**Roll back:** promote estimator-6wy46it6l (T-238). Nothing to undo in the database (the claim is in Auth's app
+metadata; accounts claimed meanwhile simply keep it).
+
+**Deployed 2026-12-08:** web **estimator-niag0hidh** by `bash scripts/deploy-web.sh` from main at commit 4a02e4f,
+IndexNow sent. Checked after, sending nothing to Meta and making no sign-up: /, /pricing, /signup, /api/health 200;
+CompleteRegistration to `/api/marketing/event` from our origin in a phone browser's user agent → 400; StartSignup from
+curl → 200 `{ sent: false }`; from another site → no `q_started` cookie.
+
+---
+
 # What T-238 changed (7–8 December 2026)
 
 Clicks on partners' outreach links (`?p=<code>`): recorded by the browser (sendBeacon after load, then `?p=` removed),

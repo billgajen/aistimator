@@ -70,6 +70,9 @@ Quick level t239 24/24, t236 36/36, t226 165/165. Unit suites: web 151 files (43
 `pnpm build:web` passes. **Speed:** against a build of the live commit (070121a), /signup's own JavaScript is 4.11 →
 3.96 kB and every other page the same; the confirmation waits for nothing new (claim and send after the answer).
 
+**Deployed 2026-12-08:** web estimator-niag0hidh (`bash scripts/deploy-web.sh`, commit 4a02e4f). No migration, no
+worker. Roll back the web: promote estimator-6wy46it6l.
+
 ### 2026-12-07: T-238 — Clicks on partners' outreach links, for the partners pipeline (AD-244 to AD-246)
 
 The owner's partner outreach links carry `?p=<code>`. The partners pipeline needs, per code, how many people opened
