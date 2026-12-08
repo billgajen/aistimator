@@ -171,6 +171,28 @@ from quotes order by created_at desc limit 2;
 
 ---
 
+# What T-238 changed (7–8 December 2026)
+
+Clicks on partners' outreach links (`?p=<code>`): recorded by the browser (sendBeacon after load, then `?p=` removed),
+read by the partners pipeline at `GET /api/partner-clicks?since=` with `PARTNER_CLICKS_TOKEN`; footer "Partners";
+one Privacy Policy line; the 12 failing web test files and verify-t165/t201/t225/t177 fixed (Docs/CHANGELOG.md, T-238,
+AD-244 to AD-246). **Migration 71, then web. No worker change.**
+**Roll back:** promote estimator-bmx0jrdqk (T-237). The migration is additive and can stay (to remove it:
+`DROP FUNCTION partner_clicks_since(timestamptz); DROP TABLE partner_clicks;`).
+
+**Deployed 2026-12-08:** migration 71 run by the owner (`bash scripts/deploy-migration-71.sh`: latest 71, tables 57 → 58,
+policies 106, businesses 11 and quotes 33 unchanged, row security on, no public grants, nothing callable by the public),
+then web **estimator-6wy46it6l** at ~09:57 UTC by `bash scripts/deploy-web.sh` from main at commit fa2fe3d, IndexNow sent.
+`PARTNER_CLICKS_TOKEN` set in Vercel Production (sensitive) before the deploy; a copy in this Mac's keychain, item
+"Qolumns PARTNER_CLICKS_TOKEN". Checked after: a phone browser on https://qolumns.com/?p=k7m2pq&utm_source=check sent
+ONE beacon after load with `{"code":"k7m2pq","page":"/"}` (answered by the checking browser, so no row was written),
+the bar ended on /?utm_source=check, no cookie or storage held the code, canonical https://qolumns.com, footer link
+to https://qolumnspartners.affonso.io. The endpoint: 200 `{"until":…,"clicks":[]}` with no-store; no token 401, a
+wrong one 401, no since 400, POST 405. The beacon route: a robot 204 (nothing written), a bad code 400. Privacy line
+live. /, /pricing, /signup, /api/health 200.
+
+---
+
 # What T-237 changed (7 December 2026)
 
 Sign-up asks only Business name, Email and Password (Docs/CHANGELOG.md, T-237, AD-243). The server decides the country

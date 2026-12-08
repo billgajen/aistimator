@@ -70,6 +70,9 @@ offered a number after T-231's registration). The last full run before this was 
 **Constraints:** never count a partner click from a server-side request; a code's shape is the contract (change it with
 the pipeline); `partner_clicks` holds nothing about the visitor.
 
+**Deployed 2026-12-08:** migration 71 (run by the owner), then web estimator-6wy46it6l (`bash scripts/deploy-web.sh`,
+commit fa2fe3d). `PARTNER_CLICKS_TOKEN` in Vercel Production. Roll back the web: promote estimator-bmx0jrdqk.
+
 ### 2026-12-07: T-237 — Sign-up asks three things: business name, email, password (AD-243)
 
 Ad visitors were not finishing sign-up, and the form had six fields. **This reverses T-223 E3's form question ("How did
