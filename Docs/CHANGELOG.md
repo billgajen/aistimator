@@ -41,6 +41,13 @@ lint, typecheck and the unit suites (web 4348, worker 1233, mobile 269) pass. No
 sign-up page only, never the dashboard, admin, widget, quote pages or a customer's estimate (t236's walk). Any later
 script that uses the t236 build must block or answer `*.clarity.ms`.
 
+**Deployed 2026-12-08:** web estimator-rnap0rloe (`bash scripts/deploy-web.sh`, commit 4ef54f1; IndexNow ping
+received). No worker change, no migration. Roll back: promote estimator-cgbuhmcqv (the owner's redeploy that morning,
+after setting the id; T-239's code). **Live check on qolumns.com** (Playwright from the UK, so asked first; Meta,
+Affonso, Vercel's counter and Clarity's uploads blocked, so no visit was recorded): before a choice, nothing from
+clarity.ms; after "Accept", `www.clarity.ms/tag/zq0n4f1b8o` and `scripts.clarity.ms/0.8.82-beta/clarity.js` both
+200, on a phone profile and on desktop; after "Reject", nothing from clarity.ms.
+
 ### 2026-12-08: T-239 — Meta's sign-up events come only from real sign-ups (AD-247 to AD-249)
 
 **What broke:** Events Manager showed more CompleteRegistration events than accounts made, and StartSignup in bursts
