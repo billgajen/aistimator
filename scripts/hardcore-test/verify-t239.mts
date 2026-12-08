@@ -137,7 +137,7 @@ try {
     const eventId = newEventId()
     const fresh = await newAccount('browser', { signup_meta_event_id: eventId })
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce', userAgent: PHONE_UA })
-    for (const blocked of ['https://*.facebook.com/**', 'https://cdn.affonso.io/**', 'https://api.affonso.io/**', '**/_vercel/insights/**']) await ctx.route(blocked, (route) => route.abort())
+    for (const blocked of ['https://*.clarity.ms/**', 'https://*.facebook.com/**', 'https://cdn.affonso.io/**', 'https://api.affonso.io/**', '**/_vercel/insights/**']) await ctx.route(blocked, (route) => route.abort())
     let scripts = 0
     await ctx.route('https://connect.facebook.net/**', (route) => (scripts++, route.fulfill({ status: 200, contentType: 'application/javascript', body: FB })))
     const page = await ctx.newPage()
@@ -163,7 +163,7 @@ try {
   // =========================================================================
   {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce', userAgent: PHONE_UA })
-    for (const blocked of ['https://*.facebook.com/**', 'https://cdn.affonso.io/**', 'https://api.affonso.io/**', '**/_vercel/insights/**']) await ctx.route(blocked, (route) => route.abort())
+    for (const blocked of ['https://*.clarity.ms/**', 'https://*.facebook.com/**', 'https://cdn.affonso.io/**', 'https://api.affonso.io/**', '**/_vercel/insights/**']) await ctx.route(blocked, (route) => route.abort())
     await ctx.route('https://connect.facebook.net/**', (route) => route.fulfill({ status: 200, contentType: 'application/javascript', body: FB }))
     const events: string[] = []
     await ctx.route('**/api/marketing/event', async (route) => {

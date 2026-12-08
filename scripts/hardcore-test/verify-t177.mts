@@ -651,7 +651,7 @@ check('both pages say who runs the product', operator.test(terms) && operator.te
 // T-223 added page views and the sign-up question to the Privacy Policy alone, so its date moved on
 // T-225 (E1) changed the export and closing sentences of both
 // T-236, T-237 and T-238 changed the Privacy Policy alone (page views and sign-up; the sign-up question; partner links)
-check('each carries the date of its last change', terms.includes('Last updated: 2 December 2026') && privacy.includes('Last updated: 7 December 2026'))
+check('each carries the date of its last change', terms.includes('Last updated: 2 December 2026') && privacy.includes('Last updated: 8 December 2026'))
 check('the Terms name the governing law', terms.includes('These terms are governed by the law of England and Wales.'))
 check('the Terms have the WhatsApp section: a number the business owns, WhatsApp’s policies, and that the assistant may be paused', /11\. WhatsApp/.test(terms) && /a number your business owns and has the right to use/.test(terms) && /WhatsApp Business Messaging Policy and the WhatsApp Commerce Policy/.test(terms) && /may pause the assistant on your number if Meta restricts or suspends it/.test(terms))
 check('the Privacy page says what happens to a WhatsApp message that is not a price request', /its text is not kept/.test(privacy))

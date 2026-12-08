@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { MetaPixel } from './MetaPixel'
 import { Affonso } from './Affonso'
+import { Clarity } from './Clarity'
 import { SignupSignals } from './SignupSignals'
 import { FirstVisit } from './FirstVisit'
 import { PageViews } from './PageViews'
@@ -39,7 +40,8 @@ export function SiteNav() {
       <FirstVisit />
       {/* T-223: page views on the public pages only, counted without a cookie (this header is never in the app, the widget or a quote page) */}
       <PageViews />
-      {/* T-236: the sign-up button presses, and StartSignup for the pixel */}
+      {/* T-236: session recordings (Microsoft Clarity), under the pixel's rules; and the sign-up button presses */}
+      <Clarity />
       <SignupSignals />
       {/* T-238: a partner's outreach link (?p=): the click, sent by the browser after load; then a clean address */}
       <PartnerClick />

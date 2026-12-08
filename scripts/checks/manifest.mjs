@@ -473,13 +473,14 @@ export const SERVERS = {
     worker: {},
     devOnly: true,
   },
-  // T-236: the BUILT web app with a stand-in id for the Meta Pixel (a public setting, fixed at build time, so this set
-  // has its own build). The browser answers the pixel's script and Vercel's analytics script itself: nothing reaches
-  // Meta or Vercel. No worker: only marketing pages and one route are asked.
+  // T-236: the BUILT web app with stand-in ids for the Meta Pixel and Microsoft Clarity (public settings, fixed at build
+  // time, so this set has its own build). The browser answers the pixel's script, Clarity's tag and Vercel's analytics
+  // script itself: nothing reaches Meta, Microsoft or Vercel. No worker: only marketing pages and one route are asked.
   t236: {
     web: {
       ...STANDARD_WEB,
       NEXT_PUBLIC_META_PIXEL_ID: '236000000000001',
+      NEXT_PUBLIC_CLARITY_PROJECT_ID: 't236standin',
     },
     worker: false,
   },
@@ -673,8 +674,8 @@ export const SCRIPTS = [
   { id: 't231', server: 't231', model: 'none', browser: true, minutes: 8 },
   { id: 't232', server: 'standard', model: 'none', browser: true, minutes: 3 },
   { id: 't233', server: 't233', model: 'none', browser: true, minutes: 6 },
-  // T-236: page changes and StartSignup for the pixel, the named events of the page-view counter (buttons, guide
-  // video), consent, GPC, and never on the log-in or a quote page. No model is asked.
+  // T-236: page changes and StartSignup for the pixel, Clarity's gating and timing, the named events of the page-view
+  // counter (buttons, guide video), consent, GPC, and never on the log-in or a quote page. No model is asked.
   { id: 't236', server: 't236', model: 'none', browser: true, minutes: 8 },
   // T-239: Meta's sign-up events only from real sign-ups (the t236 set: its built app has a stand-in pixel id)
   { id: 't239', server: 't236', model: 'none', browser: true, minutes: 4 },

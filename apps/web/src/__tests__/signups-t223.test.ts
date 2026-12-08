@@ -236,7 +236,7 @@ describe('T-223 E3: "How did you hear about us?" is optional, and one of six fix
     expect(cookies).toMatch(/Page views are never counted in the dashboard, or on the quote pages and widgets our customers send to their customers\./)
     expect(PAGE_VIEWS_BY).toBe('Vercel Web Analytics')
     // T-233: the Privacy Policy gained the partner programme (Affonso)
-    expect(privacy).toContain('Last updated: 7 December 2026')
+    expect(privacy).toContain('Last updated: 8 December 2026')
   })
 })
 

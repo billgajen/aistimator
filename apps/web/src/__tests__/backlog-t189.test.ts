@@ -476,7 +476,7 @@ describe('T-189 item 6: where a new business came from', () => {
     expect(src('lib/legal/cookies.ts')).toMatch(/It holds nothing that identifies you and reaches us only if you sign up\./)
     // T-198 added what is sent to Help and to the help assistant; T-223 added page views and the sign-up question
     // T-233: the Privacy Policy gained the partner programme (Affonso)
-    expect(privacy).toContain('Last updated: 7 December 2026')
+    expect(privacy).toContain('Last updated: 8 December 2026')
   })
 })
 

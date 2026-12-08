@@ -4,8 +4,7 @@
  *   - StartSignup on /api/marketing/event: accepted, and held back by GPC and consent (T-239: CompleteRegistration is refused there),
  *     which is unchanged;
  *   - StartSignup once per visit (a button press, then the sign-up page);
- *   - the pixel: off with GPC, off without consent where it is asked, on in the US (Microsoft Clarity was built,
- *     measured and NOT shipped: Home's INP was more than 10% worse with it; branch t236-with-clarity);
+ *   - Clarity and the pixel: off with GPC, off without consent where it is asked, on in the US;
  *   - no marketing tracking file is reached by the dashboard, the admin pages, the widget or a quote page.
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
@@ -14,8 +13,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SITE_EVENTS, VIDEO_IDS, pageViewOnly, siteEvent, videoMoments } from '@/lib/page-views'
 import { GUIDES } from '@/lib/guides'
 import { claimStartSignup, START_SIGNUP_KEY } from '@/lib/start-signup'
+import { clarityAllowed, whenIdle } from '@/lib/clarity'
 import { CONSENT_ASK_COOKIE, CONSENT_COOKIE } from '@/lib/cookie-consent'
 import { VISITOR_COUNTRY_HEADER } from '@/lib/visitor-country'
+import { bannerText } from '@/components/marketing/CookieBanner'
 
 const sent = vi.hoisted(() => [] as Array<Record<string, unknown>>)
 vi.mock('@/lib/rate-limit', () => ({
@@ -132,7 +133,7 @@ describe('T-236 StartSignup once per visit', () => {
   })
 })
 
-describe('T-236 the pixel: GPC, consent, and the US', () => {
+describe('T-236 Clarity and the pixel: GPC, consent, and the US', () => {
   const ASKED = `${CONSENT_ASK_COOKIE}=1`
   afterEach(() => {
     vi.unstubAllGlobals()
@@ -140,7 +141,17 @@ describe('T-236 the pixel: GPC, consent, and the US', () => {
     vi.resetModules()
   })
 
-  it('off with GPC, off without Accept where asked, on after Accept and in the US', async () => {
+  it('Clarity: off with GPC, off without Accept where asked, on after Accept and in the US; off without an id', () => {
+    expect(clarityAllowed('abcd1234', true, '')).toBe(false)
+    expect(clarityAllowed('abcd1234', false, ASKED)).toBe(false)
+    expect(clarityAllowed('abcd1234', false, `${ASKED}; ${CONSENT_COOKIE}=rejected`)).toBe(false)
+    expect(clarityAllowed('abcd1234', false, `${ASKED}; ${CONSENT_COOKIE}=accepted`)).toBe(true)
+    expect(clarityAllowed('abcd1234', undefined, '')).toBe(true)
+    expect(clarityAllowed('', false, '')).toBe(false)
+    expect(clarityAllowed('x"></script>', false, '')).toBe(false)
+  })
+
+  it('the pixel: the same answers', async () => {
     vi.stubEnv('NEXT_PUBLIC_META_PIXEL_ID', '1234567890')
     vi.resetModules()
     const { trackingAllowed, pageChangeCounts } = await import('@/components/marketing/MetaPixel')
@@ -159,6 +170,33 @@ describe('T-236 the pixel: GPC, consent, and the US', () => {
     expect(pageChangeCounts('/', '/signup')).toBe(true)
   })
 
+  it('Clarity waits for the page to load and an idle moment, or the first tap, never running inside the tap', () => {
+    const heard = new Map<string, () => void>()
+    const idle: Array<() => void> = []
+    const win = {
+      document: { readyState: 'loading' },
+      addEventListener: (name: string, fn: () => void) => void heard.set(name, fn),
+      removeEventListener: (name: string) => void heard.delete(name),
+      requestIdleCallback: (fn: () => void) => idle.push(fn),
+    } as unknown as Window
+    let loaded = 0
+    whenIdle(() => loaded++, win)
+    expect(loaded).toBe(0)
+    heard.get('pointerdown')!()
+    expect(loaded).toBe(0) // not inside the tap: an idle moment after it
+    idle.shift()!()
+    expect(loaded).toBe(1)
+    expect(heard.size).toBe(0)
+  })
+
+  it('the banner names Clarity when it is on, and the masks are on the sign-up form', () => {
+    expect(bannerText(true, false, true)).toBe('May we use cookies from Meta and Microsoft Clarity to see whether our ads bring people to us, how our pages are used (Clarity records clicks and scrolling, never what you type)? Nothing is set unless you accept.')
+    expect(bannerText(false, false, true)).toMatch(/^May we use cookies from Microsoft Clarity/)
+    expect(bannerText(true, false, false)).toMatch(/Meta advertising cookie/)
+    const signup = read('app/(auth)/signup/page.tsx')
+    expect(signup).toContain('<form onSubmit={handleSignup} className="space-y-4" data-clarity-mask="true">')
+    expect(signup).toContain('data-testid="signup-sent" data-clarity-mask="true"')
+  })
 })
 
 describe('T-236 marketing pages only', () => {
@@ -186,7 +224,7 @@ describe('T-236 marketing pages only', () => {
     for (const next of graph.get(file) ?? []) reach(next, seen)
     return seen
   }
-  const TRACKING = ['components/marketing/MetaPixel.tsx', 'components/marketing/PageViews.tsx', 'components/marketing/SignupSignals.tsx', 'components/guide/WatchButton.tsx', 'lib/start-signup.ts'].map((f) => join(SRC, f))
+  const TRACKING = ['components/marketing/MetaPixel.tsx', 'components/marketing/PageViews.tsx', 'components/marketing/Clarity.tsx', 'components/marketing/SignupSignals.tsx', 'components/guide/WatchButton.tsx', 'lib/clarity.ts', 'lib/start-signup.ts'].map((f) => join(SRC, f))
 
   it('no tracking file of ours is brought in by the dashboard, the admin pages, the widget, a quote page or the API (bar the event route)', () => {
     const never = ['app/(dashboard)/', 'app/(try)/', 'app/admin/', 'app/api/', 'app/embed/', 'app/q/', 'app/quote/', 'app/approve/', 'app/visit/', 'app/auth/', 'app/(auth)/login/']
@@ -199,10 +237,14 @@ describe('T-236 marketing pages only', () => {
     for (const file of ALL.filter((f) => /^components\/(embed|dashboard|quote|admin|assistant|calendar|help|share|services|quotes)\//.test(rel(f)))) {
       for (const tracking of TRACKING) expect(reach(file).has(tracking), `${rel(file)} reaches ${rel(tracking)}`).toBe(false)
     }
-    // Clarity is not shipped: no file loads it
-    expect(ALL.filter((file) => /clarity/i.test(readFileSync(file, 'utf8'))).map(rel)).toEqual([])
     // and each is really on the marketing pages
-    expect(reach(join(SRC, 'app/page.tsx')).has(join(SRC, 'components/marketing/SignupSignals.tsx'))).toBe(true)
+    expect(reach(join(SRC, 'app/page.tsx')).has(join(SRC, 'components/marketing/Clarity.tsx'))).toBe(true)
     expect(reach(join(SRC, 'app/(auth)/signup/page.tsx')).has(join(SRC, 'components/marketing/SignupSignals.tsx'))).toBe(true)
+  })
+
+  it('Clarity is mounted where the pixel is, and nowhere else', () => {
+    const mounts = ALL.filter((file) => /<Clarity\b/.test(readFileSync(file, 'utf8'))).map(rel).sort()
+    expect(mounts).toEqual(['app/(auth)/signup/page.tsx', 'components/marketing/SiteNav.tsx'])
+    expect(ALL.filter((file) => /clarity\.ms/.test(readFileSync(file, 'utf8'))).map(rel).filter((f) => !f.startsWith('lib/legal/'))).toEqual(['lib/clarity.ts'])
   })
 })

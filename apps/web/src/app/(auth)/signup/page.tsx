@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button'
 import { MetaPixel } from '@/components/marketing/MetaPixel'
 import { Affonso } from '@/components/marketing/Affonso'
 import { PageViews } from '@/components/marketing/PageViews'
+import { Clarity } from '@/components/marketing/Clarity'
 import { SignupSignals } from '@/components/marketing/SignupSignals'
 import { PartnerClick } from '@/components/marketing/PartnerClick'
 import { useTurnstile } from '@/components/embed/useTurnstile'
@@ -94,7 +95,7 @@ export default function SignupPage() {
   // Show success message after signup
   if (success) {
     return (
-      <div className="text-center" data-testid="signup-sent">
+      <div className="text-center" data-testid="signup-sent" data-clarity-mask="true">
         <div className="mb-4 flex justify-center">
           <svg className="h-16 w-16 text-secondary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
@@ -118,13 +119,14 @@ export default function SignupPage() {
       <Affonso />
       {/* T-223: page views, without a cookie. On this page only: log-in and the password pages share the layout, not this. */}
       <PageViews />
-      {/* T-236: StartSignup for the pixel as the page opens */}
+      {/* T-236: session recordings, every field masked (the form below); StartSignup as the page opens */}
+      <Clarity />
       <SignupSignals onSignupPage />
       {/* T-238: a partner's outreach link (?p=) that opens on this page */}
       <PartnerClick />
       <h1 className="mb-6 text-center font-display text-xl font-bold text-text-primary">Create your account</h1>
 
-      <form onSubmit={handleSignup} className="space-y-4">
+      <form onSubmit={handleSignup} className="space-y-4" data-clarity-mask="true">
         <AuthError message={error} />
 
         <div>

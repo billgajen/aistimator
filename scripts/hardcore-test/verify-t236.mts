@@ -1,18 +1,19 @@
 // T-236 — What ad visitors do on our marketing pages.
-// Runs against the `t236` set (scripts/checks/manifest.mjs): the BUILT web app with a stand-in id for the Meta Pixel.
-// Nothing reaches Meta or Vercel: the browser answers the pixel's script and Vercel's analytics script with stand-ins
-// that record what they are given, and refuses every other address of theirs. (Microsoft Clarity was built and NOT
-// shipped: Home's INP was more than 10% worse with it. This script checks that nothing asks for it.) The site is opened under a name that is not "localhost" (the browser maps it to this machine), because page
+// Runs against the `t236` set (scripts/checks/manifest.mjs): the BUILT web app with stand-in ids for the Meta Pixel and
+// Microsoft Clarity. Nothing reaches Meta, Microsoft or Vercel: the browser answers the pixel's script, Clarity's tag
+// and Vercel's analytics script with stand-ins that record what they are given, and refuses every other address of
+// theirs. The site is opened under a name that is not "localhost" (the browser maps it to this machine), because page
 // views and their named events are off on localhost. No model is asked.
 //
 //   A  a US visitor on a phone: one PageView on the first page; one more for each move inside the site (a <Link>);
-//      a main button's press sends cta_click {cta:'hero'} and ONE StartSignup to the pixel and to our route with the
-//      same event id; the sign-up page then and after a reload sends no second one; no Clarity anywhere
+//      Clarity added after the page has loaded, told analytics yes and ads no; a main button's press sends
+//      cta_click {cta:'hero'} and ONE StartSignup to the pixel and to our route with the same event id; the sign-up
+//      page then and after a reload sends no second one; the sign-up form is masked for Clarity
 //   B  which button: hero, closing, nav, menu and footer each named as such
 //   C  a guide video: video_play, video_half and video_end once each; the counter's filter drops an unknown name and
 //      a property off the list in the browser too
 //   D  a visitor who is asked (UK/EU): nothing before a choice; "Accept" on the sign-up page loads the pixel and
-//      sends StartSignup; "Reject" loads nothing
+//      Clarity and sends StartSignup; "Reject" loads nothing
 //   E  Global Privacy Control: nothing loads and nothing is sent
 //   F  never on the log-in page or a customer's quote page
 //   G  the route: StartSignup accepted, GPC holds it back, an unknown event refused
@@ -21,11 +22,14 @@ import { browserDeps } from './browser.mjs'
 
 const { app, check, section } = h
 const PIXEL_ID = '236000000000001'
+const CLARITY_ID = 't236standin'
 const HOST = 'site.t236.test'
 const SITE = app.replace('localhost', HOST).replace('127.0.0.1', HOST)
 
 /** The pixel's script, stood in for: every fbq call, in order (the snippet queues them until the script is there) */
 const FB = `(function(){var f=window.fbq;var seen=window.__fb={calls:[]};var rec=function(a){seen.calls.push(JSON.parse(JSON.stringify(Array.prototype.slice.call(a))))};(f.queue||[]).forEach(rec);f.queue=[];f.callMethod=function(){rec(arguments)}})();`
+/** Clarity's tag, stood in for: when it arrived (against the page's load), and the calls queued for it */
+const CLARITY = `(function(){var c=window.clarity;var nav=performance.getEntriesByType('navigation')[0];window.__clarity={at:performance.now(),loadEnd:nav?nav.loadEventEnd:-1,queued:((c&&c.q)||[]).map(function(a){return JSON.parse(JSON.stringify(Array.prototype.slice.call(a)))})}})();`
 /** Vercel's analytics script, stood in for: it hands each event to the page's filter (beforeSend) as the real one does */
 const VA = `(function(){var q=window.vaq||[];var bs=null;var seen=window.__va={events:[],pageviews:[],dropped:0};function send(ev){var out=bs?bs(ev):ev;if(!out){seen.dropped++;return}if(out.type==='pageview')seen.pageviews.push(out.url);else seen.events.push(out.payload)}function va(cmd,arg){if(cmd==='beforeSend')bs=arg;else if(cmd==='event')send({type:'event',url:location.href,payload:{name:arg.name,data:arg.data}});else if(cmd==='pageview')send({type:'pageview',url:location.href})}window.va=va;q.forEach(function(a){va(a[0],a[1])})})();`
 
@@ -50,9 +54,9 @@ async function visitor(opts: { phone?: boolean; cookies?: Array<{ name: string; 
     asked.pixel++
     return route.fulfill({ status: 200, contentType: 'application/javascript', body: FB })
   })
-  await ctx.route('https://*.clarity.ms/**', (route) => {
+  await ctx.route('https://www.clarity.ms/tag/**', (route) => {
     asked.clarity.push(route.request().url())
-    return route.abort()
+    return route.fulfill({ status: 200, contentType: 'application/javascript', body: CLARITY })
   })
   await ctx.route('**/_vercel/insights/script.js', (route) => {
     asked.va++
@@ -77,18 +81,26 @@ const settle = (page: Page, ms = 1500) => page.waitForTimeout(ms)
 async function pixelThere(page: Page, ms = 8000) {
   await page.waitForFunction(() => Boolean((window as unknown as { __fb?: unknown }).__fb), null, { timeout: ms }).catch(() => undefined)
 }
+async function clarityThere(page: Page, ms = 8000) {
+  await page.waitForFunction(() => Boolean((window as unknown as { __clarity?: unknown }).__clarity), null, { timeout: ms }).catch(() => undefined)
+}
 
 try {
   // -------------------------------------------------------------------------
-  section('A. A US visitor on a phone: page changes, the main button and StartSignup')
+  section('A. A US visitor on a phone: page changes, Clarity, the main button and StartSignup')
   {
     const v = await visitor()
     const first = await v.page.goto(`${SITE}/pricing`, { waitUntil: 'load' })
     check('the site answers under a name that is not localhost', first?.status() === 200, first?.status())
-    check('the page names no Clarity script', !/clarity\.ms/.test((await first?.text()) ?? ''))
+    check('the page itself names no Clarity script (it is added later, from the code)', !/<script[^>]+clarity\.ms/.test((await first?.text()) ?? ''))
     await pixelThere(v.page)
+    await clarityThere(v.page)
     let calls = await fbCalls(v.page)
     check('the pixel: our id, and ONE PageView on the first page', count(calls, 'init', PIXEL_ID) === 1 && count(calls, 'track', 'PageView') === 1, calls)
+    const clarity = (await v.page.evaluate(() => (window as unknown as { __clarity?: unknown }).__clarity)) as { at: number; loadEnd: number; queued: unknown[][] } | undefined
+    check('Clarity: its tag once, with our id', v.asked.clarity.length === 1 && v.asked.clarity[0] === `https://www.clarity.ms/tag/${CLARITY_ID}`, v.asked.clarity)
+    check('Clarity: added only after the page had loaded (off the first paint)', Boolean(clarity && clarity.loadEnd > 0 && clarity.at >= clarity.loadEnd), clarity)
+    check('Clarity: told analytics yes, ads no', JSON.stringify(clarity?.queued) === JSON.stringify([['consentv2', { ad_Storage: 'denied', analytics_Storage: 'granted' }]]), clarity?.queued)
 
     // a move inside the site: no new document, one more PageView
     await v.page.locator('footer a[href="/features"]').first().click()
@@ -96,6 +108,7 @@ try {
     await settle(v.page)
     calls = await fbCalls(v.page)
     check('a move inside the site (a <Link>, no reload) sends one more PageView', calls !== null && count(calls, 'track', 'PageView') === 2, calls)
+    check('Clarity is not added a second time', v.asked.clarity.length === 1, v.asked.clarity)
 
     // the page's first main button: cta_click "hero" and StartSignup, then the sign-up page sends no second one
     await v.page.locator('[data-cta="main"]').first().click()
@@ -110,6 +123,7 @@ try {
     const va = await vaSeen(v.page)
     check('the counter: cta_click {cta: "hero"}', JSON.stringify(va?.events) === JSON.stringify([{ name: 'cta_click', data: { cta: 'hero' } }]), va)
     check('the tab remembers it (one per visit)', (await v.page.evaluate(() => sessionStorage.getItem('qolumns.start-signup'))) === eventId)
+    check('the sign-up form is masked for Clarity', (await v.page.locator('form[data-clarity-mask="true"]').count()) === 1)
 
     // a full reload of the sign-up page: still one per visit
     await v.page.reload({ waitUntil: 'load' })
@@ -117,7 +131,6 @@ try {
     await settle(v.page, 2000)
     calls = await fbCalls(v.page)
     check('after a reload of the sign-up page: a PageView, and no second StartSignup', count(calls, 'track', 'PageView') === 1 && count(calls, 'trackCustom') === 0 && v.sent.length === 1, { calls, sent: v.sent })
-    check('nothing asked Clarity for anything', v.asked.clarity.length === 0, v.asked.clarity)
     check('no error on any page', v.errors.length === 0, v.errors)
     await v.ctx.close()
   }
@@ -177,12 +190,15 @@ try {
     const v = await visitor({ cookies: [{ name: 'q_ask', value: '1' }] })
     await v.page.goto(`${SITE}/signup`, { waitUntil: 'load' })
     await settle(v.page, 4000)
-    check('before a choice: no pixel, nothing sent', v.asked.pixel === 0 && v.sent.length === 0, { asked: v.asked, sent: v.sent })
-    await v.page.getByTestId('cookie-banner').getByRole('button', { name: 'Accept' }).click()
+    check('before a choice: no pixel, no Clarity, nothing sent', v.asked.pixel === 0 && v.asked.clarity.length === 0 && v.sent.length === 0, { asked: v.asked, sent: v.sent })
+    const banner = v.page.getByTestId('cookie-banner')
+    check('the banner names Clarity', /Microsoft Clarity/.test((await banner.textContent()) ?? ''), await banner.textContent())
+    await banner.getByRole('button', { name: 'Accept' }).click()
     await pixelThere(v.page)
+    await clarityThere(v.page)
     await settle(v.page, 1500)
     const calls = await fbCalls(v.page)
-    check('"Accept" on the sign-up page: the pixel loads', v.asked.pixel === 1, v.asked)
+    check('"Accept" on the sign-up page: the pixel and Clarity load', v.asked.pixel === 1 && v.asked.clarity.length === 1, v.asked)
     check('…and StartSignup is sent once, to the pixel and to our route with the same id', count(calls, 'trackCustom', 'StartSignup') === 1 && v.sent.length === 1 && (calls ?? []).some((c) => c[0] === 'trackCustom' && (c[3] as { eventID?: string })?.eventID === v.sent[0]?.eventId), { calls, sent: v.sent })
     await v.ctx.close()
 
@@ -190,7 +206,7 @@ try {
     await r.page.goto(`${SITE}/signup`, { waitUntil: 'load' })
     await r.page.getByTestId('cookie-banner').getByRole('button', { name: 'Reject' }).click()
     await settle(r.page, 4000)
-    check('"Reject": no pixel, nothing sent', r.asked.pixel === 0 && r.sent.length === 0, { asked: r.asked, sent: r.sent })
+    check('"Reject": no pixel, no Clarity, nothing sent', r.asked.pixel === 0 && r.asked.clarity.length === 0 && r.sent.length === 0, { asked: r.asked, sent: r.sent })
     await r.ctx.close()
   }
 
@@ -203,7 +219,7 @@ try {
     await v.page.locator('[data-cta="main"]').first().click()
     await v.page.waitForURL('**/signup')
     await settle(v.page, 3000)
-    check('GPC: no pixel, no StartSignup', v.asked.pixel === 0 && v.sent.length === 0, { asked: v.asked, sent: v.sent })
+    check('GPC: no pixel, no Clarity, no StartSignup', v.asked.pixel === 0 && v.asked.clarity.length === 0 && v.sent.length === 0, { asked: v.asked, sent: v.sent })
     await v.ctx.close()
   }
 
@@ -214,7 +230,7 @@ try {
       const v = await visitor()
       await v.page.goto(`${SITE}${path}`, { waitUntil: 'load' })
       await settle(v.page, 3000)
-      check(`${path.split('?')[0]}: no pixel, no counter`, v.asked.pixel === 0 && v.asked.va === 0, v.asked)
+      check(`${path.split('?')[0]}: no pixel, no Clarity, no counter`, v.asked.pixel === 0 && v.asked.clarity.length === 0 && v.asked.va === 0, v.asked)
       await v.ctx.close()
     }
   }

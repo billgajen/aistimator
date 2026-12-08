@@ -5929,10 +5929,11 @@ the page-view counter shows sign-up button presses and guide video plays.
   a custom conversion for the ads.
 - [ ] **Vercel Web Analytics → Events**: `cta_click` and `video_play` / `video_half` / `video_end` appear there
   (custom events need the Pro plan).
-- [ ] **Decide about Microsoft Clarity.** It was built but NOT shipped: with Clarity running, Home's tap
-  responsiveness (INP) on a phone profile was more than 10% worse (median 40 → 48 ms over 20 runs; Pricing unchanged).
-  The full version is kept on the local branch `t236-with-clarity`. Shipping it needs your word, then a Clarity
-  project, `NEXT_PUBLIC_CLARITY_PROJECT_ID` in Vercel Production and Masking set to "Strict".
+- [x] **Decide about Microsoft Clarity.** Decided 8 December 2026: ship it (AD-242 reversed; Home's median INP
+  40 → 48 ms accepted). Shipped with `NEXT_PUBLIC_CLARITY_PROJECT_ID` already set in Vercel Production.
+- [ ] **In Clarity's dashboard, set Masking to "Strict"** (Settings → Masking), if not already. The sign-up form is
+  masked in the page too.
+- [ ] **In Clarity's dashboard, confirm recordings arrive** (they show after a few minutes to two hours).
 
 ## T-235 — WhatsApp go-live polish (6 December 2026)
 

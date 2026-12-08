@@ -104,6 +104,16 @@ export const COOKIE_ITEMS: readonly CookieItem[] = [
     consent: 'Yes, for visitors from the United Kingdom, the European Union, Iceland, Liechtenstein, Norway and Switzerland: set only after you choose Accept. Never set when your browser sends Global Privacy Control.',
   },
   {
+    // T-236: Microsoft Clarity (lib/clarity.ts)
+    name: '_clck, _clsk',
+    kind: 'Cookie',
+    setBy: 'Microsoft Clarity',
+    where: 'Our marketing pages and the sign-up page only',
+    purpose: 'Microsoft Clarity records how our pages are used (taps, clicks, scrolling and how the page looked) so we can see where they are unclear. Every form field is hidden from it, so nothing you type is recorded. _clck tells your visits apart with a random number; _clsk joins the pages of one visit. Clarity may also set its own cookies on clarity.ms.',
+    lasts: '1 year (_clck), 1 day (_clsk)',
+    consent: 'Yes, for visitors from the United Kingdom, the European Union, Iceland, Liechtenstein, Norway and Switzerland: set only after you choose Accept. Never set when your browser sends Global Privacy Control.',
+  },
+  {
     // T-236: StartSignup, once per visit (lib/start-signup.ts)
     name: START_SIGNUP_KEY,
     kind: 'Browser storage (this tab)',
@@ -200,6 +210,6 @@ export const AD_OPT_OUTS: readonly OptOut[] = [
   {
     key: 'gpc',
     label: 'Global Privacy Control',
-    text: 'If your browser or an extension sends a Global Privacy Control signal, the Meta Pixel is not loaded on our pages and we send Meta no sign-up event from that browser, wherever you are.',
+    text: 'If your browser or an extension sends a Global Privacy Control signal, the Meta Pixel and Microsoft Clarity are not loaded on our pages and we send Meta no sign-up event from that browser, wherever you are.',
   },
 ]

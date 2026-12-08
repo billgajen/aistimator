@@ -15,6 +15,32 @@
 
 ## Issues & Resolutions
 
+### 2026-12-08: Microsoft Clarity shipped — AD-242 reversed by the owner (AD-250)
+
+- **AD-250: AD-242 is reversed by the owner: Microsoft Clarity ships.** AD-242 held Clarity back because Home's median
+  INP on a phone profile went from 40 to 48 ms (+20%) with it on, past the 10% rule set for T-236. The owner's
+  decision (8 December 2026): accept it. 48 ms is still far under the 200 ms line for "good", the average tap did not
+  move (35 ms both), Pricing did not move (40 → 40 ms), and seeing where ad visitors drop off is worth one 8 ms step on
+  the worst tap. The 10% INP rule does not apply to Clarity. No new measuring was done.
+- **What shipped is b319958 (branch `t236-with-clarity`) as built**, brought onto main after T-239 (applied as a
+  patch; one conflict in `apps/web/.env.example`, beside T-238's `PARTNER_CLICKS_TOKEN`, both kept): loaded after
+  `load` plus idle or the first scroll/tap/key and then from an idle callback; gated like the pixel (GPC off; UK/EU/CH
+  only after "Accept"; "Reject" sends `consentv2` denied); `consentv2` analytics granted / ads denied; the sign-up form
+  and its "check your email" screen masked (`data-clarity-mask`); the banner, the cookie list (`_clck, _clsk`), the
+  Privacy Policy (cookies section, Advertising measurement, the GPC line) and the providers list
+  (`NOT_SUB_PROCESSORS.CLARITY`, `clarity.ms` in `OUTBOUND_HOSTS`) name it. Details as in the branch's description of
+  AD-242 (`git show b319958 -- Docs/CHANGELOG.md`).
+- **Changed beyond the branch:** Privacy and Cookies "Last updated: 8 December 2026" (the policy changed today; the
+  four tests and verify-t177 follow); `verify-t239` blocks `*.clarity.ms` too, since it shares the t236 build, which
+  now carries a stand-in Clarity id (nothing reaches Microsoft from a check).
+- `NEXT_PUBLIC_CLARITY_PROJECT_ID` was already set in Vercel Production by the owner (read at build time).
+
+**Checks:** quick level for sets t236 (41/41) and t239 (24/24) with the t236 build, 1 min 42 s; `pnpm build:web` ok;
+lint, typecheck and the unit suites (web 4348, worker 1233, mobile 269) pass. No full run, by the owner's word.
+**Constraints:** T-236's constraints stand (a new tracking file joins t236's walk). Clarity is on marketing pages and the
+sign-up page only, never the dashboard, admin, widget, quote pages or a customer's estimate (t236's walk). Any later
+script that uses the t236 build must block or answer `*.clarity.ms`.
+
 ### 2026-12-08: T-239 — Meta's sign-up events come only from real sign-ups (AD-247 to AD-249)
 
 **What broke:** Events Manager showed more CompleteRegistration events than accounts made, and StartSignup in bursts
@@ -200,7 +226,8 @@ No migration, no worker change, no page design or copy change (the Privacy Polic
   list again and is off on localhost. Of a page's `data-cta="main"` buttons the first is the hero's, any other the
   closing one. Videos: `WatchButton` (marketing only; the dashboard's guide links do not use it), once a page each,
   from `useGuide`'s `progress` (`videoMoments`). Custom events show on Vercel's Pro plan.
-- **AD-242: Microsoft Clarity was built and NOT shipped: Home's tap responsiveness got more than 10% worse.** The
+- **AD-242 (REVERSED by the owner on 8 December 2026, AD-250: Clarity shipped): Microsoft Clarity was built and NOT
+  shipped: Home's tap responsiveness got more than 10% worse.** The
   owner's rule for this ticket: measure INP on a phone profile with Clarity off and on, and do not ship it if it gets
   more than 10% worse. Measured on the built app (390×844 touch, CPU 4× slower; the menu opened and shut twice and six
   FAQ answers opened and shut; Clarity's real recorder, clarity-js 0.8.78, its uploads answered on this machine; runs

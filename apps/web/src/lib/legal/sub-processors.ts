@@ -63,6 +63,8 @@ export const NOT_SUB_PROCESSORS: Readonly<Record<string, string>> = {
   META_CAPI: 'The same: our own advertising only.',
   // T-233: the partner programme: a business's own sign-up, never its customers
   AFFONSO: 'Our partner programme (Affonso): counts visits from a partner’s link and credits the partner when the business that came from it signs up and pays us. It gets that business’s email, name and account id, never anything of a business’s customers (Privacy Policy, Advertising measurement).',
+  // T-236: session recordings of our own marketing pages
+  CLARITY: 'Microsoft Clarity records how visitors use our own marketing pages and sign-up page, with every form field hidden. It never sees the dashboard or a business’s customers (Privacy Policy, Advertising measurement).',
   INDEXNOW: 'Tells search engines which of our own public pages changed: a page’s address and our key, nothing about anyone.',
   OPS_ALERT: 'The owner’s own alert address and chat webhook: an alert carries ids, counts and an error’s name, never a customer’s details.',
   // T-228 (placed by T-238): a business's own Google Calendar
@@ -95,6 +97,8 @@ export const OUTBOUND_HOSTS: Readonly<Record<string, { provider: string } | { no
   'connect.facebook.net': { provider: 'Meta' },
   'facebook.com': { not: 'Links a person follows to Meta’s own pages: a business connecting WhatsApp, and Meta’s ad settings, which the Privacy Policy and the Cookies page point to (T-226).' },
   'wa.me': { not: 'A link a person taps to open WhatsApp; we send nothing to it.' },
+  // T-236: Microsoft Clarity's tag and recorder, on our marketing pages and sign-up page only
+  'clarity.ms': { not: 'Session recordings of our own marketing pages and sign-up page (T-236), every form field hidden; never the dashboard or a business’s customers.' },
   'affonso.io': { not: 'Our partner programme (T-233): its script on our marketing pages and sign-up page, and the one sign-up event from the dashboard; never a business’s customers.' },
   'api.twilio.com': { provider: 'Twilio' },
   'twilio.com': { provider: 'Twilio' },
