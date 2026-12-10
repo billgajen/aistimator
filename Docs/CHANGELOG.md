@@ -76,6 +76,25 @@
   web unit tests 4361/4361; `pnpm build:web` passes.
 - **Not done here:** the measurement in Clarity after release (phone sessions from the ads, the share leaving within
   2 s, scroll depth, taps on the hero button) is the owner's, after a few days of traffic.
+- **Deployed 2026-12-10:** web **estimator-3tglygdk4** (`bash scripts/deploy-web.sh`, commit 617baa5, IndexNow sent).
+  **Roll back:** promote estimator-rnap0rloe. Live after, same profile, 5 runs each:
+
+  | Page | Visitor | First paint | LCP | LCP element | INP |
+  |---|---|---|---|---|---|
+  | `/` | before (live 10 Dec, banner shown) | 1728 ms | 2372 ms | the painter photo | 56 ms |
+  | `/` | after, a cookie choice stored (as the US sees it) | 1712 ms | **1712 ms** | the headline | 64 ms |
+  | `/` | after, banner shown (UK/EU) | 1752 ms | 2624 ms | the banner's text | 48 ms |
+  | `/?h=10pm` | before (banner shown) | 1764 ms | 2360 ms | the painter photo | 40 ms |
+  | `/?h=10pm` | after, a choice stored | 1748 ms | **1748 ms** | the headline | 56 ms |
+  | `/?h=10pm` | after, banner shown | 1732 ms | 2524 ms | the banner's text | 64 ms |
+
+  For the US ad traffic the largest paint is now the headline, in the first paint, 0.6 s earlier than the photo was.
+  **First paint did not move (about 1.7 s live, 0.9 s from this machine's own server):** it is the time to bring the
+  page's HTML and CSS over a slow connection, not the photograph; that is the next lever, its own ticket. **For a
+  visitor who is asked about cookies (UK/EU/CH) the banner is now the largest paint, at about 2.5 s**, because nothing
+  larger is painted before it any more: what they see first (the headline) comes at the first paint, but the measured
+  LCP is later than before. The banner was left as it is (the ticket's rule). INP moves between 40 and 64 ms in 8 ms
+  steps either way, run to run; T-241 adds no script.
 
 ### 2026-12-08: Microsoft Clarity shipped — AD-242 reversed by the owner (AD-250)
 

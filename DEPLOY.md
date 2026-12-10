@@ -171,6 +171,28 @@ from quotes order by created_at desc limit 2;
 
 ---
 
+# What T-241 changed (10 December 2026)
+
+Home's first phone screen, design option B "price up close" (Docs/CHANGELOG.md, T-241, AD-251 to AD-253): under 640 px
+the ad's headline (26 px, two lines), one fixed subline, a picture drawn in code (the form card with the 8 KB room photo,
+an arrow, the $1,200.00 estimate), one full-width yellow button and "No contract. Cancel any time."; the header's "Try it
+free" hidden on Home on a phone; the hero photograph not shown and not downloaded under 640 px. From 640 px nothing
+changed. **Web only. No migration, no worker change, no setting.**
+**Roll back:** promote estimator-rnap0rloe (Clarity, 8 Dec). Nothing else to undo.
+
+**Deployed 2026-12-10:** web **estimator-3tglygdk4** by `bash scripts/deploy-web.sh` from main at commit 617baa5,
+aliased to qolumns.com, IndexNow sent (16 addresses). Checked after: /, /pricing, /features, /signup, /api/health and
+/?h=every-job 200. `verify-t241` against qolumns.com from this machine (a UK visitor: the UK twin and the cookie
+banner): 93/117, every failure the UK view itself (pounds instead of $1,200.00; the banner's three links above the fold
+and its text the largest paint); the motion, the header button on Home and Pricing, and every hero box at 640, 768,
+1024 and 1280 px equal to before all pass on live. The US view (no banner, dollars) passed 117/117 on the built app.
+Speed on live after (`t241-speed.mts`, slow 4G, CPU 4x, 5 runs): with a cookie choice stored (as a US visitor sees it)
+LCP 1712 ms on / and 1748 ms on /?h=10pm, the element the headline, the photograph never fetched; as this UK visitor
+(banner shown) LCP 2624 / 2524 ms, the element the banner's text. Before (same profile, same machine, banner shown):
+LCP 2372 / 2360 ms, the painter photograph.
+
+---
+
 # What T-239 changed (8 December 2026)
 
 Meta's sign-up events come only from real sign-ups (Docs/CHANGELOG.md, T-239, AD-247 to AD-249). CompleteRegistration

@@ -1,5 +1,5 @@
 // T-241 — Home's speed on a phone, by hand (no model is asked, nothing is written anywhere).
-// Run: PLAYWRIGHT_DIR=… npx tsx scripts/hardcore-test/t241-speed.mts <base URL> [<base URL> …] [--runs 5] [--paths /,/?h=10pm]
+// Run: PLAYWRIGHT_DIR=… npx tsx scripts/hardcore-test/t241-speed.mts <base URL> [<base URL> …] [--runs 5] [--paths /,/?h=10pm] [--chosen]
 //
 // The profile of T-236's INP measuring, on a slow mobile connection: 390 × 844, touch, CPU 4× slower, 1.6 Mbit/s down,
 // 750 kbit/s up, 150 ms round trip; a new browser context for each run (nothing cached); runs of the given sites
@@ -16,6 +16,9 @@ const value = (name: string, fallback: string) => {
 }
 const runs = Number(value('--runs', '5'))
 const paths = value('--paths', '/').split(',')
+// --chosen: a cookie choice already stored ("rejected"), so a visitor who would be asked (UK/EU) sees no banner: the page
+// as a US visitor sees it. Without it, a visitor from this machine's country sees what that country sees.
+const chosen = args.includes('--chosen')
 const sites = args.filter((a, i) => /^https?:\/\//.test(a) && !['--runs', '--paths'].includes(args[i - 1] ?? ''))
 if (!sites.length) {
   console.error('Give one or more base URLs, e.g. https://qolumns.com http://localhost:3142')
@@ -35,6 +38,7 @@ type Run = { site: string; path: string; fp: number; fcp: number; lcp: number; l
 async function once(site: string, path: string): Promise<Run> {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 })
   await ctx.route(/clarity\.ms|facebook\.(com|net)|affonso\.io|_vercel\/insights/, (r) => r.abort())
+  if (chosen) await ctx.addCookies([{ name: 'q_consent', value: 'rejected', url: site }])
   const page = await ctx.newPage()
   let heroPhoto = false
   page.on('request', (r) => { if (r.url().includes('/photos/hero-b')) heroPhoto = true })
