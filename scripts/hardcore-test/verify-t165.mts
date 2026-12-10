@@ -6,7 +6,7 @@
 // (playwright lives outside the repo: see scripts/hardcore-test/browser.mjs)
 //
 // 1. one free offer: no "14-day" and no "trial" on any public page;
-// 2. (browser, 390 and 1440) the hero demo plays once and stops on its last
+// 2. (browser, 640 and 1440; T-241: not on a phone) the hero demo plays once and stops on its last
 //    state, "Play again" plays it once more, and with reduced motion it shows
 //    the finished frames with no movement;
 // 3. (browser) nothing scrolls sideways; on a phone the frames stack;
@@ -240,7 +240,8 @@ if (!process.env.PLAYWRIGHT_DIR) {
   // ==================================================================
   section('2a. The three demo frames are the same height at every width (T-168)')
   // ==================================================================
-  for (const width of [390, 768, 1024, 1280, 1440, 1920]) {
+  // T-241: from 640 px (under 640 px Home's first phone screen has its own picture instead; verify-t241)
+  for (const width of [640, 768, 1024, 1280, 1440, 1920]) {
     const ctx = await contextFor(null, { width, height: 900, reducedMotion: 'reduce' })
     const p = await ctx.newPage()
     await p.goto(HOME, { waitUntil: 'domcontentloaded' })
@@ -257,7 +258,8 @@ if (!process.env.PLAYWRIGHT_DIR) {
     await ctx.close()
   }
 
-  for (const [width, height] of [[390, 844], [1440, 900]] as const) {
+  // T-241: the demo's narrowest width is 640 px now (it is not drawn on a phone; verify-t241 checks the phone's screen)
+  for (const [width, height] of [[640, 900], [1440, 900]] as const) {
     // ==================================================================
     section(`2. The hero demo at ${width}`)
     // ==================================================================
@@ -321,8 +323,8 @@ if (!process.env.PLAYWRIGHT_DIR) {
     check(`${width}: the home page does not scroll sideways`, sideways <= 1, sideways)
     const frames = await p.locator('[data-testid=demo-frame]').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { left: Math.round(r.left), top: Math.round(r.top + window.scrollY), width: Math.round(r.width) } }))
     const strip = await p.locator('[data-testid=hero] *').evaluateAll((els) => els.filter((el) => ['auto', 'scroll'].includes(getComputedStyle(el).overflowX) && el.scrollWidth > el.clientWidth + 1).length)
-    if (width < 500) {
-      check(`${width}: the three frames stack, each the full width, with no sideways strip`, frames.length === 3 && frames[0]!.top < frames[1]!.top && frames[1]!.top < frames[2]!.top && frames.every((f) => f.left === frames[0]!.left && f.width >= width - 40) && strip === 0, { frames, strip })
+    if (width < 768) {
+      check(`${width}: the three frames stack, each the full width, with no sideways strip`, frames.length === 3 && frames[0]!.top < frames[1]!.top && frames[1]!.top < frames[2]!.top && frames.every((f) => f.left === frames[0]!.left && f.width >= width - 48) && strip === 0, { frames, strip })
     } else {
       check(`${width}: the three frames sit side by side at true size (each over 320 px wide)`, frames.length === 3 && frames[0]!.left < frames[1]!.left && frames[1]!.left < frames[2]!.left && frames.every((f) => f.width >= 320) && strip === 0, frames)
     }

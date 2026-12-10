@@ -65,7 +65,7 @@ describe('T-170: the photographs', () => {
   it('only the chosen photographs are in the repo: no candidate and no rejected image', () => {
     const expected = ['hero-b-1200.webp', 'hero-b-2400.webp', 'hero-sizes.json', 'photo-sizes.json', 'van-1000.webp', 'van-500.webp', ...SCENES.flatMap(([, p]) => [`${p.base.split('/').pop()}-1200.webp`, `${p.base.split('/').pop()}-2400.webp`])].sort()
     expect(readdirSync(join(WEB, 'public/photos')).sort()).toEqual(expected)
-    expect(readdirSync(join(WEB, 'public/demo')).sort()).toEqual(['example-home-services-logo.svg', 'sample-garage-door-springs.webp', 'sample-room-to-paint.webp', 'sample-water-heater-label.png', 'sample-water-heater-label.svg'])
+    expect(readdirSync(join(WEB, 'public/demo')).sort()).toEqual(['example-home-services-logo.svg', 'sample-garage-door-springs.webp', 'sample-room-to-paint-480.webp', 'sample-room-to-paint.webp', 'sample-water-heater-label.png', 'sample-water-heater-label.svg'])
   })
 
   it('every one is recorded: the file, the prompt, what was changed and what was rejected', () => {

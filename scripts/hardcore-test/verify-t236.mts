@@ -138,16 +138,17 @@ try {
   // -------------------------------------------------------------------------
   section('B. Which button was pressed')
   {
-    const presses: Array<[string, (p: Page) => Promise<void>]> = [
+    // T-241: on a phone Home hides the header's button, so "nav" is pressed on Pricing (the same header)
+    const presses: Array<[string, (p: Page) => Promise<void>, string?]> = [
       ['hero', (p) => p.locator('[data-cta="main"]').first().click()],
       ['closing', (p) => p.locator('[data-cta="main"]').last().click()],
-      ['nav', (p) => p.getByTestId('nav-signup').click()],
+      ['nav', (p) => p.getByTestId('nav-signup').click(), '/pricing'],
       ['menu', async (p) => { await p.getByTestId('site-menu-button').click(); await p.getByTestId('site-menu-signup').click() }],
       ['footer', (p) => p.locator('footer a[data-cta="footer"]').click()],
     ]
-    for (const [cta, press] of presses) {
+    for (const [cta, press, from = '/'] of presses) {
       const v = await visitor()
-      await v.page.goto(`${SITE}/`, { waitUntil: 'load' })
+      await v.page.goto(`${SITE}${from}`, { waitUntil: 'load' })
       await v.page.waitForFunction(() => Boolean((window as unknown as { __va?: unknown }).__va), null, { timeout: 8000 }).catch(() => undefined)
       await press(v.page)
       await v.page.waitForURL('**/signup')

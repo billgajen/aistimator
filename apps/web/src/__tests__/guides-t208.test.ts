@@ -51,10 +51,12 @@ describe('T-208 item 1: the hero is as it was before T-207', () => {
 
   it('headline, text, the buttons, the small line, then the three frames: nothing between them', () => {
     // (3 Dec: the headline and its line come from the hero chosen for the page, `hero`, so a Meta ad's twin can change them)
-    const order = ['{hero.headline}</h1>', '{hero.subline}</p>', 'data-testid="hero-signup"', 'data-testid="hero-demo"', '<WatchButton id="hero"', '{HERO.smallLine}</p>', '<HeroDemo'].map((mark) => page.indexOf(mark))
+    // (T-241: under 640 px the phone's picture and its trust line sit between them, and the small line and the frames
+    // are shown from 640 px only; from 640 px the order and the page are as they were)
+    const order = ['{hero.headline}</h1>', '{hero.subline}</span>', 'data-testid="hero-signup"', 'data-testid="hero-demo"', '<WatchButton id="hero"', '{HERO.smallLine}</p>', '<HeroDemo'].map((mark) => page.indexOf(mark))
     expect(order.every((at) => at > 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
-    expect(page).toMatch(/\{HERO\.smallLine\}<\/p>\s*<\/div>\s*<div className="mt-10 lg:mt-12">\s*<HeroDemo/)
+    expect(page).toMatch(/\{HERO\.smallLine\}<\/p>\s*<\/div>\s*<div className="mt-10 hidden sm:block lg:mt-12">\s*<HeroDemo/)
   })
 })
 
@@ -63,8 +65,10 @@ describe('T-208 items 2 to 4: three video buttons, one window', () => {
 
   it('the hero’s third action comes after "Try it as a customer", in the same row', () => {
     expect(page).toMatch(/Try it as a customer\s*<\/Link>\s*<WatchButton id="hero" words=\{WATCH\.hero\} className="sm:px-2" \/>\s*<\/div>/)
-    // a column on a phone (so it sits under the two buttons), a row that can wrap from 640 px
-    expect(page).toContain('<div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center" data-testid="hero-actions">')
+    // a column on a phone, a row that can wrap from 640 px. T-241: on a phone the two quiet actions are their own row
+    // below the fold; from 640 px their wrapper drops away (sm:contents) and they join the button's row
+    expect(page).toContain('<div className="mt-3 flex flex-col gap-3 sm:mt-6 sm:flex-row sm:flex-wrap sm:items-center" data-testid="hero-actions">')
+    expect(page).toContain('<div className="mt-20 flex flex-wrap items-center gap-x-4 gap-y-2 sm:contents" data-testid="hero-more">')
   })
 
   it('"See how it works · 1 min" (T-209: it was "· 33 s"), "See setup · 32 s", "Watch it on site · 39 s": the lengths are the list’s', () => {

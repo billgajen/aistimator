@@ -15,6 +15,68 @@
 
 ## Issues & Resolutions
 
+### 2026-12-10: T-241 — Home's first phone screen: "price up close" (AD-251 to AD-253)
+
+- **Why.** Clarity, 76 phone sessions from the Meta ads (7–9 Dec 2026): 66% left within 2 s, the average scroll was
+  about 8%, and nobody tapped. On a slow mobile connection the live page's first paint was at about 1.7 s and its
+  largest paint, the painter photograph, at about 2.4 s, so many visitors left before the page was there.
+- **AD-251: under 640 px Home's hero is design option B, "price up close"** (the owner's choice from the design
+  canvas, https://claude.ai/artifact/51QqVxuKP9wg2Tj8XoQX2C). In order: the header (wordmark and menu: Home hides the
+  header's "Try it free" on a phone, `SiteNav phoneCta={false}`), the ad's own `?h=` headline, one line under it that
+  is the same for every ad ("They send a photo. They get your price. You approve."), a picture drawn in code
+  (`components/marketing/home/PhoneHeroVisual.tsx`, a server component: the default painting example's form card with
+  "How many rooms? 3" and the 8 KB room photo, an arrow, and a phone frame showing the estimate: "Your estimate",
+  **$1,200.00** (3 rooms at the template's rate plus the visit fee), "Example Home Services confirms it, then you can
+  accept." and the two price lines), ONE full-width yellow button "Try it free: 10 quotes, no card" (56 px, 16 px
+  words; still `data-cta="main"`, `data-testid="hero-signup"`, so StartSignup and `cta_click {cta:'hero'}` are
+  unchanged), and "No contract. Cancel any time." "Try it as a customer" and "See how it works" are one row below the
+  fold. The hero photograph, the small line and the three-frame demo are shown from 640 px only; the photograph is a
+  `<picture>` whose phone source is a 1 × 1 data GIF, so a phone never downloads it. One entrance, CSS only, once:
+  card at 300 ms, arrow at 650 ms, price at 1050 ms, all done by 1.3 s; under reduced motion the global rule shows
+  the finished picture. `Docs/design/system.md` was changed first (Type, Imagery, Layout "Home's first phone screen",
+  Motion rule 3); `Docs/design/photos.md` records the 480 px copy of the room photo.
+- **AD-252: the phone headline is 26 px, not the ticket's 30 px; the phone subline takes two lines.** Measured in our
+  own font (next/font's Bricolage Grotesque, no optical-size axis), four of the six hero headlines take three lines
+  at 30 px on a 390 px phone; all six take two at 26 px (`text-display-xs`, 1.625rem, line height 1.1). Even with
+  Google's optical-size axis, four take three lines at 30 px: the design canvas's "two lines at 30 px" and "the
+  subline fits one line" were measuring errors in the design work, not a property of the font. The subline is 384 px
+  at 16 px on a 358 px line, so it breaks between sentences ("They send a photo." / "They get your price. You
+  approve."); body text stays 16 px. At 390 × 664 (the page height inside Meta's in-app browser) on Home and every
+  ad's page: the button ends at 566 px and the trust line at 592 px (the ticket's limit: 610 px); the second row
+  starts at 684 px.
+- **AD-253: every hero headline is 60 characters or fewer** (`HERO_HEADLINE_MAX`, unit test). "Every job is
+  different" was 64: it is now '"Every job is different." You can still give a price online.' (60). The Meta ad's own
+  headline is unchanged; only the page's.
+- **Desktop unchanged, proven:** `verify-t241` holds every box of the hero at 640, 768, 1024 and 1280 px to what
+  qolumns.com drew before T-241 (measured 10 Dec), and its button keeps the full offer. One trap met: Tailwind reads
+  class names only from `app/`, `components/` and `pages/`, so a new class written in `lib/marketing/cta.ts` was
+  never generated (the desktop button came out 56 px tall); the hero's button classes are written in `app/page.tsx`.
+- **Speed** (`scripts/hardcore-test/t241-speed.mts`: 390 × 844 touch, CPU 4× slower, 1.6 Mbit/s down, 750 kbit/s up,
+  150 ms round trip, nothing cached, Meta/Clarity/Affonso/Vercel scripts refused on both; INP over the menu opened and
+  shut twice and six questions opened and shut, as T-236; medians of 5 alternated runs). Before the deploy, the live
+  page against the built app on this machine:
+
+  | Page | | First paint | LCP | LCP element | INP | Hero photo fetched |
+  |---|---|---|---|---|---|---|
+  | `/` | live, before | 1728 ms | 2372 ms | the painter photo | 56 ms | 5 of 5 |
+  | `/` | T-241, local build | 916 ms | 916 ms | the headline | 48 ms | 0 of 5 |
+  | `/?h=10pm` | live, before | 1764 ms | 2360 ms | the painter photo | 40 ms | 5 of 5 |
+  | `/?h=10pm` | T-241, local build | 920 ms | 920 ms | the headline | 48 ms | 0 of 5 |
+
+  The local server has no network distance of its own, so its first paint is earlier than Vercel's would be for the
+  same page; the live figures after the deploy are in the deploy record below. INP moves between 40 and 56 ms in
+  8 ms steps either way (one frame); nothing on the phone hero adds a script.
+- **Tests.** New: `home-t241.test.ts` (13), `verify-t241` (117 checks; in the manifest). Changed to the new phone
+  hero: unit tests t208, home, t170, t219, t187, t224 (the speed script listed as asking no model); verify scripts
+  t155 (the phone's short button words, the header button read on Pricing at 390), t165 and t167 (the three-frame
+  demo checked from 640 px; at 390 the phone picture), t170 (no photograph and no download at 390; the photograph's
+  phone layout checked at 640), t208 (no small line or frames at 390), t236 (the header button pressed on Pricing).
+- **Checks run:** `pnpm check:quick --only t154,t155,t165,t167,t170,t207,t208,t209,t236,t239,t241`: 11 of 11 pass
+  (after the script changes above; first run 11 min 49 s, the reruns 7 min 19 s and 3 min 35 s); lint, typecheck,
+  web unit tests 4361/4361; `pnpm build:web` passes.
+- **Not done here:** the measurement in Clarity after release (phone sessions from the ads, the share leaving within
+  2 s, scroll depth, taps on the hero button) is the owner's, after a few days of traffic.
+
 ### 2026-12-08: Microsoft Clarity shipped — AD-242 reversed by the owner (AD-250)
 
 - **AD-250: AD-242 is reversed by the owner: Microsoft Clarity ships.** AD-242 held Clarity back because Home's median

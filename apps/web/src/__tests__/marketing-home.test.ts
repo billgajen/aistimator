@@ -250,7 +250,9 @@ describe('T-154: phone menu, buttons, metadata', () => {
     // T-165: the home page's buttons come from lib/marketing/cta.ts. The yellow
     // one (MAIN_CTA) is the main call to action: the hero's and the closing band's.
     const home = code('app/page.tsx')
-    expect([...home.matchAll(/<Link href="([^"]+)" className=\{MAIN_CTA\}/g)].map((m) => m[1])).toEqual(['/signup', '/signup'])
+    // T-241: the hero's is HERO_MAIN_CTA, MAIN_CTA's look with the phone's full width (written in the page, where Tailwind reads it)
+    expect([...home.matchAll(/<Link href="([^"]+)" className=\{(?:HERO_)?MAIN_CTA\}/g)].map((m) => m[1])).toEqual(['/signup', '/signup'])
+    expect(home).toContain("const HERO_MAIN_CTA = 'motion-press inline-flex min-h-[56px] w-full items-center justify-center rounded-lg border border-on-accent bg-accent px-6 py-3 text-center text-base font-semibold text-on-accent sm:min-h-[48px] sm:w-auto sm:text-sm'")
     expect(home).toMatch(/href="\/demo" className=\{QUIET_BUTTON\}/)
     expect(code('lib/marketing/cta.ts')).toMatch(/const BASE = '[^']*min-h-\[48px\]/)
   })
@@ -274,7 +276,9 @@ describe('T-155, T-165: the header button', () => {
     expect(nav).not.toContain('freeOfferLabel')
     expect(nav).not.toContain('md:hidden')
     // one line, never wrapped into a two-line pill
-    expect(nav).toMatch(/href="\/signup"\s+className="[^"]*whitespace-nowrap/)
+    expect(nav).toMatch(/href="\/signup"\s+className=\{?`?[^"`]*whitespace-nowrap/)
+    // T-241: hidden under 640 px on Home only (phoneCta={false}); every other page passes nothing and keeps it
+    expect(nav).toContain("${phoneCta ? 'inline-flex' : 'hidden sm:inline-flex'}")
     expect(freeOfferLabel()).toBe('Try every Pro feature free: 10 quotes, no card')
   })
 

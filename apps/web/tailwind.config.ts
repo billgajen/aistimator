@@ -84,6 +84,9 @@ const config: Config = {
       // Bigger display sizes for marketing headlines (system.md, Type).
       // Everything else uses Tailwind's own steps, text-xs to text-4xl.
       fontSize: {
+        // T-241: Home's headline on a phone (under 640 px): every ad's headline in two lines at most at 390 px
+        // (the ticket asked for 30 px; measured in our font, four of the six headlines take three lines at 30 px)
+        'display-xs': ['1.625rem', { lineHeight: '1.1', letterSpacing: '-0.01em' }],
         'display-sm': ['2.5rem', { lineHeight: '1.08', letterSpacing: '-0.02em' }],
         'display-md': ['3.25rem', { lineHeight: '1.05', letterSpacing: '-0.025em' }],
         'display-lg': ['4rem', { lineHeight: '1.02', letterSpacing: '-0.03em' }],

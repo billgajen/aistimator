@@ -80,7 +80,7 @@ const newSamples = samples.map(([, src]) => src).filter((src) => src.endsWith('.
 check('the two new demo samples are WebP, 1200 px only, under 300 KB', newSamples.length === 2 && newSamples.every((src) => isWebp(path.join(PUBLIC, src)) && statSync(path.join(PUBLIC, src)).size < 300 * 1024 && !existsSync(path.join(PUBLIC, src.replace('.webp', '-2400.webp')))), newSamples.map((src) => kb(path.join(PUBLIC, src))))
 const expectedPhotos = ['hero-b-1200.webp', 'hero-b-2400.webp', 'hero-sizes.json', 'photo-sizes.json', 'van-1000.webp', 'van-500.webp', ...scenes.flatMap((s) => [`${path.basename(s.photo.base)}-1200.webp`, `${path.basename(s.photo.base)}-2400.webp`])].sort()
 check('nothing else is in the photo folder: no candidate, no rejected image', JSON.stringify(readdirSync(path.join(PUBLIC, 'photos')).sort()) === JSON.stringify(expectedPhotos), readdirSync(path.join(PUBLIC, 'photos')).filter((f) => !expectedPhotos.includes(f)))
-check('…and the demo folder holds the logo, the label and the two new samples only', JSON.stringify(readdirSync(path.join(PUBLIC, 'demo')).sort()) === JSON.stringify(['example-home-services-logo.svg', 'sample-garage-door-springs.webp', 'sample-room-to-paint.webp', 'sample-water-heater-label.png', 'sample-water-heater-label.svg']), readdirSync(path.join(PUBLIC, 'demo')))
+check('…and the demo folder holds the logo, the label and the two new samples only (and T-241\'s 480 px copy of the room)', JSON.stringify(readdirSync(path.join(PUBLIC, 'demo')).sort()) === JSON.stringify(['example-home-services-logo.svg', 'sample-garage-door-springs.webp', 'sample-room-to-paint-480.webp', 'sample-room-to-paint.webp', 'sample-water-heater-label.png', 'sample-water-heater-label.svg']), readdirSync(path.join(PUBLIC, 'demo')))
 check('every prompt is recorded with what was rejected', ['A plain white panel van', 'An electrician in their thirties', 'A homeowner in their forties in a plain cream sweater', 'looking up at the wall above a closed white sectional garage door', 'An ordinary bedroom in an American home', 'What was rejected, and why (T-170)'].every((part) => record.includes(part)))
 for (const p of ['/', '/pricing', '/demo', ...TRADE_PAGES.map((t) => t.href)]) {
   const res = await fetch(`${cfg.appUrl}${p}`)
@@ -227,44 +227,76 @@ if (!process.env.PLAYWRIGHT_DIR) {
     // ==================================================================
     section(`1. Home's hero at ${width}`)
     // ==================================================================
-    await p.goto(`${cfg.appUrl}/`, { waitUntil: 'networkidle' })
-    const homeShift = await shiftOf(p)
-    await p.screenshot({ path: path.join(outDir, `home-top-${width}.png`) })
-    await settle(p)
-    const hero = await photoOf(p, '[data-testid=hero-photo]')
-    const band = await rectOf(p, '[data-testid=hero]')
-    const h1 = await rectOf(p, '[data-testid=hero] h1')
-    const line = await rectOf(p, '[data-testid=hero] h1 + p')
-    const card = await rectOf(p, '[data-testid=demo-card]')
-    check(`${width} Home: the hero photograph has loaded, with alt text, fixed dimensions and high priority`, !!hero && hero.loaded && /^hero-b-(1200|2400)\.webp$/.test(hero.file) && hero.alt === HERO_PHOTO.alt && hero.attrs === '2400x1451' && hero.priority === 'high' && hero.loading === 'eager' && hero.captions === 0, hero)
-    check(`${width} Home: the photograph is never a block of its own above the headline: it is behind the band, and the headline starts on it`, !!hero && !!h1 && !!band && hero.position === 'absolute' && hero.top === band.top && hero.left === 0 && hero.width === width && h1.top > hero.top && h1.top < hero.bottom, hero && h1 && { photo: [hero.top, hero.bottom], h1Top: h1.top })
-    const homePng = await paintedWithoutWords(p)
-    if (phone) {
-      // the photograph fills the top and fades into paper; the headline starts over the faded part
-      const bottomRow = (() => { const y = hero!.bottom - 1; const out: number[] = []; for (const x of [10, Math.floor(width / 2), width - 10]) { const i = (y * homePng.width + x) * 4; out.push(homePng.data[i]!, homePng.data[i + 1]!, homePng.data[i + 2]!) } return out })()
-      const topRow = (() => { const y = hero!.top + 8; let off = 0; for (let x = 4; x < width; x += 8) { const i = (y * homePng.width + x) * 4; if (Math.abs(homePng.data[i]! - 250) + Math.abs(homePng.data[i + 1]! - 249) + Math.abs(homePng.data[i + 2]! - 246) > 24) off++ } return off })()
-      check(`${width} Home: the photograph fills the top of the hero (it is the picture there, not paper) and has faded into paper by its bottom edge`, topRow > 20 && bottomRow.every((v, i) => Math.abs(v - [250, 249, 246][i % 3]!) <= 2), { pictureAtTop: topRow, bottomRow })
-      const share = (h1!.top - hero!.top) / (hero!.bottom - hero!.top)
-      check(`${width} Home: the headline starts over the faded part (the lower half of the photograph)`, share >= 0.5 && share <= 0.95, Math.round(share * 100) / 100)
-      check(`${width} Home: the whole headline is on the first screen (${width} x ${height})`, h1!.bottom <= height, { h1Bottom: h1!.bottom })
-    } else {
-      check(`${width} Home: the photograph is the band's background, the same layout as on a computer: it runs behind the words and past them`, hero!.bottom > line!.bottom && hero!.right === width, { photoBottom: hero!.bottom, lineBottom: line!.bottom })
-      // the painter: the picture is placed so that he is right of the words
-      const x = hero!.objectX
-      check(`${width} Home: the painter sits on the right (the picture is placed ${x} across)`, x === '100%' || parseFloat(x) >= 70, x)
-      const onPhoto = Math.round(((hero!.bottom - card!.top) / card!.height) * 100) / 100
-      check(`${width} Home: the three frames sit half on the photograph and half on the page`, onPhoto >= 0.4 && onPhoto <= 0.6, onPhoto)
-      // the line under the headline is on solid paper: every pixel under it is the paper colour
-      const under = await linesOf(p, '[data-testid=hero] h1 + p')
-      let offPaper = 0
-      for (const r of under!.rects) for (let y = r.y; y < r.y + r.h; y += 2) for (let x2 = r.x; x2 < r.x + r.w; x2 += 2) { const i = (y * homePng.width + x2) * 4; if (Math.abs(homePng.data[i]! - 250) + Math.abs(homePng.data[i + 1]! - 249) + Math.abs(homePng.data[i + 2]! - 246) > 6) offPaper++ }
-      check(`${width} Home: the fade is strong enough that the line under the headline sits on solid paper`, offPaper === 0, offPaper)
+    // T-241: under 640 px Home's first phone screen has no photograph (and does not download it); the photograph-on-top
+    // layout is from 640 px to 767 px, so it is checked at 640 px when this pass is a phone's
+    if (width < 640) {
+      const phoneImages: string[] = []
+      const listen = (r: { url: () => string }) => { if (r.url().includes('/photos/hero-b')) phoneImages.push(r.url()) }
+      p.on('request', listen)
+      await p.goto(`${cfg.appUrl}/`, { waitUntil: 'networkidle' })
+      p.off('request', listen)
+      const phonePhoto = await p.evaluate(() => { const img = document.querySelector('[data-testid=hero-photo] img') as HTMLImageElement; return { src: img.currentSrc.slice(0, 22), shown: img.getBoundingClientRect().width > 0 } })
+      check(`${width} Home: no hero photograph on the phone's first screen, and it is never downloaded`, !phonePhoto.shown && phonePhoto.src.startsWith('data:image/gif') && phoneImages.length === 0, { phonePhoto, phoneImages })
+      const phonePng = await paintedWithoutWords(p)
+      const pHead = await measure(p, phonePng, 'Home hero', width, 'headline', '[data-testid=hero] h1')
+      const pBody = await measure(p, phonePng, 'Home hero', width, 'line under the headline', '[data-testid=hero-subline-phone]')
+      check(`${width} Home: the headline (${pHead?.ratio}:1) and the line under it (${pBody?.ratio}:1) are dark words on paper, 4.5:1 at their worst points`, !!pHead && pHead.dark && pHead.ratio >= 4.5 && !!pBody && pBody.dark && pBody.ratio >= 4.5, { pHead, pBody })
     }
-    const hBody = await measure(p, homePng, 'Home hero', width, 'line under the headline', '[data-testid=hero] h1 + p')
-    const hHead = await measure(p, homePng, 'Home hero', width, 'headline', '[data-testid=hero] h1')
-    const hSmall = await measure(p, homePng, 'Home hero', width, 'small line', '[data-testid=hero] .hero-small-line')
-    check(`${width} Home: dark words on light; the line under the headline keeps 4.5:1 at its worst point (${hBody?.ratio}:1)`, !!hBody && hBody.dark && hBody.ratio >= 4.5, hBody)
-    check(`${width} Home: the headline (${hHead?.ratio}:1) and the small line (${hSmall?.ratio}:1) keep 4.5:1 at their worst points too`, !!hHead && hHead.dark && hHead.ratio >= 4.5 && !!hSmall && hSmall.dark && hSmall.ratio >= 4.5, { hHead, hSmall })
+    let homeShift = 0
+    let heroFile = ''
+    let homePng = undefined as unknown as Awaited<ReturnType<typeof paintedWithoutWords>>
+    for (const hw of width < 640 ? [640] : [width]) {
+    if (hw !== width) await p.setViewportSize({ width: hw, height })
+      await p.goto(`${cfg.appUrl}/`, { waitUntil: 'networkidle' })
+      homeShift = await shiftOf(p)
+      await p.screenshot({ path: path.join(outDir, `home-top-${hw}.png`) })
+      await settle(p)
+      const hero = await photoOf(p, '[data-testid=hero-photo]')
+      heroFile = hero?.file ?? ''
+      const band = await rectOf(p, '[data-testid=hero]')
+      const h1 = await rectOf(p, '[data-testid=hero] h1')
+      const line = await rectOf(p, '[data-testid=hero] h1 + p')
+      const card = await rectOf(p, '[data-testid=demo-card]')
+      check(`${hw} Home: the hero photograph has loaded, with alt text, fixed dimensions and high priority`, !!hero && hero.loaded && /^hero-b-(1200|2400)\.webp$/.test(hero.file) && hero.alt === HERO_PHOTO.alt && hero.attrs === '2400x1451' && hero.priority === 'high' && hero.loading === 'eager' && hero.captions === 0, hero)
+      check(`${hw} Home: the photograph is never a block of its own above the headline: it is behind the band, and the headline starts on it`, !!hero && !!h1 && !!band && hero.position === 'absolute' && hero.top === band.top && hero.left === 0 && hero.width === hw && h1.top > hero.top && h1.top < hero.bottom, hero && h1 && { photo: [hero.top, hero.bottom], h1Top: h1.top })
+      homePng = await paintedWithoutWords(p)
+      if (hw < 768) {
+        // the photograph fills the top and fades into paper; the headline starts over the faded part
+        const bottomRow = (() => { const y = hero!.bottom - 1; const out: number[] = []; for (const x of [10, Math.floor(hw / 2), hw - 10]) { const i = (y * homePng.width + x) * 4; out.push(homePng.data[i]!, homePng.data[i + 1]!, homePng.data[i + 2]!) } return out })()
+        const topRow = (() => { const y = hero!.top + 8; let off = 0; for (let x = 4; x < hw; x += 8) { const i = (y * homePng.width + x) * 4; if (Math.abs(homePng.data[i]! - 250) + Math.abs(homePng.data[i + 1]! - 249) + Math.abs(homePng.data[i + 2]! - 246) > 24) off++ } return off })()
+        check(`${hw} Home: the photograph fills the top of the hero (it is the picture there, not paper) and has faded into paper by its bottom edge`, topRow > 20 && bottomRow.every((v, i) => Math.abs(v - [250, 249, 246][i % 3]!) <= 2), { pictureAtTop: topRow, bottomRow })
+        const share = (h1!.top - hero!.top) / (hero!.bottom - hero!.top)
+        check(`${hw} Home: the headline starts over the faded part (the lower half of the photograph)`, share >= 0.5 && share <= 0.95, Math.round(share * 100) / 100)
+        check(`${hw} Home: the whole headline is on the first screen (${hw} x ${height})`, h1!.bottom <= height, { h1Bottom: h1!.bottom })
+      } else {
+        check(`${hw} Home: the photograph is the band's background, the same layout as on a computer: it runs behind the words and past them`, hero!.bottom > line!.bottom && hero!.right === hw, { photoBottom: hero!.bottom, lineBottom: line!.bottom })
+        // the painter: the picture is placed so that he is right of the words
+        const x = hero!.objectX
+        check(`${hw} Home: the painter sits on the right (the picture is placed ${x} across)`, x === '100%' || parseFloat(x) >= 70, x)
+        const onPhoto = Math.round(((hero!.bottom - card!.top) / card!.height) * 100) / 100
+        check(`${hw} Home: the three frames sit half on the photograph and half on the page`, onPhoto >= 0.4 && onPhoto <= 0.6, onPhoto)
+        // the line under the headline is on solid paper: every pixel under it is the paper colour
+        const under = await linesOf(p, '[data-testid=hero] h1 + p')
+        let offPaper = 0
+        for (const r of under!.rects) for (let y = r.y; y < r.y + r.h; y += 2) for (let x2 = r.x; x2 < r.x + r.w; x2 += 2) { const i = (y * homePng.width + x2) * 4; if (Math.abs(homePng.data[i]! - 250) + Math.abs(homePng.data[i + 1]! - 249) + Math.abs(homePng.data[i + 2]! - 246) > 6) offPaper++ }
+        check(`${hw} Home: the fade is strong enough that the line under the headline sits on solid paper`, offPaper === 0, offPaper)
+      }
+      const hBody = await measure(p, homePng, 'Home hero', hw, 'line under the headline', '[data-testid=hero] h1 + p')
+      const hHead = await measure(p, homePng, 'Home hero', hw, 'headline', '[data-testid=hero] h1')
+      const hSmall = await measure(p, homePng, 'Home hero', hw, 'small line', '[data-testid=hero] .hero-small-line')
+      check(`${hw} Home: dark words on light; the line under the headline keeps 4.5:1 at its worst point (${hBody?.ratio}:1)`, !!hBody && hBody.dark && hBody.ratio >= 4.5, hBody)
+      check(`${hw} Home: the headline (${hHead?.ratio}:1) and the small line (${hSmall?.ratio}:1) keep 4.5:1 at their worst points too`, !!hHead && hHead.dark && hHead.ratio >= 4.5 && !!hSmall && hSmall.dark && hSmall.ratio >= 4.5, { hHead, hSmall })
+
+    if (hw !== width) {
+      // back to the phone: Home again at its own width, for the sections below and the closing band's contrast
+      await p.setViewportSize({ width, height })
+      await p.goto(`${cfg.appUrl}/`, { waitUntil: 'networkidle' })
+      homeShift = await shiftOf(p)
+      await settle(p)
+      homePng = await paintedWithoutWords(p)
+      heroFile = (await priorityImages(p))[0] ?? ''
+    }
+    }
 
     // ==================================================================
     section(`2. "Add it anywhere" at ${width}`)
@@ -350,7 +382,7 @@ if (!process.env.PLAYWRIGHT_DIR) {
     check(`${width} closing band: still one button and one quiet link`, closingLinks.length === 2 && closingLinks.filter((c) => c.boxed).length === 1, closingLinks)
     await p.locator('[data-testid=closing]').screenshot({ path: path.join(outDir, `home-closing-${width}.png`) })
 
-    check(`${width} Home: one image loads with priority, the hero's; every photograph has its dimensions; nothing moved while it loaded (shift ${homeShift})`, JSON.stringify(await priorityImages(p)) === JSON.stringify([hero!.file]) && (await unsizedImages(p)).length === 0 && homeShift <= 0.02, { priority: await priorityImages(p), unsized: await unsizedImages(p), homeShift })
+    check(`${width} Home: one image loads with priority, the hero's; every photograph has its dimensions; nothing moved while it loaded (shift ${homeShift})`, JSON.stringify(await priorityImages(p)) === JSON.stringify([heroFile]) && heroFile.length > 0 && (await unsizedImages(p)).length === 0 && homeShift <= 0.02, { priority: await priorityImages(p), unsized: await unsizedImages(p), homeShift })
     const homePlans = await p.locator('[data-testid=plan-card]').evaluateAll((els) => els.map((el) => (el as HTMLElement).innerText.replace(/\s+/g, ' ')))
     check(`${width} Home: the plan cards are the same plans Pricing shows (${sitePlans().map((s) => s.name).join(' and ')}), with nothing of a plan that is left off`, homePlans.length === sitePlans().length && sitePlans().every((s, i) => homePlans[i]!.includes(s.name) && homePlans[i]!.includes(`Choose ${s.name}`)) && !homePlans.some((card) => /Business/.test(card)), homePlans.map((card) => card.slice(0, 30)))
     check(`${width} Home: nothing scrolls sideways`, (await sideways(p)) <= 0, await sideways(p))

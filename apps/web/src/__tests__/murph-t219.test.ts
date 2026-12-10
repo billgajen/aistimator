@@ -183,7 +183,8 @@ describe('T-219 the site says nothing of her until she is open to every business
     expect(order.every((place) => place > 0)).toBe(true)
     expect([...order].sort((a, b) => a - b)).toEqual(order)
     // still two yellow buttons on Home, and none added by her section
-    expect(home.match(/className=\{MAIN_CTA\}/g)).toHaveLength(2)
+    // T-241: the hero's yellow button is HERO_MAIN_CTA (MAIN_CTA's look, full width on a phone); the closing band's is MAIN_CTA
+    expect(home.match(/className=\{(?:HERO_)?MAIN_CTA\}/g)).toHaveLength(2)
   })
 
   it('her own page is not found until then, has its own title and description, and nothing of a plan is typed in it', () => {

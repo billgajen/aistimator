@@ -538,7 +538,8 @@ describe('T-187: balanced wrapping on every marketing page', () => {
     // every marketing page is a <main> whose first child is that navigation, so the rule reaches it
     expect(read(`${WEB}/components/marketing/SiteNav.tsx`)).toContain('aria-label="Site"')
     for (const page of ['app/page.tsx', 'app/pricing/page.tsx', 'app/features/page.tsx', 'app/trades/page.tsx', 'components/marketing/TradeLanding.tsx', 'app/terms/page.tsx', 'app/privacy/page.tsx', 'app/data-deletion/page.tsx', 'app/demo/page.tsx']) {
-      expect(read(`${WEB}/${page}`), page).toMatch(/<main [^>]*>\s*<SiteNav \/>/)
+      // T-241: Home's hides the header's button on a phone (phoneCta={false}); it is still the first child
+      expect(read(`${WEB}/${page}`), page).toMatch(page === 'app/page.tsx' ? /<main [^>]*>\s*<SiteNav phoneCta=\{false\} \/>/ : /<main [^>]*>\s*<SiteNav \/>/)
     }
   })
 })

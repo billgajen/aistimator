@@ -118,19 +118,27 @@ try {
     const demo = (await hero.locator('[data-testid=hero-demo]').boundingBox())!
     const watch = p.locator('[data-testid=watch-hero]')
     const watchBox = (await watch.boundingBox())!
-    const small = (await hero.locator('.hero-small-line').boundingBox())!
-    const frames = (await hero.locator('[data-testid=hero-demo-frames]').boundingBox())!
-    const down = [h1, sub, signup, small, frames]
-    check(`${width}: headline, text, the buttons, the small line, then the three frames, in that order`, down.every((b, i) => i === 0 || b.y >= down[i - 1]!.y + down[i - 1]!.height - 1), down)
     const actions = (await hero.locator('[data-testid=hero-actions]').boundingBox())!
-    check(`${width}: the small line follows the buttons directly, and the frames follow it (nothing else in between)`, small.y - (actions.y + actions.height) <= 16 && frames.y - (small.y + small.height) <= 120, { actions, small, frames })
+    // T-241: under 640 px Home's first phone screen has its own picture and no small line or three frames (verify-t241);
+    // the video link sits beside "Try it as a customer", below the fold, at the end of the hero's actions
+    const small = width < 640 ? null : (await hero.locator('.hero-small-line').boundingBox())!
+    const frames = width < 640 ? null : (await hero.locator('[data-testid=hero-demo-frames]').boundingBox())!
+    if (small && frames) {
+      const down = [h1, sub, signup, small, frames]
+      check(`${width}: headline, text, the buttons, the small line, then the three frames, in that order`, down.every((b, i) => i === 0 || b.y >= down[i - 1]!.y + down[i - 1]!.height - 1), down)
+      check(`${width}: the small line follows the buttons directly, and the frames follow it (nothing else in between)`, small.y - (actions.y + actions.height) <= 16 && frames.y - (small.y + small.height) <= 120, { actions, small, frames })
+    } else {
+      const down = [h1, sub, signup]
+      check(`${width}: headline, text, then the button, in that order; no small line and no three frames on a phone`, down.every((b, i) => i === 0 || b.y >= down[i - 1]!.y + down[i - 1]!.height - 1) && !(await hero.locator('.hero-small-line').isVisible()) && !(await hero.locator('[data-testid=hero-demo-frames]').isVisible()), down)
+    }
     check(`${width}: the third action reads "${WATCH.hero} · ${guideLength(GUIDES.hero.seconds).text}"`, words(await watch.innerText()) === `${WATCH.hero} · ${guideLength(GUIDES.hero.seconds).text}`, await watch.innerText())
     if (width >= 1024) {
       check(`${width}: it is in the buttons' row, after "Try it as a customer"`, Math.abs(midY(watchBox) - midY(demo)) <= 2 && Math.abs(midY(signup) - midY(demo)) <= 2 && watchBox.x >= demo.x + demo.width && demo.x >= signup.x + signup.width, { signup, demo, watchBox })
     } else if (width < 640) {
-      check(`${width}: on a phone it sits under the two buttons`, demo.y >= signup.y + signup.height && watchBox.y >= demo.y + demo.height && watchBox.y + watchBox.height <= small.y + 1, { signup, demo, watchBox, small })
+      // T-241: on a phone it is after "Try it as a customer" (in its row, or wrapped under it), both under the button
+      check(`${width}: on a phone it comes after "Try it as a customer", both under the main button`, demo.y >= signup.y + signup.height && (watchBox.y >= demo.y + demo.height - 1 || (Math.abs(midY(watchBox) - midY(demo)) <= 2 && watchBox.x >= demo.x + demo.width)) && watchBox.y + watchBox.height <= actions.y + actions.height + 1, { signup, demo, watchBox, actions })
     } else {
-      check(`${width}: it is after "Try it as a customer", in its row or wrapped under it`, watchBox.y >= demo.y - 2 && watchBox.y + watchBox.height <= small.y + 1, { demo, watchBox, small })
+      check(`${width}: it is after "Try it as a customer", in its row or wrapped under it`, watchBox.y >= demo.y - 2 && watchBox.y + watchBox.height <= small!.y + 1, { demo, watchBox, small })
     }
     const look = await watch.evaluate((el) => {
       const s = getComputedStyle(el)

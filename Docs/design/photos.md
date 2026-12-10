@@ -168,6 +168,7 @@ writing.
 | `van` | attempt 2, cut to a 5:8 picture | `van-1000.webp` (1000 x 1600), `van-500.webp` | 120 KB, 30 KB | The side of a plain white work van parked on a residential street. |
 | `demo-springs` | attempt 1, one small patch | `apps/web/public/demo/sample-garage-door-springs.webp` (1200 x 896) | 46 KB | (a customer's own photo in the demo; it has no alt text of ours) |
 | `demo-room` | attempt 2, unchanged | `apps/web/public/demo/sample-room-to-paint.webp` (1200 x 896) | 78 KB | (as above) |
+| `demo-room`, small (T-241) | the same picture, scaled down, nothing else changed | `apps/web/public/demo/sample-room-to-paint-480.webp` (480 x 358) | 8 KB | (the form card in Home's phone picture; a picture of the product, its alt is the picture's one sentence) |
 
 All are WebP at quality 0.86 and every one is under 300 KB. The water heater's sample stays the label drawn for
 T-153 (`sample-water-heater-label.png`): that service's first photo is its rating label, and a label has to be

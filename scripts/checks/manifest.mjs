@@ -682,6 +682,9 @@ export const SCRIPTS = [
   // T-238: a partner's outreach link (?p=): the click sent by the browser, the clean address, the pipeline's endpoint.
   // Needs migration 71.
   { id: 't238', server: 'standard', model: 'none', browser: true, minutes: 3 },
+  // T-241: Home's first phone screen (390 × 664 for Home and every ad's ?h=), its motion, the header's button on Home,
+  // and the hero from 640 px held to the boxes the live site drew before it. No model is asked, no database.
+  { id: 't241', server: 'standard', model: 'none', browser: true, minutes: 3 },
 ]
 
 /** Lint, typecheck and unit tests: every level runs these first */

@@ -55,7 +55,8 @@ export const HERO_VARIANTS = {
     subline: 'Show them your price instantly, from your own price list.',
   },
   'every-job': {
-    headline: '"Every job is different." Now you can still give a price online.',
+    // T-241: 60 characters at most, so it stays in two lines at 30 px on a 390 px phone (it was 64, with "Now")
+    headline: '"Every job is different." You can still give a price online.',
     subline: 'They send a photo. They get your price. You approve first.',
   },
   comparing: {
@@ -83,6 +84,20 @@ export function isHeroKey(value: string | null | undefined): value is HeroKey {
 export function heroFor(key: string | null | undefined): { headline: string; subline: string } {
   return isHeroKey(key) ? HERO_VARIANTS[key] : { headline: HERO.headline, subline: HERO.subline }
 }
+
+/** T-241: the most characters a hero headline may have, so it stays in two lines at 30 px on a 390 px phone */
+export const HERO_HEADLINE_MAX = 60
+
+/**
+ * T-241: Home's first screen on a phone (under 640 px; Docs/design/system.md, "Home's first phone screen"). The
+ * line under the headline is the same for every ad there, because the picture under it shows that very flow; from
+ * 640 px each ad keeps its own subline. The button's shorter words fit one line at the full width of a phone.
+ */
+export const PHONE_HERO = {
+  subline: 'They send a photo. They get your price. You approve.',
+  button: `Try it free: ${FREE} quotes, no card`,
+  trust: 'No contract. Cancel any time.',
+} as const
 
 /** T-167: the last pill of the trade links inside "Choose your trade" (the standalone trades row is gone) */
 export const OTHER_TRADES = 'Any other business: add your own services and prices'

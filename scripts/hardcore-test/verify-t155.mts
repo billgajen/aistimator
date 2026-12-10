@@ -56,17 +56,25 @@ for (const [label, ctx] of [['390 px', phone], ['1440 px', desk]] as const) {
   await p.goto(`${app}/`, { waitUntil: 'networkidle' })
   const hero = await p.getByTestId('hero').innerText()
 
-  // 1. the small line
-  check(`${label} home: "No website? Use your quote link." under the buttons`, hero.includes('For any business that quotes for its work. No website? Use your quote link.') && !hero.includes('No website needed'))
+  // 1. the small line (T-241: from 640 px only; Home's first phone screen ends with "No contract. Cancel any time.")
+  if (label === '390 px') check(`${label} home: no small line on the phone's first screen, the trust line instead`, !hero.includes('No website? Use your quote link.') && hero.includes('No contract. Cancel any time.'))
+  else check(`${label} home: "No website? Use your quote link." under the buttons`, hero.includes('For any business that quotes for its work. No website? Use your quote link.') && !hero.includes('No website needed'))
   // 2. no time claim
   const main = await p.locator('main').innerText()
   check(`${label} home: "Add it anywhere", no "in a minute"`, main.includes('Add it anywhere') && !/in a minute/i.test(main))
 
-  // 3. the header button
-  const header = (await p.getByTestId('nav-signup').innerText()).trim()
+  // 3. the header button. T-241: on a phone Home hides it (one button on the first screen), so it is read on Pricing there
+  const hp = label === '390 px' ? await ctx.newPage() : p
+  if (hp !== p) await hp.goto(`${app}/pricing`, { waitUntil: 'networkidle' })
+  const header = (await hp.getByTestId('nav-signup').innerText()).trim()
   const want = 'Try it free' // T-165: at every width (it was the full offer on a computer)
-  check(`${label} header button reads "${want}", on one line`, header === want && (await lines(p, 'nav-signup')) === 1, { header, lines: await lines(p, 'nav-signup') })
-  check(`${label} hero button keeps the full offer`, (await p.getByTestId('hero-signup').innerText()).trim() === OFFER)
+  check(`${label} header button reads "${want}", on one line${hp !== p ? ' (Pricing)' : ''}`, header === want && (await lines(hp, 'nav-signup')) === 1, { header, lines: await lines(hp, 'nav-signup') })
+  if (hp !== p) {
+    check(`${label} Home hides the header button`, !(await p.getByTestId('nav-signup').isVisible()))
+    await hp.close()
+  }
+  // T-241: on a phone the hero button has the short offer, "Try it free: 10 quotes, no card"; from 640 px the full one
+  check(`${label} hero button keeps the ${label === '390 px' ? 'phone\'s short' : 'full'} offer`, (await p.getByTestId('hero-signup').innerText()).trim() === (label === '390 px' ? 'Try it free: 10 quotes, no card' : OFFER))
 
   // the main hero button above the fold (phone)
   if (label === '390 px') {

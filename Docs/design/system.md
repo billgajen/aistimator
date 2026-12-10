@@ -83,6 +83,7 @@ are gone).
 
   | Token | Size | Use |
   |---|---|---|
+  | `text-display-xs` | 26 px | Home's headline on a phone, under 640 px (T-241): two lines at most at 390 px |
   | `text-display-sm` | 40 px | a marketing headline on a phone |
   | `text-display-md` | 52 px | a marketing section headline |
   | `text-display-lg` | 64 px | the marketing hero |
@@ -173,7 +174,8 @@ prompt, what was kept and what was rejected).
   juniper (the closing band). From 768 px the words are on the left and the picture's subject on the right; the
   line under a headline sits on solid ground, and the narrower the screen, the further the solid ground reaches.
   Under 768 px the photograph fills the top of the band and fades downwards, and the words start over the faded
-  part. **It is never a block of its own above the headline.** Every line of text over a photograph reaches
+  part (on Home, from 640 px only: see "Home's first phone screen" below). **It is never a block of its own above
+  the headline.** Every line of text over a photograph reaches
   4.5:1 at its worst point, measured from the painted pixels, not judged by eye (`verify-t170`).
 - **A product screen may sit partly on a photograph** (Home's three frames, a trade page's form): the screen is
   ours, drawn in code, on its own white ground.
@@ -220,6 +222,29 @@ prompt, what was kept and what was rejected).
   quotes inside WhatsApp, the on-site app and the room scan. Each has one flag (`lib/marketing/plan-claims.ts`)
   and one mark (`<Soon>`: an outlined pill, words in a shape, never colour alone). Whatever is not live sits
   after what is: last in a list, last on a card, the last group of a table, the last sections of a page.
+- **Home's first phone screen (T-241, the owner's decision after the Clarity data of 7–9 Dec 2026; design option
+  B, "price up close").** Under 640 px only; from 640 px Home's hero is as T-168 and T-170 set it. Most phone
+  visitors come from Meta's ads and open the page inside Facebook's or Instagram's own browser, where about 664 px
+  of an 844 px phone is page: the first screen is designed to 390 × 664, and the main button ends by 610 px.
+  - In order: the header (wordmark and menu; Home hides the header's "Try it free" button on a phone, so the
+    screen has one button), the headline at `text-display-xs` (the ad's own `?h=` headline, two lines at most:
+    every one is 60 characters or fewer; T-241 asked for 30 px, but measured in our own font four of the six
+    headlines take three lines at 30 px and all six fit two at 26 px), the line under it that is the same for every
+    ad ("They send a photo. They get your price. You approve.", two lines at 16 px: it is 384 px long), the picture, the one yellow button at the full width (56 px tall,
+    16 px words) and "No contract. Cancel any time." under it.
+  - **The picture is drawn in code, not a screenshot**: a small form card (the default example's question and
+    answer, and the sample room photo, 480 px wide and about 8 KB, with "1 photo added"), a juniper arrow, and a
+    phone frame showing the estimate: the business's name, "Estimate prepared for …", the price panel in the
+    business's colour with the total in the figure face at 26 px and the estimate's own line under it ("… confirms
+    it, then you can accept."), and the two price lines. Every word and figure comes from the default example
+    (`examples.ts`) and the product's own lines. Its text is 12 px and up. It is a picture: a screen reader gets
+    one sentence.
+  - **No hero photograph under 640 px, and it is not downloaded** (a `<picture>` whose phone source is an empty
+    image). The three-frame hero demo and the small line under the buttons are shown from 640 px only. "Try it as
+    a customer" and "See how it works" sit on one row under the trust line, below the fold.
+  - The largest thing painted on the phone is the headline: nothing above the fold is an image larger than the
+    8 KB room photo, and nothing there waits on a font (the fonts swap) or on a script (the picture is a server
+    component with CSS motion).
 - Tap targets are 44 px on a phone. Controls are never closer than 8 px. Nothing a person can press is under
   24 px at any width. A destructive action sits apart from the others (a rule and a wider gap), never beside them.
 - **Customer pages (T-171):**
@@ -321,6 +346,11 @@ Rules:
      not show a reading from a photo: that step is shown, in the product's order, in "What it notices" (T-167's
      reading beat left the hero in T-168). It is a picture: a screen reader
      gets one sentence instead. Under reduced motion it shows the finished frames with no movement.
+   - **On a phone (under 640 px, T-241) Home's hero entrance is the picture's**, not the three-frame demo (which
+     is shown from 640 px): the form card slides in (opacity and 14 px across, 250 ms, `--ease-enter`, at
+     300 ms), the arrow is drawn (400 ms, `--ease-move`, at 650 ms), and the price panel rises in (opacity and
+     6 px, 250 ms, at 1050 ms). Finished by 1.3 s, once, with no loop and no "Play again". Under reduced motion the
+     global rule shows the finished picture.
    - **The one moment** sits in its own section and plays once when that section comes into view. Its content is
      on the page from the first paint; it waits only when script has seen that the section is still below the
      screen and motion is allowed. It can be played again by a button.

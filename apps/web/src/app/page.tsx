@@ -20,6 +20,7 @@ import { WatchButton } from '@/components/guide/WatchButton'
 import { SetupSteps } from '@/components/marketing/home/SetupSteps'
 import { WhatItNotices } from '@/components/marketing/home/WhatItNotices'
 import { HeroPhoto } from '@/components/marketing/home/HeroPhoto'
+import { PHONE_HERO_PHOTO, PhoneHeroVisual } from '@/components/marketing/home/PhoneHeroVisual'
 import { ScenePhoto } from '@/components/marketing/ScenePhoto'
 import { CLOSING_PHOTO } from '@/lib/marketing/photos'
 import { PriceSentence } from '@/components/marketing/home/PriceSentence'
@@ -30,7 +31,7 @@ import { appQuoteLines, marketingExample } from '@/lib/marketing/examples'
 import { exampleAmount, exampleLocale } from '@/lib/marketing/example-money'
 import { pagePlanCurrency } from '@/lib/marketing/plan-currency'
 import { MAIN_CTA, QUIET_BUTTON, QUIET_LINK } from '@/lib/marketing/cta'
-import { controlSentence, HERO, heroFor, HERO_DEMO, HERO_DEMO_FRAMES, MESSAGE_LINE, NOTICES, OTHER_TRADES, SETUP, CONTROL, STATISTICS, ADD_IT, PRICING_HEADING, PLANS_SECTION, FAQ, HOME_FAQ_UPCOMING_AFTER, FINAL_CTA, FINAL_QUIET_LINK, WATCH } from '@/lib/marketing/home-copy'
+import { controlSentence, HERO, heroFor, HERO_DEMO, HERO_DEMO_FRAMES, MESSAGE_LINE, NOTICES, OTHER_TRADES, SETUP, CONTROL, STATISTICS, ADD_IT, PRICING_HEADING, PLANS_SECTION, FAQ, HOME_FAQ_UPCOMING_AFTER, FINAL_CTA, FINAL_QUIET_LINK, WATCH, PHONE_HERO } from '@/lib/marketing/home-copy'
 import { pageMetadata } from '@/lib/marketing/site-pages'
 import { organizationLd, websiteLd } from '@/lib/marketing/structured-data'
 import { JsonLd } from '@/components/marketing/JsonLd'
@@ -45,6 +46,12 @@ export const revalidate = 3600
 
 const H2 = 'font-display text-3xl font-extrabold tracking-tight text-text-primary sm:text-4xl'
 const WRAP = 'mx-auto max-w-container px-4 sm:px-6'
+/**
+ * T-241: the hero's yellow button (MAIN_CTA's look). Under 640 px it is the full width, 56 px tall, with 16 px
+ * words (Home's first phone screen); from 640 px it is MAIN_CTA exactly. Written here, not in lib/marketing/cta.ts,
+ * because Tailwind reads class names only from app/ and components/.
+ */
+const HERO_MAIN_CTA = 'motion-press inline-flex min-h-[56px] w-full items-center justify-center rounded-lg border border-on-accent bg-accent px-6 py-3 text-center text-base font-semibold text-on-accent sm:min-h-[48px] sm:w-auto sm:text-sm'
 
 /**
  * T-165 home page: show the product, do not describe it (Docs/design/system.md
@@ -105,25 +112,61 @@ export default function HomePage({ params }: { params?: { h?: string } } = {}) {
   const murphExample = { businessName: DEMO_BUSINESS_NAME, customerName: demo.customerName, serviceName: demo.serviceName, question: demo.question, answer: demo.answer, total: demo.total }
   const faq = [...FAQ.slice(0, HOME_FAQ_UPCOMING_AFTER), ...upcomingFaq(), ...FAQ.slice(HOME_FAQ_UPCOMING_AFTER), ...(murph ? MURPH_FAQ : [])]
 
-  // the hero's words and its demo: the same in production and on a hero-test preview
+  // T-241: the picture on Home's first phone screen (under 640 px): the hero demo's own example, from the request to its estimate
+  const phoneHero = {
+    businessName: DEMO_BUSINESS_NAME,
+    primaryColor: DEMO_PRIMARY_COLOR,
+    serviceName: demo.serviceName,
+    question: demo.question,
+    answer: demo.answer,
+    customerName: demo.customerName,
+    lines: demo.lines,
+    total: demo.total,
+    currency,
+    locale,
+    acceptNote: HERO_DEMO_FRAMES.acceptNote(DEMO_BUSINESS_NAME),
+    estimateLabel: 'Your estimate',
+    photoLine: 'photo added',
+    photoSrc: PHONE_HERO_PHOTO.src,
+  }
+
+  // the hero's words and its demo: the same in production and on a hero-test preview.
+  // T-241: under 640 px (Home's first phone screen) the line under the headline is the same for every ad, the
+  // picture is PhoneHeroVisual, the button is the full width with "No contract. Cancel any time." under it, and
+  // "Try it as a customer" and the video link sit on one row below the fold; the small line and the three-frame
+  // demo are shown from 640 px only. From 640 px every part is as it was.
   const heroBody = (
     <>
       <div className="max-w-3xl">
-        <h1 className="font-display text-display-sm font-extrabold text-text-primary sm:text-display-md lg:text-display-lg">{hero.headline}</h1>
-        <p className="mt-4 max-w-2xl text-base text-text-secondary sm:text-lg">{hero.subline}</p>
-        <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center" data-testid="hero-actions">
-          <Link href="/signup" className={MAIN_CTA} data-testid="hero-signup" data-cta="main">
-            {freeOfferLabel()}
+        <h1 className="font-display text-display-xs font-extrabold text-text-primary sm:text-display-md lg:text-display-lg">{hero.headline}</h1>
+        <p className="mt-2 max-w-2xl text-base text-text-secondary sm:mt-4 sm:text-lg">
+          {/* each sentence kept whole, so the two lines break between sentences */}
+          <span className="sm:hidden" data-testid="hero-subline-phone">
+            {PHONE_HERO.subline.split(/(?<=\.) /).map((sentence, i) => (
+              <span key={sentence}>{i > 0 ? ' ' : ''}<span className="whitespace-nowrap">{sentence}</span></span>
+            ))}
+          </span>
+          <span className="hidden sm:inline">{hero.subline}</span>
+        </p>
+        <PhoneHeroVisual content={phoneHero} className="mt-3 sm:hidden" />
+        <div className="mt-3 flex flex-col gap-3 sm:mt-6 sm:flex-row sm:flex-wrap sm:items-center" data-testid="hero-actions">
+          <Link href="/signup" className={HERO_MAIN_CTA} data-testid="hero-signup" data-cta="main">
+            <span className="sm:hidden">{PHONE_HERO.button}</span>
+            <span className="hidden sm:inline">{freeOfferLabel()}</span>
           </Link>
-          <Link href="/demo" className={QUIET_BUTTON} data-testid="hero-demo">
-            Try it as a customer
-          </Link>
-          {/* T-208: the product in a minute, in a window over the page: words only, quieter than the two buttons */}
-          <WatchButton id="hero" words={WATCH.hero} className="sm:px-2" />
+          <p className="-mt-1.5 text-center text-sm text-text-muted sm:hidden" data-testid="hero-trust">{PHONE_HERO.trust}</p>
+          {/* on a phone one row under the fold; from 640 px the wrapper drops away and both join the button's row */}
+          <div className="mt-20 flex flex-wrap items-center gap-x-4 gap-y-2 sm:contents" data-testid="hero-more">
+            <Link href="/demo" className={QUIET_BUTTON} data-testid="hero-demo">
+              Try it as a customer
+            </Link>
+            {/* T-208: the product in a minute, in a window over the page: words only, quieter than the two buttons */}
+            <WatchButton id="hero" words={WATCH.hero} className="sm:px-2" />
+          </div>
         </div>
-        <p className="hero-small-line mt-3 text-xs text-text-muted">{HERO.smallLine}</p>
+        <p className="hero-small-line mt-3 hidden text-xs text-text-muted sm:block">{HERO.smallLine}</p>
       </div>
-      <div className="mt-10 lg:mt-12">
+      <div className="mt-10 hidden sm:block lg:mt-12">
         <HeroDemo
           content={{
             businessName: DEMO_BUSINESS_NAME,
@@ -149,9 +192,10 @@ export default function HomePage({ params }: { params?: { h?: string } } = {}) {
     </>
   )
 
+  // T-241: phoneCta={false}: on a phone Home's first screen has one button, the hero's
   return (
     <main className="min-h-screen overflow-x-clip bg-background">
-      <SiteNav />
+      <SiteNav phoneCta={false} />
 
       {/* 1. Hero. T-168, T-170: a band with the hero photograph. From 768 px the photograph is the band's
           background, fading into paper under the words, and the demo frames sit half on it; under 768 px it

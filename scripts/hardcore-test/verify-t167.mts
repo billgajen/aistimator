@@ -134,6 +134,9 @@ if (!process.env.PLAYWRIGHT_DIR) {
     p.on('pageerror', (e) => errors.push(String(e)))
     await p.goto(HOME, { waitUntil: 'domcontentloaded' })
     await p.locator('[data-testid=hero-demo-stage] [data-testid=demo-lead]').waitFor({ state: 'attached', timeout: 30_000 })
+    // T-241: under 640 px the three-frame demo is not drawn (Home's first phone screen has its own picture; verify-t241)
+    const demoShown = width >= 640
+    if (demoShown) {
     const early = await demoState(p)
     check(`${width}: at the start no price has landed and no lead has arrived`, early.total < 0.5 && early.lead < 0.5 && early.moving > 0, early)
     // sample the run: the customer's answer, then the price, then the lead for the business
@@ -151,11 +154,14 @@ if (!process.env.PLAYWRIGHT_DIR) {
     await p.waitForTimeout(2500)
     const later = await demoState(p)
     check(`${width}: it played once: later it is the same`, finished(later) && JSON.stringify(later) === JSON.stringify(end), later)
+    } else {
+      check(`${width}: no three-frame demo on a phone; the phone's own picture instead`, !(await p.locator('[data-testid=hero-demo-stage]').isVisible()) && (await p.locator('[data-testid=phone-hero-visual]').isVisible()))
+    }
     // T-168: the reading left the hero; "What it notices" shows it
     const heroText = (await p.locator('[data-testid=hero]').innerText()).replace(/\s+/g, ' ')
     check(`${width}: the hero demo has no label-reading step, and no "What we saw" line`, !/We read|Is that right|What we saw/.test(heroText) && (await p.locator('[data-testid=hero] [data-testid=question-screen]').count()) === 0 && (await p.locator('[data-testid=hero] [data-testid=question-yes]').count()) === 0, heroText.slice(0, 200))
     const cards = await p.locator('[data-testid=hero] [data-testid=demo-card]').evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { top: Math.round(r.top + window.scrollY), left: Math.round(r.left), height: Math.round(r.height) } }))
-    check(`${width}: the demo is three frames of the same height, ${width >= 768 ? 'side by side' : 'one under another'}`, cards.length === 3 && Math.max(...cards.map((c) => c.height)) - Math.min(...cards.map((c) => c.height)) <= 1 && (width >= 768 ? cards[0]!.top === cards[2]!.top && cards[0]!.left < cards[1]!.left && cards[1]!.left < cards[2]!.left : cards[0]!.top < cards[1]!.top && cards[1]!.top < cards[2]!.top), cards)
+    if (demoShown) check(`${width}: the demo is three frames of the same height, ${width >= 768 ? 'side by side' : 'one under another'}`, cards.length === 3 && Math.max(...cards.map((c) => c.height)) - Math.min(...cards.map((c) => c.height)) <= 1 && (width >= 768 ? cards[0]!.top === cards[2]!.top && cards[0]!.left < cards[1]!.left && cards[1]!.left < cards[2]!.left : cards[0]!.top < cards[1]!.top && cards[1]!.top < cards[2]!.top), cards)
     const chosen = await p.locator('[data-testid=notices] [data-testid=question-yes]').evaluate((el) => getComputedStyle(el).backgroundColor)
     check(`${width}: in "What it notices", "Yes" is shown chosen (the product's green), not yellow`, /223, 237, 229|rgb\(2\d\d, 2\d\d, 2\d\d\)/.test(chosen) && !/255, 197, 61/.test(chosen), chosen)
     check(`${width}: no page error on Home`, errors.length === 0, errors)
@@ -191,11 +197,12 @@ if (!process.env.PLAYWRIGHT_DIR) {
     check(`${width}: Home does not scroll sideways`, await noSideways(p))
     const perScreen = await yellowPerScreen(p)
     const yellow = await yellowButtons(p)
-    check(`${width}: one yellow call to action per screen, never two: the hero's and the closing band's`, Math.max(...perScreen) === 1 && perScreen[0] === 1 && yellow.length === 2 && yellow.every((y) => y.text === 'Try every Pro feature free: 10 quotes, no card'), { screens: perScreen.length, max: Math.max(...perScreen), yellow: yellow.map((y) => y.id) })
+    check(`${width}: one yellow call to action per screen, never two: the hero's and the closing band's`, Math.max(...perScreen) === 1 && perScreen[0] === 1 && yellow.length === 2 && yellow.every((y, i) => y.text === (i === 0 && width < 640 ? 'Try it free: 10 quotes, no card' : 'Try every Pro feature free: 10 quotes, no card')), { screens: perScreen.length, max: Math.max(...perScreen), yellow: yellow.map((y) => y.id) })
     await shot(p, `home-${width}`)
     await ctx.close()
 
     // reduced motion: the finished frames at once, nothing moving
+    if (width >= 640) {
     const still = await contextFor({ width, height, reducedMotion: 'reduce' })
     const r = await still.newPage()
     await r.goto(HOME, { waitUntil: 'domcontentloaded' })
@@ -204,6 +211,7 @@ if (!process.env.PLAYWRIGHT_DIR) {
     const reduced = await demoState(r)
     check(`${width}, reduced motion: the demo shows its three finished frames at once, and nothing moves`, finished(reduced), reduced)
     await still.close()
+    }
 
     // ====================================================================
     section(`3. Features at ${width}`)

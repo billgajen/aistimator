@@ -15,8 +15,10 @@ import { Wordmark } from '@/components/brand/Wordmark'
 /**
  * Marketing site navigation — shared across all public pages.
  * T-154: a working menu on small screens (MobileMenu).
+ * T-241: `phoneCta={false}` (Home only) hides the header's "Try it free" under 640 px, so Home's first phone
+ * screen has one button, the hero's. Every other page, and Home from 640 px, keeps it.
  */
-export function SiteNav() {
+export function SiteNav({ phoneCta = true }: { phoneCta?: boolean } = {}) {
   // T-219: her page is in the menu only once she is open to every business; until then the menu is as it was
   const links = navLinks(launched('assistant') ? { href: MURPH_PATH, label: MURPH_HOME.menu } : null)
   return (
@@ -69,7 +71,7 @@ export function SiteNav() {
               line. The full offer is the hero's (and each page's own) button. */}
           <Link
             href="/signup"
-            className="inline-flex min-h-[44px] items-center whitespace-nowrap rounded-lg bg-primary px-4 py-2 text-center text-sm font-semibold text-white transition-colors hover:bg-primary-hover"
+            className={`${phoneCta ? 'inline-flex' : 'hidden sm:inline-flex'} min-h-[44px] items-center whitespace-nowrap rounded-lg bg-primary px-4 py-2 text-center text-sm font-semibold text-white transition-colors hover:bg-primary-hover`}
             data-cta="nav"
             data-testid="nav-signup"
           >

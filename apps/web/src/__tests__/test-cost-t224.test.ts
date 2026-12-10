@@ -254,6 +254,8 @@ const ASKS_NO_MODEL = [
   'scripts/hardcore-test/t172-checker-cases.mts',
   'scripts/hardcore-test/t216-pdf.mts',
   'scripts/hardcore-test/t217-form-only.mts',
+  // T-241: Home's speed on a phone, by hand: a browser and a slow connection, no model
+  'scripts/hardcore-test/t241-speed.mts',
   'scripts/hardcore-test/t218b-kit.mts',
   'scripts/hardcore-test/t219-site-before.mts',
   'scripts/hardcore-test/t222-kit.mts',
