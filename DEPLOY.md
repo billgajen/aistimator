@@ -171,6 +171,28 @@ from quotes order by created_at desc limit 2;
 
 ---
 
+# What T-242 changed (11 December 2026)
+
+The sign-up page continues Home's story, phone first (Docs/CHANGELOG.md, T-242, AD-254 to AD-256): a line over the
+fields ("10 free quotes · No card needed · No contract", from FREE_ALLOWANCE), Home's phone picture under the form on a
+phone and beside it from 1024 px (dollars; pounds for a UK visitor), "Next: add your services and prices, then share
+your quote link." under the button, and the Vercel event `signup_form_focus` once per page load. Sign-up now has its own
+frame (`app/(signup)`); log-in, forgot and reset are unchanged. **Web only. No migration, no worker change, no setting.**
+**Roll back:** promote estimator-3tglygdk4 (T-241). Nothing else to undo.
+
+**Deployed 2026-12-11:** web **estimator-dik8b2tdm** by `bash scripts/deploy-web.sh` from main at commit ce44c6a,
+aliased to qolumns.com, IndexNow sent (16 addresses). It replaced estimator-5j5pjf9nx (commit ccb17fa, deployed the
+same hour): there the card's fade-in held the largest paint back (LCP 1.7–2.6 s against 1.29 s before), so the card no
+longer fades in and the picture's photo loads lazily. Checked after: /, /signup, /login, /api/health 200; /signup has
+the line, the picture and the next-step line, /login none of them. Speed on live (`t242-speed.mts`, slow 4G, CPU 4x,
+390 x 844, 7 runs after, 5 before): cookie choice stored, first paint and LCP 1320 ms (before 1292 ms), INP 64 ms
+(before 88 ms), the element the next-step line; as this UK visitor with the banner shown, LCP 2088 ms (before 1992 ms),
+the element the banner's text. Within the speed rule (+28 ms and +96 ms). Found on live, not changed: a UK/EU visitor
+who has not answered the cookie banner has the button covered by it at 390 x 664 (banner 406–648 px, button 483–523 px);
+the Business name field is clear. It was covered before T-242 too.
+
+---
+
 # What T-241 changed (10 December 2026)
 
 Home's first phone screen, design option B "price up close" (Docs/CHANGELOG.md, T-241, AD-251 to AD-253): under 640 px

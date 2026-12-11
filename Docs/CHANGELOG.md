@@ -71,6 +71,19 @@
 - **Speed before** (live /signup, `t242-speed.mts`, medians of 5): with a cookie choice stored, first paint and LCP
   1292 ms (the Home headline line), INP 88 ms; from the UK with the banner shown, first paint 1268 ms, LCP 1992 ms
   (the cookie banner's text), INP 56 ms.
+- **Found after the first deploy, fixed:** on estimator-5j5pjf9nx (commit ccb17fa) the largest paint moved from the Home
+  headline line (outside the card) to the next-step line (inside it), and the card fades in, so LCP waited for the
+  fade: 1.7–2.6 s on warm runs against 1.29 s, over the speed rule. Sign-up's card no longer fades in (its own frame;
+  the account pages keep theirs) and the picture's photo is `loading="lazy"` there (`PhoneHeroVisual photoLoading`;
+  Home's stays eager). `verify-t242` 46/46 (D: no fade-in, lazy photo), `verify-t241` 117/117.
+- **Speed after** (live, estimator-dik8b2tdm, medians of 7): choice stored, first paint and LCP 1320 ms (+28 ms), INP
+  64 ms; UK with the banner shown, first paint 1288 ms, LCP 2088 ms (+96 ms, the banner's text), INP 56 ms. Within
+  the rule (10% or 0.2 s).
+- **Not changed, for the owner:** a UK/EU visitor who has not answered the cookie banner has the "Create account"
+  button covered by it on a 390 × 664 screen (banner 406–648 px, button 483–523 px; the Business name field is clear).
+  It was covered before T-242 too; the banner is not this ticket's. US visitors see no banner.
+- **Deployed 11 Dec 2026, web only:** `bash scripts/deploy-web.sh` -> **estimator-dik8b2tdm** (commit ce44c6a), aliased
+  to qolumns.com, IndexNow sent. **Roll back:** promote estimator-3tglygdk4 (T-241). DEPLOY.md has the record.
 
 ### 2026-12-10: T-241 — Home's first phone screen: "price up close" (AD-251 to AD-253)
 
