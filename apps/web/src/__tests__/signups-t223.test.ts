@@ -153,7 +153,7 @@ describe('T-223 E3: "How did you hear about us?" is optional, and one of six fix
     // the page, the server and the admin page all read that module, and none types a choice of its own
     // (T-237: the sign-up page no longer asks, so it no longer reads it)
     for (const file of ['app/api/auth/signup/route.ts', 'lib/signup-choices.ts', 'lib/signup-steps.ts']) expect(code(file), file).toContain("from '@/lib/signup-heard'")
-    for (const file of ['app/(auth)/signup/page.tsx', 'app/admin/signups/page.tsx', 'app/api/admin/signups/route.ts']) expect(code(file), file).not.toMatch(/Google search|ChatGPT|Social media|friend or colleague/)
+    for (const file of ['app/(signup)/signup/page.tsx', 'app/admin/signups/page.tsx', 'app/api/admin/signups/route.ts']) expect(code(file), file).not.toMatch(/Google search|ChatGPT|Social media|friend or colleague/)
   })
 
   it('the server keeps one of the six ids and drops everything else', () => {
@@ -166,7 +166,7 @@ describe('T-223 E3: "How did you hear about us?" is optional, and one of six fix
   })
 
   it('T-237: the page no longer asks it (the server still takes and cleans an answer, and older ones are kept)', () => {
-    const page = code('app/(auth)/signup/page.tsx')
+    const page = code('app/(signup)/signup/page.tsx')
     expect(page).not.toMatch(/heardFrom|HEARD_FROM/)
   })
 
@@ -542,7 +542,7 @@ describe('T-223 E1: page views on our public pages only, without a cookie', () =
   }
   const COMPONENT = join(SRC, 'components/marketing/PageViews.tsx')
   const SITE_NAV = join(SRC, 'components/marketing/SiteNav.tsx')
-  const SIGNUP = 'app/(auth)/signup/page.tsx'
+  const SIGNUP = 'app/(signup)/signup/page.tsx'
   const routeFiles = ALL.filter((file) => rel(file).startsWith('app/') && /\/(page|layout|template|loading|error|not-found|global-error|default|route)\.(ts|tsx)$/.test(`/${rel(file)}`))
   const counted = routeFiles.filter((file) => reach(file).has(COMPONENT)).map(rel).sort()
 

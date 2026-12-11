@@ -98,7 +98,7 @@ describe('T-238: the browser sends it, after load, and cleans the address', () =
 
   it('it is on every marketing page (the site header) and the sign-up page; the server does nothing with ?p= on a page', () => {
     expect(read('components/marketing/SiteNav.tsx')).toContain('<PartnerClick />')
-    expect(read('app/(auth)/signup/page.tsx')).toContain('<PartnerClick />')
+    expect(read('app/(signup)/signup/page.tsx')).toContain('<PartnerClick />')
     expect(read('middleware.ts')).not.toMatch(/searchParams\.(get|has)\('p'\)|partner_clicks|PartnerClick/)
   })
 })

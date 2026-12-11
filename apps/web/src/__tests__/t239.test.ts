@@ -87,7 +87,7 @@ describe('T-239: CompleteRegistration is refused by /api/marketing/event', () =>
     }
     expect(state.sent).toEqual([])
     // and the sign-up page sends none, by the pixel or the route
-    const page = read('app/(auth)/signup/page.tsx')
+    const page = read('app/(signup)/signup/page.tsx')
     expect(page).not.toMatch(/'CompleteRegistration'|\/api\/marketing\/event|trackMeta\(/)
   })
 })

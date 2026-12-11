@@ -583,9 +583,9 @@ describe('T-223 D3: every marketing page has a unique title, a description, a ca
     expect(SIGNUP_PATH).toBe('/signup')
     expect(meta.alternates?.canonical).toBe('/signup')
     expect(String(meta.alternates?.canonical)).not.toContain('?')
-    const layout = code('app/(auth)/signup/layout.tsx')
+    const layout = code('app/(signup)/signup/layout.tsx')
     expect(layout).toContain('export const metadata: Metadata = pageMetadata(SIGNUP_PATH)')
-    expect(read('app/(auth)/signup/page.tsx')).not.toMatch(/pageMetadata|canonical/)
+    expect(read('app/(signup)/signup/page.tsx')).not.toMatch(/pageMetadata|canonical/)
     // it is in the list for its tags, and not in the sitemap
     expect(sitePages(HIDDEN).find((page) => page.path === '/signup')!.sitemap).toBe(false)
     // its description is the free offer in the site's own words: no number typed

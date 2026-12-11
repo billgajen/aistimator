@@ -72,7 +72,7 @@ describe('the pixel', () => {
       .trim()
       .split('\n')
       .sort()
-    expect(files).toEqual(['apps/web/src/app/(auth)/signup/page.tsx', 'apps/web/src/app/(dashboard)/layout.tsx', 'apps/web/src/components/marketing/SiteNav.tsx'])
+    expect(files).toEqual(['apps/web/src/app/(dashboard)/layout.tsx', 'apps/web/src/app/(signup)/signup/page.tsx', 'apps/web/src/components/marketing/SiteNav.tsx'])
     // no page a business's customer sees ever renders SiteNav
     const nav = spawnSync('git', ['grep', '--untracked', '-l', '<SiteNav', '--', 'apps/web/src/app/quote', 'apps/web/src/app/q', 'apps/web/src/app/embed', 'apps/web/src/app/visit', 'apps/web/src/app/approve'], { cwd: ROOT, encoding: 'utf8' })
     expect(nav.status).toBe(1) // git grep: nothing found

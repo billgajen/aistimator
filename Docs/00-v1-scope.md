@@ -249,6 +249,12 @@ Ship a compact SaaS that a business can:
 - Multi seat roles and permissions beyond basic admin
 - Deep compliance tooling beyond basic policies and disclaimers
 - Fully native quoting inside WhatsApp chat as the core channel
+- "Sign up with Google" (v2 backlog, T-242, 11 Dec 2026). Not a button on the form: it needs Google turned on in
+  Supabase Auth (a client id and secret, the redirect address), a Google consent screen made and verified for
+  qolumns.com, the business created for a Google account the way the database trigger creates it today (the business
+  name, country and currency asked after Google, since Google gives none), the sign-up source and the UK/EU marketing
+  consent carried through Google's redirect, and Meta's CompleteRegistration (T-239) sent for a Google account's first
+  sign-in, which never passes the email confirmation it hangs on now
 
 ## v1 definition of done
 - A non technical business can configure, embed, test, go live, and generate quotes.

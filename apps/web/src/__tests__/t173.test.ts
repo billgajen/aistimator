@@ -99,11 +99,11 @@ describe('T-173: every open door has its guard, before anything is read or writt
 
   it('the browser no longer calls Supabase’s sign-up, log-in or reset directly', () => {
     for (const page of ['login', 'signup', 'forgot-password', 'reset-password']) {
-      const src = code(`apps/web/src/app/(auth)/${page}/page.tsx`)
+      const src = code(`apps/web/src/app/${page === 'signup' ? '(signup)' : '(auth)'}/${page}/page.tsx`)
       expect(src, page).not.toMatch(/supabase\.auth\.|createClient/)
       expect(src, page).toContain("postAuth('/api/auth/")
     }
-    expect(code('apps/web/src/app/(auth)/signup/page.tsx')).toContain('useTurnstile(TURNSTILE_SITE_KEY)')
+    expect(code('apps/web/src/app/(signup)/signup/page.tsx')).toContain('useTurnstile(TURNSTILE_SITE_KEY)')
   })
 
   it('every limit the ticket names is in the one config file, and nothing else sets a limit', () => {

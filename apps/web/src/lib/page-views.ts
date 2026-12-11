@@ -60,15 +60,18 @@ const VIDEOS = VIDEO_IDS
 
 /**
  * T-236: the only custom events that may leave, each with its properties and the values each may take.
- * One property per event, well inside the plan's limits for custom events.
- *   cta_click   a press of a main sign-up button: the hero's, the closing one, the header's, the menu's, the footer's
- *   video_play  a guide video's first play in its window; video_half at half way; video_end when it finishes
+ * At most one property per event, well inside the plan's limits for custom events.
+ *   cta_click          a press of a main sign-up button: the hero's, the closing one, the header's, the menu's, the footer's
+ *   video_play         a guide video's first play in its window; video_half at half way; video_end when it finishes
+ *   signup_form_focus  T-242: the first focus on one of the sign-up form's fields, once per page load, no properties
+ *                      (tells "left without typing" from "started typing, then left")
  */
 export const SITE_EVENTS = {
   cta_click: { cta: ['hero', 'closing', 'nav', 'menu', 'footer'] },
   video_play: { video: VIDEOS },
   video_half: { video: VIDEOS },
   video_end: { video: VIDEOS },
+  signup_form_focus: {},
 } as const satisfies Record<string, Record<string, readonly string[]>>
 
 export type SiteEventName = keyof typeof SITE_EVENTS

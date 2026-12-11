@@ -282,7 +282,7 @@ describe('T-171: the billing page, and the small leftovers', () => {
     expect(shared).toContain("AUTH_INPUT =\n  'w-full min-h-[44px] rounded-xl border border-field bg-white")
     expect(shared).toContain("AUTH_LINK = 'inline-flex min-h-[24px] items-center font-semibold text-primary underline underline-offset-4'")
     for (const f of ['login', 'signup', 'forgot-password', 'reset-password']) {
-      const src = code(`apps/web/src/app/(auth)/${f}/page.tsx`)
+      const src = code(`apps/web/src/app/${f === 'signup' ? '(signup)' : '(auth)'}/${f}/page.tsx`)
       expect(src, f).toContain('className={AUTH_INPUT}')
       expect(src, f).toContain('className={AUTH_LINK}')
       expect(src, f).not.toMatch(/className="text-primary hover:underline"/)

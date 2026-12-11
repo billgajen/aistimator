@@ -245,6 +245,18 @@ prompt, what was kept and what was rejected).
   - The largest thing painted on the phone is the headline: nothing above the fold is an image larger than the
     8 KB room photo, and nothing there waits on a font (the fonts swap) or on a script (the picture is a server
     component with CSS motion).
+- **The sign-up page (T-242).** It continues Home's story; the other account pages (log-in, forgot and new
+  password) keep their frame as T-200 left it, the form alone. Sign-up has its own frame (`app/(signup)/layout.tsx`):
+  the same wordmark, Home headline and card, and:
+  - one line over the fields, the free offer a business made now would get ("10 free quotes · No card needed ·
+    No contract"; the number from `FREE_ALLOWANCE`, never typed), one line on a 390 px phone and broken only between
+    its three parts on a narrower one; one line under the "Create account" button saying what comes next;
+  - Home's phone picture (the same component and example, in the visitor's currency by Home's rule), with Home's
+    phone line over it, OUTSIDE the card: under the form below 1024 px, beside it from 1024 px. It does not move
+    here: the card's entrance is the page's one;
+  - on a 390 × 664 screen the Business name field and the "Create account" button are both on the first screen
+    (`verify-t242`), so the gap under the wordmark and the card's padding are smaller under 640 px (16 px and
+    24 px) than on the other account pages.
 - Tap targets are 44 px on a phone. Controls are never closer than 8 px. Nothing a person can press is under
   24 px at any width. A destructive action sits apart from the others (a rule and a wider gap), never beside them.
 - **Customer pages (T-171):**

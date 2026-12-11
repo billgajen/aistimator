@@ -368,7 +368,7 @@ describe('T-218b the other places a token is asked for after the screen has move
     expect(token).toBeGreaterThan(0)
     expect(chat.indexOf('setSubmitting(true)', token)).toBeGreaterThan(token)
     expect(chat.slice(0, token)).not.toContain('setSubmitting(true)')
-    for (const path of ['apps/web/src/app/(auth)/signup/page.tsx', 'apps/web/src/components/voice-test/VoiceTest.tsx']) {
+    for (const path of ['apps/web/src/app/(signup)/signup/page.tsx', 'apps/web/src/components/voice-test/VoiceTest.tsx']) {
       expect(read(path).match(/ref=\{turnstileRef\}/g)?.length, path).toBe(1)
     }
   })

@@ -55,7 +55,7 @@ describe('T-236 the page-view counter: page views and the listed events only', (
     expect(pageViewOnly({ type: 'event', url: 'https://example.test/' })).toBeNull()
     expect(pageViewOnly(event('cta_click', { cta: 'nav', email: 'someone@example.com', page: '/x' }))?.payload).toEqual({ name: 'cta_click', data: { cta: 'nav' } })
     // one property per event: inside the plan's limits
-    for (const props of Object.values(SITE_EVENTS)) expect(Object.keys(props)).toHaveLength(1)
+    for (const props of Object.values(SITE_EVENTS)) expect(Object.keys(props).length).toBeLessThanOrEqual(1)
   })
 
   it('a video tells its play, its half way and its end; the list of videos is the guides\' own', () => {
@@ -122,7 +122,7 @@ describe('T-236 StartSignup once per visit', () => {
     expect(signals).toContain('trackMetaCustom(START_SIGNUP_EVENT, {}, eventId)')
     // T-239: and not within 30 minutes of the last one
     expect(signals).toContain('if (!trackingAllowed() || startSignupPending(document.cookie)) return')
-    expect(read('app/(auth)/signup/page.tsx')).toContain('<SignupSignals onSignupPage />')
+    expect(read('app/(signup)/signup/page.tsx')).toContain('<SignupSignals onSignupPage />')
     expect(read('components/marketing/SiteNav.tsx')).toContain('data-cta="nav"')
     expect(read('components/marketing/MobileMenu.tsx')).toContain('data-cta="menu"')
     expect(read('components/marketing/SiteFooter.tsx')).toContain('data-cta="footer"')
@@ -193,8 +193,8 @@ describe('T-236 Clarity and the pixel: GPC, consent, and the US', () => {
     expect(bannerText(true, false, true)).toBe('May we use cookies from Meta and Microsoft Clarity to see whether our ads bring people to us, how our pages are used (Clarity records clicks and scrolling, never what you type)? Nothing is set unless you accept.')
     expect(bannerText(false, false, true)).toMatch(/^May we use cookies from Microsoft Clarity/)
     expect(bannerText(true, false, false)).toMatch(/Meta advertising cookie/)
-    const signup = read('app/(auth)/signup/page.tsx')
-    expect(signup).toContain('<form onSubmit={handleSignup} className="space-y-4" data-clarity-mask="true">')
+    const signup = read('app/(signup)/signup/page.tsx')
+    expect(signup).toContain('<form onSubmit={handleSignup} onFocus={(e) => onFirstFocus(e.target)} className="space-y-4" data-clarity-mask="true">')
     expect(signup).toContain('data-testid="signup-sent" data-clarity-mask="true"')
   })
 })
@@ -239,12 +239,12 @@ describe('T-236 marketing pages only', () => {
     }
     // and each is really on the marketing pages
     expect(reach(join(SRC, 'app/page.tsx')).has(join(SRC, 'components/marketing/Clarity.tsx'))).toBe(true)
-    expect(reach(join(SRC, 'app/(auth)/signup/page.tsx')).has(join(SRC, 'components/marketing/SignupSignals.tsx'))).toBe(true)
+    expect(reach(join(SRC, 'app/(signup)/signup/page.tsx')).has(join(SRC, 'components/marketing/SignupSignals.tsx'))).toBe(true)
   })
 
   it('Clarity is mounted where the pixel is, and nowhere else', () => {
     const mounts = ALL.filter((file) => /<Clarity\b/.test(readFileSync(file, 'utf8'))).map(rel).sort()
-    expect(mounts).toEqual(['app/(auth)/signup/page.tsx', 'components/marketing/SiteNav.tsx'])
+    expect(mounts).toEqual(['app/(signup)/signup/page.tsx', 'components/marketing/SiteNav.tsx'])
     expect(ALL.filter((file) => /clarity\.ms/.test(readFileSync(file, 'utf8'))).map(rel).filter((f) => !f.startsWith('lib/legal/'))).toEqual(['lib/clarity.ts'])
   })
 })

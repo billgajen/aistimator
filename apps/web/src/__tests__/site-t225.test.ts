@@ -441,7 +441,7 @@ describe('T-225 C3: sign-up carries the template to setup’s first screen', () 
   })
 
   it('it rides the way the plan does: the page, the route, the new user’s details, then setup', () => {
-    const page = code('apps/web/src/app/(auth)/signup/page.tsx')
+    const page = code('apps/web/src/app/(signup)/signup/page.tsx')
     expect(page).toContain('const template = templateInQuery(window.location.search)')
     expect(page).toContain('...(template && { template }),')
     // the sign-up page is drawn in the browser: it is handed no template list

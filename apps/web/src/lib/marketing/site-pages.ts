@@ -105,7 +105,7 @@ export function sitePages(env: Env = process.env): SitePage[] {
     page('/terms', 'terms/page.tsx', PAGE_WORDS.terms.title, PAGE_WORDS.terms.description),
     page(COOKIES_PATH, 'cookies/page.tsx', PAGE_WORDS.cookies.title, PAGE_WORDS.cookies.description),
     page(AFFILIATE_TERMS_PATH, 'affiliate-terms/page.tsx', PAGE_WORDS.affiliateTerms.title, PAGE_WORDS.affiliateTerms.description),
-    { ...page(SIGNUP_PATH, '(auth)/signup/layout.tsx', PAGE_WORDS.signup.title, PAGE_WORDS.signup.description), sitemap: false },
+    { ...page(SIGNUP_PATH, '(signup)/signup/layout.tsx', PAGE_WORDS.signup.title, PAGE_WORDS.signup.description), sitemap: false },
   ]
 }
 

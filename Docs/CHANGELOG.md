@@ -15,6 +15,63 @@
 
 ## Issues & Resolutions
 
+### 2026-12-11: T-242 — The sign-up page continues the story, phone first (AD-254 to AD-256)
+
+- **Why (a lead, not proof).** Since the Meta ads moved to Facebook Feed (9 Dec), phone visitors read T-241's first
+  screen. On 11 Dec Clarity recorded two of them pressing "Try it free" and leaving the sign-up page within 1–2 s
+  without typing anything; one went to Log in, then back to Home. The page was a bare form (business name, email,
+  password) under Home's headline: nothing said what they get, that it is free or that no card is needed. Two
+  sessions only; the change is small and low-risk.
+- **What changed (sign-up only; log-in, forgot and new password untouched):**
+  - a line over the fields: "10 free quotes · No card needed · No contract", from `FREE_ALLOWANCE` for the market of
+    a business made now from the visitor's country (`lib/signup-offer.ts`); one line on a 390 px phone, broken only
+    between its parts on a narrower one. No set-up time is claimed (none measured);
+  - Home's phone picture (`PhoneHeroVisual`, the same example, built once in `lib/marketing/phone-hero-content.ts`
+    for Home and sign-up), with Home's phone line over it, outside the card: under the form below 1024 px, beside it
+    from 1024 px; dollars, or pounds for a UK visitor (Home's rule). Still on this page (the card's entrance is the
+    page's one);
+  - under "Create account": "Next: add your services and prices, then share your quote link." (outside the form,
+    which Clarity masks, so recordings show it);
+  - `signup_form_focus` (no properties) added to T-236's allow-list (`lib/page-views.ts`), sent the first time one of
+    the three fields gets the focus, once per page load (`lib/signup-focus.ts` `firstFieldFocus`), so "left without
+    typing" can be told from "started typing, then left".
+- **AD-254: sign-up has its own frame, `app/(signup)/layout.tsx`** (the page moved from `app/(auth)/signup` to
+  `app/(signup)/signup`; the address is still /signup). The picture has to sit outside the card (inside it, at
+  294 px, the card and the phone overlap), and a page cannot draw outside its layout's card; the shared account
+  layout stays as T-200 left it. The frame reads the visitor's country on the server (`requestCountry`: the
+  request's country, else the `q_cc` cookie, the first two steps of T-237's `signupPlace`, which now uses it) and
+  hands the finished lines to the form (`components/auth/SignupPlace.tsx`), which falls back to the browser's time
+  zone, then the US, as the route does. The form's script brings in no plan data. Above the card on a phone the gaps
+  are smaller (16 px under the headline, 24 px padding) so the form fits: at 390 × 664 the Business name field is at
+  231–275 px and the button at 483–523 px, in the US and UK views (`verify-t242`). Source-reading tests that named
+  `app/(auth)/signup/…` now name `app/(signup)/signup/…`.
+- **AD-255: the UK line says "10 free quotes", not the ticket's "50 free quotes a month".** `FREE_ALLOWANCE.GB` (50 a
+  month) belongs only to GB businesses made before T-226 (`LEGACY_GB_ALLOWANCE_BEFORE`); since T-226 a UK sign-up gets
+  the one free offer, 10 quotes in total (`allowanceRegion`), as Home's UK twin already says. The line is computed
+  through `allowanceRegion` from the allowance, so it says what a new account gets and follows any later change to
+  `FREE_ALLOWANCE`; a unit test shows the GB allowance reads "50 free quotes a month" for a business it applies to.
+- **AD-256: "Sign up with Google" is v2 backlog** (`Docs/00-v1-scope.md`, Out of scope): it needs Google in Supabase
+  Auth, a verified consent screen, the business created without the form's name (asked after Google), the sign-up
+  source and UK/EU consent carried through the redirect, and T-239's CompleteRegistration for an account that never
+  confirms an email. Not built.
+- **Unchanged:** the form's fields, validation, Turnstile, the honeypot, consent, StartSignup and CompleteRegistration
+  (T-239), the auth flow, Home (its picture data now comes from the shared builder; `verify-t241` 117/117), the ads.
+- **Tests:** `signup-t242.test.ts` (13: the line from FREE_ALLOWANCE for US and UK, no typed number, the country
+  order, `signup_form_focus` on the list with no properties and unknown names dropped, once per page load, the frame
+  drawn with dollars/pounds, the form unchanged, log-in/forgot/reset rendered without the line, picture or next
+  step); `verify-t242` 44/44 (manifest `t242`, standard set: A 390 × 664 US and UK views, the cookie `q_cc` alone,
+  360 px; B the picture beside the card at 1024 and 1280; C `signup_form_focus` once per page load through Vercel's
+  script stood in for on a mapped host; D no motion in the picture; E log-in/forgot/reset). Updated: `t236.test.ts`
+  (the form tag; at most one property per event), `t233.test.ts` (sorted path), and the path in the source-reading
+  tests. `t242-speed.mts`: the sign-up page's speed by hand (T-241's profile; INP over taps on the three fields; the
+  form is never sent).
+- **Checks:** `pnpm check:quick --only t242,t236,t239,t241` 8/8 (226 checks) in 4 min 54 s; lint 0, typecheck 0,
+  web unit tests 153 files / 4374; `pnpm build:web` ok (/signup 4.45 kB, first load 153 kB). No full run, no test
+  sign-up on production.
+- **Speed before** (live /signup, `t242-speed.mts`, medians of 5): with a cookie choice stored, first paint and LCP
+  1292 ms (the Home headline line), INP 88 ms; from the UK with the banner shown, first paint 1268 ms, LCP 1992 ms
+  (the cookie banner's text), INP 56 ms.
+
 ### 2026-12-10: T-241 — Home's first phone screen: "price up close" (AD-251 to AD-253)
 
 - **Why.** Clarity, 76 phone sessions from the Meta ads (7–9 Dec 2026): 66% left within 2 s, the average scroll was

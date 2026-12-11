@@ -1,11 +1,11 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Button } from '@/components/ui/Button'
 import { MetaPixel } from '@/components/marketing/MetaPixel'
 import { Affonso } from '@/components/marketing/Affonso'
-import { PageViews } from '@/components/marketing/PageViews'
+import { PageViews, trackSiteEvent } from '@/components/marketing/PageViews'
 import { Clarity } from '@/components/marketing/Clarity'
 import { SignupSignals } from '@/components/marketing/SignupSignals'
 import { PartnerClick } from '@/components/marketing/PartnerClick'
@@ -14,6 +14,8 @@ import { AUTH_INPUT, AUTH_LABEL, AUTH_LINK, AuthError, Honeypot, postAuth } from
 import { readFirstVisit, rememberFirstVisit } from '@/lib/signup-source'
 import { templateInQuery } from '@/lib/signup-template'
 import { signupMarketingConsent } from '@/lib/cookie-consent'
+import { useSignupOfferLine } from '@/components/auth/SignupPlace'
+import { SIGNUP_NEXT_STEP, firstFieldFocus } from '@/lib/signup-focus'
 
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY
 
@@ -36,6 +38,10 @@ export default function SignupPage() {
   const [success, setSuccess] = useState(false)
   // T-173: the human check, invisible unless Cloudflare asks for a tap
   const { containerRef: turnstileRef, getToken: getTurnstileToken } = useTurnstile(TURNSTILE_SITE_KEY)
+  // T-242: the offer over the fields, for the visitor's country (decided as the sign-up route decides it)
+  const offerLine = useSignupOfferLine()
+  // T-242: signup_form_focus, the first time one of the three fields gets the focus on this page load
+  const onFirstFocus = useRef(firstFieldFocus(() => trackSiteEvent('signup_form_focus', {}))).current
 
   // T-189: someone who opens this page first (an advert's link) has their first visit noted here
   useEffect(() => {
@@ -125,8 +131,16 @@ export default function SignupPage() {
       {/* T-238: a partner's outreach link (?p=) that opens on this page */}
       <PartnerClick />
       <h1 className="mb-6 text-center font-display text-xl font-bold text-text-primary">Create your account</h1>
+      {offerLine && (
+        <p className="-mt-3 mb-4 text-center text-sm font-medium text-text-secondary" data-testid="signup-offer">
+          {/* one line on a 390 px phone; on a narrower one it breaks between the three parts, never inside one */}
+          {offerLine.split(' · ').map((part, i) => (
+            <span key={part}>{i > 0 ? ' · ' : ''}<span className="whitespace-nowrap">{part}</span></span>
+          ))}
+        </p>
+      )}
 
-      <form onSubmit={handleSignup} className="space-y-4" data-clarity-mask="true">
+      <form onSubmit={handleSignup} onFocus={(e) => onFirstFocus(e.target)} className="space-y-4" data-clarity-mask="true">
         <AuthError message={error} />
 
         <div>
@@ -187,6 +201,8 @@ export default function SignupPage() {
           {loading ? 'Creating account...' : 'Create account'}
         </Button>
       </form>
+      {/* T-242: what comes next; outside the form, which Clarity masks: these words are the same for everyone */}
+      <p className="mt-3 text-balance text-center text-sm text-text-secondary" data-testid="signup-next">{SIGNUP_NEXT_STEP}</p>
 
       <p className="mt-6 text-center text-sm text-text-secondary">
         Already have an account?{' '}

@@ -537,7 +537,7 @@ describe('the human check blocks only on a clear "failed" answer', () => {
     expect(hook).toContain('const timer = setTimeout(failed, SCRIPT_TIMEOUT_MS)')
     expect(hook).toContain("'before-interactive-callback'")
     // every caller sends the request whether or not a token came back
-    for (const path of ['apps/web/src/components/embed/EstimateWidget.tsx', 'apps/web/src/components/embed/useUnfinishedLead.ts', 'apps/web/src/app/(auth)/signup/page.tsx']) {
+    for (const path of ['apps/web/src/components/embed/EstimateWidget.tsx', 'apps/web/src/components/embed/useUnfinishedLead.ts', 'apps/web/src/app/(signup)/signup/page.tsx']) {
       expect(read(path)).toMatch(/turnstileToken: \w+ \|\| undefined|turnstileToken\b/)
     }
   })

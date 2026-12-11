@@ -685,6 +685,10 @@ export const SCRIPTS = [
   // T-241: Home's first phone screen (390 × 664 for Home and every ad's ?h=), its motion, the header's button on Home,
   // and the hero from 640 px held to the boxes the live site drew before it. No model is asked, no database.
   { id: 't241', server: 'standard', model: 'none', browser: true, minutes: 3 },
+  // T-242: the sign-up page on a phone (390 × 664, US and UK views: Business name and "Create account" on the first
+  // screen), the offer line, Home's picture under/beside the form, signup_form_focus once per page load (Vercel's
+  // script stood in for on a mapped host), and log-in/forgot/reset unchanged. No model, no database, nothing sent.
+  { id: 't242', server: 'standard', model: 'none', browser: true, minutes: 2 },
 ]
 
 /** Lint, typecheck and unit tests: every level runs these first */

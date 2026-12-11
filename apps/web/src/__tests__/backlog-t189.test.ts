@@ -449,7 +449,7 @@ describe('T-189 item 6: where a new business came from', () => {
     expect(module_).toContain('window.sessionStorage.getItem(FIRST_VISIT_KEY)) return')
     expect(FIRST_VISIT_KEY).toBe('qolumns:first-visit')
     expect(code('components/marketing/SiteNav.tsx')).toContain('<FirstVisit />')
-    const signup = code('app/(auth)/signup/page.tsx')
+    const signup = code('app/(signup)/signup/page.tsx')
     expect(signup).toContain('source: readFirstVisit() ?? undefined')
     // it goes nowhere else: no other file reads it
     expect(code('components/marketing/FirstVisit.tsx')).not.toMatch(/fetch\(/)

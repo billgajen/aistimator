@@ -20,7 +20,8 @@ import { WatchButton } from '@/components/guide/WatchButton'
 import { SetupSteps } from '@/components/marketing/home/SetupSteps'
 import { WhatItNotices } from '@/components/marketing/home/WhatItNotices'
 import { HeroPhoto } from '@/components/marketing/home/HeroPhoto'
-import { PHONE_HERO_PHOTO, PhoneHeroVisual } from '@/components/marketing/home/PhoneHeroVisual'
+import { PhoneHeroVisual } from '@/components/marketing/home/PhoneHeroVisual'
+import { phoneHeroContent } from '@/lib/marketing/phone-hero-content'
 import { ScenePhoto } from '@/components/marketing/ScenePhoto'
 import { CLOSING_PHOTO } from '@/lib/marketing/photos'
 import { PriceSentence } from '@/components/marketing/home/PriceSentence'
@@ -112,23 +113,9 @@ export default function HomePage({ params }: { params?: { h?: string } } = {}) {
   const murphExample = { businessName: DEMO_BUSINESS_NAME, customerName: demo.customerName, serviceName: demo.serviceName, question: demo.question, answer: demo.answer, total: demo.total }
   const faq = [...FAQ.slice(0, HOME_FAQ_UPCOMING_AFTER), ...upcomingFaq(), ...FAQ.slice(HOME_FAQ_UPCOMING_AFTER), ...(murph ? MURPH_FAQ : [])]
 
-  // T-241: the picture on Home's first phone screen (under 640 px): the hero demo's own example, from the request to its estimate
-  const phoneHero = {
-    businessName: DEMO_BUSINESS_NAME,
-    primaryColor: DEMO_PRIMARY_COLOR,
-    serviceName: demo.serviceName,
-    question: demo.question,
-    answer: demo.answer,
-    customerName: demo.customerName,
-    lines: demo.lines,
-    total: demo.total,
-    currency,
-    locale,
-    acceptNote: HERO_DEMO_FRAMES.acceptNote(DEMO_BUSINESS_NAME),
-    estimateLabel: 'Your estimate',
-    photoLine: 'photo added',
-    photoSrc: PHONE_HERO_PHOTO.src,
-  }
+  // T-241: the picture on Home's first phone screen (under 640 px): the hero demo's own example, from the request to its
+  // estimate (T-242: built in lib/marketing/phone-hero-content.ts, which the sign-up page's picture shares)
+  const phoneHero = phoneHeroContent(currency)
 
   // the hero's words and its demo: the same in production and on a hero-test preview.
   // T-241: under 640 px (Home's first phone screen) the line under the headline is the same for every ad, the

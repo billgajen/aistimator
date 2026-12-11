@@ -24,10 +24,18 @@ export function startingCountry(input: { visitorCountry?: string | null; timeZon
  * else the time zone the browser sent, else the United States. Anything the body says about a country is not read.
  */
 export function signupPlace(input: { countryHeader?: string | null; cookieText?: string | null; timeZone?: unknown }): { country: string; currency: string } {
-  const visitorCountry = cleanVisitorCountry(input.countryHeader ?? null) ?? readVisitorCountry(input.cookieText ?? '')
+  const visitorCountry = requestCountry(input)
   const timeZone = typeof input.timeZone === 'string' ? input.timeZone.trim().slice(0, 64) : null
   const { country, currency } = startingCountry({ visitorCountry, timeZone })
   return { country, currency }
+}
+
+/**
+ * T-242: the first two steps of `signupPlace`, for the sign-up page's own server layout: the request's country
+ * (Vercel's header), else the `q_cc` cookie; null when neither says (the page then asks the browser's time zone).
+ */
+export function requestCountry(input: { countryHeader?: string | null; cookieText?: string | null }): string | null {
+  return cleanVisitorCountry(input.countryHeader ?? null) ?? readVisitorCountry(input.cookieText ?? '')
 }
 
 /** The server's reading of what the form sent: a real country and a real ISO 4217 currency, or nothing */

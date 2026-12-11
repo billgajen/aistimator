@@ -71,7 +71,7 @@ describe('T-237: the server decides the country and currency', () => {
 
 describe('T-237: the form', () => {
   it('has no country, currency or heard-from field; it sends the time zone (T-239: and no Meta sign-up event)', () => {
-    const page = readFileSync(join(SRC, 'app/(auth)/signup/page.tsx'), 'utf8')
+    const page = readFileSync(join(SRC, 'app/(signup)/signup/page.tsx'), 'utf8')
     expect(page).not.toMatch(/CountryCurrencyFields|heardFrom|HEARD_FROM|country-select|currency-select|heard-from/)
     expect(page.match(/<input\b/g)).toHaveLength(3)
     expect(page).not.toMatch(/<select\b/)
