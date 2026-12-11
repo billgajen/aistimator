@@ -23,8 +23,9 @@ export const metadata: Metadata = {
  * the card, Home's phone picture (PhoneHeroVisual, the same example as Home's first phone screen) under Home's
  * phone line: under the form on a phone and a tablet, so the Business name field and the "Create account" button
  * stay on a 390 × 664 screen (verify-t242), and beside it from 1024 px. The picture's currency follows Home's
- * rule (pounds for a UK visitor, dollars for everyone else); it has no entrance of its own here (globals.css):
- * the card's is the page's one.
+ * rule (pounds for a UK visitor, dollars for everyone else). Nothing moves on this page: the card has no fade-in (the
+ * account pages' card has one; here it held the largest paint back by about 0.3 s, T-242) and the picture has no
+ * entrance (globals.css); its photo loads lazily, being under the fold on a phone.
  *
  * Above the card on a phone the gaps are tighter than the other account pages' (system.md, "The sign-up page").
  */
@@ -42,12 +43,12 @@ export default function SignupFrame({ children }: { children: React.ReactNode })
           <p className="mt-2 text-sm font-medium text-text-secondary" data-testid="auth-line">{HERO.headline}</p>
         </div>
         <div className="lg:flex lg:items-center lg:justify-center lg:gap-14">
-          <div className="animate-fade-in-up rounded-2xl border border-border bg-background p-6 shadow-warm-md sm:p-8 lg:w-[28rem] lg:shrink-0">
+          <div className="rounded-2xl border border-border bg-background p-6 shadow-warm-md sm:p-8 lg:w-[28rem] lg:shrink-0">
             <SignupPlaceProvider value={{ country, lines: signupOfferLines() }}>{children}</SignupPlaceProvider>
           </div>
           <aside className="signup-picture mx-auto mt-10 w-full max-w-[358px] lg:mx-0 lg:mt-0 lg:shrink-0" data-testid="signup-picture">
             <p className="mb-3 text-center text-sm text-text-secondary">{PHONE_HERO.subline}</p>
-            <PhoneHeroVisual content={picture} />
+            <PhoneHeroVisual content={picture} photoLoading="lazy" />
           </aside>
         </div>
       </div>

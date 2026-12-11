@@ -9,7 +9,7 @@
 //   B  from 1024 px the picture is beside the card; the line stays one line
 //   C  signup_form_focus: nothing on load, ONE event (no properties) at the first focus on a field, none after; a
 //      reload is a new page load (one again); a focus on the button alone sends nothing
-//   D  the picture does not move here (the card's entrance is the page's one)
+//   D  nothing moves here: not the picture, not the card (its fade-in held the largest paint back); the photo is lazy
 //   E  log-in, forgot and reset pages: none of the line, the picture or the next-step line
 import { browserDeps, checker } from './browser.mjs'
 import { loadEnv } from './lib.mjs'
@@ -129,11 +129,14 @@ section('C  signup_form_focus: once per page load, at the first focus on a field
   await ctx.close()
 }
 
-section('D  the picture does not move on the sign-up page')
+section('D  nothing moves on the sign-up page')
 {
   const { ctx, page } = await open(app, 390, FOLD, '/signup', { country: 'US', motion: 'no-preference' })
   const moving = (await page.evaluate("Array.from(document.querySelectorAll('[data-testid=signup-picture] *')).filter(function(e){return getComputedStyle(e).animationName!=='none'}).length")) as number
   check('no animation inside the picture, with motion allowed', moving === 0, moving)
+  const card = (await page.evaluate("getComputedStyle(document.querySelector('form').closest('.rounded-2xl')).animationName")) as string
+  check('the card has no fade-in', card === 'none', card)
+  check('the picture’s photo loads lazily (under the fold on a phone)', (await page.getAttribute('[data-testid=signup-picture] img', 'loading')) === 'lazy')
   await ctx.close()
 }
 

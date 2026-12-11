@@ -135,6 +135,9 @@ describe('the sign-up page draws the line, the picture and the next step', () =>
     expect(html).toContain('data-testid="phone-hero-visual"')
     expect(html).toContain('$1,200.00')
     expect(html).toContain(PHONE_HERO.subline)
+    // nothing moves: the card has no fade-in (it held the largest paint back), the photo under the fold is lazy
+    expect(html).not.toContain('animate-fade-in-up')
+    expect(html).toMatch(/<img[^>]*loading="lazy"[^>]*data-testid="phone-hero-photo"/)
     // the picture is outside the card, after it: the form comes first on a phone
     expect(html.indexOf('data-testid="signup-picture"')).toBeGreaterThan(html.indexOf('data-testid="login-link"'))
   })

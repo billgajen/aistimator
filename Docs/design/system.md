@@ -252,8 +252,10 @@ prompt, what was kept and what was rejected).
     No contract"; the number from `FREE_ALLOWANCE`, never typed), one line on a 390 px phone and broken only between
     its three parts on a narrower one; one line under the "Create account" button saying what comes next;
   - Home's phone picture (the same component and example, in the visitor's currency by Home's rule), with Home's
-    phone line over it, OUTSIDE the card: under the form below 1024 px, beside it from 1024 px. It does not move
-    here: the card's entrance is the page's one;
+    phone line over it, OUTSIDE the card: under the form below 1024 px, beside it from 1024 px; its photo loads
+    lazily;
+  - nothing moves on this page: neither the picture nor the card (the account pages' card fades in; on sign-up,
+    whose largest text is inside the card, that fade held the largest paint back by about 0.3 s);
   - on a 390 × 664 screen the Business name field and the "Create account" button are both on the first screen
     (`verify-t242`), so the gap under the wordmark and the card's padding are smaller under 640 px (16 px and
     24 px) than on the other account pages.

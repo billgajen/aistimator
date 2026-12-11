@@ -41,7 +41,8 @@ export function phoneHeroLabel(c: Pick<PhoneHeroContent, 'businessName' | 'total
   return `A customer’s request with a photo of a room becomes an estimate of ${formatMoney(c.total, c.currency, c.locale)} from ${c.businessName}, which the business confirms before the customer can accept.`
 }
 
-export function PhoneHeroVisual({ content, className = '' }: { content: PhoneHeroContent; className?: string }) {
+/** `photoLoading`: "lazy" where the picture starts under the fold (the sign-up page on a phone, T-242); Home's is above it */
+export function PhoneHeroVisual({ content, className = '', photoLoading }: { content: PhoneHeroContent; className?: string; photoLoading?: 'lazy' }) {
   const money = (n: number) => formatMoney(n, content.currency, content.locale)
   return (
     <div role="img" aria-label={phoneHeroLabel(content)} className={`relative h-[284px] overflow-hidden ${className}`} data-testid="phone-hero-visual">
@@ -57,6 +58,7 @@ export function PhoneHeroVisual({ content, className = '' }: { content: PhoneHer
           width={PHONE_HERO_PHOTO.width}
           height={PHONE_HERO_PHOTO.height}
           decoding="async"
+          loading={photoLoading}
           className="mt-2.5 block h-20 w-[138px] rounded-lg border border-border object-cover"
           data-testid="phone-hero-photo"
         />

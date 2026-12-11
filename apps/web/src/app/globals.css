@@ -378,7 +378,7 @@
 .phone-hero-price { animation: phone-hero-rise var(--motion-enter) var(--ease-enter) 1050ms both; }
 /* the one device frame (system.md, Imagery): an ink edge and a phone's corners, off the radius scale */
 .phone-hero-phone { border: 6px solid var(--color-ink); border-radius: 34px; }
-/* T-242: the same picture on the sign-up page, still: the card's entrance is that page's one (system.md, Motion) */
+/* T-242: the same picture on the sign-up page, still: nothing moves on that page (system.md, "The sign-up page") */
 .signup-picture .phone-hero-card,
 .signup-picture .phone-hero-arrow path,
 .signup-picture .phone-hero-price { animation: none; }
